@@ -1,0 +1,32 @@
+version: 2
+
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # Version-update PRs stay off; security updates are unaffected by this limit
+    # and still open a pull request when a fix exists for a declared dependency.
+    open-pull-requests-limit: 0
+    ignore:
+      # These arrive transitively on the Android Gradle Plugin / build-tool
+      # classpath, not in the app's runtime graph: the APK ships only the
+      # AndroidX, Compose, Room and coroutines libraries declared in
+      # app/build.gradle.kts. Gradle resolves them from AGP, so Dependabot
+      # cannot see them in the dependency snapshot and every security-update
+      # job failed with dependency_not_found. They are handled by bumping AGP
+      # (libs.versions.toml), not by a Dependabot PR - drop an entry here once
+      # the dependency is declared directly.
+      - dependency-name: "com.google.guava:guava"
+      - dependency-name: "io.netty:netty-codec"
+      - dependency-name: "io.netty:netty-codec-http"
+      - dependency-name: "io.netty:netty-codec-http2"
+      - dependency-name: "io.netty:netty-common"
+      - dependency-name: "io.netty:netty-handler"
+      - dependency-name: "io.netty:netty-handler-proxy"
+      - dependency-name: "org.apache.commons:commons-lang3"
+      - dependency-name: "org.apache.httpcomponents:httpclient"
+      - dependency-name: "org.bitbucket.b_c:jose4j"
+      - dependency-name: "org.bouncycastle:bcpkix-jdk18on"
+      - dependency-name: "org.bouncycastle:bcprov-jdk18on"
+      - dependency-name: "org.jdom:jdom2"
