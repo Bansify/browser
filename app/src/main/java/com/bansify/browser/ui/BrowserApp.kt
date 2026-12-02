@@ -80,7 +80,7 @@ import com.bansify.browser.data.JsDialogState
 import com.bansify.browser.data.ReadingModeContent
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.ui.components.BookmarkEditDialog
-import com.bansify.browser.ui.components.ChromeOverflowMenu
+import com.bansify.browser.ui.components.ChromeMenuPanel
 import com.bansify.browser.ui.components.ChromeToolbar
 import com.bansify.browser.ui.components.PageInfoBottomSheet
 import com.bansify.browser.ui.components.ReadingModeOverlay
@@ -90,7 +90,7 @@ import com.bansify.browser.ui.screens.BookmarksScreen
 import com.bansify.browser.ui.screens.DeleteBrowsingDataScreen
 import com.bansify.browser.ui.screens.DownloadsScreen
 import com.bansify.browser.ui.screens.HistoryScreen
-import com.bansify.browser.ui.screens.NewTabScreen
+import com.bansify.browser.ui.screens.ChromeHomeScreen
 import com.bansify.browser.ui.screens.OmniboxOverlay
 import com.bansify.browser.ui.screens.RecentTabsScreen
 import com.bansify.browser.ui.screens.SettingsScreen
@@ -523,7 +523,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         .imePadding()
                 ) {
                     if (activeTab.isNewTab) {
-                        NewTabScreen(
+                        ChromeHomeScreen(
                             isIncognito = activeTab.isIncognito,
                             settings = settings,
                             shortcuts = shortcuts,
@@ -619,7 +619,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             }
 
             // Root-aligned Chrome 3-Dot Overflow Menu (flush right edge + full vertical scrolling)
-            ChromeOverflowMenu(
+            ChromeMenuPanel(
                 expanded = overflowMenuExpanded,
                 activeTab = activeTab,
                 isBookmarked = isBookmarked,

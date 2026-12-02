@@ -25,6 +25,19 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -532,6 +545,7 @@ fun SettingsScreen(
                         title = item.title,
                         subtitle = item.subtitle,
                         testTag = item.testTag,
+                        icon = settingsIconFor(item.target),
                         onClick = { onNavigateSubScreen(item.target) }
                     )
                 }
@@ -550,6 +564,7 @@ fun SettingsScreen(
                         title = item.title,
                         subtitle = item.subtitle,
                         testTag = item.testTag,
+                        icon = settingsIconFor(item.target),
                         onClick = { onNavigateSubScreen(item.target) }
                     )
                 }
@@ -597,6 +612,7 @@ fun ExpressiveSettingsCardRow(
     title: String,
     subtitle: String? = null,
     testTag: String = "",
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onClick: () -> Unit
 ) {
     ExpressiveGroupedCard(
@@ -604,26 +620,65 @@ fun ExpressiveSettingsCardRow(
         totalCount = totalCount,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
                 .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
-                .padding(horizontal = 20.dp, vertical = 17.dp)
+                .padding(horizontal = 20.dp, vertical = 17.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
+            if (icon != null) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                    color = MaterialTheme.colorScheme.onSurface
                 )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
 }
+
+/** One leading icon per settings destination, so rows read at a glance. */
+private fun settingsIconFor(target: SettingsSubScreen): androidx.compose.ui.graphics.vector.ImageVector =
+    when (target) {
+        SettingsSubScreen.SEARCH_ENGINE -> Icons.Outlined.Search
+        SettingsSubScreen.ADDRESS_BAR -> Icons.Outlined.Language
+        SettingsSubScreen.PRIVACY_SECURITY -> Icons.Outlined.Lock
+        SettingsSubScreen.BLOCKING_PERMISSIONS -> Icons.Outlined.Block
+        SettingsSubScreen.SAFETY_CHECK -> Icons.Outlined.Security
+        SettingsSubScreen.DEFAULT_BROWSER -> Icons.Outlined.Home
+        SettingsSubScreen.AUTOFILL -> Icons.Outlined.Key
+        SettingsSubScreen.TABS -> Icons.Outlined.Tab
+        SettingsSubScreen.HOMEPAGE -> Icons.Outlined.Home
+        SettingsSubScreen.NOTIFICATIONS -> Icons.Outlined.Notifications
+        SettingsSubScreen.APPEARANCE -> Icons.Outlined.Palette
+        SettingsSubScreen.ACCESSIBILITY -> Icons.Outlined.Accessibility
+        SettingsSubScreen.ABOUT -> Icons.Outlined.Info
+        else -> Icons.Outlined.Settings
+    }
