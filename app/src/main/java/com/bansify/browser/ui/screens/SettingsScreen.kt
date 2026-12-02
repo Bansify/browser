@@ -101,7 +101,14 @@ fun SettingsScreen(
     onForgetAllSitePermissions: () -> Unit = {},
     adBlockAllowlist: Set<String> = emptySet(),
     onDisallowAds: (String) -> Unit = {},
-    onClearAdsAllowlist: () -> Unit = {}
+    onClearAdsAllowlist: () -> Unit = {},
+    updateState: com.bansify.browser.updater.UpdateState = com.bansify.browser.updater.UpdateState.Idle,
+    appVersionName: String = "",
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadUpdate: () -> Unit = {},
+    onInstallUpdate: () -> Unit = {},
+    onOpenPlayListing: () -> Unit = {},
+    onOpenInstallPermissionSettings: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -150,7 +157,14 @@ fun SettingsScreen(
                 onForgetAllSitePermissions = onForgetAllSitePermissions,
                 adBlockAllowlist = adBlockAllowlist,
                 onDisallowAds = onDisallowAds,
-                onClearAdsAllowlist = onClearAdsAllowlist
+                onClearAdsAllowlist = onClearAdsAllowlist,
+                updateState = updateState,
+                appVersionName = appVersionName,
+                onCheckForUpdates = onCheckForUpdates,
+                onDownloadUpdate = onDownloadUpdate,
+                onInstallUpdate = onInstallUpdate,
+                onOpenPlayListing = onOpenPlayListing,
+                onOpenInstallPermissionSettings = onOpenInstallPermissionSettings
             )
             return
         }

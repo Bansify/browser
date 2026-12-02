@@ -106,3 +106,27 @@ captcha prompts.
    on in desktop mode.
 
 Cookies are flushed after each page finishes so a passed challenge survives the next launch.
+
+## Checking for updates
+
+The Settings > About screen has a "Check for updates" button. What it does depends on where
+this copy came from, because Google Play's Device and Network Abuse policy says an app
+distributed via Play may not update itself by any method other than Play's update mechanism.
+
+| Installed from | Path |
+|---|---|
+| Google Play (`com.android.vending`) | Opens the Play listing. No APK is ever downloaded. |
+| Anywhere else (sideload, GitHub, website) | Downloads the release APK, verifies it, installs it |
+
+The sideload path refuses to install anything it cannot prove is ours:
+
+1. The APK's signing certificate must match the running app's certificate byte for byte
+   (`UpdateInstaller.verifySignature`). A mismatch deletes the file.
+2. The APK's `versionCode` must be newer than the installed one.
+3. If the release publishes a `.apk.sha256` asset, the download is checked against it.
+
+`UpdateChecker` reads `https://api.github.com/repos/Bansify/browser/releases/latest` and
+compares dotted versions numerically, so `1.0.99` is correctly older than `1.0.100`.
+
+One practical trap: a sideloaded build with a higher `versionCode` than the Play build cannot
+be updated by Play until Play's version code catches up. Keep the Play version ahead.

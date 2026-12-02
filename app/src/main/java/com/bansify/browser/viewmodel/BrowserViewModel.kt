@@ -35,6 +35,10 @@ import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.SitePermissionStore
+import com.bansify.browser.updater.RemoteRelease
+import com.bansify.browser.updater.UpdateChecker
+import com.bansify.browser.updater.UpdateInstaller
+import com.bansify.browser.updater.UpdateState
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SnackbarEvent
 import com.bansify.browser.data.ThirdPartyCookiePolicy
@@ -674,6 +678,112 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private val _downloadProgress = MutableStateFlow<Map<Long, Float>>(emptyMap())
     val downloadProgress: StateFlow<Map<Long, Float>> = _downloadProgress.asStateFlow()
+
+    // --- Updates ------------------------------------------------------------
+
+    private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
+
+    /** APK waiting for the user to confirm the system install prompt. */
+    private var pendingUpdateApk: File? = null
+
+    private fun installedVersionName(): String = runCatching {
+        val app = getApplication<Application>()
+        app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
+    }.getOrDefault("")
+
+    fun checkForUpdates() {
+        if (_updateState.value is UpdateState.Checking) return
+        viewModelScope.launch {
+            _updateState.value = UpdateState.Checking
+            val current = installedVersionName()
+            UpdateChecker.latest(current)
+                .onSuccess { release ->
+                    _updateState.value = if (release == null) {
+                        UpdateState.UpToDate(current)
+                    } else {
+                        UpdateState.Available(
+                            release = release,
+                            fromPlay = UpdateInstaller.isInstalledFromPlay(getApplication())
+                        )
+                    }
+                }
+                .onFailure {
+                    _updateState.value = UpdateState.Failed("Could not reach the update server. Check your connection and try again.")
+                }
+        }
+    }
+
+    fun downloadUpdate() {
+        val available = _updateState.value as? UpdateState.Available ?: return
+        if (available.fromPlay) {
+            openPlayListing()
+            return
+        }
+        viewModelScope.launch {
+            _updateState.value = UpdateState.Downloading(0f)
+            UpdateInstaller.download(getApplication(), available.release) { progress ->
+                _updateState.value = UpdateState.Downloading(progress)
+            }.onSuccess { apk ->
+                // A file that is not signed by our own key is deleted, never offered.
+                if (!UpdateInstaller.verifySignature(getApplication(), apk)) {
+                    apk.delete()
+                    _updateState.value = UpdateState.Failed(
+                        "The update file failed the signature check and was deleted."
+                    )
+                    return@onSuccess
+                }
+                val newCode = UpdateInstaller.apkVersionCode(getApplication(), apk)
+                val currentCode = runCatching {
+                    val app = getApplication<Application>()
+                    val info = app.packageManager.getPackageInfo(app.packageName, 0)
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                        info.longVersionCode
+                    } else {
+                        @Suppress("DEPRECATION")
+                        info.versionCode.toLong()
+                    }
+                }.getOrDefault(0L)
+                if (newCode <= currentCode) {
+                    apk.delete()
+                    _updateState.value = UpdateState.Failed("That build is not newer than the one installed.")
+                    return@onSuccess
+                }
+                pendingUpdateApk = apk
+                _updateState.value = UpdateState.ReadyToInstall
+            }.onFailure { error ->
+                _updateState.value = UpdateState.Failed(
+                    error.message ?: "The update could not be downloaded."
+                )
+            }
+        }
+    }
+
+    /** Returns true when the system installer was opened. */
+    fun installPendingUpdate(): Boolean {
+        val apk = pendingUpdateApk ?: return false
+        val app = getApplication<Application>()
+        if (!UpdateInstaller.canInstallPackages(app)) return false
+        return runCatching {
+            app.startActivity(UpdateInstaller.installIntent(app, apk))
+            true
+        }.getOrDefault(false)
+    }
+
+    fun openInstallPermissionSettings() {
+        val app = getApplication<Application>()
+        runCatching { app.startActivity(UpdateInstaller.unknownSourcesSettingsIntent(app)) }
+    }
+
+    fun openPlayListing() {
+        val app = getApplication<Application>()
+        runCatching { app.startActivity(UpdateInstaller.playListingIntent(app)) }
+            .onFailure { showSnackbar("Could not open Google Play") }
+    }
+
+    fun resetUpdateState() {
+        _updateState.value = UpdateState.Idle
+    }
 
     private val downloadManager: DownloadManager?
         get() = getApplication<Application>()
