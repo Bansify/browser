@@ -113,6 +113,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val sitePermissionDecisions by viewModel.sitePermissionDecisions.collectAsStateWithLifecycle()
     val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
     val adBlockAllowlist by viewModel.adBlockAllowlist.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
@@ -845,7 +846,18 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         onForgetAllSitePermissions = { viewModel.forgetAllSitePermissions() },
                         adBlockAllowlist = adBlockAllowlist,
                         onDisallowAds = { host -> viewModel.disallowAds(host) },
-                        onClearAdsAllowlist = { viewModel.clearAdBlockAllowlist() }
+                        onClearAdsAllowlist = { viewModel.clearAdBlockAllowlist() },
+                        updateState = updateState,
+                        appVersionName = com.bansify.browser.BuildConfig.VERSION_NAME,
+                        onCheckForUpdates = { viewModel.checkForUpdates() },
+                        onDownloadUpdate = { viewModel.downloadUpdate() },
+                        onInstallUpdate = {
+                            if (!viewModel.installPendingUpdate()) {
+                                viewModel.openInstallPermissionSettings()
+                            }
+                        },
+                        onOpenPlayListing = { viewModel.openPlayListing() },
+                        onOpenInstallPermissionSettings = { viewModel.openInstallPermissionSettings() }
                     )
                 }
             }

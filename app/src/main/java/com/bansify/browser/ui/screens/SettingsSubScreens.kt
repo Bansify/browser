@@ -60,6 +60,7 @@ import com.bansify.browser.data.SafeBrowsingLevel
 import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.SitePermissionDecision
+import com.bansify.browser.updater.UpdateState
 import com.bansify.browser.data.ThemeMode
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.ToolbarShortcut
@@ -86,7 +87,14 @@ fun SettingsSubScreenContent(
     onForgetAllSitePermissions: () -> Unit = {},
     adBlockAllowlist: Set<String> = emptySet(),
     onDisallowAds: (String) -> Unit = {},
-    onClearAdsAllowlist: () -> Unit = {}
+    onClearAdsAllowlist: () -> Unit = {},
+    updateState: UpdateState = UpdateState.Idle,
+    appVersionName: String = "",
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadUpdate: () -> Unit = {},
+    onInstallUpdate: () -> Unit = {},
+    onOpenPlayListing: () -> Unit = {},
+    onOpenInstallPermissionSettings: () -> Unit = {}
 ) {
     val canvasBg = expressiveCanvasColor()
     val context = LocalContext.current
@@ -934,6 +942,20 @@ fun SettingsSubScreenContent(
 
                 SettingsSubScreen.ABOUT -> {
                     item {
+                        UpdateCard(
+                            state = updateState,
+                            currentVersion = appVersionName.ifBlank { "unknown" },
+                            onCheck = onCheckForUpdates,
+                            onDownload = onDownloadUpdate,
+                            onInstall = {
+                                onInstallUpdate()
+                                onOpenInstallPermissionSettings()
+                            },
+                            onOpenPlay = onOpenPlayListing
+                        )
+                    }
+
+                    item {
                         val webViewPkg = remember {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 WebView.getCurrentWebViewPackage()
@@ -942,7 +964,7 @@ fun SettingsSubScreenContent(
                             }
                         }
                         val aboutItems = listOf(
-                            "Application version" to "Bansify Browser 1.0.0",
+                            "Application version" to "Bansify Browser ${appVersionName.ifBlank { "unknown" }}",
                             "Package name" to "com.bansify.browser",
                             "WebView engine" to (webViewPkg?.let { "${it.packageName} (${it.versionName})" }
                                 ?: "Android System WebView"),
@@ -1103,6 +1125,99 @@ private fun ExpressiveSwitchCard(
             }
             Spacer(modifier = Modifier.width(12.dp))
             Switch(checked = checked, onCheckedChange = onCheckedChange)
+        }
+    }
+}
+
+/**
+ * "Check for updates" row.
+ *
+ * The button label and the action depend on where this copy came from: a Google Play install
+ * may only update through Play (policy), while a sideloaded build installs the verified APK
+ * itself.
+ */
+@Composable
+private fun UpdateCard(
+    state: UpdateState,
+    currentVersion: String,
+    onCheck: () -> Unit,
+    onDownload: () -> Unit,
+    onInstall: () -> Unit,
+    onOpenPlay: () -> Unit
+) {
+    val title: String
+    val body: String
+    when (state) {
+        is UpdateState.Idle -> {
+            title = "Bansify Browser $currentVersion"
+            body = "Check whether a newer build is available."
+        }
+        is UpdateState.Checking -> {
+            title = "Checking for updates..."
+            body = "Contacting the release server."
+        }
+        is UpdateState.UpToDate -> {
+            title = "You are up to date"
+            body = "Bansify Browser ${state.currentVersion} is the latest build."
+        }
+        is UpdateState.Available -> {
+            title = "Update available: v${state.release.versionName}"
+            body = if (state.fromPlay) {
+                "This copy came from Google Play, so the update installs through Play."
+            } else {
+                "Your tabs, bookmarks and settings are kept. The file is verified before it installs."
+            }
+        }
+        is UpdateState.Downloading -> {
+            title = "Downloading ${(state.progress * 100).toInt()}%"
+            body = "The file is checked against the app signature before anything is installed."
+        }
+        is UpdateState.ReadyToInstall -> {
+            title = "Ready to install"
+            body = "Tap install and confirm the system prompt."
+        }
+        is UpdateState.Failed -> {
+            title = "Could not check for updates"
+            body = state.message
+        }
+    }
+
+    ExpressiveGroupedCard(index = 0, totalCount = 1) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            when (state) {
+                is UpdateState.Available -> Button(
+                    onClick = if (state.fromPlay) onOpenPlay else onDownload,
+                    shape = RoundedCornerShape(24.dp)
+                ) {
+                    Text(if (state.fromPlay) "Update on Play" else "Download update")
+                }
+                is UpdateState.ReadyToInstall -> Button(
+                    onClick = onInstall,
+                    shape = RoundedCornerShape(24.dp)
+                ) {
+                    Text("Install update")
+                }
+                is UpdateState.Checking, is UpdateState.Downloading -> Unit
+                else -> Button(onClick = onCheck, shape = RoundedCornerShape(24.dp)) {
+                    Text("Check for updates")
+                }
+            }
         }
     }
 }
