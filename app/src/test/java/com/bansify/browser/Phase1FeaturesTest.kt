@@ -73,14 +73,14 @@ class Phase1FeaturesTest {
 
     @Test
     fun `page translator parses extracted json payload`() {
-        val rawJson = """{"sample":"नमस्ते दुनिया","items":[{"id":0,"text":"नमस्ते"},{"id":1,"text":"दुनिया"}]}"""
+        // The extraction JS sends a flat, order-preserving list of text nodes.
+        val rawJson = """{"langAttr":"hi","sample":"नमस्ते दुनिया","texts":["नमस्ते","दुनिया"]}"""
         val payload = PageTranslator.parseExtractedPayload(rawJson)
+        assertEquals("hi", payload.langAttr)
         assertEquals("नमस्ते दुनिया", payload.sample)
-        assertEquals(2, payload.items.size)
-        assertEquals(0, payload.items[0].first)
-        assertEquals("नमस्ते", payload.items[0].second)
-        assertEquals(1, payload.items[1].first)
-        assertEquals("दुनिया", payload.items[1].second)
+        assertEquals(2, payload.texts.size)
+        assertEquals("नमस्ते", payload.texts[0])
+        assertEquals("दुनिया", payload.texts[1])
     }
 
     @Test
