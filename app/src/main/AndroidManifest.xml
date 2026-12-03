@@ -11,13 +11,6 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
-    <!--
-      Needed only for the sideloaded build: it installs its own verified update. An app that
-      came from Google Play never uses this path - it opens the Play listing instead, because
-      Play policy forbids a Play-distributed app from updating itself any other way.
-    -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-
     <!-- Android 11+ package visibility: resolve web and app links we hand off. -->
     <queries>
         <intent>

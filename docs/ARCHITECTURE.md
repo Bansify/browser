@@ -17,7 +17,8 @@ owns browser state; Room and DataStore hold everything that survives a restart.
 │              BrowserPreferences, BansifyAccountStore         │
 ├─────────────────────────────────────────────────────────────┤
 │ browser/     WebViewPool — one WebView per tab, chrome       │
-│              client, download and permission plumbing        │
+│              client, download and permission plumbing,       │
+│              PageTranslator (on-device ML Kit translation)   │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -33,14 +34,38 @@ links that arrive while the app is already running; `launchMode` is `singleTask`
 `browser/WebViewPool.kt` keeps the live `WebView` instances:
 
 - one `WebView` per tab, created lazily and cached by tab id;
+- saved WebView state bundles are keyed by `"wv_state_${tab.id}"` across activity recreation;
 - a `WebChromeClient` for progress, title, favicons, JS dialogs, file chooser and
   `target=_blank` pop-ups;
 - a `WebViewClient` that maps URL loading, SSL errors, safe-browsing hits and download
   requests into the ViewModel;
-- downloads go through Android's `DownloadManager`, so they survive the app being closed.
+- downloads go through Android's `DownloadManager`, so they survive the app being closed,
+  and feed a live download progress chip in `ChromeToolbar`.
 
 Incognito tabs are separate `WebView` instances with their own (cleared) data directory
 behaviour and are dropped when the last incognito tab closes.
+
+## On-Device ML Features
+
+- **QR Code Scanner (`ui/components/QrScannerBottomSheet.kt`)**: Uses CameraX (`PreviewView` +
+  `ImageAnalysis`) and ML Kit Barcode Scanning (`com.google.mlkit:barcode-scanning`). Accessible
+  from both the omnibox and the overflow menu. HTTP/HTTPS results open in a new tab; other
+  payloads run as a search.
+- **Page Translation (`browser/PageTranslator.kt`)**: Uses ML Kit Language Identification
+  (`com.google.mlkit:language-id`) and On-Device Translation (`com.google.mlkit:translate`).
+  Walks visible DOM text nodes via injected JavaScript (skipping `<script>`, `<style>`,
+  `<code>`, `<pre>`, `<textarea>`, `<input>`, and `contenteditable` elements), caches original
+  node values in `window.__bansifyOrigNodes`, applies batched translations, and restores the
+  original page byte-for-byte on demand.
+
+## Theming & Localization
+
+- **Material You Dynamic Color (`ui/theme/Theme.kt`)**: Controlled by `BrowserSettings.useDynamicColor`
+  (default `true`). On Android 12+ (`API 31+`), `dynamicLightColorScheme` / `dynamicDarkColorScheme`
+  is applied in normal mode while Incognito tabs always retain the dark Incognito palette.
+- **Localization (`res/values/strings.xml`, `res/values-hi/strings.xml`, `res/values-mr/strings.xml`)**:
+  All user-facing UI strings are externalized in `strings.xml` with complete Hindi (`hi`) and
+  Marathi (`mr`) translations.
 
 ## State
 
@@ -54,21 +79,30 @@ logic:
 | `account` | Bansify account state and sync toggles |
 | `addressBar` | omnibox text, focus, editing state |
 | `pageState` | loading progress, title, url, canGoBack/canGoForward |
+| `downloadProgress` / `downloadChipSavedVisible` | active download progress map and 3s completion chip state |
+| `activeTabTranslationState` | per-tab ML Kit language detection, model download, and translation progress |
+| `credentials` / `pendingPasswordCapture` / `activeTabFillableCredentials` | encrypted credentials list, user-confirmed save/update prompt state, and origin-matched fill chips |
+| `readingList` | offline-saved Reading List items with extracted article text, thumbnail, and read/unread status |
+| `pendingHomeScreenShortcut` | inspected Web App Manifest (`<link rel="manifest">`) metadata for Add to Home screen confirmation |
 
 ## Persistence
 
-**Room** (`BrowserDatabase`, version 1) — five tables, all with a DAO in `BrowserDao`:
+**Room** (`BrowserDatabase`, version 3 with explicit `MIGRATION_1_2` and `MIGRATION_2_3`, no destructive fallback) — seven tables, all with a DAO in `BrowserDao`:
 
 | Table | Holds |
 |---|---|
-| `bookmarks` | title, url, created timestamp |
+| `bookmarks` | title, url, folder, created timestamp |
 | `history` | title, url, visited timestamp |
-| `downloads` | file name, url, path, status, size, timestamp |
+| `downloads` | file name, url, path, status, size, mimeType, downloadManagerId, timestamp |
 | `shortcuts` | new-tab page tiles |
-| `saved_tabs` | tabs the user parked for later |
+| `saved_tabs` | open tabs persisted across restarts, including `groupName`, `groupColor`, and `sortOrder` |
+| `credentials` | origin, username, AES-GCM `passwordCipher`, `iv`, `createdAt` (encrypted via Android Keystore `PasswordCrypto`; never stores plaintext passwords) |
+| `reading_list` | title, url, domain, extracted offline `articleText`, `thumbnailBase64`, `isRead`, `savedAt` |
 
 **DataStore** (`BrowserPreferences`) — search engine, address-bar position, theme mode,
-homepage, safe-browsing level, HTTPS-first, Do Not Track, third-party cookie policy,
+dynamic color (`useDynamicColor`), homepage, New Tab Page feed section switches
+(`showFeedRecentlyVisited`, `showFeedBookmarks`, `showFeedDownloads`, `showFeedReadingList`),
+safe-browsing level, HTTPS-first, Do Not Track, third-party cookie policy,
 JavaScript/cookies/pop-ups/images switches, desktop-site default, media autoplay, text zoom,
 force-enable zoom, download notifications, preferred language, offer-to-translate and the
 incognito-on-leave lock. Every key is a typed `Preferences.Key`.
@@ -106,27 +140,3 @@ captcha prompts.
    on in desktop mode.
 
 Cookies are flushed after each page finishes so a passed challenge survives the next launch.
-
-## Checking for updates
-
-The Settings > About screen has a "Check for updates" button. What it does depends on where
-this copy came from, because Google Play's Device and Network Abuse policy says an app
-distributed via Play may not update itself by any method other than Play's update mechanism.
-
-| Installed from | Path |
-|---|---|
-| Google Play (`com.android.vending`) | Opens the Play listing. No APK is ever downloaded. |
-| Anywhere else (sideload, GitHub, website) | Downloads the release APK, verifies it, installs it |
-
-The sideload path refuses to install anything it cannot prove is ours:
-
-1. The APK's signing certificate must match the running app's certificate byte for byte
-   (`UpdateInstaller.verifySignature`). A mismatch deletes the file.
-2. The APK's `versionCode` must be newer than the installed one.
-3. If the release publishes a `.apk.sha256` asset, the download is checked against it.
-
-`UpdateChecker` reads `https://api.github.com/repos/Bansify/browser/releases/latest` and
-compares dotted versions numerically, so `1.0.99` is correctly older than `1.0.100`.
-
-One practical trap: a sideloaded build with a higher `versionCode` than the Play build cannot
-be updated by Play until Play's version code catches up. Keep the Play version ahead.

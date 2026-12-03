@@ -4,16 +4,20 @@ import android.app.Application
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
-import androidx.core.content.FileProvider
-import java.io.File
-import android.graphics.Bitmap
 import android.webkit.CookieManager
 import android.webkit.SafeBrowsingResponse
 import android.webkit.WebStorage
+import android.webkit.WebView
+import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.bansify.browser.R
+import com.bansify.browser.browser.PageTranslationState
+import com.bansify.browser.browser.PageTranslator
+import com.bansify.browser.browser.SupportedTranslationLanguage
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BansifyAccountProvider
 import com.bansify.browser.data.BansifyAccountState
@@ -25,24 +29,31 @@ import com.bansify.browser.data.BrowserRepository
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.ClosedTab
+import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.DemoBansifyAccountProvider
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.HistoryEntity
 import com.bansify.browser.data.JsDialogState
+import com.bansify.browser.data.PasswordCrypto
+import com.bansify.browser.data.PendingPasswordCapture
+import com.bansify.browser.data.ReadingListEntity
 import com.bansify.browser.data.ReadingModeContent
 import com.bansify.browser.data.SettingsSubScreen
+import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.SitePermissionStore
-import com.bansify.browser.updater.RemoteRelease
-import com.bansify.browser.updater.UpdateChecker
-import com.bansify.browser.updater.UpdateInstaller
-import com.bansify.browser.updater.UpdateState
-import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SnackbarEvent
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.TimeRange
+import com.bansify.browser.data.WebAppManifestInfo
+import android.util.Base64
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.URLEncoder
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -53,7 +64,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.net.URLEncoder
 
 class BrowserViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -105,6 +115,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         initialValue = emptyList()
     )
 
+    val credentials: StateFlow<List<CredentialEntity>> = repository.credentials.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = emptyList()
+    )
+
+    val readingList: StateFlow<List<ReadingListEntity>> = repository.readingList.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     private val initialTab = BrowserTab()
     private val _tabs = MutableStateFlow(listOf(initialTab))
     val tabs: StateFlow<List<BrowserTab>> = _tabs.asStateFlow()
@@ -141,11 +163,53 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val _showTranslateSheet = MutableStateFlow(false)
     val showTranslateSheet: StateFlow<Boolean> = _showTranslateSheet.asStateFlow()
 
+    private val _showQrScannerSheet = MutableStateFlow(false)
+    val showQrScannerSheet: StateFlow<Boolean> = _showQrScannerSheet.asStateFlow()
+
+    private val _translationStates = MutableStateFlow<Map<String, PageTranslationState>>(emptyMap())
+
+    val activeTabTranslationState: StateFlow<PageTranslationState> = combine(
+        _translationStates,
+        _activeTabId
+    ) { states, tabId ->
+        states[tabId] ?: PageTranslationState(tabId = tabId)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = PageTranslationState(tabId = initialTab.id)
+    )
+
     private val _readingModeContent = MutableStateFlow<ReadingModeContent?>(null)
     val readingModeContent: StateFlow<ReadingModeContent?> = _readingModeContent.asStateFlow()
 
     private val _editingBookmark = MutableStateFlow<BookmarkEntity?>(null)
     val editingBookmark: StateFlow<BookmarkEntity?> = _editingBookmark.asStateFlow()
+
+    private val _pendingPasswordCapture = MutableStateFlow<PendingPasswordCapture?>(null)
+    val pendingPasswordCapture: StateFlow<PendingPasswordCapture?> = _pendingPasswordCapture.asStateFlow()
+
+    private val _passwordFieldOrigins = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** Saved credentials matching the active tab's current origin when a password input is present. */
+    val activeTabFillableCredentials: StateFlow<List<CredentialEntity>> = combine(
+        _passwordFieldOrigins,
+        _activeTabId,
+        credentials
+    ) { originMap, tabId, allCreds ->
+        val origin = originMap[tabId].orEmpty()
+        if (origin.isBlank()) {
+            emptyList()
+        } else {
+            allCreds.filter { it.origin.equals(origin, ignoreCase = true) }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = emptyList()
+    )
+
+    private val _pendingHomeScreenShortcut = MutableStateFlow<WebAppManifestInfo?>(null)
+    val pendingHomeScreenShortcut: StateFlow<WebAppManifestInfo?> = _pendingHomeScreenShortcut.asStateFlow()
 
     private val _snackbarEvents = MutableSharedFlow<SnackbarEvent>(extraBufferCapacity = 8)
     val snackbarEvents = _snackbarEvents.asSharedFlow()
@@ -173,16 +237,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         sitePermissionStore.adBlockAllowlist.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     fun allowAdsForActiveTab() {
-        val host = runCatching { android.net.Uri.parse(activeTab.value.url).host }
+        val host = runCatching { Uri.parse(activeTab.value.url).host }
             .getOrNull()
             .orEmpty()
         if (host.isBlank()) {
-            showSnackbar("This page has no site to allow")
+            showSnackbar(getString(R.string.snackbar_no_site_to_allow))
             return
         }
         viewModelScope.launch {
             sitePermissionStore.allowAds(host)
-            showSnackbar("Ads allowed on $host")
+            showSnackbar(getString(R.string.snackbar_ads_allowed_fmt, host))
         }
     }
 
@@ -201,7 +265,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val safeBrowsingWarning: StateFlow<SafeBrowsingWarning?> = _safeBrowsingWarning.asStateFlow()
 
     private var groupCounter = 1
-    private val groupColors = listOf(
+    val groupColors = listOf(
         0xFF8AB4F8L,
         0xFFF28B82L,
         0xFFFDD663L,
@@ -223,6 +287,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         title = it.title,
                         isIncognito = false,
                         isDesktopSite = it.isDesktopSite,
+                        groupName = it.groupName,
+                        groupColor = it.groupColor,
                         isSecure = it.url.startsWith("https://", ignoreCase = true),
                         lastAccessedAt = it.lastAccessedAt
                     )
@@ -231,6 +297,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 _activeTabId.value = restored.last().id
             }
         }
+    }
+
+    private fun getString(resId: Int, vararg formatArgs: Any): String {
+        val app = getApplication<Application>()
+        return if (formatArgs.isEmpty()) app.getString(resId) else app.getString(resId, *formatArgs)
     }
 
     // --- Navigation & Tab Operations ---
@@ -262,7 +333,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         updateTab(tab.id) {
             it.copy(
                 url = resolved,
-                title = if (resolved == BrowserTab.NEW_TAB_URL) "New tab" else UrlUtils.extractDisplayHost(resolved),
+                title = if (resolved == BrowserTab.NEW_TAB_URL) getString(R.string.new_tab) else UrlUtils.extractDisplayHost(resolved),
                 isSecure = resolved.startsWith("https://", ignoreCase = true),
                 isLoading = resolved != BrowserTab.NEW_TAB_URL,
                 progress = if (resolved != BrowserTab.NEW_TAB_URL) 10 else 0,
@@ -272,6 +343,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _overlay.value = BrowserOverlay.None
         _findInPage.value = FindInPageState()
         _readingModeContent.value = null
+        clearTranslationState(tab.id)
         if (resolved != BrowserTab.NEW_TAB_URL) {
             _loadUrlCommands.tryEmit(tab.id to resolved)
         }
@@ -367,7 +439,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val popupTab = BrowserTab(
             id = tabId,
             url = BrowserTab.NEW_TAB_URL,
-            title = "New tab",
+            title = getString(R.string.new_tab),
             isIncognito = isIncognito,
             isSecure = true,
             isLoading = true,
@@ -400,15 +472,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (_pageError.value?.tabId == tabId) _pageError.value = null
         closeTab(tabId, allowUndo = false)
         showSnackbar(
-            message = if (didCrash) "This tab stopped responding and was closed" else "This tab ran out of memory and was closed"
+            message = if (didCrash) {
+                getString(R.string.snackbar_tab_crashed)
+            } else {
+                getString(R.string.snackbar_tab_out_of_memory)
+            }
         )
     }
 
     fun createNewTab(url: String = BrowserTab.NEW_TAB_URL, isIncognito: Boolean = false) {
         if (_tabs.value.size >= MAX_TABS) {
             showSnackbar(
-                message = "Tab limit reached ($MAX_TABS). Close a tab to open another.",
-                actionLabel = "Tabs",
+                message = getString(R.string.snackbar_tab_limit_reached_fmt, MAX_TABS),
+                actionLabel = getString(R.string.tabs),
                 onAction = { openOverlay(BrowserOverlay.TabSwitcher()) }
             )
             return
@@ -427,7 +503,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val newTab = BrowserTab(
             url = resolved,
             title = if (resolved == BrowserTab.NEW_TAB_URL) {
-                if (isIncognito) "New Incognito tab" else "New tab"
+                if (isIncognito) getString(R.string.new_incognito_tab) else getString(R.string.new_tab)
             } else {
                 UrlUtils.extractDisplayHost(resolved)
             },
@@ -450,21 +526,143 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun addActiveTabToNewGroup() {
         val tab = activeTab.value
+        val existingNames = _tabs.value.mapNotNull { it.groupName }.toSet()
+        var candidateLabel = getString(R.string.tab_group_name_fmt, groupCounter)
+        while (existingNames.contains(candidateLabel)) {
+            groupCounter++
+            candidateLabel = getString(R.string.tab_group_name_fmt, groupCounter)
+        }
         val color = groupColors[(groupCounter - 1) % groupColors.size]
-        val groupLabel = "Group $groupCounter"
         groupCounter++
         updateTab(tab.id) {
-            it.copy(groupName = groupLabel, groupColor = color)
+            it.copy(groupName = candidateLabel, groupColor = color)
         }
+        persistNormalTabs()
         showSnackbar(
-            message = "Added to $groupLabel",
-            actionLabel = "View tabs",
+            message = getString(R.string.snackbar_added_to_group_fmt, candidateLabel),
+            actionLabel = getString(R.string.action_view_tabs),
             onAction = { openOverlay(BrowserOverlay.TabSwitcher(showIncognito = tab.isIncognito)) }
         )
     }
 
+    fun assignTabToGroup(tabId: String, groupName: String, groupColor: Long? = null) {
+        val cleanName = groupName.trim()
+        if (cleanName.isBlank()) return
+        val resolvedColor = groupColor
+            ?: _tabs.value.firstOrNull { it.groupName == cleanName }?.groupColor
+            ?: groupColors[(groupCounter - 1) % groupColors.size]
+        updateTab(tabId) {
+            it.copy(groupName = cleanName, groupColor = resolvedColor)
+        }
+        persistNormalTabs()
+    }
+
+    fun createTabGroupWithTabs(tabIds: List<String>, groupName: String, groupColor: Long) {
+        val cleanName = groupName.trim()
+        if (cleanName.isBlank() || tabIds.isEmpty()) return
+        val targetSet = tabIds.toSet()
+        _tabs.update { list ->
+            list.map { tab ->
+                if (targetSet.contains(tab.id)) {
+                    tab.copy(groupName = cleanName, groupColor = groupColor)
+                } else {
+                    tab
+                }
+            }
+        }
+        persistNormalTabs()
+    }
+
+    fun renameTabGroup(oldName: String, newName: String, isIncognito: Boolean) {
+        val cleanNew = newName.trim()
+        if (cleanNew.isBlank() || cleanNew == oldName) return
+        _tabs.update { list ->
+            list.map { tab ->
+                if (tab.isIncognito == isIncognito && tab.groupName == oldName) {
+                    tab.copy(groupName = cleanNew)
+                } else {
+                    tab
+                }
+            }
+        }
+        persistNormalTabs()
+    }
+
+    fun recolorTabGroup(groupName: String, newColor: Long, isIncognito: Boolean) {
+        _tabs.update { list ->
+            list.map { tab ->
+                if (tab.isIncognito == isIncognito && tab.groupName == groupName) {
+                    tab.copy(groupColor = newColor)
+                } else {
+                    tab
+                }
+            }
+        }
+        persistNormalTabs()
+    }
+
     fun removeTabFromGroup(tabId: String) {
         updateTab(tabId) { it.copy(groupName = null, groupColor = null) }
+        persistNormalTabs()
+    }
+
+    fun ungroupAllInGroup(groupName: String, isIncognito: Boolean) {
+        _tabs.update { list ->
+            list.map { tab ->
+                if (tab.isIncognito == isIncognito && tab.groupName == groupName) {
+                    tab.copy(groupName = null, groupColor = null)
+                } else {
+                    tab
+                }
+            }
+        }
+        persistNormalTabs()
+    }
+
+    fun closeTabGroup(groupName: String, isIncognito: Boolean) {
+        val toClose = _tabs.value.filter { it.isIncognito == isIncognito && it.groupName == groupName }
+        if (toClose.isEmpty()) return
+        val closeIds = toClose.map { it.id }.toSet()
+        toClose.forEach { tab ->
+            if (!tab.isIncognito && !tab.isNewTab) {
+                _recentlyClosedTabs.update { list ->
+                    (listOf(ClosedTab(title = tab.title, url = tab.url)) + list).take(25)
+                }
+            }
+            clearTranslationState(tab.id)
+            _passwordFieldOrigins.update { it - tab.id }
+            _destroyedTabIds.tryEmit(tab.id)
+        }
+        val remaining = _tabs.value.filterNot { closeIds.contains(it.id) }
+        if (remaining.isEmpty()) {
+            val fresh = BrowserTab(isIncognito = false)
+            _tabs.value = listOf(fresh)
+            _activeTabId.value = fresh.id
+        } else {
+            _tabs.value = remaining
+            if (closeIds.contains(_activeTabId.value)) {
+                val sameMode = remaining.lastOrNull { it.isIncognito == isIncognito }
+                _activeTabId.value = (sameMode ?: remaining.last()).id
+            }
+        }
+        persistNormalTabs()
+    }
+
+    fun reorderTab(fromTabId: String, toTabId: String) {
+        if (fromTabId == toTabId) return
+        _tabs.update { current ->
+            val fromIndex = current.indexOfFirst { it.id == fromTabId }
+            val toIndex = current.indexOfFirst { it.id == toTabId }
+            if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex) {
+                current
+            } else {
+                val mutable = current.toMutableList()
+                val item = mutable.removeAt(fromIndex)
+                mutable.add(toIndex, item)
+                mutable
+            }
+        }
+        persistNormalTabs()
     }
 
     fun selectTab(tabId: String) {
@@ -489,6 +687,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
+        clearTranslationState(tabId)
         _destroyedTabIds.tryEmit(tabId)
 
         if (remaining.isEmpty()) {
@@ -505,8 +704,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
         if (allowUndo && !target.isNewTab && !target.isIncognito) {
             showSnackbar(
-                message = "Closed ${target.title.take(28)}",
-                actionLabel = "Undo",
+                message = getString(R.string.snackbar_closed_tab_fmt, target.title.take(28)),
+                actionLabel = getString(R.string.undo),
                 onAction = { createNewTab(url = target.url, isIncognito = false) }
             )
         }
@@ -522,6 +721,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     (listOf(ClosedTab(title = tab.title, url = tab.url)) + list).take(25)
                 }
             }
+            clearTranslationState(tab.id)
             _destroyedTabIds.tryEmit(tab.id)
         }
 
@@ -538,7 +738,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        showSnackbar(if (incognitoOnly) "Closed all Incognito tabs" else "Closed all tabs")
+        showSnackbar(
+            if (incognitoOnly) {
+                getString(R.string.snackbar_closed_all_incognito_tabs)
+            } else {
+                getString(R.string.snackbar_closed_all_tabs)
+            }
+        )
         persistNormalTabs()
     }
 
@@ -550,12 +756,217 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         return newValue
     }
 
-    // --- Translate & Reading Mode ---
+    // --- QR Code Scanner, Translate & Reading Mode ---
+
+    fun setQrScannerVisible(visible: Boolean) {
+        _showQrScannerSheet.value = visible
+    }
 
     fun setTranslateSheetVisible(visible: Boolean) {
         _showTranslateSheet.value = visible
     }
 
+    fun prepareTranslateSheet(webView: WebView?) {
+        val tab = activeTab.value
+        if (tab.isNewTab) return
+        _showTranslateSheet.value = true
+        if (webView == null || !settings.value.javascriptEnabled) return
+
+        updateTranslationState(tab.id) {
+            it.copy(isDetecting = true, errorMessage = null)
+        }
+        viewModelScope.launch {
+            val rawPayload = runCatching {
+                PageTranslator.evaluateJs(webView, PageTranslator.COLLECT_TEXT_NODES_JS)
+            }.getOrNull()
+            val extracted = PageTranslator.parseExtractedPayload(rawPayload)
+            val detected = PageTranslator.detectLanguageCode(extracted.sample, extracted.langAttr)
+            val defaultTarget = if (detected == "hi") "en" else "hi"
+            updateTranslationState(tab.id) { current ->
+                current.copy(
+                    detectedLanguageCode = detected,
+                    targetLanguageCode = if (current.isTranslated) current.targetLanguageCode else defaultTarget,
+                    isDetecting = false,
+                    totalCount = extracted.texts.size
+                )
+            }
+        }
+    }
+
+    fun selectTranslationTargetLanguage(targetCode: String) {
+        val tabId = activeTab.value.id
+        updateTranslationState(tabId) {
+            it.copy(targetLanguageCode = targetCode, errorMessage = null)
+        }
+    }
+
+    fun translateActivePageOnDevice(webView: WebView?, targetLangCode: String) {
+        val tab = activeTab.value
+        if (tab.isNewTab) return
+        if (!settings.value.javascriptEnabled) {
+            updateTranslationState(tab.id) {
+                it.copy(errorMessage = getString(R.string.translate_js_disabled_message))
+            }
+            return
+        }
+        if (webView == null) {
+            updateTranslationState(tab.id) {
+                it.copy(errorMessage = getString(R.string.translate_no_active_page_error))
+            }
+            return
+        }
+
+        val targetLang = SupportedTranslationLanguage.fromCode(targetLangCode)
+        if (targetLang != null && !targetLang.isOnDeviceModelSupported) {
+            updateTranslationState(tab.id) {
+                it.copy(
+                    targetLanguageCode = targetLangCode,
+                    errorMessage = getString(
+                        R.string.translate_model_unsupported_error_fmt,
+                        targetLang.englishName
+                    )
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            updateTranslationState(tab.id) {
+                it.copy(
+                    targetLanguageCode = targetLangCode,
+                    isDetecting = false,
+                    isDownloadingModel = true,
+                    isTranslating = false,
+                    errorMessage = null
+                )
+            }
+
+            val rawPayload = runCatching {
+                PageTranslator.evaluateJs(webView, PageTranslator.COLLECT_TEXT_NODES_JS)
+            }.getOrNull()
+            val extracted = PageTranslator.parseExtractedPayload(rawPayload)
+            if (extracted.texts.isEmpty()) {
+                updateTranslationState(tab.id) {
+                    it.copy(
+                        isDownloadingModel = false,
+                        isTranslating = false,
+                        errorMessage = getString(R.string.translate_no_text_found_error)
+                    )
+                }
+                return@launch
+            }
+
+            val detectedSource = PageTranslator.detectLanguageCode(extracted.sample, extracted.langAttr)
+            val sourceForModel = if (detectedSource.equals(targetLangCode, ignoreCase = true)) {
+                if (targetLangCode.equals("en", ignoreCase = true)) "hi" else "en"
+            } else {
+                detectedSource
+            }
+
+            val translator = PageTranslator.createTranslator(sourceForModel, targetLangCode)
+            if (translator == null) {
+                updateTranslationState(tab.id) {
+                    it.copy(
+                        isDownloadingModel = false,
+                        isTranslating = false,
+                        errorMessage = getString(
+                            R.string.translate_model_unsupported_error_fmt,
+                            targetLang?.englishName ?: targetLangCode
+                        )
+                    )
+                }
+                return@launch
+            }
+
+            try {
+                val downloadResult = runCatching {
+                    PageTranslator.downloadModelIfNeeded(translator)
+                }
+                if (downloadResult.isFailure) {
+                    updateTranslationState(tab.id) {
+                        it.copy(
+                            isDownloadingModel = false,
+                            isTranslating = false,
+                            errorMessage = getString(R.string.translate_model_download_failed)
+                        )
+                    }
+                    return@launch
+                }
+
+                val texts = extracted.texts
+                updateTranslationState(tab.id) {
+                    it.copy(
+                        detectedLanguageCode = detectedSource,
+                        isDownloadingModel = false,
+                        isTranslating = true,
+                        translatedCount = 0,
+                        totalCount = texts.size,
+                        errorMessage = null
+                    )
+                }
+
+                val batchSize = 20
+                var startIndex = 0
+                while (startIndex < texts.size) {
+                    val end = (startIndex + batchSize).coerceAtMost(texts.size)
+                    val slice = texts.subList(startIndex, end)
+                    val translatedBatch = slice.map { segment ->
+                        runCatching { PageTranslator.translateText(translator, segment) }
+                            .getOrDefault(segment)
+                    }
+                    val applyScript = PageTranslator.buildApplyTranslationsBatchJs(
+                        startIndex = startIndex,
+                        translatedBatch = translatedBatch
+                    )
+                    runCatching { PageTranslator.evaluateJs(webView, applyScript) }
+                    startIndex = end
+                    updateTranslationState(tab.id) {
+                        it.copy(translatedCount = startIndex)
+                    }
+                }
+
+                val targetDisplay = targetLang?.englishName ?: targetLangCode
+                updateTranslationState(tab.id) {
+                    it.copy(
+                        isTranslating = false,
+                        isTranslated = true,
+                        translatedCount = texts.size
+                    )
+                }
+                _showTranslateSheet.value = false
+                showSnackbar(
+                    message = getString(R.string.snackbar_page_translated_fmt, targetDisplay),
+                    actionLabel = getString(R.string.translate_show_original),
+                    onAction = { restoreOriginalPage(webView) }
+                )
+            } finally {
+                runCatching { translator.close() }
+            }
+        }
+    }
+
+    fun restoreOriginalPage(webView: WebView?) {
+        val tab = activeTab.value
+        if (webView == null) return
+        viewModelScope.launch {
+            runCatching {
+                PageTranslator.evaluateJs(webView, PageTranslator.RESTORE_ORIGINAL_JS)
+            }
+            updateTranslationState(tab.id) {
+                it.copy(
+                    isTranslated = false,
+                    isTranslating = false,
+                    isDownloadingModel = false,
+                    translatedCount = 0,
+                    errorMessage = null
+                )
+            }
+            _showTranslateSheet.value = false
+            showSnackbar(getString(R.string.snackbar_restored_original_page))
+        }
+    }
+
+    @Deprecated("Replaced by on-device ML Kit translation via translateActivePageOnDevice")
     fun translateActivePage(targetLangCode: String, targetLangName: String) {
         val tab = activeTab.value
         _showTranslateSheet.value = false
@@ -563,7 +974,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val encoded = URLEncoder.encode(tab.url, "UTF-8")
         val translateUrl = "https://translate.google.com/translate?sl=auto&tl=$targetLangCode&u=$encoded"
         openUrlInActiveTab(translateUrl)
-        showSnackbar("Translating page to $targetLangName")
+        showSnackbar(getString(R.string.snackbar_page_translated_fmt, targetLangName))
+    }
+
+    private fun updateTranslationState(
+        tabId: String,
+        transform: (PageTranslationState) -> PageTranslationState
+    ) {
+        _translationStates.update { map ->
+            val current = map[tabId] ?: PageTranslationState(tabId = tabId)
+            map + (tabId to transform(current))
+        }
+    }
+
+    private fun clearTranslationState(tabId: String) {
+        _translationStates.update { it - tabId }
     }
 
     fun showReadingMode(content: ReadingModeContent) {
@@ -577,6 +1002,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     // --- WebView Callback Handlers ---
 
     fun onWebPageStarted(tabId: String, url: String) {
+        clearTranslationState(tabId)
         updateTab(tabId) {
             it.copy(
                 url = url,
@@ -646,7 +1072,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         managerId: Long = -1L
     ) {
         viewModelScope.launch {
-            repository.insertDownload(
+            val rowId = repository.insertDownload(
                 DownloadEntity(
                     fileName = fileName,
                     url = url,
@@ -659,15 +1085,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
             if (managerId >= 0) {
+                // Immediately seed progress so the toolbar download chip appears within <1s
+                _downloadProgress.update { it + (rowId to 0.02f) }
                 showSnackbar(
-                    message = "Downloading $fileName",
-                    actionLabel = "View",
+                    message = getString(R.string.snackbar_downloading_fmt, fileName),
+                    actionLabel = getString(R.string.action_view),
                     onAction = { openOverlay(BrowserOverlay.Downloads) }
                 )
             } else {
+                triggerDownloadSavedChip()
                 showSnackbar(
-                    message = "Saved $fileName",
-                    actionLabel = "View",
+                    message = getString(R.string.snackbar_saved_fmt, fileName),
+                    actionLabel = getString(R.string.action_view),
                     onAction = { openOverlay(BrowserOverlay.Downloads) }
                 )
             }
@@ -679,110 +1108,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val _downloadProgress = MutableStateFlow<Map<Long, Float>>(emptyMap())
     val downloadProgress: StateFlow<Map<Long, Float>> = _downloadProgress.asStateFlow()
 
-    // --- Updates ------------------------------------------------------------
+    private val _downloadChipSavedVisible = MutableStateFlow(false)
+    val downloadChipSavedVisible: StateFlow<Boolean> = _downloadChipSavedVisible.asStateFlow()
+    private var savedChipDismissJob: Job? = null
 
-    private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
-    val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
-
-    /** APK waiting for the user to confirm the system install prompt. */
-    private var pendingUpdateApk: File? = null
-
-    private fun installedVersionName(): String = runCatching {
-        val app = getApplication<Application>()
-        app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
-    }.getOrDefault("")
-
-    fun checkForUpdates() {
-        if (_updateState.value is UpdateState.Checking) return
-        viewModelScope.launch {
-            _updateState.value = UpdateState.Checking
-            val current = installedVersionName()
-            UpdateChecker.latest(current)
-                .onSuccess { release ->
-                    _updateState.value = if (release == null) {
-                        UpdateState.UpToDate(current)
-                    } else {
-                        UpdateState.Available(
-                            release = release,
-                            fromPlay = UpdateInstaller.isInstalledFromPlay(getApplication())
-                        )
-                    }
-                }
-                .onFailure {
-                    _updateState.value = UpdateState.Failed("Could not reach the update server. Check your connection and try again.")
-                }
+    private fun triggerDownloadSavedChip() {
+        savedChipDismissJob?.cancel()
+        savedChipDismissJob = viewModelScope.launch {
+            _downloadChipSavedVisible.value = true
+            delay(3000)
+            _downloadChipSavedVisible.value = false
         }
-    }
-
-    fun downloadUpdate() {
-        val available = _updateState.value as? UpdateState.Available ?: return
-        if (available.fromPlay) {
-            openPlayListing()
-            return
-        }
-        viewModelScope.launch {
-            _updateState.value = UpdateState.Downloading(0f)
-            UpdateInstaller.download(getApplication(), available.release) { progress ->
-                _updateState.value = UpdateState.Downloading(progress)
-            }.onSuccess { apk ->
-                // A file that is not signed by our own key is deleted, never offered.
-                if (!UpdateInstaller.verifySignature(getApplication(), apk)) {
-                    apk.delete()
-                    _updateState.value = UpdateState.Failed(
-                        "The update file failed the signature check and was deleted."
-                    )
-                    return@onSuccess
-                }
-                val newCode = UpdateInstaller.apkVersionCode(getApplication(), apk)
-                val currentCode = runCatching {
-                    val app = getApplication<Application>()
-                    val info = app.packageManager.getPackageInfo(app.packageName, 0)
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                        info.longVersionCode
-                    } else {
-                        @Suppress("DEPRECATION")
-                        info.versionCode.toLong()
-                    }
-                }.getOrDefault(0L)
-                if (newCode <= currentCode) {
-                    apk.delete()
-                    _updateState.value = UpdateState.Failed("That build is not newer than the one installed.")
-                    return@onSuccess
-                }
-                pendingUpdateApk = apk
-                _updateState.value = UpdateState.ReadyToInstall
-            }.onFailure { error ->
-                _updateState.value = UpdateState.Failed(
-                    error.message ?: "The update could not be downloaded."
-                )
-            }
-        }
-    }
-
-    /** Returns true when the system installer was opened. */
-    fun installPendingUpdate(): Boolean {
-        val apk = pendingUpdateApk ?: return false
-        val app = getApplication<Application>()
-        if (!UpdateInstaller.canInstallPackages(app)) return false
-        return runCatching {
-            app.startActivity(UpdateInstaller.installIntent(app, apk))
-            true
-        }.getOrDefault(false)
-    }
-
-    fun openInstallPermissionSettings() {
-        val app = getApplication<Application>()
-        runCatching { app.startActivity(UpdateInstaller.unknownSourcesSettingsIntent(app)) }
-    }
-
-    fun openPlayListing() {
-        val app = getApplication<Application>()
-        runCatching { app.startActivity(UpdateInstaller.playListingIntent(app)) }
-            .onFailure { showSnackbar("Could not open Google Play") }
-    }
-
-    fun resetUpdateState() {
-        _updateState.value = UpdateState.Idle
     }
 
     private val downloadManager: DownloadManager?
@@ -790,14 +1126,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             .getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
 
     /**
-     * Polls DownloadManager while anything is downloading, so the Downloads screen shows a real
-     * percentage and a finished download flips to "Completed" on its own.
+     * Polls DownloadManager every 500ms while anything is downloading, so the toolbar download chip
+     * and the Downloads screen show live percentage and flip to "Saved" / "Completed" on finish.
      */
     private fun watchDownloads() {
         viewModelScope.launch {
             val finishedStatuses = mutableMapOf<Long, String>()
             while (true) {
-                kotlinx.coroutines.delay(1500)
+                delay(500)
                 val active = runCatching { repository.getActiveDownloads() }.getOrDefault(emptyList())
                 if (active.isEmpty()) {
                     if (_downloadProgress.value.isNotEmpty()) _downloadProgress.value = emptyMap()
@@ -818,12 +1154,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                             val statusCode = cursor.getInt(
                                 cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
                             )
-                            progress[row.id] =
-                                if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
                             when (statusCode) {
                                 DownloadManager.STATUS_SUCCESSFUL -> {
                                     if (finishedStatuses[row.id] != "Completed") {
                                         finishedStatuses[row.id] = "Completed"
+                                        triggerDownloadSavedChip()
                                         viewModelScope.launch {
                                             repository.updateDownloadStatus(
                                                 row.id,
@@ -831,7 +1166,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                                                 if (total > 0) total else done,
                                                 row.localPath
                                             )
-                                            showSnackbar("Downloaded ${row.fileName}")
+                                            showSnackbar(getString(R.string.snackbar_downloaded_fmt, row.fileName))
                                         }
                                     }
                                 }
@@ -840,9 +1175,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                                         finishedStatuses[row.id] = "Failed"
                                         viewModelScope.launch {
                                             repository.updateDownloadStatus(row.id, "Failed", done, row.localPath)
-                                            showSnackbar("Download failed: ${row.fileName}")
+                                            showSnackbar(getString(R.string.snackbar_download_failed_fmt, row.fileName))
                                         }
                                     }
+                                }
+                                else -> {
+                                    progress[row.id] =
+                                        if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0.05f
                                 }
                             }
                         }
@@ -859,7 +1198,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             if (row.managerId >= 0) runCatching { downloadManager?.remove(row.managerId) }
             repository.deleteDownload(id)
             _downloadProgress.update { it - id }
-            showSnackbar("Download cancelled")
+            showSnackbar(getString(R.string.snackbar_download_cancelled))
         }
     }
 
@@ -872,7 +1211,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     DownloadManager.Request(Uri.parse(row.url)).apply {
                         setMimeType(row.mimeType)
                         setTitle(row.fileName)
-                        setDescription("Downloading with Bansify Browser")
+                        setDescription(getString(R.string.download_manager_description))
                         setNotificationVisibility(
                             DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
                         )
@@ -884,11 +1223,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 )
             }.getOrNull()
             if (newId == null) {
-                showSnackbar("Could not restart this download")
+                showSnackbar(getString(R.string.snackbar_download_restart_failed))
                 return@launch
             }
             repository.updateDownloadManagerId(id, newId, "Downloading")
-            showSnackbar("Retrying ${row.fileName}")
+            _downloadProgress.update { it + (id to 0.02f) }
+            showSnackbar(getString(R.string.snackbar_retrying_fmt, row.fileName))
         }
     }
 
@@ -897,7 +1237,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val row = repository.getDownloadById(id) ?: return@launch
             val file = File(row.localPath)
             if (row.localPath.isBlank() || !file.exists()) {
-                showSnackbar("This file is no longer on the device")
+                showSnackbar(getString(R.string.snackbar_file_missing))
                 return@launch
             }
             val app = getApplication<Application>()
@@ -905,7 +1245,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
             }.getOrNull()
             if (uri == null) {
-                showSnackbar("Cannot open this file")
+                showSnackbar(getString(R.string.snackbar_cannot_open_file))
                 return@launch
             }
             val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -913,7 +1253,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             runCatching { app.startActivity(intent) }
-                .onFailure { showSnackbar("No app can open this file") }
+                .onFailure { showSnackbar(getString(R.string.snackbar_no_app_for_file)) }
         }
     }
 
@@ -944,9 +1284,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
             runCatching {
                 app.startActivity(
-                    Intent.createChooser(intent, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    Intent.createChooser(intent, getString(R.string.share))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
-            }.onFailure { showSnackbar("Nothing to share with") }
+            }.onFailure { showSnackbar(getString(R.string.snackbar_nothing_to_share)) }
         }
     }
 
@@ -1017,13 +1358,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val existing = repository.getBookmarkByUrl(tab.url)
             if (existing != null) {
                 repository.deleteBookmark(existing.id)
-                showSnackbar("Bookmark removed")
+                showSnackbar(getString(R.string.snackbar_bookmark_removed))
             } else {
                 val id = repository.addBookmark(tab.title, tab.url)
                 val inserted = BookmarkEntity(id = id, title = tab.title, url = tab.url)
                 showSnackbar(
-                    message = "Bookmarked",
-                    actionLabel = "Edit",
+                    message = getString(R.string.snackbar_bookmarked),
+                    actionLabel = getString(R.string.edit),
                     onAction = { _editingBookmark.value = inserted }
                 )
             }
@@ -1038,10 +1379,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             if (id == 0L) {
                 repository.addBookmark(title, url, folder)
-                showSnackbar("Bookmark added")
+                showSnackbar(getString(R.string.snackbar_bookmark_added))
             } else {
                 repository.updateBookmark(BookmarkEntity(id = id, title = title, url = url, folder = folder))
-                showSnackbar("Bookmark updated")
+                showSnackbar(getString(R.string.snackbar_bookmark_updated))
             }
             _editingBookmark.value = null
         }
@@ -1050,7 +1391,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun deleteBookmark(id: Long) {
         viewModelScope.launch {
             repository.deleteBookmark(id)
-            showSnackbar("Bookmark deleted")
+            showSnackbar(getString(R.string.snackbar_bookmark_deleted))
         }
     }
 
@@ -1065,7 +1406,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun deleteDownload(id: Long) {
         viewModelScope.launch {
             repository.deleteDownload(id)
-            showSnackbar("Download removed")
+            showSnackbar(getString(R.string.snackbar_download_removed))
         }
     }
 
@@ -1077,21 +1418,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 url = normalized,
                 accentColor = UrlUtils.colorForDomain(normalized)
             )
-            showSnackbar("Shortcut added")
+            showSnackbar(getString(R.string.snackbar_shortcut_added))
         }
     }
 
     fun updateShortcut(shortcut: ShortcutEntity) {
         viewModelScope.launch {
             repository.updateShortcut(shortcut)
-            showSnackbar("Shortcut updated")
+            showSnackbar(getString(R.string.snackbar_shortcut_updated))
         }
     }
 
     fun deleteShortcut(id: Long) {
         viewModelScope.launch {
             repository.deleteShortcut(id)
-            showSnackbar("Shortcut removed")
+            showSnackbar(getString(R.string.snackbar_shortcut_removed))
         }
     }
 
@@ -1143,7 +1484,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 closeAllTabs(incognitoOnly = false)
             }
             _overlay.value = BrowserOverlay.None
-            showSnackbar("Cleared Bansify browsing data")
+            showSnackbar(getString(R.string.snackbar_cleared_browsing_data))
         }
     }
 
@@ -1153,7 +1494,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         WebStorage.getInstance().deleteAllData()
         onClearWebViewCache()
         _showPageInfoSheet.value = false
-        showSnackbar("Cookies and site data cleared")
+        showSnackbar(getString(R.string.snackbar_cookies_site_data_cleared))
     }
 
     // --- Bansify Account & Sync ---
@@ -1161,21 +1502,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun signInBansifyAccount(displayName: String, email: String, avatarColorHex: Long = 0xFF1A73E8L) {
         viewModelScope.launch {
             accountProvider.signIn(displayName, email, avatarColorHex)
-            showSnackbar("Signed in to Bansify Account (Demo)")
+            showSnackbar(getString(R.string.snackbar_signed_in_account))
         }
     }
 
     fun updateBansifyProfile(displayName: String, email: String, avatarColorHex: Long) {
         viewModelScope.launch {
             accountProvider.updateProfile(displayName, email, avatarColorHex)
-            showSnackbar("Bansify profile updated")
+            showSnackbar(getString(R.string.snackbar_profile_updated))
         }
     }
 
     fun signOutBansifyAccount() {
         viewModelScope.launch {
             accountProvider.signOut()
-            showSnackbar("Signed out of Bansify Account")
+            showSnackbar(getString(R.string.snackbar_signed_out_account))
         }
     }
 
@@ -1192,11 +1533,258 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             try {
                 accountProvider.performSync()
                 val activeCount = accountState.value.activeSyncCategoriesCount
-                showSnackbar("Bansify sync complete ($activeCount categories synced)")
+                showSnackbar(getString(R.string.snackbar_sync_complete_fmt, activeCount))
             } finally {
                 _isSyncing.value = false
             }
         }
+    }
+
+    // --- Local Password Manager (AES-GCM Keystore) ---
+
+    fun onPasswordFieldDetected(tabId: String, origin: String, hasPasswordField: Boolean) {
+        _passwordFieldOrigins.update { current ->
+            if (hasPasswordField && origin.isNotBlank()) {
+                current + (tabId to origin)
+            } else {
+                current - tabId
+            }
+        }
+    }
+
+    fun onPasswordCaptureSubmitted(
+        tabId: String,
+        origin: String,
+        username: String,
+        plainPassword: String
+    ) {
+        if (!settings.value.saveFormDataEnabled) return
+        val tab = _tabs.value.firstOrNull { it.id == tabId }
+        if (tab?.isIncognito == true) return
+        val cleanOrigin = PasswordCrypto.extractOrigin(origin)
+        if (cleanOrigin.isBlank() || plainPassword.isBlank()) return
+
+        viewModelScope.launch {
+            val existing = repository.getCredentialByOriginAndUsername(cleanOrigin, username)
+            if (existing != null) {
+                val existingPlain = PasswordCrypto.decrypt(existing.passwordCipher, existing.iv)
+                if (existingPlain == plainPassword) {
+                    // Already stored with identical password; do not prompt again.
+                    return@launch
+                }
+            }
+            _pendingPasswordCapture.value = PendingPasswordCapture(
+                origin = cleanOrigin,
+                username = username,
+                plainPassword = plainPassword,
+                existingCredentialId = existing?.id
+            )
+        }
+    }
+
+    fun confirmSavePendingPassword(
+        editedUsername: String,
+        editedPassword: String? = null
+    ) {
+        val pending = _pendingPasswordCapture.value ?: return
+        _pendingPasswordCapture.value = null
+        val finalUsername = editedUsername.trim()
+        val finalPassword = editedPassword?.takeIf { it.isNotBlank() } ?: pending.plainPassword
+        viewModelScope.launch {
+            val encrypted = PasswordCrypto.encrypt(finalPassword)
+            val existing = if (pending.existingCredentialId != null) {
+                credentials.value.firstOrNull { it.id == pending.existingCredentialId }
+            } else {
+                repository.getCredentialByOriginAndUsername(pending.origin, finalUsername)
+            }
+            if (existing != null) {
+                repository.updateCredential(
+                    existing.copy(
+                        username = finalUsername,
+                        passwordCipher = encrypted.cipherBase64,
+                        iv = encrypted.ivBase64,
+                        createdAt = System.currentTimeMillis()
+                    )
+                )
+                showSnackbar(getString(R.string.snackbar_password_updated))
+            } else {
+                repository.insertCredential(
+                    CredentialEntity(
+                        origin = pending.origin,
+                        username = finalUsername,
+                        passwordCipher = encrypted.cipherBase64,
+                        iv = encrypted.ivBase64
+                    )
+                )
+                showSnackbar(getString(R.string.snackbar_password_saved))
+            }
+        }
+    }
+
+    fun dismissPendingPasswordCapture() {
+        _pendingPasswordCapture.value = null
+    }
+
+    fun saveManualCredential(id: Long, origin: String, username: String, plainPassword: String) {
+        val cleanOrigin = PasswordCrypto.extractOrigin(
+            if (origin.startsWith("http://", ignoreCase = true) ||
+                origin.startsWith("https://", ignoreCase = true)
+            ) {
+                origin
+            } else {
+                "https://$origin"
+            }
+        )
+        if (cleanOrigin.isBlank() || plainPassword.isBlank()) return
+        viewModelScope.launch {
+            val encrypted = PasswordCrypto.encrypt(plainPassword)
+            if (id == 0L) {
+                val existing = repository.getCredentialByOriginAndUsername(cleanOrigin, username.trim())
+                if (existing != null) {
+                    repository.updateCredential(
+                        existing.copy(
+                            passwordCipher = encrypted.cipherBase64,
+                            iv = encrypted.ivBase64,
+                            createdAt = System.currentTimeMillis()
+                        )
+                    )
+                } else {
+                    repository.insertCredential(
+                        CredentialEntity(
+                            origin = cleanOrigin,
+                            username = username.trim(),
+                            passwordCipher = encrypted.cipherBase64,
+                            iv = encrypted.ivBase64
+                        )
+                    )
+                }
+                showSnackbar(getString(R.string.snackbar_password_saved))
+            } else {
+                repository.updateCredential(
+                    CredentialEntity(
+                        id = id,
+                        origin = cleanOrigin,
+                        username = username.trim(),
+                        passwordCipher = encrypted.cipherBase64,
+                        iv = encrypted.ivBase64,
+                        createdAt = System.currentTimeMillis()
+                    )
+                )
+                showSnackbar(getString(R.string.snackbar_password_updated))
+            }
+        }
+    }
+
+    fun deleteCredential(id: Long) {
+        viewModelScope.launch {
+            repository.deleteCredential(id)
+            showSnackbar(getString(R.string.snackbar_password_deleted))
+        }
+    }
+
+    fun deleteAllCredentials() {
+        viewModelScope.launch {
+            repository.deleteAllCredentials()
+            showSnackbar(getString(R.string.snackbar_all_passwords_deleted))
+        }
+    }
+
+    // --- Reading List (Offline-Capable) ---
+
+    fun addActiveTabToReadingList(extractedTitle: String, paragraphs: List<String>) {
+        val tab = activeTab.value
+        if (tab.isNewTab) return
+        val resolvedTitle = extractedTitle.trim().ifBlank { tab.title.ifBlank { tab.url } }
+        val domain = UrlUtils.extractShortDomain(tab.url).ifBlank { tab.url }
+        val articleText = paragraphs.joinToString("\n\n")
+        val thumbBase64 = encodeThumbnailBase64(tab.thumbnail ?: tab.favicon)
+
+        viewModelScope.launch {
+            val existing = repository.getReadingListByUrl(tab.url)
+            if (existing != null) {
+                repository.updateReadingListItem(
+                    existing.copy(
+                        title = resolvedTitle,
+                        domain = domain,
+                        articleText = articleText.ifBlank { existing.articleText },
+                        thumbnailBase64 = thumbBase64.ifBlank { existing.thumbnailBase64 },
+                        savedAt = System.currentTimeMillis()
+                    )
+                )
+            } else {
+                repository.insertReadingListItem(
+                    ReadingListEntity(
+                        title = resolvedTitle,
+                        url = tab.url,
+                        domain = domain,
+                        articleText = articleText,
+                        thumbnailBase64 = thumbBase64,
+                        isRead = false
+                    )
+                )
+            }
+            showSnackbar(
+                message = getString(R.string.snackbar_added_to_reading_list),
+                actionLabel = getString(R.string.action_view),
+                onAction = { openOverlay(BrowserOverlay.ReadingList) }
+            )
+        }
+    }
+
+    fun openReadingListItemOffline(item: ReadingListEntity) {
+        viewModelScope.launch {
+            if (!item.isRead) {
+                repository.setReadingListItemRead(item.id, true)
+            }
+        }
+        _overlay.value = BrowserOverlay.None
+        val paragraphs = item.articleText
+            .split("\n\n")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+        if (paragraphs.isNotEmpty()) {
+            _readingModeContent.value = ReadingModeContent(
+                title = item.title,
+                domain = item.domain,
+                url = item.url,
+                paragraphs = paragraphs
+            )
+        } else {
+            openUrlInActiveTab(item.url)
+        }
+    }
+
+    fun toggleReadingListItemRead(item: ReadingListEntity) {
+        viewModelScope.launch {
+            repository.setReadingListItemRead(item.id, !item.isRead)
+        }
+    }
+
+    fun deleteReadingListItem(id: Long) {
+        viewModelScope.launch {
+            repository.deleteReadingListItem(id)
+            showSnackbar(getString(R.string.snackbar_removed_from_reading_list))
+        }
+    }
+
+    private fun encodeThumbnailBase64(bitmap: Bitmap?): String {
+        if (bitmap == null) return ""
+        return runCatching {
+            val scaled = Bitmap.createScaledBitmap(bitmap, 96, 96, true)
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 70, out)
+            Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        }.getOrDefault("")
+    }
+
+    // --- Add to Home Screen (Honest PWA-Lite) ---
+
+    fun showAddToHomeScreenSheet(info: WebAppManifestInfo) {
+        _pendingHomeScreenShortcut.value = info
+    }
+
+    fun dismissAddToHomeScreenSheet() {
+        _pendingHomeScreenShortcut.value = null
     }
 
     private fun updateTab(tabId: String, transform: (BrowserTab) -> BrowserTab) {
@@ -1235,13 +1823,4 @@ data class SafeBrowsingWarning(
     val url: String,
     val threatType: Int,
     val response: SafeBrowsingResponse
-) {
-    val label: String
-        get() = when (threatType) {
-            2 -> "Phishing page"
-            3 -> "Page hosting unwanted software"
-            4 -> "Page with harmful software"
-            5 -> "Unwanted software"
-            else -> "Dangerous page"
-        }
-}
+)

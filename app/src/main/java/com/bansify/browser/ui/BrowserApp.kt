@@ -26,24 +26,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,24 +54,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import com.bansify.browser.data.SitePermission
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bansify.browser.MainActivity
 import com.bansify.browser.R
+import com.bansify.browser.browser.AdBlocker
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.browser.WebViewPool
-import com.bansify.browser.browser.AdBlocker
-import com.bansify.browser.ui.components.SafeBrowsingDialog
-import com.bansify.browser.ui.components.SitePermissionDialog
-import com.bansify.browser.viewmodel.PageError
 import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserOverlay
@@ -79,25 +77,38 @@ import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.JsDialogState
 import com.bansify.browser.data.ReadingModeContent
 import com.bansify.browser.data.SettingsSubScreen
+import com.bansify.browser.data.SitePermission
+import com.bansify.browser.ui.components.AddToHomeScreenDialog
 import com.bansify.browser.ui.components.BookmarkEditDialog
+import com.bansify.browser.ui.components.ChromeMenuPanel
 import com.bansify.browser.ui.components.ChromeOverflowMenu
 import com.bansify.browser.ui.components.ChromeToolbar
 import com.bansify.browser.ui.components.PageInfoBottomSheet
+import com.bansify.browser.ui.components.PasswordFillSuggestionBar
+import com.bansify.browser.ui.components.QrAction
+import com.bansify.browser.ui.components.QrScannerBottomSheet
 import com.bansify.browser.ui.components.ReadingModeOverlay
+import com.bansify.browser.ui.components.SafeBrowsingDialog
+import com.bansify.browser.ui.components.SavePasswordBottomSheet
+import com.bansify.browser.ui.components.SitePermissionDialog
+import com.bansify.browser.ui.components.TabletTabStrip
+import com.bansify.browser.ui.components.ToolbarDownloadChipState
 import com.bansify.browser.ui.components.TranslatePageBottomSheet
 import com.bansify.browser.ui.components.WebViewJsDialog
 import com.bansify.browser.ui.screens.BookmarksScreen
+import com.bansify.browser.ui.screens.ChromeHomeScreen
 import com.bansify.browser.ui.screens.DeleteBrowsingDataScreen
 import com.bansify.browser.ui.screens.DownloadsScreen
 import com.bansify.browser.ui.screens.HistoryScreen
-import com.bansify.browser.ui.screens.NewTabScreen
 import com.bansify.browser.ui.screens.OmniboxOverlay
+import com.bansify.browser.ui.screens.ReadingListScreen
 import com.bansify.browser.ui.screens.RecentTabsScreen
 import com.bansify.browser.ui.screens.SettingsScreen
 import com.bansify.browser.ui.screens.TabSwitcherScreen
 import com.bansify.browser.ui.theme.BansifyBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.viewmodel.BrowserViewModel
+import com.bansify.browser.viewmodel.PageError
 import java.util.Locale
 
 @Composable
@@ -112,8 +123,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val safeBrowsingWarning by viewModel.safeBrowsingWarning.collectAsStateWithLifecycle()
     val sitePermissionDecisions by viewModel.sitePermissionDecisions.collectAsStateWithLifecycle()
     val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
+    val downloadChipSavedVisible by viewModel.downloadChipSavedVisible.collectAsStateWithLifecycle()
     val adBlockAllowlist by viewModel.adBlockAllowlist.collectAsStateWithLifecycle()
-    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
@@ -125,8 +136,16 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val jsDialog by viewModel.jsDialog.collectAsStateWithLifecycle()
     val showPageInfo by viewModel.showPageInfoSheet.collectAsStateWithLifecycle()
     val showTranslate by viewModel.showTranslateSheet.collectAsStateWithLifecycle()
+    val showQrScanner by viewModel.showQrScannerSheet.collectAsStateWithLifecycle()
+    val translationState by viewModel.activeTabTranslationState.collectAsStateWithLifecycle()
     val readingMode by viewModel.readingModeContent.collectAsStateWithLifecycle()
     val editingBookmark by viewModel.editingBookmark.collectAsStateWithLifecycle()
+    val credentials by viewModel.credentials.collectAsStateWithLifecycle()
+    val readingList by viewModel.readingList.collectAsStateWithLifecycle()
+    val pendingPasswordCapture by viewModel.pendingPasswordCapture.collectAsStateWithLifecycle()
+    val activeTabFillableCredentials by viewModel.activeTabFillableCredentials.collectAsStateWithLifecycle()
+    val pendingHomeScreenShortcut by viewModel.pendingHomeScreenShortcut.collectAsStateWithLifecycle()
+    var dismissedFillTabId by remember { mutableStateOf<String?>(null) }
 
     var overflowMenuExpanded by remember { mutableStateOf(false) }
     var customFullscreenView by remember { mutableStateOf<View?>(null) }
@@ -168,12 +187,15 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to search with ${settings.searchEngine.displayName}")
+            putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                context.getString(R.string.voice_search_prompt_fmt, settings.searchEngine.displayName)
+            )
         }
         try {
             voiceSearchLauncher.launch(intent)
         } catch (_: ActivityNotFoundException) {
-            viewModel.showSnackbar("Voice search is not available on this device")
+            viewModel.showSnackbar(context.getString(R.string.snackbar_voice_search_unavailable))
         }
     }
 
@@ -275,7 +297,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 override fun onSitePermissionRequest(
                     tabId: String,
                     origin: String,
-                    permission: com.bansify.browser.data.SitePermission,
+                    permission: SitePermission,
                     onResult: (Boolean) -> Unit
                 ) {
                     viewModel.onSitePermissionRequest(tabId, origin, permission, onResult)
@@ -292,6 +314,23 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
                 override fun onExternalUrlError(message: String) {
                     viewModel.showSnackbar(message)
+                }
+
+                override fun onPasswordCaptureSubmitted(
+                    tabId: String,
+                    origin: String,
+                    username: String,
+                    password: String
+                ) {
+                    viewModel.onPasswordCaptureSubmitted(tabId, origin, username, password)
+                }
+
+                override fun onPasswordFieldDetected(
+                    tabId: String,
+                    origin: String,
+                    hasPasswordField: Boolean
+                ) {
+                    viewModel.onPasswordFieldDetected(tabId, origin, hasPasswordField)
                 }
             }
         )
@@ -376,39 +415,67 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         tabs.count { it.isIncognito == activeTab.isIncognito }
     }
 
+    val downloadChipState: ToolbarDownloadChipState = remember(downloadProgress, downloadChipSavedVisible) {
+        when {
+            downloadProgress.isNotEmpty() -> {
+                val avg = downloadProgress.values.average().toFloat().coerceIn(0f, 1f)
+                ToolbarDownloadChipState.Active(
+                    progress = avg,
+                    activeCount = downloadProgress.size
+                )
+            }
+            downloadChipSavedVisible -> ToolbarDownloadChipState.Saved
+            else -> ToolbarDownloadChipState.Hidden
+        }
+    }
+
     fun shareText(title: String, text: String) {
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, title)
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        context.startActivity(Intent.createChooser(sendIntent, "Share via"))
+        context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.share_via)))
     }
 
     fun copyToClipboard(text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("URL", text))
-        viewModel.showSnackbar("Link copied")
+        viewModel.showSnackbar(context.getString(R.string.snackbar_link_copied))
     }
 
     fun pinCurrentPageToHomeScreen() {
         if (activeTab.isNewTab) return
+        webViewPool.inspectWebAppManifest(activeTab) { manifestInfo ->
+            viewModel.showAddToHomeScreenSheet(manifestInfo)
+        }
+    }
+
+    fun createLauncherShortcut(label: String, startUrl: String) {
         if (ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
             val shortcutIntent = Intent(context, MainActivity::class.java).apply {
                 action = Intent.ACTION_VIEW
-                data = Uri.parse(activeTab.url)
+                data = Uri.parse(startUrl)
             }
             val icon = activeTab.favicon?.let { IconCompat.createWithBitmap(it) }
                 ?: IconCompat.createWithResource(context, R.mipmap.ic_launcher)
-            val shortcutInfo = ShortcutInfoCompat.Builder(context, "bansify_${activeTab.url.hashCode()}")
-                .setShortLabel(activeTab.title.ifBlank { UrlUtils.extractDisplayHost(activeTab.url) }.take(24))
+            val shortcutInfo = ShortcutInfoCompat.Builder(context, "bansify_${startUrl.hashCode()}")
+                .setShortLabel(label.take(24))
+                .setLongLabel(label.take(30))
                 .setIcon(icon)
                 .setIntent(shortcutIntent)
                 .build()
             ShortcutManagerCompat.requestPinShortcut(context, shortcutInfo, null)
-            viewModel.showSnackbar("Shortcut requested for Home screen")
+            viewModel.showSnackbar(context.getString(R.string.snackbar_shortcut_requested))
         } else {
-            viewModel.showSnackbar("Home screen shortcuts are not supported by this launcher")
+            viewModel.showSnackbar(context.getString(R.string.snackbar_shortcuts_unsupported))
+        }
+    }
+
+    fun addCurrentPageToReadingList() {
+        if (activeTab.isNewTab) return
+        webViewPool.extractReadableArticle(activeTab.id) { extractedTitle, paragraphs ->
+            viewModel.addActiveTabToReadingList(extractedTitle, paragraphs)
         }
     }
 
@@ -451,10 +518,12 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         (overlay == BrowserOverlay.None || overlay is BrowserOverlay.Omnibox)
 
     val isBottomAddressBar = settings.addressBarPosition == AddressBarPosition.BOTTOM && !activeTab.isNewTab
+    val isTabletLayout = LocalConfiguration.current.screenWidthDp >= 600
 
     BansifyBrowserTheme(
         themeMode = settings.themeMode,
-        isIncognito = useIncognitoTheme
+        isIncognito = useIncognitoTheme,
+        useDynamicColor = settings.useDynamicColor
     ) {
         val isDarkNow = LocalIsDarkBrowserTheme.current
 
@@ -467,6 +536,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 isBookmarked = isBookmarked,
                 findInPage = findInPage,
                 isBottomPlacement = isBottomAddressBar,
+                isTabletTabStripVisible = isTabletLayout,
                 overflowMenuExpanded = overflowMenuExpanded,
                 onOverflowMenuChange = { overflowMenuExpanded = it },
                 onHomeClick = { viewModel.navigateHome() },
@@ -474,6 +544,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BANSIFY_ACCOUNT))
                 },
                 onOmniboxClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },
+                onVoiceSearchClick = { launchVoiceSearch() },
+                onQrScannerClick = { viewModel.setQrScannerVisible(true) },
+                downloadChipState = downloadChipState,
+                onDownloadChipClick = { viewModel.openOverlay(BrowserOverlay.Downloads) },
                 onPageInfoClick = { viewModel.setPageInfoVisible(true) },
                 onTabSwitcherClick = {
                     if (!activeTab.isNewTab) {
@@ -501,8 +575,27 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             )
         }
 
+        val tabletStripComposable: @Composable () -> Unit = {
+            TabletTabStrip(
+                tabs = tabs,
+                activeTab = activeTab,
+                onSelectTab = { tabId -> viewModel.selectTab(tabId) },
+                onCloseTab = { tabId -> viewModel.closeTab(tabId) },
+                onNewTabClick = { viewModel.createNewTab(isIncognito = activeTab.isIncognito) },
+                onReorderTab = { fromTabId, toTabId -> viewModel.reorderTab(fromTabId, toTabId) },
+                onOpenTabGroupsGrid = {
+                    if (!activeTab.isNewTab) {
+                        webViewPool.captureThumbnail(activeTab.id)
+                    }
+                    viewModel.openOverlay(BrowserOverlay.TabSwitcher(showIncognito = activeTab.isIncognito))
+                }
+            )
+        }
+
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
+                contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+                containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = {
                     SnackbarHost(
                         hostState = snackbarHostState,
@@ -510,77 +603,119 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     )
                 },
                 topBar = {
-                    if (!isBottomAddressBar) toolbarComposable()
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (isTabletLayout) {
+                            tabletStripComposable()
+                        }
+                        if (!isBottomAddressBar) {
+                            toolbarComposable()
+                        }
+                    }
                 },
                 bottomBar = {
                     if (isBottomAddressBar) toolbarComposable()
                 }
             ) { innerPadding ->
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
-                        .then(if (isBottomAddressBar) Modifier.statusBarsPadding() else Modifier)
+                        .then(
+                            if (isBottomAddressBar) {
+                                if (!isTabletLayout) Modifier.statusBarsPadding() else Modifier
+                            } else {
+                                Modifier.navigationBarsPadding()
+                            }
+                        )
                         .imePadding()
                 ) {
-                    if (activeTab.isNewTab) {
-                        NewTabScreen(
-                            isIncognito = activeTab.isIncognito,
-                            settings = settings,
-                            shortcuts = shortcuts,
-                            recentBookmarks = bookmarks,
-                            recentHistory = history,
-                            onSearchClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },
-                            onVoiceSearchClick = { launchVoiceSearch() },
-                            onNewTabClick = { viewModel.createNewTab(isIncognito = false) },
-                            onNewIncognitoTabClick = { viewModel.createNewTab(isIncognito = true) },
-                            onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) },
-                            onAddShortcut = { title, url -> viewModel.addShortcut(title, url) },
-                            onUpdateShortcut = { shortcut -> viewModel.updateShortcut(shortcut) },
-                            onDeleteShortcut = { id -> viewModel.deleteShortcut(id) },
-                            onToggleIncognitoBlockThirdParty = { block ->
-                                viewModel.toggleIncognitoBlockThirdPartyCookies(block)
+                    if (!activeTab.isNewTab &&
+                        !activeTab.isIncognito &&
+                        activeTabFillableCredentials.isNotEmpty() &&
+                        dismissedFillTabId != activeTab.id
+                    ) {
+                        PasswordFillSuggestionBar(
+                            credentials = activeTabFillableCredentials,
+                            onSelectCredential = { username, plainPassword ->
+                                webViewPool.fillCredentialInTab(activeTab.id, username, plainPassword)
+                                dismissedFillTabId = activeTab.id
                             },
-                            onOpenBookmarks = { viewModel.openOverlay(BrowserOverlay.Bookmarks) },
-                            onOpenHistory = { viewModel.openOverlay(BrowserOverlay.History) }
-                        )
-                    } else {
-                        AndroidView(
-                            factory = { ctx ->
-                                FrameLayout(ctx).apply {
-                                    layoutParams = ViewGroup.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.MATCH_PARENT
-                                    )
-                                }
-                            },
-                            update = { container ->
-                                val targetWebView = webViewPool.getOrCreateWebView(activeTab, settings)
-                                if (container.childCount != 1 || container.getChildAt(0) !== targetWebView) {
-                                    container.removeAllViews()
-                                    (targetWebView.parent as? ViewGroup)?.removeView(targetWebView)
-                                    container.addView(targetWebView)
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .then(if (!isBottomAddressBar) Modifier.navigationBarsPadding() else Modifier)
+                            onDismiss = {
+                                dismissedFillTabId = activeTab.id
+                            }
                         )
                     }
 
-                    val currentError = pageError
-                    if (currentError != null && currentError.tabId == activeTab.id) {
-                        PageErrorOverlay(
-                            error = currentError,
-                            onRetry = {
-                                viewModel.dismissPageError()
-                                webViewPool.reload(currentError.tabId)
-                            },
-                            onClose = {
-                                viewModel.dismissPageError()
-                                viewModel.closeTab(currentError.tabId)
-                            }
-                        )
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        if (activeTab.isNewTab) {
+                            ChromeHomeScreen(
+                                isIncognito = activeTab.isIncognito,
+                                settings = settings,
+                                shortcuts = shortcuts,
+                                recentBookmarks = bookmarks,
+                                recentHistory = history,
+                                recentDownloads = downloads,
+                                readingList = readingList,
+                                onSearchClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },
+                                onVoiceSearchClick = { launchVoiceSearch() },
+                                onQrScannerClick = { viewModel.setQrScannerVisible(true) },
+                                onNewTabClick = { viewModel.createNewTab(isIncognito = false) },
+                                onNewIncognitoTabClick = { viewModel.createNewTab(isIncognito = true) },
+                                onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) },
+                                onAddShortcut = { title, url -> viewModel.addShortcut(title, url) },
+                                onUpdateShortcut = { shortcut -> viewModel.updateShortcut(shortcut) },
+                                onDeleteShortcut = { id -> viewModel.deleteShortcut(id) },
+                                onToggleIncognitoBlockThirdParty = { block ->
+                                    viewModel.toggleIncognitoBlockThirdPartyCookies(block)
+                                },
+                                onOpenBookmarks = { viewModel.openOverlay(BrowserOverlay.Bookmarks) },
+                                onOpenHistory = { viewModel.openOverlay(BrowserOverlay.History) },
+                                onOpenDownloads = { viewModel.openOverlay(BrowserOverlay.Downloads) },
+                                onOpenReadingList = { viewModel.openOverlay(BrowserOverlay.ReadingList) },
+                                onOpenReadingListItem = { item -> viewModel.openReadingListItemOffline(item) }
+                            )
+                        } else {
+                            AndroidView(
+                                factory = { ctx ->
+                                    FrameLayout(ctx).apply {
+                                        layoutParams = ViewGroup.LayoutParams(
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                            ViewGroup.LayoutParams.MATCH_PARENT
+                                        )
+                                    }
+                                },
+                                update = { container ->
+                                    val targetWebView = webViewPool.getOrCreateWebView(activeTab, settings)
+                                    if (container.childCount != 1 || container.getChildAt(0) !== targetWebView) {
+                                        container.removeAllViews()
+                                        (targetWebView.parent as? ViewGroup)?.removeView(targetWebView)
+                                        container.addView(
+                                            targetWebView,
+                                            FrameLayout.LayoutParams(
+                                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                                ViewGroup.LayoutParams.MATCH_PARENT
+                                            )
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        val currentError = pageError
+                        if (currentError != null && currentError.tabId == activeTab.id) {
+                            PageErrorOverlay(
+                                error = currentError,
+                                onRetry = {
+                                    viewModel.dismissPageError()
+                                    webViewPool.reload(currentError.tabId)
+                                },
+                                onClose = {
+                                    viewModel.dismissPageError()
+                                    viewModel.closeTab(currentError.tabId)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -619,7 +754,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 )
             }
 
-            // Root-aligned Chrome 3-Dot Overflow Menu (flush right edge + full vertical scrolling)
+            // Root-aligned Chrome 3-Dot Floating Overflow Menu
             ChromeOverflowMenu(
                 expanded = overflowMenuExpanded,
                 activeTab = activeTab,
@@ -651,6 +786,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 onSiteControls = { viewModel.setPageInfoVisible(true) },
                 onDownloads = { viewModel.openOverlay(BrowserOverlay.Downloads) },
                 onBookmarks = { viewModel.openOverlay(BrowserOverlay.Bookmarks) },
+                onReadingList = { viewModel.openOverlay(BrowserOverlay.ReadingList) },
                 onRecentTabs = { viewModel.openOverlay(BrowserOverlay.RecentTabs) },
                 onShare = {
                     if (!activeTab.isNewTab) shareText(activeTab.title, activeTab.url)
@@ -660,30 +796,38 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     val wv = webViewPool.getWebViewIfExists(activeTab.id)
                     val printManager = context.getSystemService(Context.PRINT_SERVICE) as? android.print.PrintManager
                     if (wv != null && printManager != null) {
-                        val jobName = activeTab.title.ifBlank { "Bansify Browser" }
+                        val jobName = activeTab.title.ifBlank { context.getString(R.string.app_name) }
                         runCatching {
                             printManager.print(
                                 jobName,
                                 wv.createPrintDocumentAdapter(jobName),
                                 android.print.PrintAttributes.Builder().build()
                             )
-                        }.onFailure { viewModel.showSnackbar("Printing is not available") }
+                        }.onFailure { viewModel.showSnackbar(context.getString(R.string.snackbar_printing_unavailable)) }
                     } else {
-                        viewModel.showSnackbar("Nothing to print on this page")
+                        viewModel.showSnackbar(context.getString(R.string.snackbar_nothing_to_print))
                     }
                 },
+                onScanQrCode = { viewModel.setQrScannerVisible(true) },
                 onAllowAdsOnThisSite = { viewModel.allowAdsForActiveTab() },
                 showAllowAds = settings.adBlockEnabled && !activeTab.isNewTab &&
                     !adBlockAllowlist.contains(
-                        runCatching { android.net.Uri.parse(activeTab.url).host }.getOrNull().orEmpty()
+                        runCatching { Uri.parse(activeTab.url).host }.getOrNull().orEmpty()
                     ),
-                onTranslate = { viewModel.setTranslateSheetVisible(true) },
+                onTranslate = {
+                    viewModel.prepareTranslateSheet(webViewPool.getWebViewIfExists(activeTab.id))
+                },
                 onReadingMode = { openReadingModeForCurrentTab() },
+                onAddToReadingList = { addCurrentPageToReadingList() },
                 onAddToHomeScreen = { pinCurrentPageToHomeScreen() },
                 onToggleDesktopSite = {
                     val enabled = viewModel.toggleDesktopSiteForActiveTab()
                     webViewPool.setDesktopSite(activeTab, enabled)
-                    viewModel.showSnackbar(if (enabled) "Desktop site enabled" else "Mobile site enabled")
+                    viewModel.showSnackbar(
+                        context.getString(
+                            if (enabled) R.string.snackbar_desktop_site_enabled else R.string.snackbar_mobile_site_enabled
+                        )
+                    )
                 },
                 onSettings = {
                     viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.MAIN))
@@ -709,6 +853,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         onDismiss = { viewModel.closeOverlay() },
                         onSubmitUrl = { input -> viewModel.openUrlInActiveTab(input) },
                         onVoiceSearchClick = { launchVoiceSearch() },
+                        onQrScannerClick = {
+                            viewModel.closeOverlay()
+                            viewModel.setQrScannerVisible(true)
+                        },
                         onNewTabClick = { viewModel.createNewTab(isIncognito = false) },
                         onSwitchToTab = { tabId -> viewModel.selectTab(tabId) },
                         onShareCurrentUrl = {
@@ -732,6 +880,27 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         onCloseAllTabs = { incognitoOnly -> viewModel.closeAllTabs(incognitoOnly) },
                         onOpenSettings = {
                             viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.MAIN))
+                        },
+                        onAssignTabToGroup = { tabId, groupName, groupColor ->
+                            viewModel.assignTabToGroup(tabId, groupName, groupColor)
+                        },
+                        onCreateGroupWithTabs = { tabIds, groupName, groupColor ->
+                            viewModel.createTabGroupWithTabs(tabIds, groupName, groupColor)
+                        },
+                        onRenameGroup = { oldName, newName, isIncognito ->
+                            viewModel.renameTabGroup(oldName, newName, isIncognito)
+                        },
+                        onRecolorGroup = { groupName, newColor, isIncognito ->
+                            viewModel.recolorTabGroup(groupName, newColor, isIncognito)
+                        },
+                        onRemoveTabFromGroup = { tabId ->
+                            viewModel.removeTabFromGroup(tabId)
+                        },
+                        onUngroupAll = { groupName, isIncognito ->
+                            viewModel.ungroupAllInGroup(groupName, isIncognito)
+                        },
+                        onCloseGroup = { groupName, isIncognito ->
+                            viewModel.closeTabGroup(groupName, isIncognito)
                         }
                     )
                 }
@@ -757,7 +926,22 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         onCopyUrl = { url -> copyToClipboard(url) },
                         onOpenSyncSettings = {
                             viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BANSIFY_ACCOUNT))
+                        },
+                        onOpenReadingList = {
+                            viewModel.openOverlay(BrowserOverlay.ReadingList)
                         }
+                    )
+                }
+
+                BrowserOverlay.ReadingList -> {
+                    ReadingListScreen(
+                        items = readingList,
+                        canSaveCurrentPage = !activeTab.isNewTab,
+                        onClose = { viewModel.closeOverlay() },
+                        onOpenItemOffline = { item -> viewModel.openReadingListItemOffline(item) },
+                        onToggleRead = { item -> viewModel.toggleReadingListItemRead(item) },
+                        onDeleteItem = { id -> viewModel.deleteReadingListItem(id) },
+                        onSaveCurrentPage = { addCurrentPageToReadingList() }
                     )
                 }
 
@@ -847,17 +1031,12 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         adBlockAllowlist = adBlockAllowlist,
                         onDisallowAds = { host -> viewModel.disallowAds(host) },
                         onClearAdsAllowlist = { viewModel.clearAdBlockAllowlist() },
-                        updateState = updateState,
-                        appVersionName = com.bansify.browser.BuildConfig.VERSION_NAME,
-                        onCheckForUpdates = { viewModel.checkForUpdates() },
-                        onDownloadUpdate = { viewModel.downloadUpdate() },
-                        onInstallUpdate = {
-                            if (!viewModel.installPendingUpdate()) {
-                                viewModel.openInstallPermissionSettings()
-                            }
+                        credentials = credentials,
+                        onSaveCredential = { id, origin, username, plainPassword ->
+                            viewModel.saveManualCredential(id, origin, username, plainPassword)
                         },
-                        onOpenPlayListing = { viewModel.openPlayListing() },
-                        onOpenInstallPermissionSettings = { viewModel.openInstallPermissionSettings() }
+                        onDeleteCredential = { id -> viewModel.deleteCredential(id) },
+                        onDeleteAllCredentials = { viewModel.deleteAllCredentials() }
                     )
                 }
             }
@@ -906,13 +1085,45 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 )
             }
 
-            // Chrome Translate Page Bottom Sheet
+            // On-Device ML Kit Page Translation Bottom Sheet
             if (showTranslate && !activeTab.isNewTab) {
                 TranslatePageBottomSheet(
-                    currentUrl = activeTab.url,
+                    state = translationState,
+                    javascriptEnabled = settings.javascriptEnabled,
                     onDismiss = { viewModel.setTranslateSheetVisible(false) },
-                    onSelectLanguage = { code, name ->
-                        viewModel.translateActivePage(code, name)
+                    onSelectTargetLanguage = { code ->
+                        viewModel.selectTranslationTargetLanguage(code)
+                    },
+                    onTranslateClick = { code ->
+                        viewModel.translateActivePageOnDevice(
+                            webView = webViewPool.getWebViewIfExists(activeTab.id),
+                            targetLangCode = code
+                        )
+                    },
+                    onShowOriginalClick = {
+                        viewModel.restoreOriginalPage(
+                            webView = webViewPool.getWebViewIfExists(activeTab.id)
+                        )
+                    }
+                )
+            }
+
+            // QR Code Scanner Bottom Sheet (ML Kit + CameraX)
+            if (showQrScanner) {
+                QrScannerBottomSheet(
+                    onDismiss = { viewModel.setQrScannerVisible(false) },
+                    onResult = { action ->
+                        when (action) {
+                            is QrAction.OpenUrlInNewTab -> {
+                                viewModel.createNewTab(
+                                    url = action.url,
+                                    isIncognito = activeTab.isIncognito
+                                )
+                            }
+                            is QrAction.SearchQuery -> {
+                                viewModel.openUrlInActiveTab(action.query)
+                            }
+                        }
                     }
                 )
             }
@@ -934,6 +1145,29 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 WebViewJsDialog(
                     dialog = dialog,
                     onDismiss = { viewModel.showJsDialog(null) }
+                )
+            }
+
+            // Save / Update Password Bottom Sheet (never auto-saves)
+            pendingPasswordCapture?.let { capture ->
+                SavePasswordBottomSheet(
+                    capture = capture,
+                    onDismiss = { viewModel.dismissPendingPasswordCapture() },
+                    onConfirmSave = { username, plainPassword ->
+                        viewModel.confirmSavePendingPassword(username, plainPassword)
+                    }
+                )
+            }
+
+            // Add to Home Screen Confirmation Dialog (Web App Manifest / PWA-lite)
+            pendingHomeScreenShortcut?.let { manifestInfo ->
+                AddToHomeScreenDialog(
+                    manifestInfo = manifestInfo,
+                    onDismiss = { viewModel.dismissAddToHomeScreenSheet() },
+                    onConfirmAdd = { label, startUrl ->
+                        viewModel.dismissAddToHomeScreenSheet()
+                        createLauncherShortcut(label, startUrl)
+                    }
                 )
             }
         }
@@ -966,7 +1200,9 @@ private fun PageErrorOverlay(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = if (error.isSslError) "Connection not secure" else "This page could not load",
+                    text = stringResource(
+                        if (error.isSslError) R.string.page_error_ssl_title else R.string.page_error_load_title
+                    ),
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
@@ -988,10 +1224,10 @@ private fun PageErrorOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(onClick = onRetry) {
-                        Text("Try again")
+                        Text(stringResource(R.string.try_again))
                     }
                     TextButton(onClick = onClose) {
-                        Text("Close tab")
+                        Text(stringResource(R.string.close_tab))
                     }
                 }
             }

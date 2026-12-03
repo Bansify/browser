@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -31,9 +32,13 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -69,11 +74,20 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.ToolbarShortcut
+import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.SecureGreen
+import com.bansify.browser.ui.theme.SecureGreenDark
+
+sealed interface ToolbarDownloadChipState {
+    data object Hidden : ToolbarDownloadChipState
+    data class Active(val progress: Float, val activeCount: Int) : ToolbarDownloadChipState
+    data object Saved : ToolbarDownloadChipState
+}
 
 /**
  * Pixel-accurate modern Chrome Android toolbar:
- * - On webpage: [Home] [Clean Pill URL Bar] [+ / Shortcut] [Tab Count Box] [3-dot]
- * - On NTP: [Home] ... [Bansify Account Avatar] [Tab Count Box] [3-dot]
+ * - On webpage: [Home] [Clean Pill URL Bar with Mic & QR] [Download Chip] [+ / Shortcut] [Tab Count Box] [3-dot]
+ * - On NTP: [Home] ... [Download Chip] [Bansify Account Avatar] [Tab Count Box] [3-dot]
  * - Supports both Top and Bottom address bar placement cleanly with system insets.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -91,6 +105,10 @@ fun ChromeToolbar(
     onHomeClick: () -> Unit,
     onAccountClick: () -> Unit,
     onOmniboxClick: () -> Unit,
+    onVoiceSearchClick: () -> Unit = {},
+    onQrScannerClick: () -> Unit = {},
+    downloadChipState: ToolbarDownloadChipState = ToolbarDownloadChipState.Hidden,
+    onDownloadChipClick: () -> Unit = {},
     onPageInfoClick: () -> Unit,
     onTabSwitcherClick: () -> Unit,
     onNewTabClick: () -> Unit,
@@ -101,6 +119,7 @@ fun ChromeToolbar(
     onFindQueryChange: (String) -> Unit,
     onFindNext: (Boolean) -> Unit,
     onCloseFindInPage: () -> Unit,
+    isTabletTabStripVisible: Boolean = false,
     overflowMenuContent: @Composable () -> Unit
 ) {
     var tabQuickMenuExpanded by remember { mutableStateOf(false) }
@@ -111,10 +130,10 @@ fun ChromeToolbar(
         MaterialTheme.colorScheme.surface
     }
 
-    val insetModifier = if (isBottomPlacement) {
-        Modifier.navigationBarsPadding()
-    } else {
-        Modifier.statusBarsPadding()
+    val insetModifier = when {
+        isBottomPlacement -> Modifier.navigationBarsPadding()
+        isTabletTabStripVisible -> Modifier
+        else -> Modifier.statusBarsPadding()
     }
 
     Surface(
@@ -142,7 +161,6 @@ fun ChromeToolbar(
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Home button (shown on both webpage & NTP like Screenshot 4 & 7 when enabled!)
                     if (settings.homepageEnabled) {
                         IconButton(
                             onClick = onHomeClick,
@@ -169,7 +187,7 @@ fun ChromeToolbar(
                         Spacer(modifier = Modifier.width(10.dp))
                     }
 
-                    // Clean Pill Omnibox (matches Screenshot 7: clean domain/path pill!)
+                    // Clean Pill Omnibox with right-side Mic and QR icons
                     if (!activeTab.isNewTab) {
                         val displayUrl = remember(activeTab.url) {
                             activeTab.url
@@ -184,13 +202,13 @@ fun ChromeToolbar(
                                 .weight(1f)
                                 .height(42.dp)
                                 .clip(RoundedCornerShape(21.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .combinedClickable(
                                     onClick = onOmniboxClick,
                                     onLongClick = onPageInfoClick
                                 )
                                 .testTag("omnibox_bar")
-                                .padding(horizontal = 14.dp),
+                                .padding(start = 14.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (activeTab.isIncognito) {
@@ -219,9 +237,36 @@ fun ChromeToolbar(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
+
+                            IconButton(
+                                onClick = onVoiceSearchClick,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .testTag("toolbar_omnibox_mic_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Mic,
+                                    contentDescription = stringResource(R.string.cd_voice_search),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+
+                            IconButton(
+                                onClick = onQrScannerClick,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .testTag("toolbar_omnibox_qr_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.QrCodeScanner,
+                                    contentDescription = stringResource(R.string.cd_scan_qr),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
                     } else {
-                        // On NTP: Home on left, Bansify Account avatar + Tab counter + 3-dot on right
                         if (activeTab.isIncognito) {
                             Spacer(modifier = Modifier.width(4.dp))
                             IncognitoIcon(
@@ -234,7 +279,7 @@ fun ChromeToolbar(
                         if (!activeTab.isIncognito) {
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .clickable(onClick = onAccountClick)
                                     .testTag("ntp_account_avatar"),
@@ -258,7 +303,7 @@ fun ChromeToolbar(
                                 } else {
                                     Icon(
                                         imageVector = Icons.Outlined.AccountCircle,
-                                        contentDescription = "Bansify Account",
+                                        contentDescription = stringResource(R.string.cd_bansify_account),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(27.dp)
                                     )
@@ -267,7 +312,16 @@ fun ChromeToolbar(
                         }
                     }
 
-                    // Toolbar Shortcut icon (Default: '+' New Tab, matching Screenshot 7!)
+                    // Compact Download Progress / Saved Chip in the toolbar area (never covers omnibox or security chip)
+                    AnimatedVisibility(visible = downloadChipState !is ToolbarDownloadChipState.Hidden) {
+                        ToolbarDownloadChip(
+                            state = downloadChipState,
+                            onClick = onDownloadChipClick,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
+
+                    // Toolbar Shortcut icon (Default: '+' New Tab)
                     if (!activeTab.isNewTab && settings.toolbarShortcut != ToolbarShortcut.NONE) {
                         when (settings.toolbarShortcut) {
                             ToolbarShortcut.NEW_TAB -> {
@@ -313,52 +367,54 @@ fun ChromeToolbar(
                         }
                     }
 
-                    // Tab Switcher Counter Box
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .combinedClickable(
-                                    onClick = onTabSwitcherClick,
-                                    onLongClick = { tabQuickMenuExpanded = true }
+                    // Tab Switcher Counter Box (replaced by top horizontal tab strip on 600dp+ tablet/foldable)
+                    if (!isTabletTabStripVisible) {
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        onClick = onTabSwitcherClick,
+                                        onLongClick = { tabQuickMenuExpanded = true }
+                                    )
+                                    .testTag("tab_switcher_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                ChromeTabCountBadge(
+                                    count = tabCount,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
-                                .testTag("tab_switcher_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            ChromeTabCountBadge(
-                                count = tabCount,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                            }
 
-                        DropdownMenu(
-                            expanded = tabQuickMenuExpanded,
-                            onDismissRequest = { tabQuickMenuExpanded = false },
-                            shape = RoundedCornerShape(16.dp),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.new_tab)) },
-                                onClick = {
-                                    tabQuickMenuExpanded = false
-                                    onNewTabClick()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.new_incognito_tab)) },
-                                onClick = {
-                                    tabQuickMenuExpanded = false
-                                    onNewIncognitoTabClick()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Close tab") },
-                                onClick = {
-                                    tabQuickMenuExpanded = false
-                                    onCloseActiveTabClick()
-                                }
-                            )
+                            DropdownMenu(
+                                expanded = tabQuickMenuExpanded,
+                                onDismissRequest = { tabQuickMenuExpanded = false },
+                                shape = RoundedCornerShape(16.dp),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.new_tab)) },
+                                    onClick = {
+                                        tabQuickMenuExpanded = false
+                                        onNewTabClick()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.new_incognito_tab)) },
+                                    onClick = {
+                                        tabQuickMenuExpanded = false
+                                        onNewIncognitoTabClick()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.close_tab)) },
+                                    onClick = {
+                                        tabQuickMenuExpanded = false
+                                        onCloseActiveTabClick()
+                                    }
+                                )
+                            }
                         }
                     }
 
@@ -367,7 +423,7 @@ fun ChromeToolbar(
                         IconButton(
                             onClick = { onOverflowMenuChange(true) },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .testTag("overflow_menu_button")
                         ) {
                             Icon(
@@ -390,27 +446,107 @@ fun ChromeToolbar(
 }
 
 @Composable
-private fun ProgressOrDivider(activeTab: BrowserTab) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(2.dp)
-    ) {
-        if (activeTab.isLoading && activeTab.progress in 1..99 && !activeTab.isNewTab) {
-            LinearProgressIndicator(
-                progress = { activeTab.progress / 100f },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        } else if (!activeTab.isNewTab) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-            )
+private fun ToolbarDownloadChip(
+    state: ToolbarDownloadChipState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val greenColor = if (isDark) SecureGreenDark else SecureGreen
+
+    when (state) {
+        ToolbarDownloadChipState.Hidden -> Unit
+        is ToolbarDownloadChipState.Active -> {
+            val pct = (state.progress.coerceIn(0f, 1f) * 100).toInt()
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onClick)
+                    .testTag("toolbar_download_chip")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            progress = { state.progress.coerceIn(0.05f, 1f) },
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f)
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.Download,
+                            contentDescription = stringResource(R.string.cd_download_progress),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(11.dp)
+                        )
+                    }
+                    Text(
+                        text = "$pct%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1
+                    )
+                }
+            }
         }
+        ToolbarDownloadChipState.Saved -> {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = greenColor.copy(alpha = 0.16f),
+                modifier = modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onClick)
+                    .testTag("toolbar_download_chip_saved")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = stringResource(R.string.download_chip_saved),
+                        tint = greenColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.download_chip_saved),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = greenColor,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgressOrDivider(activeTab: BrowserTab) {
+    if (activeTab.isLoading && activeTab.progress in 1..99 && !activeTab.isNewTab) {
+        LinearProgressIndicator(
+            progress = { activeTab.progress / 100f },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    } else if (!activeTab.isNewTab) {
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+        )
     }
 }
 
@@ -460,7 +596,7 @@ private fun FindInPageBar(
                 decorationBox = { inner ->
                     if (state.query.isEmpty()) {
                         Text(
-                            text = "Find in page",
+                            text = stringResource(R.string.find_in_page),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -485,7 +621,7 @@ private fun FindInPageBar(
         ) {
             Icon(
                 imageVector = Icons.Default.KeyboardArrowUp,
-                contentDescription = "Previous match",
+                contentDescription = stringResource(R.string.cd_previous_match),
                 tint = MaterialTheme.colorScheme.onSurface
             )
         }
@@ -496,7 +632,7 @@ private fun FindInPageBar(
         ) {
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
-                contentDescription = "Next match",
+                contentDescription = stringResource(R.string.cd_next_match),
                 tint = MaterialTheme.colorScheme.onSurface
             )
         }
@@ -513,3 +649,4 @@ private fun FindInPageBar(
         }
     }
 }
+

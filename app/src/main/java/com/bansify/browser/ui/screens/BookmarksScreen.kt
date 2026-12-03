@@ -70,14 +70,20 @@ fun BookmarksScreen(
     onEditBookmark: (BookmarkEntity) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
     onCopyUrl: (String) -> Unit,
-    onOpenSyncSettings: () -> Unit
+    onOpenSyncSettings: () -> Unit,
+    onOpenReadingList: () -> Unit = {}
 ) {
     BackHandler { onClose() }
 
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedFolder by remember { mutableStateOf("All") }
-    val folders = listOf("All", "Mobile bookmarks", "Favorites", "Reading list")
+    val folders = listOf(
+        "All" to R.string.filter_all,
+        "Mobile bookmarks" to R.string.bookmark_folder_mobile_bookmarks,
+        "Favorites" to R.string.bookmark_folder_favorites,
+        "Reading list" to R.string.bookmark_folder_reading_list
+    )
 
     val filtered = remember(bookmarks, searchQuery, selectedFolder) {
         bookmarks.filter { bm ->
@@ -97,7 +103,7 @@ fun BookmarksScreen(
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = { Text("Search bookmarks") },
+                            placeholder = { Text(stringResource(R.string.bookmarks_search_placeholder)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -133,7 +139,7 @@ fun BookmarksScreen(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Add bookmark")
+                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.bookmark_add_title))
             }
         }
     ) { innerPadding ->
@@ -166,9 +172,9 @@ fun BookmarksScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = when {
-                            !accountState.isSignedIn -> "Sign in to Bansify to sync bookmarks"
-                            syncActive -> "Synced with ${accountState.email}"
-                            else -> "Bookmarks sync is off • Tap to manage"
+                            !accountState.isSignedIn -> stringResource(R.string.bookmarks_sign_in_to_sync)
+                            syncActive -> stringResource(R.string.bookmarks_synced_with_fmt, accountState.email)
+                            else -> stringResource(R.string.bookmarks_sync_off_tap_manage)
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = if (syncActive) greenColor else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -182,11 +188,17 @@ fun BookmarksScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(folders) { folder ->
+                items(folders, key = { it.first }) { (folderKey, labelRes) ->
                     FilterChip(
-                        selected = selectedFolder == folder,
-                        onClick = { selectedFolder = folder },
-                        label = { Text(folder) }
+                        selected = selectedFolder == folderKey,
+                        onClick = {
+                            if (folderKey == "Reading list") {
+                                onOpenReadingList()
+                            } else {
+                                selectedFolder = folderKey
+                            }
+                        },
+                        label = { Text(stringResource(labelRes)) }
                     )
                 }
             }
@@ -209,13 +221,15 @@ fun BookmarksScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = if (searchQuery.isNotBlank()) "No matching bookmarks" else "No bookmarks yet",
+                            text = stringResource(
+                                if (searchQuery.isNotBlank()) R.string.bookmarks_no_matching else R.string.no_bookmarks
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Tap the star icon in the 3-dot menu to save pages here.",
+                            text = stringResource(R.string.bookmarks_empty_subtitle),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -254,7 +268,7 @@ fun BookmarksScreen(
                                 IconButton(onClick = { itemMenuExpanded = true }) {
                                     Icon(
                                         imageVector = Icons.Default.MoreVert,
-                                        contentDescription = "Bookmark options",
+                                        contentDescription = stringResource(R.string.cd_bookmark_options),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -263,35 +277,35 @@ fun BookmarksScreen(
                                     onDismissRequest = { itemMenuExpanded = false }
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("Open in new tab") },
+                                        text = { Text(stringResource(R.string.open_in_new_tab)) },
                                         onClick = {
                                             itemMenuExpanded = false
                                             onOpenInNewTab(bm.url, false)
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Open in Incognito tab") },
+                                        text = { Text(stringResource(R.string.open_in_incognito_tab)) },
                                         onClick = {
                                             itemMenuExpanded = false
                                             onOpenInNewTab(bm.url, true)
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Edit") },
+                                        text = { Text(stringResource(R.string.edit)) },
                                         onClick = {
                                             itemMenuExpanded = false
                                             onEditBookmark(bm)
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Copy link") },
+                                        text = { Text(stringResource(R.string.copy_link)) },
                                         onClick = {
                                             itemMenuExpanded = false
                                             onCopyUrl(bm.url)
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                                        text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
                                         onClick = {
                                             itemMenuExpanded = false
                                             onDeleteBookmark(bm.id)

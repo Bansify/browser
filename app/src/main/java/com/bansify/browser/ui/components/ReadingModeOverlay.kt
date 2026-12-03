@@ -20,18 +20,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -43,16 +51,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bansify.browser.R
+import com.bansify.browser.browser.PageTranslationState
+import com.bansify.browser.browser.SupportedTranslationLanguage
 import com.bansify.browser.data.ReadingModeContent
 
-private enum class ReaderPalette(val label: String, val bg: Color, val text: Color, val muted: Color) {
-    DARK("Dark", Color(0xFF161719), Color(0xFFE8EAED), Color(0xFF9AA0A6)),
-    SEPIA("Sepia", Color(0xFFF6EFE0), Color(0xFF33291E), Color(0xFF6B5D4D)),
-    LIGHT("Light", Color(0xFFFFFFFF), Color(0xFF1F1F1F), Color(0xFF5F6368))
+private enum class ReaderPalette(val labelRes: Int, val bg: Color, val text: Color, val muted: Color) {
+    DARK(R.string.reader_palette_dark, Color(0xFF161719), Color(0xFFE8EAED), Color(0xFF9AA0A6)),
+    SEPIA(R.string.reader_palette_sepia, Color(0xFFF6EFE0), Color(0xFF33291E), Color(0xFF6B5D4D)),
+    LIGHT(R.string.reader_palette_light, Color(0xFFFFFFFF), Color(0xFF1F1F1F), Color(0xFF5F6368))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,7 +89,7 @@ fun ReadingModeOverlay(
                 title = {
                     Column {
                         Text(
-                            text = "Reading mode",
+                            text = stringResource(R.string.reading_mode_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.text
                         )
@@ -90,14 +104,14 @@ fun ReadingModeOverlay(
                     IconButton(onClick = { showAppearanceBar = !showAppearanceBar }) {
                         Icon(
                             imageVector = Icons.Outlined.FormatSize,
-                            contentDescription = "Reading appearance",
+                            contentDescription = stringResource(R.string.cd_reading_appearance),
                             tint = palette.text
                         )
                     }
                     IconButton(onClick = onClose) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close reading mode",
+                            contentDescription = stringResource(R.string.cd_close_reading_mode),
                             tint = palette.text
                         )
                     }
@@ -125,12 +139,12 @@ fun ReadingModeOverlay(
                             FilterChip(
                                 selected = palette == option,
                                 onClick = { palette = option },
-                                label = { Text(option.label) }
+                                label = { Text(stringResource(option.labelRes)) }
                             )
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("A", fontSize = 13.sp, color = palette.muted)
+                        Text(stringResource(R.string.reader_font_sample), fontSize = 13.sp, color = palette.muted)
                         Slider(
                             value = fontSizeSp,
                             onValueChange = { fontSizeSp = it },
@@ -139,7 +153,7 @@ fun ReadingModeOverlay(
                                 .weight(1f)
                                 .padding(horizontal = 12.dp)
                         )
-                        Text("A", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = palette.text)
+                        Text(stringResource(R.string.reader_font_sample), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = palette.text)
                     }
                 }
                 HorizontalDivider(color = palette.muted.copy(alpha = 0.25f))
@@ -172,7 +186,7 @@ fun ReadingModeOverlay(
                 if (content.paragraphs.isEmpty()) {
                     item {
                         Text(
-                            text = "This page doesn't contain long-form article text to simplify. Try Reading mode on a news article, blog post, or documentation page.",
+                            text = stringResource(R.string.reading_mode_empty_body),
                             fontSize = fontSizeSp.sp,
                             lineHeight = (fontSizeSp * 1.6f).sp,
                             color = palette.muted
@@ -198,26 +212,27 @@ fun ReadingModeOverlay(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TranslatePageBottomSheet(
-    currentUrl: String,
+    state: PageTranslationState,
+    javascriptEnabled: Boolean,
     onDismiss: () -> Unit,
-    onSelectLanguage: (code: String, displayName: String) -> Unit
+    onSelectTargetLanguage: (String) -> Unit,
+    onTranslateClick: (String) -> Unit,
+    onShowOriginalClick: () -> Unit
 ) {
-    val languages = listOf(
-        "en" to "English",
-        "hi" to "Hindi (हिन्दी)",
-        "es" to "Spanish (Español)",
-        "fr" to "French (Français)",
-        "de" to "German (Deutsch)",
-        "ar" to "Arabic (العربية)",
-        "ja" to "Japanese (日本語)",
-        "pt" to "Portuguese (Português)",
-        "zh-CN" to "Chinese (Simplified)"
-    )
+    val languages = remember { SupportedTranslationLanguage.entries }
+    var selectedTargetCode by remember(state.targetLanguageCode) {
+        mutableStateOf(state.targetLanguageCode.ifBlank { "hi" })
+    }
+
+    val detectedDisplay = remember(state.detectedLanguageCode) {
+        SupportedTranslationLanguage.displayNameForBcp47(state.detectedLanguageCode)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        modifier = Modifier.testTag("translate_page_sheet")
     ) {
         Column(
             modifier = Modifier
@@ -238,42 +253,206 @@ fun TranslatePageBottomSheet(
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(14.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Translate page",
+                        text = stringResource(R.string.translate_page_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Choose target language for this page",
+                        text = if (state.isDetecting) {
+                            stringResource(R.string.translate_detecting_language)
+                        } else if (detectedDisplay.isNotBlank()) {
+                            stringResource(R.string.translate_detected_language_fmt, detectedDisplay)
+                        } else {
+                            stringResource(R.string.translate_choose_target_subtitle)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
-
-            LazyColumn(modifier = Modifier.height(340.dp)) {
-                items(languages) { (code, label) ->
-                    Row(
+            if (!javascriptEnabled) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 8.dp)
+                        .testTag("translate_js_disabled_banner")
+                ) {
+                    Text(
+                        text = stringResource(R.string.translate_js_disabled_message),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            } else {
+                if (state.isDownloadingModel || state.isTranslating) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSelectLanguage(code, label) }
-                            .padding(horizontal = 24.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 24.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = if (state.isDownloadingModel) {
+                                    stringResource(R.string.translate_downloading_model)
+                                } else {
+                                    stringResource(
+                                        R.string.translate_progress_fmt,
+                                        state.translatedCount,
+                                        state.totalCount.coerceAtLeast(1)
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (state.isDownloadingModel) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        } else if (state.totalCount > 0) {
+                            LinearProgressIndicator(
+                                progress = {
+                                    (state.translatedCount.toFloat() / state.totalCount.toFloat())
+                                        .coerceIn(0f, 1f)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+
+                state.errorMessage?.takeIf { it.isNotBlank() }?.let { errMsg ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 6.dp)
+                            .testTag("translate_error_banner")
                     ) {
                         Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = errMsg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(12.dp)
                         )
+                    }
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(280.dp)
+                ) {
+                    items(languages, key = { it.bcp47Code }) { lang ->
+                        val isSelected = selectedTargetCode == lang.bcp47Code
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedTargetCode = lang.bcp47Code
+                                    onSelectTargetLanguage(lang.bcp47Code)
+                                }
+                                .testTag("translate_lang_${lang.bcp47Code}")
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = {
+                                    selectedTargetCode = lang.bcp47Code
+                                    onSelectTargetLanguage(lang.bcp47Code)
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${lang.englishName} (${lang.nativeName})",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (!lang.isOnDeviceModelSupported) {
+                                    Text(
+                                        text = stringResource(R.string.translate_model_unavailable_tag),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (isSelected && state.isTranslated && state.targetLanguageCode == lang.bcp47Code) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (state.isTranslated) {
+                        OutlinedButton(
+                            onClick = onShowOriginalClick,
+                            enabled = !state.isTranslating && !state.isDownloadingModel,
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("translate_show_original_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Restore,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.translate_show_original))
+                        }
+                    }
+
+                    Button(
+                        onClick = { onTranslateClick(selectedTargetCode) },
+                        enabled = !state.isTranslating && !state.isDownloadingModel,
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("translate_confirm_button")
+                    ) {
+                        Text(stringResource(R.string.translate_action_button))
                     }
                 }
             }
         }
     }
 }
+

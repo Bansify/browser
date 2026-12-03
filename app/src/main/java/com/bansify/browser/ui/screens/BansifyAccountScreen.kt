@@ -97,13 +97,23 @@ fun BansifyAccountScreen(
 
     val canvasBg = expressiveCanvasColor()
     var showEditProfileDialog by remember { mutableStateOf(false) }
+    val syncingBadge = stringResource(R.string.account_badge_syncing)
+    val notSyncingBadge = stringResource(R.string.account_badge_not_syncing)
 
     Scaffold(
         containerColor = canvasBg,
         topBar = {
             TopAppBar(
                 title = {
-                    Text(if (accountState.isSignedIn) "Bansify Account & sync" else "Sign in to Bansify")
+                    Text(
+                        stringResource(
+                            if (accountState.isSignedIn) {
+                                R.string.account_sync_title
+                            } else {
+                                R.string.account_sign_in_title
+                            }
+                        )
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("bansify_account_back")) {
@@ -177,11 +187,17 @@ fun BansifyAccountScreen(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         val syncText = when {
-                                            accountState.isSyncing -> "Syncing with Bansify…"
-                                            accountState.activeSyncCategoriesCount == 0 -> "Sync paused (0 of 6 categories)"
-                                            accountState.lastSyncedAt > 0L ->
-                                                "Synced ${accountState.activeSyncCategoriesCount}/6 • ${UrlUtils.formatShortTime(accountState.lastSyncedAt)}"
-                                            else -> "Sync active (${accountState.activeSyncCategoriesCount}/6)"
+                                            accountState.isSyncing -> stringResource(R.string.account_syncing_with_bansify)
+                                            accountState.activeSyncCategoriesCount == 0 -> stringResource(R.string.account_sync_paused_zero)
+                                            accountState.lastSyncedAt > 0L -> stringResource(
+                                                R.string.account_synced_time_fmt,
+                                                accountState.activeSyncCategoriesCount,
+                                                UrlUtils.formatShortTime(accountState.lastSyncedAt)
+                                            )
+                                            else -> stringResource(
+                                                R.string.account_sync_active_fmt,
+                                                accountState.activeSyncCategoriesCount
+                                            )
                                         }
                                         Text(
                                             text = syncText,
@@ -193,7 +209,7 @@ fun BansifyAccountScreen(
                                 IconButton(onClick = { showEditProfileDialog = true }) {
                                     Icon(
                                         imageVector = Icons.Outlined.Edit,
-                                        contentDescription = "Edit profile",
+                                        contentDescription = stringResource(R.string.cd_edit_profile),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -226,7 +242,11 @@ fun BansifyAccountScreen(
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(if (accountState.isSyncing) "Syncing..." else "Sync now")
+                                    Text(
+                                        stringResource(
+                                            if (accountState.isSyncing) R.string.account_syncing_button else R.string.account_sync_now
+                                        )
+                                    )
                                 }
 
                                 OutlinedButton(
@@ -242,30 +262,36 @@ fun BansifyAccountScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Sign out")
+                                    Text(stringResource(R.string.account_sign_out))
                                 }
                             }
                         }
                     }
                 }
 
-                // Manage what syncs (kya kya sync ho raha hai, kya nahi)
+                // Manage what syncs
                 item(key = "sync_header") {
                     Spacer(modifier = Modifier.height(14.dp))
-                    ExpressiveSettingsSectionTitle("Manage what you sync")
+                    ExpressiveSettingsSectionTitle(stringResource(R.string.account_manage_sync_section))
                 }
 
                 item(key = "sync_master") {
                     SyncSwitchRow(
                         index = 0,
                         totalCount = 7,
-                        title = "Sync everything",
-                        subtitle = if (accountState.syncEverything) {
-                            "All 6 Bansify categories are syncing automatically"
+                        title = stringResource(R.string.account_sync_everything_title),
+                        subtitle = stringResource(
+                            if (accountState.syncEverything) {
+                                R.string.account_sync_everything_on_subtitle
+                            } else {
+                                R.string.account_sync_everything_off_subtitle
+                            }
+                        ),
+                        statusBadge = if (accountState.syncEverything) {
+                            stringResource(R.string.account_badge_all_on)
                         } else {
-                            "Custom sync • Choose individual categories below"
+                            stringResource(R.string.account_badge_count_on_fmt, accountState.activeSyncCategoriesCount)
                         },
-                        statusBadge = if (accountState.syncEverything) "All ON" else "${accountState.activeSyncCategoriesCount}/6 ON",
                         isActive = accountState.syncEverything,
                         checked = accountState.syncEverything,
                         enabled = true,
@@ -280,9 +306,9 @@ fun BansifyAccountScreen(
                     SyncSwitchRow(
                         index = 1,
                         totalCount = 7,
-                        title = "Bookmarks",
-                        subtitle = "$bookmarksCount saved bookmark(s) & folders",
-                        statusBadge = if (active) "Syncing" else "Not syncing",
+                        title = stringResource(R.string.bookmarks),
+                        subtitle = stringResource(R.string.account_sync_bookmarks_subtitle_fmt, bookmarksCount),
+                        statusBadge = if (active) syncingBadge else notSyncingBadge,
                         isActive = active,
                         checked = active,
                         enabled = !accountState.syncEverything,
@@ -297,9 +323,9 @@ fun BansifyAccountScreen(
                     SyncSwitchRow(
                         index = 2,
                         totalCount = 7,
-                        title = "History",
-                        subtitle = "$historyCount visited page(s) across normal tabs",
-                        statusBadge = if (active) "Syncing" else "Not syncing",
+                        title = stringResource(R.string.history),
+                        subtitle = stringResource(R.string.account_sync_history_subtitle_fmt, historyCount),
+                        statusBadge = if (active) syncingBadge else notSyncingBadge,
                         isActive = active,
                         checked = active,
                         enabled = !accountState.syncEverything,
@@ -314,9 +340,9 @@ fun BansifyAccountScreen(
                     SyncSwitchRow(
                         index = 3,
                         totalCount = 7,
-                        title = "Open tabs",
-                        subtitle = "$openTabsCount open normal tab(s) & tab groups",
-                        statusBadge = if (active) "Syncing" else "Not syncing",
+                        title = stringResource(R.string.account_sync_open_tabs_title),
+                        subtitle = stringResource(R.string.account_sync_open_tabs_subtitle_fmt, openTabsCount),
+                        statusBadge = if (active) syncingBadge else notSyncingBadge,
                         isActive = active,
                         checked = active,
                         enabled = !accountState.syncEverything,
@@ -331,9 +357,9 @@ fun BansifyAccountScreen(
                     SyncSwitchRow(
                         index = 4,
                         totalCount = 7,
-                        title = "Home shortcuts",
-                        subtitle = "$shortcutsCount quick shortcut(s) on New Tab page",
-                        statusBadge = if (active) "Syncing" else "Not syncing",
+                        title = stringResource(R.string.account_sync_shortcuts_title),
+                        subtitle = stringResource(R.string.account_sync_shortcuts_subtitle_fmt, shortcutsCount),
+                        statusBadge = if (active) syncingBadge else notSyncingBadge,
                         isActive = active,
                         checked = active,
                         enabled = !accountState.syncEverything,
@@ -348,9 +374,9 @@ fun BansifyAccountScreen(
                     SyncSwitchRow(
                         index = 5,
                         totalCount = 7,
-                        title = "Settings & preferences",
-                        subtitle = "Search engine, theme, address bar & site settings",
-                        statusBadge = if (active) "Syncing" else "Not syncing",
+                        title = stringResource(R.string.account_sync_settings_title),
+                        subtitle = stringResource(R.string.account_sync_settings_subtitle),
+                        statusBadge = if (active) syncingBadge else notSyncingBadge,
                         isActive = active,
                         checked = active,
                         enabled = !accountState.syncEverything,
@@ -365,9 +391,9 @@ fun BansifyAccountScreen(
                     SyncSwitchRow(
                         index = 6,
                         totalCount = 7,
-                        title = "Downloads history",
-                        subtitle = "$downloadsCount downloaded file record(s)",
-                        statusBadge = if (active) "Syncing" else "Not syncing",
+                        title = stringResource(R.string.account_sync_downloads_title),
+                        subtitle = stringResource(R.string.account_sync_downloads_subtitle_fmt, downloadsCount),
+                        statusBadge = if (active) syncingBadge else notSyncingBadge,
                         isActive = active,
                         checked = active,
                         enabled = !accountState.syncEverything,
@@ -383,13 +409,13 @@ fun BansifyAccountScreen(
                     ExpressiveGroupedCard(index = 0, totalCount = 1) {
                         Column(modifier = Modifier.padding(18.dp)) {
                             Text(
-                                text = "Demo Bansify Account Architecture",
+                                text = stringResource(R.string.account_demo_arch_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Local demo account & sync state is persisted via BansifyAccountProvider. Swap DemoBansifyAccountProvider with your real Bansify API client later to enable live multi-device cloud sync.",
+                                text = stringResource(R.string.account_demo_arch_body),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -421,6 +447,7 @@ private fun BansifySignInCard(
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var selectedColor by remember { mutableLongStateOf(BansifyAvatarColors.first()) }
+    val defaultUserName = stringResource(R.string.account_default_user_name)
 
     ExpressiveGroupedCard(index = 0, totalCount = 1) {
         Column(
@@ -447,7 +474,7 @@ private fun BansifySignInCard(
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = "Sign in to Bansify",
+                text = stringResource(R.string.account_sign_in_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -455,7 +482,7 @@ private fun BansifySignInCard(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "Get your bookmarks, history, open tabs, and settings synced with your Bansify Account.",
+                text = stringResource(R.string.account_sign_in_card_description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -467,7 +494,7 @@ private fun BansifySignInCard(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
             ) {
                 Text(
-                    text = "Demo Account Structure • Ready for Real Bansify API",
+                    text = stringResource(R.string.account_demo_badge),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -479,8 +506,8 @@ private fun BansifySignInCard(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Full name") },
-                placeholder = { Text("e.g. Alex Bansify") },
+                label = { Text(stringResource(R.string.account_full_name_label)) },
+                placeholder = { Text(stringResource(R.string.account_full_name_placeholder)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -492,8 +519,8 @@ private fun BansifySignInCard(
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
-                label = { Text("Bansify email") },
-                placeholder = { Text("e.g. alex@bansify.com") },
+                label = { Text(stringResource(R.string.account_email_label)) },
+                placeholder = { Text(stringResource(R.string.account_email_placeholder)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -528,7 +555,7 @@ private fun BansifySignInCard(
 
             Button(
                 onClick = {
-                    val resolvedName = name.trim().ifBlank { "Bansify User" }
+                    val resolvedName = name.trim().ifBlank { defaultUserName }
                     val resolvedEmail = email.trim().ifBlank { "user@bansify.com" }
                     onSignIn(resolvedName, resolvedEmail, selectedColor)
                 },
@@ -538,7 +565,7 @@ private fun BansifySignInCard(
                     .height(48.dp)
                     .testTag("bansify_signin_submit")
             ) {
-                Text("Sign in with Bansify")
+                Text(stringResource(R.string.account_sign_in_button))
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -553,7 +580,7 @@ private fun BansifySignInCard(
                     .height(44.dp)
                     .testTag("bansify_quick_demo_signin")
             ) {
-                Text("Quick Demo Login (demo@bansify.com)")
+                Text(stringResource(R.string.account_quick_demo_login))
             }
         }
     }
@@ -637,7 +664,7 @@ fun BansifyServicesScreen(
         containerColor = canvasBg,
         topBar = {
             TopAppBar(
-                title = { Text("Bansify services") },
+                title = { Text(stringResource(R.string.bansify_services_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -659,14 +686,14 @@ fun BansifyServicesScreen(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             item {
-                ExpressiveSettingsSectionTitle("Bansify cloud & search services")
+                ExpressiveSettingsSectionTitle(stringResource(R.string.services_cloud_search_section))
             }
             item {
                 BansifyServiceSwitchCard(
                     index = 0,
                     totalCount = 3,
-                    title = "Autocomplete searches and URLs",
-                    subtitle = "Sends typed queries in the address bar to match sites and suggestions faster",
+                    title = stringResource(R.string.services_autocomplete_title),
+                    subtitle = stringResource(R.string.services_autocomplete_subtitle),
                     checked = accountState.autocompleteSearches,
                     onCheckedChange = { v -> onUpdateSync { it.copy(autocompleteSearches = v) } }
                 )
@@ -675,8 +702,8 @@ fun BansifyServicesScreen(
                 BansifyServiceSwitchCard(
                     index = 1,
                     totalCount = 3,
-                    title = "Improve search suggestions",
-                    subtitle = "Prioritize your recent searches, bookmarks, and open tabs in the Omnibox",
+                    title = stringResource(R.string.services_improve_suggestions_title),
+                    subtitle = stringResource(R.string.services_improve_suggestions_subtitle),
                     checked = accountState.improveSearchSuggestions,
                     onCheckedChange = { v -> onUpdateSync { it.copy(improveSearchSuggestions = v) } }
                 )
@@ -685,8 +712,8 @@ fun BansifyServicesScreen(
                 BansifyServiceSwitchCard(
                     index = 2,
                     totalCount = 3,
-                    title = "Help improve Bansify's features",
-                    subtitle = "Share anonymous diagnostic info once real Bansify backend is connected",
+                    title = stringResource(R.string.services_usage_reports_title),
+                    subtitle = stringResource(R.string.services_usage_reports_subtitle),
                     checked = accountState.usageReportsEnabled,
                     onCheckedChange = { v -> onUpdateSync { it.copy(usageReportsEnabled = v) } }
                 )
@@ -743,20 +770,20 @@ private fun EditBansifyProfileDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Bansify profile") },
+        title = { Text(stringResource(R.string.account_edit_profile_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Name") },
+                    label = { Text(stringResource(R.string.field_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
-                    label = { Text("Bansify email") },
+                    label = { Text(stringResource(R.string.account_email_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -785,12 +812,12 @@ private fun EditBansifyProfileDialog(
         },
         confirmButton = {
             TextButton(onClick = { onSave(name, email, colorHex) }) {
-                Text("Save")
+                Text(stringResource(R.string.save))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.cancel))
             }
         }
     )

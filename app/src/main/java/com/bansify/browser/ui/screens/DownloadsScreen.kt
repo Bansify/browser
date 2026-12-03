@@ -77,7 +77,13 @@ fun DownloadsScreen(
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
-    val categories = listOf("All", "Pages", "Images", "Documents", "Other")
+    val categories = listOf(
+        "All" to R.string.downloads_cat_all,
+        "Pages" to R.string.downloads_cat_pages,
+        "Images" to R.string.downloads_cat_images,
+        "Documents" to R.string.downloads_cat_documents,
+        "Other" to R.string.downloads_cat_other
+    )
 
     val filtered = remember(downloads, searchQuery, selectedCategory) {
         downloads.filter { dl ->
@@ -97,7 +103,7 @@ fun DownloadsScreen(
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = { Text("Search downloads") },
+                            placeholder = { Text(stringResource(R.string.downloads_search_placeholder)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -118,7 +124,7 @@ fun DownloadsScreen(
                     IconButton(onClick = onOpenDownloadsSettings) {
                         Icon(
                             imageVector = Icons.Outlined.Settings,
-                            contentDescription = "Download settings"
+                            contentDescription = stringResource(R.string.cd_download_settings)
                         )
                     }
                     IconButton(onClick = onClose) {
@@ -143,11 +149,11 @@ fun DownloadsScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(categories) { category ->
+                items(categories, key = { it.first }) { (categoryKey, labelRes) ->
                     FilterChip(
-                        selected = selectedCategory == category,
-                        onClick = { selectedCategory = category },
-                        label = { Text(category) }
+                        selected = selectedCategory == categoryKey,
+                        onClick = { selectedCategory = categoryKey },
+                        label = { Text(stringResource(labelRes)) }
                     )
                 }
             }
@@ -170,13 +176,13 @@ fun DownloadsScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "No downloads yet",
+                            text = stringResource(R.string.downloads_empty_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Files and saved web pages you download appear here.",
+                            text = stringResource(R.string.downloads_empty_subtitle),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -191,6 +197,12 @@ fun DownloadsScreen(
                             "Images" -> Icons.Outlined.Image
                             "Documents" -> Icons.Outlined.Description
                             else -> Icons.Outlined.InsertDriveFile
+                        }
+                        val pct = ((downloadProgress[item.id] ?: 0f) * 100).toInt()
+                        val statusLabel = when (item.status) {
+                            "Downloading" -> stringResource(R.string.downloads_status_downloading_pct, pct)
+                            "Failed" -> stringResource(R.string.downloads_status_failed)
+                            else -> UrlUtils.formatShortDate(item.downloadedAt)
                         }
                         Row(
                             modifier = Modifier
@@ -234,16 +246,7 @@ fun DownloadsScreen(
                                         append(" • ")
                                         append(UrlUtils.extractShortDomain(item.url))
                                         append(" • ")
-                                        append(
-                                            when (item.status) {
-                                                "Downloading" -> {
-                                                    val pct = ((downloadProgress[item.id] ?: 0f) * 100).toInt()
-                                                    "Downloading $pct%"
-                                                }
-                                                "Failed" -> "Failed"
-                                                else -> UrlUtils.formatShortDate(item.downloadedAt)
-                                            }
-                                        )
+                                        append(statusLabel)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (item.status == "Failed") {
@@ -266,7 +269,7 @@ fun DownloadsScreen(
                                 IconButton(onClick = { itemMenu = true }) {
                                     Icon(
                                         imageVector = Icons.Default.MoreVert,
-                                        contentDescription = "Download options",
+                                        contentDescription = stringResource(R.string.cd_download_options),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -276,7 +279,7 @@ fun DownloadsScreen(
                                 ) {
                                     if (item.status == "Completed" && item.localPath.isNotBlank()) {
                                         DropdownMenuItem(
-                                            text = { Text("Open file") },
+                                            text = { Text(stringResource(R.string.downloads_action_open_file)) },
                                             onClick = {
                                                 itemMenu = false
                                                 onOpenFile(item.id)
@@ -285,7 +288,12 @@ fun DownloadsScreen(
                                     }
                                     if (item.status == "Downloading") {
                                         DropdownMenuItem(
-                                            text = { Text("Cancel download", color = MaterialTheme.colorScheme.error) },
+                                            text = {
+                                                Text(
+                                                    stringResource(R.string.downloads_action_cancel),
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            },
                                             onClick = {
                                                 itemMenu = false
                                                 onCancelDownload(item.id)
@@ -294,7 +302,7 @@ fun DownloadsScreen(
                                     }
                                     if (item.status == "Failed") {
                                         DropdownMenuItem(
-                                            text = { Text("Retry") },
+                                            text = { Text(stringResource(R.string.downloads_action_retry)) },
                                             onClick = {
                                                 itemMenu = false
                                                 onRetryDownload(item.id)
@@ -302,21 +310,26 @@ fun DownloadsScreen(
                                         )
                                     }
                                     DropdownMenuItem(
-                                        text = { Text("Open source page") },
+                                        text = { Text(stringResource(R.string.downloads_action_open_source)) },
                                         onClick = {
                                             itemMenu = false
                                             onOpenDownloadUrl(item.url)
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Share") },
+                                        text = { Text(stringResource(R.string.action_share)) },
                                         onClick = {
                                             itemMenu = false
                                             onShareDownload(item)
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                                        text = {
+                                            Text(
+                                                stringResource(R.string.action_delete),
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        },
                                         onClick = {
                                             itemMenu = false
                                             onDeleteDownload(item.id)

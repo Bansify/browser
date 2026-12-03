@@ -80,7 +80,7 @@ fun HistoryScreen(
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = { Text("Search history") },
+                            placeholder = { Text(stringResource(R.string.history_search_placeholder)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -133,7 +133,7 @@ fun HistoryScreen(
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                    text = "Delete browsing data…",
+                    text = stringResource(R.string.history_delete_browsing_data_ellipsis),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -157,13 +157,17 @@ fun HistoryScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = if (searchQuery.isNotBlank()) "No matching history" else "You'll find your history here",
+                            text = if (searchQuery.isNotBlank()) {
+                                stringResource(R.string.history_empty_no_match)
+                            } else {
+                                stringResource(R.string.history_empty_title)
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Sites you visit in normal tabs appear here.",
+                            text = stringResource(R.string.history_empty_subtitle),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -213,7 +217,7 @@ fun HistoryScreen(
                                 IconButton(onClick = { onDeleteItem(entry.id) }) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = "Remove from history",
+                                        contentDescription = stringResource(R.string.cd_remove_from_history),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
                                     )

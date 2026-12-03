@@ -1,14 +1,18 @@
 package com.bansify.browser.ui.theme
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.bansify.browser.data.ThemeMode
@@ -93,9 +97,11 @@ private val ChromeIncognitoColorScheme = darkColorScheme(
 @Composable
 fun BansifyBrowserTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    useDynamicColor: Boolean = true,
     isIncognito: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val useDark = when {
         isIncognito -> true
@@ -106,6 +112,9 @@ fun BansifyBrowserTheme(
 
     val colorScheme = when {
         isIncognito -> ChromeIncognitoColorScheme
+        useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
         useDark -> ChromeDarkColorScheme
         else -> ChromeLightColorScheme
     }
@@ -115,6 +124,9 @@ fun BansifyBrowserTheme(
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.isNavigationBarContrastEnforced = false
+                }
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !useDark
                 controller.isAppearanceLightNavigationBars = !useDark

@@ -1,7 +1,6 @@
 package com.bansify.browser.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +32,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material3.Icon
@@ -48,7 +48,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -108,11 +107,10 @@ private sealed interface OmniboxItem {
 }
 
 /**
- * Pixel-accurate clone of modern Chrome Android Omnibox Overlay (Screenshots 5 & 6):
+ * Pixel-accurate clone of modern Chrome Android Omnibox Overlay:
  * - Top pill search bar with [+] / matching site favicon, inline highlighted autocomplete suffix,
- *   and [Mic] (when empty) or [X] (when typing)
- * - Material 3 Expressive segmented card suggestion list (20dp outer / 4dp inner corners, 2dp gap)
- * - Bolded query match highlights, Chrome-blue URLs, and NorthWest insert arrows
+ *   and right-side [X] (when typing), [Mic] (always visible when empty or has text), and [QR] scanner icon.
+ * - Material 3 Expressive segmented card suggestion list (20dp outer / 4dp inner corners, 2dp gap).
  */
 @Composable
 fun OmniboxOverlay(
@@ -126,6 +124,7 @@ fun OmniboxOverlay(
     onDismiss: () -> Unit,
     onSubmitUrl: (String) -> Unit,
     onVoiceSearchClick: () -> Unit,
+    onQrScannerClick: () -> Unit = {},
     onNewTabClick: () -> Unit,
     onSwitchToTab: (String) -> Unit,
     onShareCurrentUrl: () -> Unit,
@@ -189,7 +188,7 @@ fun OmniboxOverlay(
         }.distinctBy { it.displayUrl.lowercase() }
     }
 
-    // Inline Chrome-style domain autocomplete (e.g., typing "g" suggests "github.com" inline!)
+    // Inline Chrome-style domain autocomplete
     val inlineAutocomplete = remember(query, allSiteCandidates) {
         if (query.isBlank() || query.contains(' ') || query.startsWith("http")) {
             null
@@ -237,7 +236,7 @@ fun OmniboxOverlay(
             .imePadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Rounded Pill Omnibox Bar (Matches Screenshots 5 & 6!)
+            // Top Rounded Pill Omnibox Bar
             Surface(
                 shape = RoundedCornerShape(26.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -286,7 +285,6 @@ fun OmniboxOverlay(
                         modifier = Modifier.weight(1f),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        // Render inline highlighted autocomplete suffix behind cursor just like Screenshot 6!
                         if (inlineAutocomplete != null && fieldValue.selection.collapsed && fieldValue.selection.end == fieldValue.text.length) {
                             val suffix = inlineAutocomplete.displayUrl.substring(query.length)
                             Text(
@@ -335,7 +333,10 @@ fun OmniboxOverlay(
                             decorationBox = { inner ->
                                 if (fieldValue.text.isEmpty()) {
                                     Text(
-                                        text = "Search ${settings.searchEngine.displayName} or type URL",
+                                        text = stringResource(
+                                            R.string.omnibox_search_or_type_url_fmt,
+                                            settings.searchEngine.displayName
+                                        ),
                                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.5.sp),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -351,30 +352,46 @@ fun OmniboxOverlay(
                         IconButton(
                             onClick = { fieldValue = TextFieldValue("") },
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .testTag("omnibox_clear_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = stringResource(R.string.cd_clear),
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                    } else {
-                        IconButton(
-                            onClick = onVoiceSearchClick,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("omnibox_voice_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Mic,
-                                contentDescription = "Voice search",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
+                    }
+
+                    // Microphone is visible whether the field is empty or has text
+                    IconButton(
+                        onClick = onVoiceSearchClick,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .testTag("omnibox_voice_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Mic,
+                            contentDescription = stringResource(R.string.cd_voice_search),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    // QR Code Scanner entry point inside the omnibox
+                    IconButton(
+                        onClick = onQrScannerClick,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .testTag("omnibox_qr_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.QrCodeScanner,
+                            contentDescription = stringResource(R.string.cd_scan_qr),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -426,7 +443,7 @@ fun OmniboxOverlay(
                                 IconButton(onClick = onShareCurrentUrl, modifier = Modifier.size(36.dp)) {
                                     Icon(
                                         imageVector = Icons.Outlined.Share,
-                                        contentDescription = "Share",
+                                        contentDescription = stringResource(R.string.share),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(19.dp)
                                     )
@@ -434,7 +451,7 @@ fun OmniboxOverlay(
                                 IconButton(onClick = onCopyCurrentUrl, modifier = Modifier.size(36.dp)) {
                                     Icon(
                                         imageVector = Icons.Outlined.ContentCopy,
-                                        contentDescription = "Copy",
+                                        contentDescription = stringResource(R.string.cd_copy_link),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(19.dp)
                                     )
@@ -450,7 +467,7 @@ fun OmniboxOverlay(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Edit,
-                                        contentDescription = "Edit URL",
+                                        contentDescription = stringResource(R.string.cd_edit_url),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(19.dp)
                                     )
@@ -460,7 +477,7 @@ fun OmniboxOverlay(
                     }
                 }
 
-                // Material 3 Expressive Segmented Suggestion Cards (Exact Screenshots 5 & 6!)
+                // Material 3 Expressive Segmented Suggestion Cards
                 itemsIndexed(suggestions, key = { _, item -> item.key }) { index, item ->
                     ExpressiveGroupedCard(
                         index = index,
@@ -499,7 +516,7 @@ fun OmniboxOverlay(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.NorthWest,
-                                            contentDescription = "Insert query",
+                                            contentDescription = stringResource(R.string.cd_insert_query),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -546,7 +563,7 @@ fun OmniboxOverlay(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.NorthWest,
-                                            contentDescription = "Insert URL",
+                                            contentDescription = stringResource(R.string.cd_insert_url),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -578,7 +595,10 @@ fun OmniboxOverlay(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "Switch to this tab • ${UrlUtils.extractShortDomain(item.tab.url)}",
+                                            text = stringResource(
+                                                R.string.omnibox_switch_to_tab_fmt,
+                                                UrlUtils.extractShortDomain(item.tab.url)
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = linkBlue,
                                             maxLines = 1,
@@ -613,7 +633,14 @@ fun OmniboxOverlay(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = if (item.isUrl) "Open website" else "${settings.searchEngine.displayName} Search",
+                                            text = if (item.isUrl) {
+                                                stringResource(R.string.omnibox_open_website)
+                                            } else {
+                                                stringResource(
+                                                    R.string.omnibox_engine_search_fmt,
+                                                    settings.searchEngine.displayName
+                                                )
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

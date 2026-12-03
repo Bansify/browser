@@ -1,9 +1,17 @@
 package com.bansify.browser.ui.screens
 
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.webkit.WebView
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,18 +31,29 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +61,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,26 +69,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.CredentialEntity
+import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.SafeBrowsingLevel
 import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.data.SettingsSubScreen
+import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.SitePermissionDecision
-import com.bansify.browser.updater.UpdateState
 import com.bansify.browser.data.ThemeMode
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.ToolbarShortcut
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.expressiveCanvasColor
+import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.SecureGreen
 import com.bansify.browser.ui.theme.SecureGreenDark
-import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,22 +113,45 @@ fun SettingsSubScreenContent(
     adBlockAllowlist: Set<String> = emptySet(),
     onDisallowAds: (String) -> Unit = {},
     onClearAdsAllowlist: () -> Unit = {},
-    updateState: UpdateState = UpdateState.Idle,
-    appVersionName: String = "",
-    onCheckForUpdates: () -> Unit = {},
-    onDownloadUpdate: () -> Unit = {},
-    onInstallUpdate: () -> Unit = {},
-    onOpenPlayListing: () -> Unit = {},
-    onOpenInstallPermissionSettings: () -> Unit = {}
+    credentials: List<CredentialEntity> = emptyList(),
+    onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit = { _, _, _, _ -> },
+    onDeleteCredential: (Long) -> Unit = {},
+    onDeleteAllCredentials: () -> Unit = {}
 ) {
     val canvasBg = expressiveCanvasColor()
     val context = LocalContext.current
+
+    val subScreenTitle = when (subScreen) {
+        SettingsSubScreen.MAIN -> stringResource(R.string.settings)
+        SettingsSubScreen.BANSIFY_ACCOUNT -> stringResource(R.string.account_sync_title)
+        SettingsSubScreen.BANSIFY_SERVICES -> stringResource(R.string.bansify_services_title)
+        SettingsSubScreen.SEARCH_ENGINE -> stringResource(R.string.search_engine_title)
+        SettingsSubScreen.ADDRESS_BAR -> stringResource(R.string.address_bar_title)
+        SettingsSubScreen.PRIVACY_SECURITY -> stringResource(R.string.privacy_security_title)
+        SettingsSubScreen.BLOCKING_PERMISSIONS -> stringResource(R.string.blocking_permissions_title)
+        SettingsSubScreen.SAFE_BROWSING -> stringResource(R.string.safe_browsing_title)
+        SettingsSubScreen.THIRD_PARTY_COOKIES -> stringResource(R.string.third_party_cookies_title)
+        SettingsSubScreen.SAFETY_CHECK -> stringResource(R.string.safety_check_title)
+        SettingsSubScreen.DEFAULT_BROWSER -> stringResource(R.string.default_browser_title)
+        SettingsSubScreen.AUTOFILL -> stringResource(R.string.autofill_passwords_title)
+        SettingsSubScreen.APPEARANCE -> stringResource(R.string.appearance_title)
+        SettingsSubScreen.THEME -> stringResource(R.string.theme_title)
+        SettingsSubScreen.TOOLBAR_SHORTCUT -> stringResource(R.string.toolbar_shortcut_title)
+        SettingsSubScreen.HOMEPAGE -> stringResource(R.string.homepage_title)
+        SettingsSubScreen.TABS -> stringResource(R.string.tabs_and_groups_title)
+        SettingsSubScreen.NOTIFICATIONS -> stringResource(R.string.notifications_title)
+        SettingsSubScreen.SITE_SETTINGS -> stringResource(R.string.site_settings_title)
+        SettingsSubScreen.LANGUAGES -> stringResource(R.string.languages_title)
+        SettingsSubScreen.ACCESSIBILITY -> stringResource(R.string.accessibility_title)
+        SettingsSubScreen.DOWNLOADS_SETTINGS -> stringResource(R.string.downloads)
+        SettingsSubScreen.ABOUT -> stringResource(R.string.about_bansify_title)
+    }
 
     Scaffold(
         containerColor = canvasBg,
         topBar = {
             TopAppBar(
-                title = { Text(subScreen.title) },
+                title = { Text(subScreenTitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -134,6 +182,8 @@ fun SettingsSubScreenContent(
                             totalCount = engines.size,
                             title = if (engine == SearchEngine.CUSTOM && settings.customSearchName.isNotBlank()) {
                                 settings.customSearchName
+                            } else if (engine == SearchEngine.CUSTOM) {
+                                stringResource(R.string.search_engine_custom_label)
                             } else {
                                 engine.displayName
                             },
@@ -141,7 +191,7 @@ fun SettingsSubScreenContent(
                                 if (settings.customSearchTemplate.contains("%s")) {
                                     settings.customSearchTemplate
                                 } else {
-                                    "Add a search URL that contains %s"
+                                    stringResource(R.string.search_engine_custom_url_hint)
                                 }
                             } else {
                                 engine.domain
@@ -154,7 +204,7 @@ fun SettingsSubScreenContent(
                     if (settings.searchEngine == SearchEngine.CUSTOM) {
                         item {
                             Spacer(modifier = Modifier.height(12.dp))
-                            ExpressiveSettingsSectionTitle("Custom search engine")
+                            ExpressiveSettingsSectionTitle(stringResource(R.string.search_engine_custom_section))
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -166,7 +216,7 @@ fun SettingsSubScreenContent(
                                     onValueChange = { v ->
                                         onUpdateSettings { it.copy(customSearchName = v.take(40)) }
                                     },
-                                    label = { Text("Name") },
+                                    label = { Text(stringResource(R.string.field_name)) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -175,18 +225,20 @@ fun SettingsSubScreenContent(
                                     onValueChange = { v ->
                                         onUpdateSettings { it.copy(customSearchTemplate = v.take(300)) }
                                     },
-                                    label = { Text("Search URL") },
-                                    placeholder = { Text("https://example.com/search?q=%s") },
+                                    label = { Text(stringResource(R.string.search_engine_custom_url_label)) },
+                                    placeholder = { Text(stringResource(R.string.search_engine_custom_url_placeholder)) },
                                     singleLine = true,
                                     isError = settings.customSearchTemplate.isNotBlank() &&
                                         !settings.customSearchTemplate.contains("%s"),
                                     supportingText = {
                                         Text(
-                                            if (settings.customSearchTemplate.contains("%s")) {
-                                                "%s is replaced with what you type"
-                                            } else {
-                                                "The URL must contain %s"
-                                            }
+                                            stringResource(
+                                                if (settings.customSearchTemplate.contains("%s")) {
+                                                    R.string.search_engine_custom_url_valid_support
+                                                } else {
+                                                    R.string.search_engine_custom_url_invalid_support
+                                                }
+                                            )
                                         )
                                     },
                                     modifier = Modifier.fillMaxWidth()
@@ -198,11 +250,23 @@ fun SettingsSubScreenContent(
 
                 SettingsSubScreen.ADDRESS_BAR -> {
                     item {
-                        ExpressiveSettingsSectionTitle("Choose address bar position")
+                        ExpressiveSettingsSectionTitle(stringResource(R.string.address_bar_choose_position))
                     }
                     val positions = AddressBarPosition.entries
                     items(positions.size) { idx ->
                         val pos = positions[idx]
+                        val posLabel = stringResource(
+                            when (pos) {
+                                AddressBarPosition.TOP -> R.string.address_bar_top
+                                AddressBarPosition.BOTTOM -> R.string.address_bar_bottom
+                            }
+                        )
+                        val posDesc = stringResource(
+                            when (pos) {
+                                AddressBarPosition.TOP -> R.string.address_bar_top_desc
+                                AddressBarPosition.BOTTOM -> R.string.address_bar_bottom_desc
+                            }
+                        )
                         ExpressiveGroupedCard(index = idx, totalCount = positions.size) {
                             Row(
                                 modifier = Modifier
@@ -218,12 +282,12 @@ fun SettingsSubScreenContent(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = pos.label,
+                                        text = posLabel,
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = pos.description,
+                                        text = posDesc,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -249,7 +313,7 @@ fun SettingsSubScreenContent(
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Text(
-                                    text = "Bansify can help keep you safe from dangerous sites, insecure connections, and tracking cookies.",
+                                    text = stringResource(R.string.safety_check_intro),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -257,7 +321,7 @@ fun SettingsSubScreenContent(
                                     onClick = { hasRunCheck = true },
                                     shape = RoundedCornerShape(24.dp)
                                 ) {
-                                    Text("Check now")
+                                    Text(stringResource(R.string.safety_check_check_now))
                                 }
                             }
                         }
@@ -268,8 +332,8 @@ fun SettingsSubScreenContent(
                             SafetyCheckItemCard(
                                 index = 0,
                                 totalCount = 3,
-                                title = "Safe Browsing",
-                                subtitle = settings.safeBrowsingLevel.label,
+                                title = stringResource(R.string.safe_browsing_title),
+                                subtitle = safeBrowsingLevelLabel(settings.safeBrowsingLevel),
                                 isSafe = safeBrowsingOk,
                                 safeColor = okColor,
                                 onClick = { onNavigateSubScreen(SettingsSubScreen.SAFE_BROWSING) }
@@ -278,8 +342,14 @@ fun SettingsSubScreenContent(
                             SafetyCheckItemCard(
                                 index = 1,
                                 totalCount = 3,
-                                title = "Always use secure connections",
-                                subtitle = if (settings.httpsFirstEnabled) "HTTPS-First protection is active" else "Tap to enable HTTPS-First mode",
+                                title = stringResource(R.string.privacy_always_secure_connections),
+                                subtitle = stringResource(
+                                    if (settings.httpsFirstEnabled) {
+                                        R.string.safety_check_https_active
+                                    } else {
+                                        R.string.safety_check_https_tap_enable
+                                    }
+                                ),
                                 isSafe = settings.httpsFirstEnabled,
                                 safeColor = okColor,
                                 onClick = { onNavigateSubScreen(SettingsSubScreen.PRIVACY_SECURITY) }
@@ -288,8 +358,8 @@ fun SettingsSubScreenContent(
                             SafetyCheckItemCard(
                                 index = 2,
                                 totalCount = 3,
-                                title = "Third-party cookies",
-                                subtitle = settings.thirdPartyCookiePolicy.label,
+                                title = stringResource(R.string.third_party_cookies_title),
+                                subtitle = thirdPartyCookiePolicyLabel(settings.thirdPartyCookiePolicy),
                                 isSafe = settings.thirdPartyCookiePolicy != ThirdPartyCookiePolicy.ALLOW,
                                 safeColor = okColor,
                                 onClick = { onNavigateSubScreen(SettingsSubScreen.THIRD_PARTY_COOKIES) }
@@ -308,13 +378,13 @@ fun SettingsSubScreenContent(
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 Text(
-                                    text = "Make Bansify Browser your default",
+                                    text = stringResource(R.string.default_browser_heading),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Open web links from messages, email, and other apps directly in Bansify Browser.",
+                                    text = stringResource(R.string.default_browser_description),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -334,7 +404,7 @@ fun SettingsSubScreenContent(
                                 }
                                 if (alreadyDefault) {
                                     Text(
-                                        text = "Bansify Browser is your default browser.",
+                                        text = stringResource(R.string.default_browser_already_default),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -357,7 +427,7 @@ fun SettingsSubScreenContent(
                                     },
                                     shape = RoundedCornerShape(24.dp)
                                 ) {
-                                    Text("Open Default Apps settings")
+                                    Text(stringResource(R.string.default_browser_open_settings))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
@@ -371,8 +441,8 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 0,
                             totalCount = 2,
-                            title = "Save and fill form data",
-                            subtitle = "Store basic non-sensitive form suggestions locally in WebView",
+                            title = stringResource(R.string.autofill_save_forms_title),
+                            subtitle = stringResource(R.string.autofill_save_forms_subtitle),
                             checked = settings.saveFormDataEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(saveFormDataEnabled = v) } }
                         )
@@ -380,37 +450,68 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 1,
                             totalCount = 2,
-                            title = "Autofill addresses and more",
-                            subtitle = "Use Android Autofill service when filling web forms",
+                            title = stringResource(R.string.autofill_addresses_title),
+                            subtitle = stringResource(R.string.autofill_addresses_subtitle),
                             checked = settings.autofillAddressesEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(autofillAddressesEnabled = v) } }
+                        )
+                    }
+
+                    item {
+                        PasswordManagerSection(
+                            credentials = credentials,
+                            onSaveCredential = onSaveCredential,
+                            onDeleteCredential = onDeleteCredential,
+                            onDeleteAllCredentials = onDeleteAllCredentials
                         )
                     }
                 }
 
                 SettingsSubScreen.APPEARANCE -> {
                     item {
+                        val isDynamicColorSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                         ExpressiveSettingsCardRow(
                             index = 0,
-                            totalCount = 3,
-                            title = "Theme",
-                            subtitle = settings.themeMode.label,
+                            totalCount = 4,
+                            title = stringResource(R.string.theme_title),
+                            subtitle = themeModeLabel(settings.themeMode),
                             onClick = { onNavigateSubScreen(SettingsSubScreen.THEME) }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        ExpressiveSettingsCardRow(
+                        ExpressiveSwitchCard(
                             index = 1,
-                            totalCount = 3,
-                            title = "Toolbar shortcut",
-                            subtitle = settings.toolbarShortcut.label,
+                            totalCount = 4,
+                            title = stringResource(R.string.appearance_dynamic_color_title),
+                            subtitle = stringResource(
+                                if (isDynamicColorSupported) {
+                                    R.string.appearance_dynamic_color_subtitle
+                                } else {
+                                    R.string.appearance_dynamic_color_unsupported_subtitle
+                                }
+                            ),
+                            checked = isDynamicColorSupported && settings.useDynamicColor,
+                            enabled = isDynamicColorSupported,
+                            testTag = "settings_dynamic_color_switch",
+                            onCheckedChange = { v ->
+                                if (isDynamicColorSupported) {
+                                    onUpdateSettings { it.copy(useDynamicColor = v) }
+                                }
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        ExpressiveSettingsCardRow(
+                            index = 2,
+                            totalCount = 4,
+                            title = stringResource(R.string.toolbar_shortcut_title),
+                            subtitle = toolbarShortcutLabel(settings.toolbarShortcut),
                             onClick = { onNavigateSubScreen(SettingsSubScreen.TOOLBAR_SHORTCUT) }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         ExpressiveSwitchCard(
-                            index = 2,
-                            totalCount = 3,
-                            title = "Show Continue browsing & Bookmarks on New Tab",
-                            subtitle = "Display recent cards underneath shortcuts on the Home page",
+                            index = 3,
+                            totalCount = 4,
+                            title = stringResource(R.string.appearance_show_recent_cards_title),
+                            subtitle = stringResource(R.string.appearance_show_recent_cards_subtitle),
                             checked = settings.showRecentCardsOnNtp,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(showRecentCardsOnNtp = v) } }
                         )
@@ -424,12 +525,14 @@ fun SettingsSubScreenContent(
                         ExpressiveRadioCard(
                             index = idx,
                             totalCount = modes.size,
-                            title = mode.label,
-                            subtitle = when (mode) {
-                                ThemeMode.SYSTEM -> "Follows your Android device theme"
-                                ThemeMode.LIGHT -> "Always use light Chrome appearance"
-                                ThemeMode.DARK -> "Always use dark Chrome appearance"
-                            },
+                            title = themeModeLabel(mode),
+                            subtitle = stringResource(
+                                when (mode) {
+                                    ThemeMode.SYSTEM -> R.string.theme_system_subtitle
+                                    ThemeMode.LIGHT -> R.string.theme_light_subtitle
+                                    ThemeMode.DARK -> R.string.theme_dark_subtitle
+                                }
+                            ),
                             selected = settings.themeMode == mode,
                             onSelect = { onUpdateSettings { it.copy(themeMode = mode) } }
                         )
@@ -443,13 +546,15 @@ fun SettingsSubScreenContent(
                         ExpressiveRadioCard(
                             index = idx,
                             totalCount = options.size,
-                            title = shortcut.label,
-                            subtitle = when (shortcut) {
-                                ToolbarShortcut.NEW_TAB -> "Show '+' New tab button next to address bar"
-                                ToolbarShortcut.SHARE -> "Quickly share the current page"
-                                ToolbarShortcut.BOOKMARK -> "Star or unstar the current page"
-                                ToolbarShortcut.NONE -> "Hide extra toolbar shortcut button"
-                            },
+                            title = toolbarShortcutLabel(shortcut),
+                            subtitle = stringResource(
+                                when (shortcut) {
+                                    ToolbarShortcut.NEW_TAB -> R.string.toolbar_shortcut_new_tab_subtitle
+                                    ToolbarShortcut.SHARE -> R.string.toolbar_shortcut_share_subtitle
+                                    ToolbarShortcut.BOOKMARK -> R.string.toolbar_shortcut_bookmark_subtitle
+                                    ToolbarShortcut.NONE -> R.string.toolbar_shortcut_none_subtitle
+                                }
+                            ),
                             selected = settings.toolbarShortcut == shortcut,
                             onSelect = { onUpdateSettings { it.copy(toolbarShortcut = shortcut) } }
                         )
@@ -461,8 +566,8 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 0,
                             totalCount = 1,
-                            title = "On",
-                            subtitle = "Show the Home button in the browser toolbar",
+                            title = stringResource(R.string.state_on),
+                            subtitle = stringResource(R.string.homepage_show_button_subtitle),
                             checked = settings.homepageEnabled,
                             onCheckedChange = { enabled ->
                                 onUpdateSettings { it.copy(homepageEnabled = enabled) }
@@ -470,12 +575,12 @@ fun SettingsSubScreenContent(
                         )
                         if (settings.homepageEnabled) {
                             Spacer(modifier = Modifier.height(14.dp))
-                            ExpressiveSettingsSectionTitle("Open this page")
+                            ExpressiveSettingsSectionTitle(stringResource(R.string.homepage_open_this_page))
                             ExpressiveRadioCard(
                                 index = 0,
                                 totalCount = 2,
-                                title = "Bansify's homepage",
-                                subtitle = "Shows the New Tab page with search and shortcuts",
+                                title = stringResource(R.string.homepage_bansify_title),
+                                subtitle = stringResource(R.string.homepage_bansify_subtitle),
                                 selected = !settings.useCustomHomepage,
                                 onSelect = { onUpdateSettings { it.copy(useCustomHomepage = false) } }
                             )
@@ -483,7 +588,7 @@ fun SettingsSubScreenContent(
                             ExpressiveRadioCard(
                                 index = 1,
                                 totalCount = 2,
-                                title = "Enter custom web address",
+                                title = stringResource(R.string.homepage_custom_address_title),
                                 subtitle = null,
                                 selected = settings.useCustomHomepage,
                                 onSelect = { onUpdateSettings { it.copy(useCustomHomepage = true) } }
@@ -499,31 +604,86 @@ fun SettingsSubScreenContent(
                                         urlDraft = value
                                         onUpdateSettings { it.copy(customHomepageUrl = value) }
                                     },
-                                    label = { Text("Homepage URL") },
+                                    label = { Text(stringResource(R.string.homepage_url_label)) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(18.dp))
+                        ExpressiveSettingsSectionTitle(stringResource(R.string.homepage_feed_sections_title))
+                        ExpressiveSwitchCard(
+                            index = 0,
+                            totalCount = 4,
+                            title = stringResource(R.string.feed_section_recently_visited),
+                            subtitle = stringResource(R.string.homepage_feed_recently_visited_subtitle),
+                            checked = settings.showFeedRecentlyVisited,
+                            testTag = "settings_feed_recently_visited_switch",
+                            onCheckedChange = { v ->
+                                onUpdateSettings { it.copy(showFeedRecentlyVisited = v) }
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        ExpressiveSwitchCard(
+                            index = 1,
+                            totalCount = 4,
+                            title = stringResource(R.string.bookmarks),
+                            subtitle = stringResource(R.string.homepage_feed_bookmarks_subtitle),
+                            checked = settings.showFeedBookmarks,
+                            testTag = "settings_feed_bookmarks_switch",
+                            onCheckedChange = { v ->
+                                onUpdateSettings { it.copy(showFeedBookmarks = v) }
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        ExpressiveSwitchCard(
+                            index = 2,
+                            totalCount = 4,
+                            title = stringResource(R.string.downloads),
+                            subtitle = stringResource(R.string.homepage_feed_downloads_subtitle),
+                            checked = settings.showFeedDownloads,
+                            testTag = "settings_feed_downloads_switch",
+                            onCheckedChange = { v ->
+                                onUpdateSettings { it.copy(showFeedDownloads = v) }
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        ExpressiveSwitchCard(
+                            index = 3,
+                            totalCount = 4,
+                            title = stringResource(R.string.reading_list_title),
+                            subtitle = stringResource(R.string.homepage_feed_reading_list_subtitle),
+                            checked = settings.showFeedReadingList,
+                            testTag = "settings_feed_reading_list_switch",
+                            onCheckedChange = { v ->
+                                onUpdateSettings { it.copy(showFeedReadingList = v) }
+                            }
+                        )
                     }
                 }
 
                 SettingsSubScreen.TABS -> {
                     item {
-                        ExpressiveSettingsSectionTitle("Tab behavior")
+                        ExpressiveSettingsSectionTitle(stringResource(R.string.tabs_behavior_section))
                         ExpressiveSwitchCard(
                             index = 0,
                             totalCount = 1,
-                            title = "Open external links in a new tab",
-                            subtitle = "Links opened from other apps open in a fresh Bansify tab",
+                            title = stringResource(R.string.tabs_external_links_title),
+                            subtitle = stringResource(R.string.tabs_external_links_subtitle),
                             checked = settings.openExternalLinksInNewTab,
                             onCheckedChange = { v ->
                                 onUpdateSettings { it.copy(openExternalLinksInNewTab = v) }
                             }
                         )
                         Spacer(modifier = Modifier.height(14.dp))
-                        ExpressiveSettingsSectionTitle("Auto-close inactive tabs")
-                        val options = listOf(0 to "Never", 7 to "After 7 days", 14 to "After 14 days", 21 to "After 21 days")
+                        ExpressiveSettingsSectionTitle(stringResource(R.string.tabs_auto_close_section))
+                        val options = listOf(
+                            0 to stringResource(R.string.tabs_auto_close_never),
+                            7 to stringResource(R.string.tabs_auto_close_days_fmt, 7),
+                            14 to stringResource(R.string.tabs_auto_close_days_fmt, 14),
+                            21 to stringResource(R.string.tabs_auto_close_days_fmt, 21)
+                        )
                         options.forEachIndexed { idx, (days, label) ->
                             ExpressiveRadioCard(
                                 index = idx,
@@ -543,8 +703,8 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 0,
                             totalCount = 2,
-                            title = "Show notifications",
-                            subtitle = "Allow browser status and download notifications",
+                            title = stringResource(R.string.notifications_show_title),
+                            subtitle = stringResource(R.string.notifications_show_subtitle),
                             checked = settings.notificationsEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(notificationsEnabled = v) } }
                         )
@@ -552,8 +712,8 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 1,
                             totalCount = 2,
-                            title = "Completed downloads",
-                            subtitle = "Notify when downloaded files finish saving",
+                            title = stringResource(R.string.notifications_downloads_title),
+                            subtitle = stringResource(R.string.notifications_downloads_subtitle),
                             checked = settings.downloadNotificationsEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(downloadNotificationsEnabled = v) } }
                         )
@@ -562,33 +722,38 @@ fun SettingsSubScreenContent(
 
                 SettingsSubScreen.LANGUAGES -> {
                     item {
-                        ExpressiveSettingsSectionTitle("Preferred language")
+                        ExpressiveSettingsSectionTitle(stringResource(R.string.languages_preferred_section))
                         val languages = listOf(
-                            "English (United States)",
-                            "Hindi (India)",
-                            "Spanish (Spain)",
-                            "French (France)",
-                            "German (Germany)",
-                            "Japanese (Japan)"
+                            "English (United States)" to R.string.lang_pref_english_us,
+                            "Hindi (India)" to R.string.lang_pref_hindi_in,
+                            "Marathi (India)" to R.string.lang_pref_marathi_in,
+                            "Spanish (Spain)" to R.string.lang_pref_spanish_es,
+                            "French (France)" to R.string.lang_pref_french_fr,
+                            "German (Germany)" to R.string.lang_pref_german_de,
+                            "Japanese (Japan)" to R.string.lang_pref_japanese_jp
                         )
-                        languages.forEachIndexed { idx, lang ->
+                        languages.forEachIndexed { idx, (langKey, labelRes) ->
                             ExpressiveRadioCard(
                                 index = idx,
                                 totalCount = languages.size,
-                                title = lang,
-                                subtitle = if (settings.preferredLanguage == lang) "Active Accept-Language header" else null,
-                                selected = settings.preferredLanguage == lang,
-                                onSelect = { onUpdateSettings { it.copy(preferredLanguage = lang) } }
+                                title = stringResource(labelRes),
+                                subtitle = if (settings.preferredLanguage == langKey) {
+                                    stringResource(R.string.languages_active_header_subtitle)
+                                } else {
+                                    null
+                                },
+                                selected = settings.preferredLanguage == langKey,
+                                onSelect = { onUpdateSettings { it.copy(preferredLanguage = langKey) } }
                             )
                             if (idx < languages.lastIndex) Spacer(modifier = Modifier.height(2.dp))
                         }
                         Spacer(modifier = Modifier.height(14.dp))
-                        ExpressiveSettingsSectionTitle("Translation")
+                        ExpressiveSettingsSectionTitle(stringResource(R.string.languages_translation_section))
                         ExpressiveSwitchCard(
                             index = 0,
                             totalCount = 1,
-                            title = "Offer to translate pages",
-                            subtitle = "Allow quick page translation from the 3-dot menu",
+                            title = stringResource(R.string.languages_offer_translate_title),
+                            subtitle = stringResource(R.string.languages_offer_translate_subtitle),
                             checked = settings.offerTranslatePages,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(offerTranslatePages = v) } }
                         )
@@ -597,15 +762,15 @@ fun SettingsSubScreenContent(
 
                 SettingsSubScreen.BLOCKING_PERMISSIONS -> {
                     item {
-                        ExpressiveSettingsSectionTitle("Ad and tracker blocking")
+                        ExpressiveSettingsSectionTitle(stringResource(R.string.blocking_ads_trackers_section))
                         ExpressiveSwitchCard(
                             index = 0,
                             totalCount = 2,
-                            title = "Block ads and trackers",
+                            title = stringResource(R.string.blocking_ads_title),
                             subtitle = if (settings.adBlockEnabled) {
-                                "On — $adBlockedCount requests blocked since launch"
+                                stringResource(R.string.blocking_ads_on_subtitle_fmt, adBlockedCount)
                             } else {
-                                "Off — every request the page makes is loaded"
+                                stringResource(R.string.blocking_ads_off_subtitle)
                             },
                             checked = settings.adBlockEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(adBlockEnabled = v) } }
@@ -614,35 +779,43 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 1,
                             totalCount = 2,
-                            title = "Ask before sites use camera, mic or location",
-                            subtitle = if (settings.sitePermissionPromptsEnabled) {
-                                "Each site must ask, and you decide"
-                            } else {
-                                "Every site permission request is denied"
-                            },
+                            title = stringResource(R.string.blocking_site_permissions_title),
+                            subtitle = stringResource(
+                                if (settings.sitePermissionPromptsEnabled) {
+                                    R.string.blocking_site_permissions_on_subtitle
+                                } else {
+                                    R.string.blocking_site_permissions_off_subtitle
+                                }
+                            ),
                             checked = settings.sitePermissionPromptsEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(sitePermissionPromptsEnabled = v) } }
                         )
                         if (adBlockedCount > 0) {
                             TextButton(onClick = onResetAdBlockCount) {
-                                Text("Reset blocked counter")
+                                Text(stringResource(R.string.blocking_reset_counter))
                             }
                         }
                     }
 
                     item {
                         Spacer(modifier = Modifier.height(14.dp))
-                        ExpressiveSettingsSectionTitle("Sites you allowed")
+                        ExpressiveSettingsSectionTitle(stringResource(R.string.blocking_sites_allowed_section))
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (sitePermissionDecisions.isEmpty()) {
                                 Text(
-                                    text = "No site has been allowed a permission yet.",
+                                    text = stringResource(R.string.blocking_no_sites_allowed),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                                 )
                             } else {
                                 sitePermissionDecisions.forEach { decision ->
+                                    val permTitle = when (decision.permission) {
+                                        SitePermission.CAMERA -> stringResource(R.string.site_permission_camera)
+                                        SitePermission.MICROPHONE -> stringResource(R.string.site_permission_microphone)
+                                        SitePermission.LOCATION -> stringResource(R.string.site_permission_location)
+                                        SitePermission.NOTIFICATIONS -> stringResource(R.string.site_permission_notifications)
+                                    }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -651,7 +824,7 @@ fun SettingsSubScreenContent(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = decision.permission.label,
+                                                text = permTitle,
                                                 style = MaterialTheme.typography.bodyLarge
                                             )
                                             Text(
@@ -661,7 +834,7 @@ fun SettingsSubScreenContent(
                                             )
                                         }
                                         TextButton(onClick = { onForgetSitePermission(decision.origin) }) {
-                                            Text("Remove")
+                                            Text(stringResource(R.string.remove))
                                         }
                                     }
                                 }
@@ -669,7 +842,7 @@ fun SettingsSubScreenContent(
                                     onClick = onForgetAllSitePermissions,
                                     modifier = Modifier.padding(start = 12.dp)
                                 ) {
-                                    Text("Clear all")
+                                    Text(stringResource(R.string.clear_all))
                                 }
                             }
                         }
@@ -677,11 +850,11 @@ fun SettingsSubScreenContent(
 
                     item {
                         Spacer(modifier = Modifier.height(14.dp))
-                        ExpressiveSettingsSectionTitle("Sites where ads are allowed")
+                        ExpressiveSettingsSectionTitle(stringResource(R.string.blocking_ads_allowlist_section))
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (adBlockAllowlist.isEmpty()) {
                                 Text(
-                                    text = "Blocking is on for every site. Use the page menu on a site to allow ads there.",
+                                    text = stringResource(R.string.blocking_ads_allowlist_empty),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
@@ -700,7 +873,7 @@ fun SettingsSubScreenContent(
                                             modifier = Modifier.weight(1f)
                                         )
                                         TextButton(onClick = { onDisallowAds(host) }) {
-                                            Text("Block again")
+                                            Text(stringResource(R.string.blocking_block_again))
                                         }
                                     }
                                 }
@@ -708,7 +881,7 @@ fun SettingsSubScreenContent(
                                     onClick = onClearAdsAllowlist,
                                     modifier = Modifier.padding(start = 12.dp)
                                 ) {
-                                    Text("Block ads everywhere")
+                                    Text(stringResource(R.string.blocking_block_ads_everywhere))
                                 }
                             }
                         }
@@ -720,24 +893,24 @@ fun SettingsSubScreenContent(
                         ExpressiveSettingsCardRow(
                             index = 0,
                             totalCount = 6,
-                            title = "Delete browsing data",
-                            subtitle = "Clear history, cookies, cache, and site data",
+                            title = stringResource(R.string.delete_browsing_data),
+                            subtitle = stringResource(R.string.privacy_delete_browsing_data_subtitle),
                             onClick = onOpenDeleteBrowsingData
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         ExpressiveSettingsCardRow(
                             index = 1,
                             totalCount = 6,
-                            title = "Safe Browsing",
-                            subtitle = settings.safeBrowsingLevel.label,
+                            title = stringResource(R.string.safe_browsing_title),
+                            subtitle = safeBrowsingLevelLabel(settings.safeBrowsingLevel),
                             onClick = { onNavigateSubScreen(SettingsSubScreen.SAFE_BROWSING) }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         ExpressiveSwitchCard(
                             index = 2,
                             totalCount = 6,
-                            title = "Always use secure connections",
-                            subtitle = "Upgrade navigations to HTTPS automatically",
+                            title = stringResource(R.string.privacy_always_secure_connections),
+                            subtitle = stringResource(R.string.privacy_always_secure_connections_subtitle),
                             checked = settings.httpsFirstEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(httpsFirstEnabled = v) } }
                         )
@@ -745,8 +918,8 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 3,
                             totalCount = 6,
-                            title = "Send a \"Do Not Track\" request",
-                            subtitle = "Includes a DNT: 1 header with browsing traffic",
+                            title = stringResource(R.string.privacy_do_not_track_title),
+                            subtitle = stringResource(R.string.privacy_do_not_track_subtitle),
                             checked = settings.doNotTrackEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(doNotTrackEnabled = v) } }
                         )
@@ -754,16 +927,16 @@ fun SettingsSubScreenContent(
                         ExpressiveSettingsCardRow(
                             index = 4,
                             totalCount = 6,
-                            title = "Third-party cookies",
-                            subtitle = settings.thirdPartyCookiePolicy.label,
+                            title = stringResource(R.string.third_party_cookies_title),
+                            subtitle = thirdPartyCookiePolicyLabel(settings.thirdPartyCookiePolicy),
                             onClick = { onNavigateSubScreen(SettingsSubScreen.THIRD_PARTY_COOKIES) }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         ExpressiveSwitchCard(
                             index = 5,
                             totalCount = 6,
-                            title = "Lock Incognito tabs when you leave Bansify",
-                            subtitle = "Adds privacy protection for open Incognito sessions",
+                            title = stringResource(R.string.privacy_lock_incognito_title),
+                            subtitle = stringResource(R.string.privacy_lock_incognito_subtitle),
                             checked = settings.lockIncognitoOnLeave,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(lockIncognitoOnLeave = v) } }
                         )
@@ -777,8 +950,8 @@ fun SettingsSubScreenContent(
                         ExpressiveRadioCard(
                             index = idx,
                             totalCount = levels.size,
-                            title = level.label,
-                            subtitle = level.summary,
+                            title = safeBrowsingLevelLabel(level),
+                            subtitle = safeBrowsingLevelSummary(level),
                             selected = settings.safeBrowsingLevel == level,
                             onSelect = { onUpdateSettings { it.copy(safeBrowsingLevel = level) } }
                         )
@@ -792,8 +965,8 @@ fun SettingsSubScreenContent(
                         ExpressiveRadioCard(
                             index = idx,
                             totalCount = policies.size,
-                            title = policy.label,
-                            subtitle = policy.summary,
+                            title = thirdPartyCookiePolicyLabel(policy),
+                            subtitle = thirdPartyCookiePolicySummary(policy),
                             selected = settings.thirdPartyCookiePolicy == policy,
                             onSelect = { onUpdateSettings { it.copy(thirdPartyCookiePolicy = policy) } }
                         )
@@ -802,12 +975,18 @@ fun SettingsSubScreenContent(
 
                 SettingsSubScreen.SITE_SETTINGS -> {
                     item {
-                        ExpressiveSettingsSectionTitle("Content & Permissions")
+                        ExpressiveSettingsSectionTitle(stringResource(R.string.site_settings_content_section))
                         ExpressiveSwitchCard(
                             index = 0,
                             totalCount = 6,
-                            title = "JavaScript",
-                            subtitle = if (settings.javascriptEnabled) "Allowed (recommended)" else "Blocked",
+                            title = stringResource(R.string.site_settings_javascript_title),
+                            subtitle = stringResource(
+                                if (settings.javascriptEnabled) {
+                                    R.string.site_settings_allowed_recommended
+                                } else {
+                                    R.string.site_settings_blocked
+                                }
+                            ),
                             checked = settings.javascriptEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(javascriptEnabled = v) } }
                         )
@@ -815,8 +994,14 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 1,
                             totalCount = 6,
-                            title = "Cookies",
-                            subtitle = if (settings.cookiesEnabled) "Sites can save and read cookie data" else "All cookies blocked",
+                            title = stringResource(R.string.site_settings_cookies_title),
+                            subtitle = stringResource(
+                                if (settings.cookiesEnabled) {
+                                    R.string.site_settings_cookies_allowed_subtitle
+                                } else {
+                                    R.string.site_settings_cookies_blocked_subtitle
+                                }
+                            ),
                             checked = settings.cookiesEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(cookiesEnabled = v) } }
                         )
@@ -824,8 +1009,14 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 2,
                             totalCount = 6,
-                            title = "Pop-ups and redirects",
-                            subtitle = if (settings.popupsAllowed) "Allowed" else "Blocked (recommended)",
+                            title = stringResource(R.string.site_settings_popups_title),
+                            subtitle = stringResource(
+                                if (settings.popupsAllowed) {
+                                    R.string.site_settings_allowed
+                                } else {
+                                    R.string.site_settings_blocked_recommended
+                                }
+                            ),
                             checked = settings.popupsAllowed,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(popupsAllowed = v) } }
                         )
@@ -833,8 +1024,14 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 3,
                             totalCount = 6,
-                            title = "Images",
-                            subtitle = if (settings.loadImagesEnabled) "Show all images (recommended)" else "Do not load images (saves data)",
+                            title = stringResource(R.string.site_settings_images_title),
+                            subtitle = stringResource(
+                                if (settings.loadImagesEnabled) {
+                                    R.string.site_settings_images_allowed_subtitle
+                                } else {
+                                    R.string.site_settings_images_blocked_subtitle
+                                }
+                            ),
                             checked = settings.loadImagesEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(loadImagesEnabled = v) } }
                         )
@@ -842,8 +1039,14 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 4,
                             totalCount = 6,
-                            title = "Desktop site",
-                            subtitle = if (settings.defaultDesktopSite) "Always request desktop view for new tabs" else "Request mobile view by default",
+                            title = stringResource(R.string.desktop_site),
+                            subtitle = stringResource(
+                                if (settings.defaultDesktopSite) {
+                                    R.string.site_settings_desktop_on_subtitle
+                                } else {
+                                    R.string.site_settings_desktop_off_subtitle
+                                }
+                            ),
                             checked = settings.defaultDesktopSite,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(defaultDesktopSite = v) } }
                         )
@@ -851,8 +1054,14 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 5,
                             totalCount = 6,
-                            title = "Media autoplay",
-                            subtitle = if (settings.mediaAutoplayEnabled) "Allowed" else "Require tap before media plays",
+                            title = stringResource(R.string.site_settings_autoplay_title),
+                            subtitle = stringResource(
+                                if (settings.mediaAutoplayEnabled) {
+                                    R.string.site_settings_allowed
+                                } else {
+                                    R.string.site_settings_autoplay_off_subtitle
+                                }
+                            ),
                             checked = settings.mediaAutoplayEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(mediaAutoplayEnabled = v) } }
                         )
@@ -869,7 +1078,7 @@ fun SettingsSubScreenContent(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Text scaling",
+                                        text = stringResource(R.string.accessibility_text_scaling_title),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -891,7 +1100,7 @@ fun SettingsSubScreenContent(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "Drag the slider until you can read this comfortably. Text on web pages scales immediately.",
+                                    text = stringResource(R.string.accessibility_text_scaling_preview),
                                     fontSize = (14f * (settings.textZoomPercent / 100f)).sp,
                                     lineHeight = (20f * (settings.textZoomPercent / 100f)).sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -902,8 +1111,8 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 1,
                             totalCount = 3,
-                            title = "Force enable zoom",
-                            subtitle = "Override a website's request to prevent zooming in",
+                            title = stringResource(R.string.accessibility_force_zoom_title),
+                            subtitle = stringResource(R.string.accessibility_force_zoom_subtitle),
                             checked = settings.forceEnableZoom,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(forceEnableZoom = v) } }
                         )
@@ -911,8 +1120,8 @@ fun SettingsSubScreenContent(
                         ExpressiveSwitchCard(
                             index = 2,
                             totalCount = 3,
-                            title = "Simplified view for web pages",
-                            subtitle = "Prefer clean reading typography whenever supported",
+                            title = stringResource(R.string.accessibility_simplified_view_title),
+                            subtitle = stringResource(R.string.accessibility_simplified_view_subtitle),
                             checked = settings.simplifiedViewEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(simplifiedViewEnabled = v) } }
                         )
@@ -924,16 +1133,16 @@ fun SettingsSubScreenContent(
                         ExpressiveSettingsCardRow(
                             index = 0,
                             totalCount = 2,
-                            title = "Download location",
-                            subtitle = "/storage/emulated/0/Download",
+                            title = stringResource(R.string.downloads_location_title),
+                            subtitle = stringResource(R.string.downloads_location_path),
                             onClick = {}
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         ExpressiveSwitchCard(
                             index = 1,
                             totalCount = 2,
-                            title = "Ask where to save files",
-                            subtitle = "Prompt confirmation before saving downloads",
+                            title = stringResource(R.string.downloads_ask_where_title),
+                            subtitle = stringResource(R.string.downloads_ask_where_subtitle),
                             checked = settings.askWhereToSaveDownloads,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(askWhereToSaveDownloads = v) } }
                         )
@@ -942,20 +1151,6 @@ fun SettingsSubScreenContent(
 
                 SettingsSubScreen.ABOUT -> {
                     item {
-                        UpdateCard(
-                            state = updateState,
-                            currentVersion = appVersionName.ifBlank { "unknown" },
-                            onCheck = onCheckForUpdates,
-                            onDownload = onDownloadUpdate,
-                            onInstall = {
-                                onInstallUpdate()
-                                onOpenInstallPermissionSettings()
-                            },
-                            onOpenPlay = onOpenPlayListing
-                        )
-                    }
-
-                    item {
                         val webViewPkg = remember {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 WebView.getCurrentWebViewPackage()
@@ -963,13 +1158,14 @@ fun SettingsSubScreenContent(
                                 null
                             }
                         }
+                        val defaultWebViewLabel = stringResource(R.string.about_default_webview)
                         val aboutItems = listOf(
-                            "Application version" to "Bansify Browser ${appVersionName.ifBlank { "unknown" }}",
-                            "Package name" to "com.bansify.browser",
-                            "WebView engine" to (webViewPkg?.let { "${it.packageName} (${it.versionName})" }
-                                ?: "Android System WebView"),
-                            "Operating system" to "Android ${Build.VERSION.RELEASE}; ${Build.MODEL}",
-                            "Account & sync storage" to "Demo Bansify Account sync structure ready — sign in from Settings > You and Bansify to manage what syncs."
+                            stringResource(R.string.about_app_version_label) to stringResource(R.string.about_app_version_value),
+                            stringResource(R.string.about_package_name_label) to "com.bansify.browser",
+                            stringResource(R.string.about_webview_engine_label) to (webViewPkg?.let { "${it.packageName} (${it.versionName})" }
+                                ?: defaultWebViewLabel),
+                            stringResource(R.string.about_os_label) to "Android ${Build.VERSION.RELEASE}; ${Build.MODEL}",
+                            stringResource(R.string.about_account_storage_label) to stringResource(R.string.about_account_storage_value)
                         )
                         aboutItems.forEachIndexed { idx, (label, value) ->
                             ExpressiveSettingsCardRow(
@@ -993,6 +1189,67 @@ fun SettingsSubScreenContent(
         }
     }
 }
+
+@Composable
+private fun safeBrowsingLevelLabel(level: SafeBrowsingLevel): String =
+    stringResource(
+        when (level) {
+            SafeBrowsingLevel.ENHANCED -> R.string.safe_browsing_enhanced_label
+            SafeBrowsingLevel.STANDARD -> R.string.safe_browsing_standard_label
+            SafeBrowsingLevel.NONE -> R.string.safe_browsing_none_label
+        }
+    )
+
+@Composable
+private fun safeBrowsingLevelSummary(level: SafeBrowsingLevel): String =
+    stringResource(
+        when (level) {
+            SafeBrowsingLevel.ENHANCED -> R.string.safe_browsing_enhanced_summary
+            SafeBrowsingLevel.STANDARD -> R.string.safe_browsing_standard_summary
+            SafeBrowsingLevel.NONE -> R.string.safe_browsing_none_summary
+        }
+    )
+
+@Composable
+private fun thirdPartyCookiePolicyLabel(policy: ThirdPartyCookiePolicy): String =
+    stringResource(
+        when (policy) {
+            ThirdPartyCookiePolicy.ALLOW -> R.string.cookies_allow_third_party_label
+            ThirdPartyCookiePolicy.BLOCK_INCOGNITO -> R.string.cookies_block_incognito_label
+            ThirdPartyCookiePolicy.BLOCK_ALL -> R.string.cookies_block_all_third_party_label
+        }
+    )
+
+@Composable
+private fun thirdPartyCookiePolicySummary(policy: ThirdPartyCookiePolicy): String =
+    stringResource(
+        when (policy) {
+            ThirdPartyCookiePolicy.ALLOW -> R.string.cookies_allow_third_party_summary
+            ThirdPartyCookiePolicy.BLOCK_INCOGNITO -> R.string.cookies_block_incognito_summary
+            ThirdPartyCookiePolicy.BLOCK_ALL -> R.string.cookies_block_all_third_party_summary
+        }
+    )
+
+@Composable
+private fun themeModeLabel(mode: ThemeMode): String =
+    stringResource(
+        when (mode) {
+            ThemeMode.SYSTEM -> R.string.theme_system_default
+            ThemeMode.LIGHT -> R.string.theme_light
+            ThemeMode.DARK -> R.string.theme_dark
+        }
+    )
+
+@Composable
+private fun toolbarShortcutLabel(shortcut: ToolbarShortcut): String =
+    stringResource(
+        when (shortcut) {
+            ToolbarShortcut.NEW_TAB -> R.string.new_tab
+            ToolbarShortcut.SHARE -> R.string.share
+            ToolbarShortcut.BOOKMARK -> R.string.cd_bookmark
+            ToolbarShortcut.NONE -> R.string.toolbar_shortcut_none_label
+        }
+    )
 
 @Composable
 private fun AddressBarMiniPreview(isBottom: Boolean) {
@@ -1100,13 +1357,16 @@ private fun ExpressiveSwitchCard(
     title: String,
     subtitle: String,
     checked: Boolean,
+    enabled: Boolean = true,
+    testTag: String? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
     ExpressiveGroupedCard(index = index, totalCount = totalCount) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onCheckedChange(!checked) }
+                .clickable(enabled = enabled) { onCheckedChange(!checked) }
+                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
                 .padding(horizontal = 20.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1114,7 +1374,11 @@ private fun ExpressiveSwitchCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = if (enabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                    }
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
@@ -1124,100 +1388,370 @@ private fun ExpressiveSwitchCard(
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            Switch(
+                checked = checked,
+                enabled = enabled,
+                onCheckedChange = onCheckedChange
+            )
         }
     }
 }
 
-/**
- * "Check for updates" row.
- *
- * The button label and the action depend on where this copy came from: a Google Play install
- * may only update through Play (policy), while a sideloaded build installs the verified APK
- * itself.
- */
 @Composable
-private fun UpdateCard(
-    state: UpdateState,
-    currentVersion: String,
-    onCheck: () -> Unit,
-    onDownload: () -> Unit,
-    onInstall: () -> Unit,
-    onOpenPlay: () -> Unit
+private fun PasswordManagerSection(
+    credentials: List<CredentialEntity>,
+    onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit,
+    onDeleteCredential: (Long) -> Unit,
+    onDeleteAllCredentials: () -> Unit
 ) {
-    val title: String
-    val body: String
-    when (state) {
-        is UpdateState.Idle -> {
-            title = "Bansify Browser $currentVersion"
-            body = "Check whether a newer build is available."
-        }
-        is UpdateState.Checking -> {
-            title = "Checking for updates..."
-            body = "Contacting the release server."
-        }
-        is UpdateState.UpToDate -> {
-            title = "You are up to date"
-            body = "Bansify Browser ${state.currentVersion} is the latest build."
-        }
-        is UpdateState.Available -> {
-            title = "Update available: v${state.release.versionName}"
-            body = if (state.fromPlay) {
-                "This copy came from Google Play, so the update installs through Play."
-            } else {
-                "Your tabs, bookmarks and settings are kept. The file is verified before it installs."
+    val context = LocalContext.current
+    val grouped = remember(credentials) {
+        credentials.groupBy { it.origin }
+    }
+
+    val revealedPasswords = remember { mutableStateMapOf<Long, String>() }
+    var pendingRevealCredential by remember { mutableStateOf<CredentialEntity?>(null) }
+    var editingCredential by remember { mutableStateOf<CredentialEntity?>(null) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var showDeleteAllConfirm by remember { mutableStateOf(false) }
+
+    val authTitle = stringResource(R.string.password_manager_auth_title)
+    val authSubtitle = stringResource(R.string.password_manager_auth_subtitle)
+    val copiedToast = stringResource(R.string.password_manager_username_copied)
+
+    val deviceCredentialLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val cred = pendingRevealCredential
+        pendingRevealCredential = null
+        if (result.resultCode == Activity.RESULT_OK && cred != null) {
+            val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
+            if (plain != null) {
+                revealedPasswords[cred.id] = plain
             }
-        }
-        is UpdateState.Downloading -> {
-            title = "Downloading ${(state.progress * 100).toInt()}%"
-            body = "The file is checked against the app signature before anything is installed."
-        }
-        is UpdateState.ReadyToInstall -> {
-            title = "Ready to install"
-            body = "Tap install and confirm the system prompt."
-        }
-        is UpdateState.Failed -> {
-            title = "Could not check for updates"
-            body = state.message
         }
     }
 
-    ExpressiveGroupedCard(index = 0, totalCount = 1) {
-        Column(
+    fun requestReveal(cred: CredentialEntity) {
+        if (revealedPasswords.containsKey(cred.id)) {
+            revealedPasswords.remove(cred.id)
+            return
+        }
+        val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        @Suppress("DEPRECATION")
+        val confirmIntent = if (keyguardManager?.isDeviceSecure == true) {
+            keyguardManager.createConfirmDeviceCredentialIntent(authTitle, authSubtitle)
+        } else {
+            null
+        }
+        if (confirmIntent != null) {
+            pendingRevealCredential = cred
+            runCatching {
+                deviceCredentialLauncher.launch(confirmIntent)
+            }.onFailure {
+                val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
+                if (plain != null) revealedPasswords[cred.id] = plain
+            }
+        } else {
+            val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
+            if (plain != null) revealedPasswords[cred.id] = plain
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Spacer(modifier = Modifier.height(18.dp))
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            when (state) {
-                is UpdateState.Available -> Button(
-                    onClick = if (state.fromPlay) onOpenPlay else onDownload,
-                    shape = RoundedCornerShape(24.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                ExpressiveSettingsSectionTitle(stringResource(R.string.password_manager_section_title))
+            }
+            OutlinedButton(
+                onClick = { showAddDialog = true },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.testTag("password_manager_add_button")
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.password_manager_add_action))
+            }
+            if (credentials.isNotEmpty()) {
+                Spacer(modifier = Modifier.width(8.dp))
+                TextButton(
+                    onClick = { showDeleteAllConfirm = true },
+                    modifier = Modifier.testTag("password_manager_delete_all_button")
                 ) {
-                    Text(if (state.fromPlay) "Update on Play" else "Download update")
-                }
-                is UpdateState.ReadyToInstall -> Button(
-                    onClick = onInstall,
-                    shape = RoundedCornerShape(24.dp)
-                ) {
-                    Text("Install update")
-                }
-                is UpdateState.Checking, is UpdateState.Downloading -> Unit
-                else -> Button(onClick = onCheck, shape = RoundedCornerShape(24.dp)) {
-                    Text("Check for updates")
+                    Text(
+                        text = stringResource(R.string.clear_all),
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        if (credentials.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Key,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.password_manager_empty_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.password_manager_empty_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            grouped.entries.forEach { (origin, siteCreds) ->
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = origin.removePrefix("https://").removePrefix("http://"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        siteCreds.forEachIndexed { idx, cred ->
+                            val isRevealed = revealedPasswords.containsKey(cred.id)
+                            val passwordText = revealedPasswords[cred.id] ?: "••••••••••••"
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("credential_item_${cred.id}")
+                                    .padding(vertical = 6.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = cred.username.ifBlank {
+                                                stringResource(R.string.password_manager_no_username)
+                                            },
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = passwordText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isRevealed) {
+                                                MaterialTheme.colorScheme.onSurface
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            cm?.setPrimaryClip(ClipData.newPlainText("username", cred.username))
+                                            Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show()
+                                        },
+                                        modifier = Modifier.testTag("credential_copy_user_${cred.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.ContentCopy,
+                                            contentDescription = stringResource(R.string.password_manager_copy_username),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { requestReveal(cred) },
+                                        modifier = Modifier.testTag("credential_reveal_${cred.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isRevealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                            contentDescription = stringResource(R.string.password_manager_reveal),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { editingCredential = cred },
+                                        modifier = Modifier.testTag("credential_edit_${cred.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Edit,
+                                            contentDescription = stringResource(R.string.edit),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            revealedPasswords.remove(cred.id)
+                                            onDeleteCredential(cred.id)
+                                        },
+                                        modifier = Modifier.testTag("credential_delete_${cred.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = stringResource(R.string.delete),
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (idx < siteCreds.lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddDialog || editingCredential != null) {
+        val current = editingCredential
+        var originDraft by remember(current) { mutableStateOf(current?.origin ?: "https://") }
+        var usernameDraft by remember(current) { mutableStateOf(current?.username.orEmpty()) }
+        var passwordDraft by remember(current) {
+            mutableStateOf(
+                if (current != null) {
+                    PasswordCrypto.decrypt(current.passwordCipher, current.iv).orEmpty()
+                } else {
+                    ""
+                }
+            )
+        }
+        var showPlain by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = {
+                showAddDialog = false
+                editingCredential = null
+            },
+            title = {
+                Text(
+                    stringResource(
+                        if (current == null) R.string.password_manager_add_title else R.string.password_manager_edit_title
+                    )
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = originDraft,
+                        onValueChange = { originDraft = it },
+                        label = { Text(stringResource(R.string.field_url)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = usernameDraft,
+                        onValueChange = { usernameDraft = it },
+                        label = { Text(stringResource(R.string.password_manager_username_label)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = passwordDraft,
+                        onValueChange = { passwordDraft = it },
+                        label = { Text(stringResource(R.string.password_manager_password_label)) },
+                        singleLine = true,
+                        visualTransformation = if (showPlain) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { showPlain = !showPlain }) {
+                                Icon(
+                                    imageVector = if (showPlain) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    contentDescription = stringResource(R.string.password_manager_reveal)
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (originDraft.isNotBlank() && passwordDraft.isNotBlank()) {
+                            onSaveCredential(
+                                current?.id ?: 0L,
+                                originDraft.trim(),
+                                usernameDraft.trim(),
+                                passwordDraft
+                            )
+                            if (current != null) {
+                                revealedPasswords.remove(current.id)
+                            }
+                            showAddDialog = false
+                            editingCredential = null
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showAddDialog = false
+                    editingCredential = null
+                }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    if (showDeleteAllConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAllConfirm = false },
+            title = { Text(stringResource(R.string.password_manager_delete_all_title)) },
+            text = { Text(stringResource(R.string.password_manager_delete_all_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        revealedPasswords.clear()
+                        onDeleteAllCredentials()
+                        showDeleteAllConfirm = false
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.delete),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAllConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 }

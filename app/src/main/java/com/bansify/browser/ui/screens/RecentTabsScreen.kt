@@ -74,7 +74,7 @@ fun RecentTabsScreen(
         ) {
             item {
                 Text(
-                    text = "Recently closed",
+                    text = stringResource(R.string.recent_tabs_recently_closed),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
@@ -99,7 +99,7 @@ fun RecentTabsScreen(
                             )
                             Spacer(modifier = Modifier.width(14.dp))
                             Text(
-                                text = "No recently closed tabs in this session",
+                                text = stringResource(R.string.recent_tabs_empty),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -155,7 +155,7 @@ fun RecentTabsScreen(
                     )
                     Spacer(modifier = Modifier.width(14.dp))
                     Text(
-                        text = "Show full history",
+                        text = stringResource(R.string.recent_tabs_show_full_history),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.primary
                     )

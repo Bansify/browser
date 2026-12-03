@@ -119,7 +119,7 @@ fun DeleteBrowsingDataScreen(
                         shape = RoundedCornerShape(24.dp),
                         modifier = Modifier.testTag("confirm_delete_browsing_data")
                     ) {
-                        Text("Delete data")
+                        Text(stringResource(R.string.delete_data_confirm_button))
                     }
                 }
             }
@@ -134,18 +134,18 @@ fun DeleteBrowsingDataScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Basic") }
+                    text = { Text(stringResource(R.string.tab_basic)) }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Advanced") }
+                    text = { Text(stringResource(R.string.tab_advanced)) }
                 )
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 item {
-                    // Time Range Picker Row (Exact Chrome Layout)
+                    // Time Range Picker Row
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -154,7 +154,7 @@ fun DeleteBrowsingDataScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Time range",
+                            text = stringResource(R.string.delete_data_time_range),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
@@ -162,13 +162,13 @@ fun DeleteBrowsingDataScreen(
                         Box {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = timeRange.label,
+                                    text = timeRangeLabel(timeRange),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Icon(
                                     imageVector = Icons.Default.ArrowDropDown,
-                                    contentDescription = "Select time range",
+                                    contentDescription = stringResource(R.string.cd_select_time_range),
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -178,7 +178,7 @@ fun DeleteBrowsingDataScreen(
                             ) {
                                 TimeRange.entries.forEach { range ->
                                     DropdownMenuItem(
-                                        text = { Text(range.label) },
+                                        text = { Text(timeRangeLabel(range)) },
                                         onClick = {
                                             timeRange = range
                                             timeMenuExpanded = false
@@ -193,20 +193,24 @@ fun DeleteBrowsingDataScreen(
 
                 item {
                     ClearDataCheckRow(
-                        title = "Browsing history",
-                        summary = if (historyCount == 0) "No items" else "$historyCount visited items",
+                        title = stringResource(R.string.delete_data_browsing_history_title),
+                        summary = if (historyCount == 0) {
+                            stringResource(R.string.delete_data_no_items)
+                        } else {
+                            stringResource(R.string.delete_data_visited_items_fmt, historyCount)
+                        },
                         checked = clearHistory,
                         onCheckedChange = { clearHistory = it }
                     )
                     ClearDataCheckRow(
-                        title = "Cookies and site data",
-                        summary = "Signs you out of most sites",
+                        title = stringResource(R.string.cookies_and_site_data),
+                        summary = stringResource(R.string.delete_data_cookies_summary),
                         checked = clearCookies,
                         onCheckedChange = { clearCookies = it }
                     )
                     ClearDataCheckRow(
-                        title = "Cached images and files",
-                        summary = "Frees up local WebView storage. Some sites may load more slowly on your next visit.",
+                        title = stringResource(R.string.delete_data_cached_images_title),
+                        summary = stringResource(R.string.delete_data_cached_images_summary),
                         checked = clearCache,
                         onCheckedChange = { clearCache = it }
                     )
@@ -215,14 +219,14 @@ fun DeleteBrowsingDataScreen(
                 if (selectedTab == 1) {
                     item {
                         ClearDataCheckRow(
-                            title = "Web storage & local databases",
-                            summary = "Clears HTML5 localStorage, IndexedDB, and WebSQL data",
+                            title = stringResource(R.string.delete_data_web_storage_title),
+                            summary = stringResource(R.string.delete_data_web_storage_summary),
                             checked = clearSiteData,
                             onCheckedChange = { clearSiteData = it }
                         )
                         ClearDataCheckRow(
-                            title = "Open tabs",
-                            summary = "$openNormalTabCount open normal tab(s) will be closed",
+                            title = stringResource(R.string.account_sync_open_tabs_title),
+                            summary = stringResource(R.string.delete_data_open_tabs_summary_fmt, openNormalTabCount),
                             checked = closeOpenTabs,
                             onCheckedChange = { closeOpenTabs = it }
                         )
@@ -234,6 +238,19 @@ fun DeleteBrowsingDataScreen(
         }
     }
 }
+
+@Composable
+private fun timeRangeLabel(range: TimeRange): String =
+    stringResource(
+        when (range) {
+            TimeRange.LAST_15_MIN -> R.string.time_range_last_15_min
+            TimeRange.LAST_HOUR -> R.string.time_range_last_hour
+            TimeRange.LAST_24_HOURS -> R.string.time_range_last_24_hours
+            TimeRange.LAST_7_DAYS -> R.string.time_range_last_7_days
+            TimeRange.LAST_4_WEEKS -> R.string.time_range_last_4_weeks
+            TimeRange.ALL_TIME -> R.string.time_range_all_time
+        }
+    )
 
 @Composable
 private fun ClearDataCheckRow(

@@ -20,6 +20,7 @@ import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.SafeBrowsingResponse
 import android.webkit.WebResourceResponse
+import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.URLUtil
@@ -35,9 +36,11 @@ import android.webkit.WebViewClient
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.JsDialogState
+import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.SafeBrowsingLevel
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.ThirdPartyCookiePolicy
+import com.bansify.browser.data.WebAppManifestInfo
 import java.io.File
 
 /**
@@ -121,6 +124,19 @@ class WebViewPool(
         )
 
         fun onExternalUrlError(message: String)
+
+        fun onPasswordCaptureSubmitted(
+            tabId: String,
+            origin: String,
+            username: String,
+            plainPassword: String
+        ) {}
+
+        fun onPasswordFieldDetected(
+            tabId: String,
+            origin: String,
+            hasPasswordField: Boolean
+        ) {}
     }
 
     private val webViews = mutableMapOf<String, WebView>()
@@ -190,6 +206,7 @@ class WebViewPool(
         }
         val langTag = when {
             settings.preferredLanguage.startsWith("Hindi") -> "hi-IN,hi;q=0.9,en;q=0.8"
+            settings.preferredLanguage.startsWith("Marathi") -> "mr-IN,mr;q=0.9,en;q=0.8"
             settings.preferredLanguage.startsWith("Spanish") -> "es-ES,es;q=0.9,en;q=0.8"
             settings.preferredLanguage.startsWith("French") -> "fr-FR,fr;q=0.9,en;q=0.8"
             settings.preferredLanguage.startsWith("German") -> "de-DE,de;q=0.9,en;q=0.8"
@@ -247,6 +264,137 @@ class WebViewPool(
                 onResult(title, list)
             } catch (_: Exception) {
                 onResult(wv.title.orEmpty(), emptyList())
+            }
+        }
+    }
+
+    fun fillCredentialInTab(
+        tabId: String,
+        username: String,
+        plainPassword: String,
+        onFilled: (Boolean) -> Unit = {}
+    ) {
+        val wv = webViews[tabId]
+        if (wv == null) {
+            onFilled(false)
+            return
+        }
+        val js = PasswordCrypto.buildFillCredentialJs(username, plainPassword)
+        wv.evaluateJavascript(js) { raw ->
+            onFilled(raw?.trim() == "true")
+        }
+    }
+
+    /**
+     * Inspects `<link rel="manifest">` and fetches its JSON from inside the WebView context
+     * (if available) to resolve the best name, start_url, and icon for "Add to Home screen".
+     */
+    fun inspectWebAppManifest(
+        tab: BrowserTab,
+        onResult: (WebAppManifestInfo) -> Unit
+    ) {
+        val wv = webViews[tab.id]
+        if (wv == null || tab.isNewTab) {
+            onResult(
+                WebManifestParser.parseManifestJson(
+                    manifestJson = null,
+                    manifestBaseUrl = tab.url,
+                    fallbackTitle = tab.title,
+                    fallbackUrl = tab.url,
+                    fallbackFavicon = tab.favicon
+                )
+            )
+            return
+        }
+        val js = """
+            (function() {
+                try {
+                    var manifestLink = document.querySelector('link[rel="manifest"]');
+                    var manifestHref = manifestLink ? manifestLink.href : '';
+                    var iconLink = document.querySelector('link[rel="apple-touch-icon"], link[rel="icon"], link[rel="shortcut icon"]');
+                    var iconHref = iconLink ? iconLink.href : '';
+                    var themeMeta = document.querySelector('meta[name="theme-color"]');
+                    var themeColor = themeMeta ? (themeMeta.getAttribute('content') || '') : '';
+                    var manifestJsonText = '';
+                    if (manifestHref) {
+                        try {
+                            var xhr = new XMLHttpRequest();
+                            xhr.open('GET', manifestHref, false);
+                            xhr.send(null);
+                            if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) {
+                                manifestJsonText = xhr.responseText;
+                            }
+                        } catch (xhrErr) {}
+                    }
+                    return JSON.stringify({
+                        manifestUrl: manifestHref || '',
+                        manifestJson: manifestJsonText || '',
+                        pageTitle: document.title || '',
+                        pageUrl: window.location.href || '',
+                        pageIconUrl: iconHref || '',
+                        themeColor: themeColor || ''
+                    });
+                } catch (e) {
+                    return '';
+                }
+            })();
+        """.trimIndent()
+        wv.evaluateJavascript(js) { raw ->
+            try {
+                if (raw.isNullOrBlank() || raw == "null") {
+                    onResult(
+                        WebManifestParser.parseManifestJson(
+                            manifestJson = null,
+                            manifestBaseUrl = tab.url,
+                            fallbackTitle = tab.title,
+                            fallbackUrl = tab.url,
+                            fallbackFavicon = tab.favicon
+                        )
+                    )
+                    return@evaluateJavascript
+                }
+                val unquoted = org.json.JSONTokener(raw).nextValue() as? String ?: raw
+                if (unquoted.isBlank()) {
+                    onResult(
+                        WebManifestParser.parseManifestJson(
+                            manifestJson = null,
+                            manifestBaseUrl = tab.url,
+                            fallbackTitle = tab.title,
+                            fallbackUrl = tab.url,
+                            fallbackFavicon = tab.favicon
+                        )
+                    )
+                    return@evaluateJavascript
+                }
+                val obj = org.json.JSONObject(unquoted)
+                val manifestUrl = obj.optString("manifestUrl", "")
+                val manifestJson = obj.optString("manifestJson", "").takeIf { it.isNotBlank() }
+                val pageTitle = obj.optString("pageTitle", "").ifBlank { tab.title }
+                val pageUrl = obj.optString("pageUrl", "").ifBlank { tab.url }
+                val pageIconUrl = obj.optString("pageIconUrl", "").takeIf { it.isNotBlank() }
+                val themeColor = obj.optString("themeColor", "").takeIf { it.isNotBlank() }
+
+                onResult(
+                    WebManifestParser.parseManifestJson(
+                        manifestJson = manifestJson,
+                        manifestBaseUrl = manifestUrl.ifBlank { pageUrl },
+                        fallbackTitle = pageTitle,
+                        fallbackUrl = pageUrl,
+                        fallbackIconUrl = pageIconUrl,
+                        fallbackThemeColor = themeColor,
+                        fallbackFavicon = tab.favicon
+                    )
+                )
+            } catch (_: Exception) {
+                onResult(
+                    WebManifestParser.parseManifestJson(
+                        manifestJson = null,
+                        manifestBaseUrl = tab.url,
+                        fallbackTitle = tab.title,
+                        fallbackUrl = tab.url,
+                        fallbackFavicon = tab.favicon
+                    )
+                )
             }
         }
     }
@@ -449,6 +597,41 @@ class WebViewPool(
         defaultUserAgents[tab.id] = UserAgentUtils.normalize(webView.settings.userAgentString)
         applySettingsToWebView(webView, tab, settings)
 
+        if (!tab.isIncognito) {
+            webView.addJavascriptInterface(
+                object {
+                    @JavascriptInterface
+                    fun onCredentialsSubmitted(origin: String, username: String, password: String) {
+                        if (!currentSettings.saveFormDataEnabled) return
+                        val cleanOrigin = PasswordCrypto.extractOrigin(origin)
+                        if (cleanOrigin.isBlank() || password.isBlank()) return
+                        webView.post {
+                            callbacks.onPasswordCaptureSubmitted(
+                                tabId = tab.id,
+                                origin = cleanOrigin,
+                                username = username.trim(),
+                                plainPassword = password
+                            )
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun onPasswordFieldDetected(origin: String, hasPasswordField: Boolean) {
+                        if (!currentSettings.saveFormDataEnabled) return
+                        val cleanOrigin = PasswordCrypto.extractOrigin(origin)
+                        webView.post {
+                            callbacks.onPasswordFieldDetected(
+                                tabId = tab.id,
+                                origin = cleanOrigin,
+                                hasPasswordField = hasPasswordField
+                            )
+                        }
+                    }
+                },
+                "BansifyPasswordBridge"
+            )
+        }
+
         webView.setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
             callbacks.onFindResults(
                 activeMatchOrdinal = if (numberOfMatches > 0) activeMatchOrdinal + 1 else 0,
@@ -515,6 +698,8 @@ class WebViewPool(
                     runCatching { Uri.parse(actualUrl).host }.getOrNull()
                         ?.takeIf { it.isNotBlank() }
                         ?.let { incognitoHosts.add(it) }
+                } else {
+                    callbacks.onPasswordFieldDetected(tab.id, PasswordCrypto.extractOrigin(actualUrl), false)
                 }
                 callbacks.onPageStarted(tab.id, actualUrl)
             }
@@ -525,6 +710,9 @@ class WebViewPool(
                 val wv = view ?: return
                 if (currentSettings.forceEnableZoom) {
                     injectForceZoom(wv)
+                }
+                if (!tab.isIncognito && currentSettings.saveFormDataEnabled && currentSettings.javascriptEnabled) {
+                    wv.evaluateJavascript(PasswordCrypto.PASSWORD_CAPTURE_JS, null)
                 }
                 callbacks.onPageFinished(
                     tabId = tab.id,
@@ -776,7 +964,7 @@ class WebViewPool(
             )
         }
 
-        pendingState?.getBundle("wv_state_$tab.id")?.let { saved ->
+        pendingState?.getBundle("wv_state_${tab.id}")?.let { saved ->
             runCatching { webView.restoreState(saved) }
         }
 
