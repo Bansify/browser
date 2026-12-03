@@ -85,11 +85,15 @@ class Phase1FeaturesTest {
 
     @Test
     fun `page translator builds safe batch replacement js`() {
+        // The batch is a flat list of translated strings; startIndex maps it back onto the
+        // records the extraction pass stored, in order.
         val js = PageTranslator.buildApplyTranslationsBatchJs(
-            listOf(0 to "Hello \"world\"", 1 to "Line 1\nLine 2")
+            startIndex = 0,
+            translatedBatch = listOf("Hello \"world\"", "Line 1\nLine 2")
         )
-        assertTrue(js.contains("window.__bansifyOrigNodes"))
-        assertTrue(js.contains("\"id\":0"))
+        assertTrue(js.contains("window.__bansifyTranslationRecords"))
+        assertTrue(js.contains("var start = 0"))
+        assertTrue(js.contains("rec.leading + batch[i] + rec.trailing"))
         assertTrue(js.contains("Hello \\\"world\\\""))
     }
 }

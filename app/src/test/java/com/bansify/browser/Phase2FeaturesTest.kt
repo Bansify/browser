@@ -67,28 +67,27 @@ class Phase2FeaturesTest {
 
     @Test
     fun webManifestParser_parsesManifestJsonAndSelectsHighestResIcon() {
-        val rawPayload = """
+        // parseManifestJson takes the manifest document itself, resolved against the URL it
+        // was served from.
+        val manifestJson = """
             {
-              "manifestFound": true,
-              "manifestUrl": "https://app.example.com/manifest.webmanifest",
-              "manifest": {
-                "name": "Example Progressive App",
-                "short_name": "ExApp",
-                "start_url": "/launch?pwa=1",
-                "theme_color": "#1A73E8",
-                "icons": [
-                  { "src": "icons/icon-48.png", "sizes": "48x48" },
-                  { "src": "/icons/icon-512.png", "sizes": "512x512" },
-                  { "src": "icons/icon-192.png", "sizes": "192x192" }
-                ]
-              }
+              "name": "Example Progressive App",
+              "short_name": "ExApp",
+              "start_url": "/launch?pwa=1",
+              "theme_color": "#1A73E8",
+              "icons": [
+                { "src": "icons/icon-48.png", "sizes": "48x48" },
+                { "src": "/icons/icon-512.png", "sizes": "512x512" },
+                { "src": "icons/icon-192.png", "sizes": "192x192" }
+              ]
             }
         """.trimIndent()
 
         val info = WebManifestParser.parseManifestJson(
-            rawEvalResult = rawPayload,
-            pageUrl = "https://app.example.com/index.html",
-            pageTitle = "Fallback Title"
+            manifestJson = manifestJson,
+            manifestBaseUrl = "https://app.example.com/manifest.webmanifest",
+            fallbackTitle = "Fallback Title",
+            fallbackUrl = "https://app.example.com/index.html"
         )
 
         assertTrue(info.hasManifest)
@@ -102,9 +101,10 @@ class Phase2FeaturesTest {
     @Test
     fun webManifestParser_fallsBackToPageTitleAndUrlWhenNoManifest() {
         val info = WebManifestParser.parseManifestJson(
-            rawEvalResult = """{"manifestFound":false}""",
-            pageUrl = "https://news.example.org/article",
-            pageTitle = "Breaking News"
+            manifestJson = null,
+            manifestBaseUrl = "https://news.example.org/",
+            fallbackTitle = "Breaking News",
+            fallbackUrl = "https://news.example.org/article"
         )
 
         assertFalse(info.hasManifest)
