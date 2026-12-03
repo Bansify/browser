@@ -131,19 +131,17 @@ class Phase2FeaturesTest {
             dao.replaceSavedTabs(
                 listOf(
                     SavedTabEntity(
-                        id = "tab-1",
+                        tabId = "tab-1",
                         title = "Kotlin Docs",
                         url = "https://kotlinlang.org",
-                        isActive = true,
                         groupName = "Dev",
                         groupColor = 0xFF1A73E8,
                         sortOrder = 0
                     ),
                     SavedTabEntity(
-                        id = "tab-2",
+                        tabId = "tab-2",
                         title = "Android Developers",
                         url = "https://developer.android.com",
-                        isActive = false,
                         groupName = "Dev",
                         groupColor = 0xFF1A73E8,
                         sortOrder = 1
