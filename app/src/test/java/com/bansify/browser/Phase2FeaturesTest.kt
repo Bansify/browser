@@ -60,9 +60,11 @@ class Phase2FeaturesTest {
             PasswordCrypto.extractOrigin("http://localhost:8080/auth")
         )
 
+        // The payload is JSON-encoded, so a double quote becomes \" and a single quote is left
+        // alone (it needs no escaping inside a double-quoted JS string).
         val script = PasswordCrypto.buildFillCredentialJs("alice@example.com", "p@ss\"word'123")
         assertTrue(script.contains("alice@example.com"))
-        assertTrue(script.contains("p@ss\\\"word\\'123"))
+        assertTrue(script.contains("p@ss\\\"word'123"))
     }
 
     @Test
