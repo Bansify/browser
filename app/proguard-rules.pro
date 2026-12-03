@@ -1,21 +1,52 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
+# Bansify Browser — R8 rules.
 #
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Keep this file conservative: every entry here protects something that is reached through
+# reflection or generated code. Adding rules costs size, so only add what actually breaks.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,MethodParameters
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# --- App entry points -------------------------------------------------------
+-keep class com.bansify.browser.MainActivity { *; }
+-keep class com.bansify.browser.updater.** { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# --- WebView JavaScript bridge ---------------------------------------------
+# Anything annotated @JavascriptInterface is called by name from page JavaScript.
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+# --- Room -------------------------------------------------------------------
+# Entities are instantiated by generated code; DAO queries are resolved by name.
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep @androidx.room.Entity class * { *; }
+-keepclassmembers class * {
+    @androidx.room.* <methods>;
+    @androidx.room.* <fields>;
+}
+-dontwarn androidx.room.paging.**
+
+# --- Compose ----------------------------------------------------------------
+# Compose ships consumer rules; these only silence the reflection warnings.
+-dontwarn androidx.compose.**
+-keepclassmembers class androidx.compose.runtime.** { *; }
+
+# --- DataStore / SQLite -----------------------------------------------------
+-dontwarn androidx.datastore.**
+-dontwarn androidx.sqlite.**
+
+# --- ML Kit (translate, language id, barcode) -------------------------------
+# The AARs carry their own consumer rules; keep only the warnings quiet.
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.**
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_** { *; }
+
+# --- Coroutines / Kotlin ----------------------------------------------------
+-dontwarn kotlinx.coroutines.**
+-dontwarn org.jetbrains.annotations.**
+-keep class kotlin.Metadata { *; }

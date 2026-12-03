@@ -60,35 +60,36 @@ class Phase2FeaturesTest {
             PasswordCrypto.extractOrigin("http://localhost:8080/auth")
         )
 
+        // The payload is JSON-encoded, so a double quote becomes \" and a single quote is left
+        // alone (it needs no escaping inside a double-quoted JS string).
         val script = PasswordCrypto.buildFillCredentialJs("alice@example.com", "p@ss\"word'123")
         assertTrue(script.contains("alice@example.com"))
-        assertTrue(script.contains("p@ss\\\"word\\'123"))
+        assertTrue(script.contains("p@ss\\\"word'123"))
     }
 
     @Test
     fun webManifestParser_parsesManifestJsonAndSelectsHighestResIcon() {
-        val rawPayload = """
+        // parseManifestJson takes the manifest document itself, resolved against the URL it
+        // was served from.
+        val manifestJson = """
             {
-              "manifestFound": true,
-              "manifestUrl": "https://app.example.com/manifest.webmanifest",
-              "manifest": {
-                "name": "Example Progressive App",
-                "short_name": "ExApp",
-                "start_url": "/launch?pwa=1",
-                "theme_color": "#1A73E8",
-                "icons": [
-                  { "src": "icons/icon-48.png", "sizes": "48x48" },
-                  { "src": "/icons/icon-512.png", "sizes": "512x512" },
-                  { "src": "icons/icon-192.png", "sizes": "192x192" }
-                ]
-              }
+              "name": "Example Progressive App",
+              "short_name": "ExApp",
+              "start_url": "/launch?pwa=1",
+              "theme_color": "#1A73E8",
+              "icons": [
+                { "src": "icons/icon-48.png", "sizes": "48x48" },
+                { "src": "/icons/icon-512.png", "sizes": "512x512" },
+                { "src": "icons/icon-192.png", "sizes": "192x192" }
+              ]
             }
         """.trimIndent()
 
         val info = WebManifestParser.parseManifestJson(
-            rawEvalResult = rawPayload,
-            pageUrl = "https://app.example.com/index.html",
-            pageTitle = "Fallback Title"
+            manifestJson = manifestJson,
+            manifestBaseUrl = "https://app.example.com/manifest.webmanifest",
+            fallbackTitle = "Fallback Title",
+            fallbackUrl = "https://app.example.com/index.html"
         )
 
         assertTrue(info.hasManifest)
@@ -102,9 +103,10 @@ class Phase2FeaturesTest {
     @Test
     fun webManifestParser_fallsBackToPageTitleAndUrlWhenNoManifest() {
         val info = WebManifestParser.parseManifestJson(
-            rawEvalResult = """{"manifestFound":false}""",
-            pageUrl = "https://news.example.org/article",
-            pageTitle = "Breaking News"
+            manifestJson = null,
+            manifestBaseUrl = "https://news.example.org/",
+            fallbackTitle = "Breaking News",
+            fallbackUrl = "https://news.example.org/article"
         )
 
         assertFalse(info.hasManifest)
@@ -131,19 +133,17 @@ class Phase2FeaturesTest {
             dao.replaceSavedTabs(
                 listOf(
                     SavedTabEntity(
-                        id = "tab-1",
+                        tabId = "tab-1",
                         title = "Kotlin Docs",
                         url = "https://kotlinlang.org",
-                        isActive = true,
                         groupName = "Dev",
                         groupColor = 0xFF1A73E8,
                         sortOrder = 0
                     ),
                     SavedTabEntity(
-                        id = "tab-2",
+                        tabId = "tab-2",
                         title = "Android Developers",
                         url = "https://developer.android.com",
-                        isActive = false,
                         groupName = "Dev",
                         groupColor = 0xFF1A73E8,
                         sortOrder = 1
