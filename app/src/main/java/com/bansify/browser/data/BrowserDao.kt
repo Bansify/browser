@@ -89,7 +89,7 @@ interface BrowserDao {
     suspend fun deleteShortcutById(id: Long)
 
     // --- Saved Tabs ---
-    @Query("SELECT * FROM saved_tabs ORDER BY lastAccessedAt ASC")
+    @Query("SELECT * FROM saved_tabs ORDER BY sortOrder ASC, lastAccessedAt ASC")
     suspend fun getSavedTabsOnce(): List<SavedTabEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -97,4 +97,48 @@ interface BrowserDao {
 
     @Query("DELETE FROM saved_tabs")
     suspend fun clearSavedTabs()
+
+    // --- Encrypted Credentials (Local Password Manager) ---
+    @Query("SELECT * FROM credentials ORDER BY origin ASC, username ASC")
+    fun getAllCredentials(): Flow<List<CredentialEntity>>
+
+    @Query("SELECT * FROM credentials WHERE origin = :origin ORDER BY createdAt DESC")
+    suspend fun getCredentialsForOrigin(origin: String): List<CredentialEntity>
+
+    @Query("SELECT * FROM credentials WHERE origin = :origin AND username = :username LIMIT 1")
+    suspend fun getCredentialByOriginAndUsername(origin: String, username: String): CredentialEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCredential(credential: CredentialEntity): Long
+
+    @Update
+    suspend fun updateCredential(credential: CredentialEntity)
+
+    @Query("DELETE FROM credentials WHERE id = :id")
+    suspend fun deleteCredentialById(id: Long)
+
+    @Query("DELETE FROM credentials")
+    suspend fun deleteAllCredentials()
+
+    // --- Reading List ---
+    @Query("SELECT * FROM reading_list ORDER BY savedAt DESC")
+    fun getAllReadingList(): Flow<List<ReadingListEntity>>
+
+    @Query("SELECT * FROM reading_list WHERE url = :url LIMIT 1")
+    suspend fun getReadingListByUrl(url: String): ReadingListEntity?
+
+    @Query("SELECT * FROM reading_list WHERE id = :id LIMIT 1")
+    suspend fun getReadingListById(id: Long): ReadingListEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReadingListItem(item: ReadingListEntity): Long
+
+    @Update
+    suspend fun updateReadingListItem(item: ReadingListEntity)
+
+    @Query("UPDATE reading_list SET isRead = :isRead WHERE id = :id")
+    suspend fun setReadingListItemRead(id: Long, isRead: Boolean)
+
+    @Query("DELETE FROM reading_list WHERE id = :id")
+    suspend fun deleteReadingListById(id: Long)
 }

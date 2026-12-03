@@ -118,14 +118,6 @@ fun NewTabScreen(
     }
 }
 
-/**
- * Pixel-accurate clone of modern Chrome Android's New Tab Page:
- * - Centered geometric wordmark (crisp white in Dark mode, brand colors in Light mode)
- * - 60.dp rounded pill search bar: [+] Search Google or type URL [Mic]
- * - Side-by-side 2 rounded pill buttons directly below: [Bookmarks] & [Incognito]
- * - Single 24.dp rounded Most Visited shortcuts card with horizontal scrollable circular icons
- * - Rounded 24.dp Continue Browsing & Bookmarks cards
- */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NormalNewTabContent(
@@ -168,7 +160,7 @@ private fun NormalNewTabContent(
                 Spacer(modifier = Modifier.height(28.dp))
             }
 
-            // Exact Chrome 60.dp Rounded Pill Search Bar ([+] Search Google or type URL [Mic])
+            // Rounded Pill Search Bar
             item {
                 Surface(
                     shape = RoundedCornerShape(30.dp),
@@ -199,7 +191,10 @@ private fun NormalNewTabContent(
                         }
 
                         Text(
-                            text = "Search ${settings.searchEngine.displayName} or type URL",
+                            text = stringResource(
+                                R.string.omnibox_search_or_type_url_fmt,
+                                settings.searchEngine.displayName
+                            ),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Normal
@@ -220,7 +215,7 @@ private fun NormalNewTabContent(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Mic,
-                                contentDescription = "Voice search",
+                                contentDescription = stringResource(R.string.cd_voice_search),
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -230,7 +225,7 @@ private fun NormalNewTabContent(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            // Two Equal-Width Side-by-Side Pill Buttons directly below search bar (exact Chrome layout!)
+            // Two Equal-Width Side-by-Side Pill Buttons directly below search bar
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -259,12 +254,14 @@ private fun NormalNewTabContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Bookmarks",
+                                text = stringResource(R.string.bookmarks),
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontSize = 14.5.sp,
                                     fontWeight = FontWeight.Medium
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -290,12 +287,14 @@ private fun NormalNewTabContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Incognito",
+                                text = stringResource(R.string.incognito_label),
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontSize = 14.5.sp,
                                     fontWeight = FontWeight.Medium
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -303,7 +302,7 @@ private fun NormalNewTabContent(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            // Single 24.dp Rounded Most Visited Shortcuts Card with Horizontal Row (matches Screenshot 4!)
+            // Most Visited Shortcuts Card
             item {
                 Card(
                     shape = RoundedCornerShape(24.dp),
@@ -375,14 +374,14 @@ private fun NormalNewTabContent(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Add,
-                                        contentDescription = "Add shortcut",
+                                        contentDescription = stringResource(R.string.shortcut_add_title),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "Add",
+                                    text = stringResource(R.string.add),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -401,9 +400,9 @@ private fun NormalNewTabContent(
                 if (recentHistory.isNotEmpty()) {
                     item {
                         NtpRoundedModuleCard(
-                            title = "Continue browsing",
+                            title = stringResource(R.string.home_continue_browsing),
                             icon = Icons.Outlined.History,
-                            actionText = "History",
+                            actionText = stringResource(R.string.history),
                             onActionClick = onOpenHistory
                         ) {
                             val distinctRecent = remember(recentHistory) {
@@ -458,9 +457,9 @@ private fun NormalNewTabContent(
                 if (recentBookmarks.isNotEmpty()) {
                     item {
                         NtpRoundedModuleCard(
-                            title = "Saved bookmarks",
+                            title = stringResource(R.string.home_saved_bookmarks),
                             icon = Icons.Outlined.Bookmarks,
-                            actionText = "See all",
+                            actionText = stringResource(R.string.see_all),
                             onActionClick = onOpenBookmarks
                         ) {
                             LazyRow(
@@ -545,9 +544,8 @@ private fun NormalNewTabContent(
 private fun BansifyWordmark() {
     val isDark = LocalIsDarkBrowserTheme.current
     if (isDark) {
-        // Matches Screenshot 4's crisp pure-white geometric wordmark in Chrome Dark mode!
         Text(
-            text = "Bansify",
+            text = stringResource(R.string.brand_wordmark),
             fontFamily = PlusJakartaSansFontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 44.sp,
@@ -673,7 +671,10 @@ private fun IncognitoNewTabContent(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = "Search ${settings.searchEngine.displayName} or type URL",
+                            text = stringResource(
+                                R.string.omnibox_search_or_type_url_fmt,
+                                settings.searchEngine.displayName
+                            ),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -719,19 +720,19 @@ private fun IncognitoNewTabContent(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     IncognitoInfoBlock(
-                        heading = "Bansify won't save:",
+                        heading = stringResource(R.string.incognito_wont_save_heading),
                         bullets = listOf(
-                            "Your browsing history",
-                            "Cookies and site data",
-                            "Information entered in forms"
+                            stringResource(R.string.incognito_wont_save_history),
+                            stringResource(R.string.incognito_wont_save_cookies),
+                            stringResource(R.string.incognito_wont_save_forms)
                         )
                     )
                     IncognitoInfoBlock(
-                        heading = "Your activity might still be visible to:",
+                        heading = stringResource(R.string.incognito_visible_to_heading),
                         bullets = listOf(
-                            "Websites you visit",
-                            "Your employer or school",
-                            "Your internet service provider"
+                            stringResource(R.string.incognito_visible_to_websites),
+                            stringResource(R.string.incognito_visible_to_employer),
+                            stringResource(R.string.incognito_visible_to_isp)
                         )
                     )
                 }
@@ -754,13 +755,13 @@ private fun IncognitoNewTabContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Block third-party cookies",
+                                text = stringResource(R.string.incognito_block_third_party_cookies_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "When on, sites can't use cookies that track you across the web. Features on some sites may break.",
+                                text = stringResource(R.string.incognito_block_third_party_cookies_body),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

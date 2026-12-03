@@ -1,7 +1,10 @@
 package com.bansify.browser.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,22 +14,31 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.Cookie
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,15 +48,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.JsDialogState
+import com.bansify.browser.data.PasswordCrypto
+import com.bansify.browser.data.PendingPasswordCapture
 import com.bansify.browser.data.ShortcutEntity
+import com.bansify.browser.data.WebAppManifestInfo
 import com.bansify.browser.ui.theme.SecureGreen
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,17 +134,21 @@ fun PageInfoBottomSheet(
                 Spacer(modifier = Modifier.width(16.dp))
                 Column {
                     Text(
-                        text = if (tab.isSecure) "Connection is secure" else "Connection is not secure",
+                        text = stringResource(
+                            if (tab.isSecure) R.string.connection_secure else R.string.connection_not_secure
+                        ),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (tab.isSecure) {
-                            "Your information (for example, passwords or credit card numbers) is private when sent to this site."
-                        } else {
-                            "You should not enter sensitive information on this site (for example, passwords or cards)."
-                        },
+                        text = stringResource(
+                            if (tab.isSecure) {
+                                R.string.page_info_secure_description
+                            } else {
+                                R.string.page_info_insecure_description
+                            }
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -148,19 +173,25 @@ fun PageInfoBottomSheet(
                 Spacer(modifier = Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Cookies and site data",
+                        text = stringResource(R.string.cookies_and_site_data),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (cookiesAllowed && !tab.isIncognito) "Cookies allowed • Tap to clear" else "Restricted in this tab • Tap to clear",
+                        text = stringResource(
+                            if (cookiesAllowed && !tab.isIncognito) {
+                                R.string.page_info_cookies_allowed_subtitle
+                            } else {
+                                R.string.page_info_cookies_restricted_subtitle
+                            }
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
-                    contentDescription = "Clear site data",
+                    contentDescription = stringResource(R.string.cd_clear_site_data),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
@@ -186,7 +217,7 @@ fun PageInfoBottomSheet(
                 )
                 Spacer(modifier = Modifier.width(16.dp))
                 Text(
-                    text = "Site settings",
+                    text = stringResource(R.string.site_settings_title),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -211,7 +242,7 @@ fun PageInfoBottomSheet(
                 )
                 Spacer(modifier = Modifier.width(16.dp))
                 Text(
-                    text = "Share link",
+                    text = stringResource(R.string.page_info_share_link),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -230,42 +261,50 @@ fun BookmarkEditDialog(
     var title by remember(bookmark) { mutableStateOf(bookmark.title) }
     var url by remember(bookmark) { mutableStateOf(bookmark.url) }
     var folder by remember(bookmark) { mutableStateOf(bookmark.folder) }
-    val folders = listOf("Mobile bookmarks", "Favorites", "Reading list")
+    val folderOptions = listOf(
+        "Mobile bookmarks" to R.string.bookmark_folder_mobile_short,
+        "Favorites" to R.string.bookmark_folder_favorites,
+        "Reading list" to R.string.bookmark_folder_reading_list
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(text = if (bookmark.id == 0L) "Add bookmark" else "Edit bookmark")
+            Text(
+                text = stringResource(
+                    if (bookmark.id == 0L) R.string.bookmark_add_title else R.string.bookmark_edit_title
+                )
+            )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Name") },
+                    label = { Text(stringResource(R.string.field_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("URL") },
+                    label = { Text(stringResource(R.string.field_url)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = "Folder",
+                    text = stringResource(R.string.field_folder),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    folders.forEach { option ->
+                    folderOptions.forEach { (key, labelRes) ->
                         FilterChip(
-                            selected = folder == option,
-                            onClick = { folder = option },
+                            selected = folder == key,
+                            onClick = { folder = key },
                             label = {
                                 Text(
-                                    text = option.replace(" bookmarks", ""),
+                                    text = stringResource(labelRes),
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
@@ -283,7 +322,7 @@ fun BookmarkEditDialog(
                     }
                 }
             ) {
-                Text("Save")
+                Text(stringResource(R.string.save))
             }
         },
         dismissButton = {
@@ -293,11 +332,11 @@ fun BookmarkEditDialog(
                         onDelete(bookmark.id)
                         onDismiss()
                     }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                     }
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         }
@@ -316,21 +355,27 @@ fun ShortcutDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Add shortcut" else "Edit shortcut") },
+        title = {
+            Text(
+                stringResource(
+                    if (initial == null) R.string.shortcut_add_title else R.string.shortcut_edit_title
+                )
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Name") },
+                    label = { Text(stringResource(R.string.field_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("URL") },
-                    placeholder = { Text("https://example.com") },
+                    label = { Text(stringResource(R.string.field_url)) },
+                    placeholder = { Text(stringResource(R.string.url_placeholder_example)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -344,7 +389,7 @@ fun ShortcutDialog(
                     }
                 }
             ) {
-                Text("Done")
+                Text(stringResource(R.string.done))
             }
         },
         dismissButton = {
@@ -354,11 +399,11 @@ fun ShortcutDialog(
                         onDelete()
                         onDismiss()
                     }) {
-                        Text("Remove", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error)
                     }
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         }
@@ -370,40 +415,43 @@ fun WebViewJsDialog(
     dialog: JsDialogState,
     onDismiss: () -> Unit
 ) {
+    val pageDefault = stringResource(R.string.js_dialog_page_default)
     when (dialog) {
         is JsDialogState.Alert -> {
+            val host = UrlUtils.extractDisplayHost(dialog.url).ifBlank { pageDefault }
             AlertDialog(
                 onDismissRequest = {
                     dialog.result.cancel()
                     onDismiss()
                 },
-                title = { Text("${UrlUtils.extractDisplayHost(dialog.url).ifBlank { "Page" }} says") },
+                title = { Text(stringResource(R.string.js_dialog_host_says_fmt, host)) },
                 text = { Text(dialog.message) },
                 confirmButton = {
                     TextButton(onClick = {
                         dialog.result.confirm()
                         onDismiss()
                     }) {
-                        Text("OK")
+                        Text(stringResource(R.string.ok))
                     }
                 }
             )
         }
 
         is JsDialogState.Confirm -> {
+            val host = UrlUtils.extractDisplayHost(dialog.url).ifBlank { pageDefault }
             AlertDialog(
                 onDismissRequest = {
                     dialog.result.cancel()
                     onDismiss()
                 },
-                title = { Text("${UrlUtils.extractDisplayHost(dialog.url).ifBlank { "Page" }} says") },
+                title = { Text(stringResource(R.string.js_dialog_host_says_fmt, host)) },
                 text = { Text(dialog.message) },
                 confirmButton = {
                     TextButton(onClick = {
                         dialog.result.confirm()
                         onDismiss()
                     }) {
-                        Text("OK")
+                        Text(stringResource(R.string.ok))
                     }
                 },
                 dismissButton = {
@@ -411,7 +459,7 @@ fun WebViewJsDialog(
                         dialog.result.cancel()
                         onDismiss()
                     }) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.cancel))
                     }
                 }
             )
@@ -419,12 +467,13 @@ fun WebViewJsDialog(
 
         is JsDialogState.Prompt -> {
             var input by remember(dialog) { mutableStateOf(dialog.defaultValue) }
+            val host = UrlUtils.extractDisplayHost(dialog.url).ifBlank { pageDefault }
             AlertDialog(
                 onDismissRequest = {
                     dialog.result.cancel()
                     onDismiss()
                 },
-                title = { Text("${UrlUtils.extractDisplayHost(dialog.url).ifBlank { "Page" }} says") },
+                title = { Text(stringResource(R.string.js_dialog_host_says_fmt, host)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(dialog.message)
@@ -441,7 +490,7 @@ fun WebViewJsDialog(
                         dialog.result.confirm(input)
                         onDismiss()
                     }) {
-                        Text("OK")
+                        Text(stringResource(R.string.ok))
                     }
                 },
                 dismissButton = {
@@ -449,10 +498,294 @@ fun WebViewJsDialog(
                         dialog.result.cancel()
                         onDismiss()
                     }) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.cancel))
                     }
                 }
             )
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SavePasswordBottomSheet(
+    capture: PendingPasswordCapture,
+    onDismiss: () -> Unit,
+    onConfirmSave: (username: String, plainPassword: String) -> Unit
+) {
+    var username by remember(capture) { mutableStateOf(capture.username) }
+    var password by remember(capture) { mutableStateOf(capture.plainPassword) }
+    var showPassword by remember { mutableStateOf(false) }
+    val displayHost = remember(capture.origin) {
+        capture.origin.removePrefix("https://").removePrefix("http://")
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        modifier = Modifier.testTag("save_password_bottom_sheet")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.Key,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(26.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (capture.isUpdate) {
+                            stringResource(R.string.password_sheet_update_title_fmt, displayHost)
+                        } else {
+                            stringResource(R.string.password_sheet_save_title_fmt, displayHost)
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(R.string.password_sheet_encrypted_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = username,
+                onValueChange = { username = it },
+                label = { Text(stringResource(R.string.password_manager_username_label)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("save_password_username_input")
+            )
+
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text(stringResource(R.string.password_manager_password_label)) },
+                singleLine = true,
+                visualTransformation = if (showPassword) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+                trailingIcon = {
+                    IconButton(onClick = { showPassword = !showPassword }) {
+                        Icon(
+                            imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            contentDescription = stringResource(R.string.password_manager_reveal)
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("save_password_password_input")
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("save_password_never_button")
+                ) {
+                    Text(stringResource(R.string.password_sheet_never))
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = {
+                        if (password.isNotBlank()) {
+                            onConfirmSave(username.trim(), password)
+                        }
+                    },
+                    modifier = Modifier.testTag("save_password_confirm_button")
+                ) {
+                    Text(
+                        stringResource(
+                            if (capture.isUpdate) R.string.password_sheet_update_action else R.string.save
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PasswordFillSuggestionBar(
+    credentials: List<CredentialEntity>,
+    onSelectCredential: (username: String, plainPassword: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    if (credentials.isEmpty()) return
+
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        tonalElevation = 6.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("password_fill_suggestion_bar")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Key,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                credentials.forEach { cred ->
+                    val label = cred.username.ifBlank {
+                        cred.origin.removePrefix("https://").removePrefix("http://")
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
+                                if (plain != null) {
+                                    onSelectCredential(cred.username, plain)
+                                }
+                            }
+                            .testTag("password_fill_chip_${cred.id}")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.password_fill_chip_fmt, label),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.cd_close),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AddToHomeScreenDialog(
+    manifestInfo: WebAppManifestInfo,
+    onDismiss: () -> Unit,
+    onConfirmAdd: (label: String, startUrl: String) -> Unit
+) {
+    var shortcutLabel by remember(manifestInfo) {
+        mutableStateOf(
+            manifestInfo.shortName.ifBlank { manifestInfo.name }.take(30)
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.AddToHomeScreen,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(stringResource(R.string.add_to_home_screen))
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SiteAvatar(
+                        title = shortcutLabel.ifBlank { manifestInfo.name },
+                        url = manifestInfo.startUrl,
+                        size = 44.dp
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = manifestInfo.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = manifestInfo.startUrl,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (manifestInfo.hasManifest) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.add_to_home_manifest_detected),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = shortcutLabel,
+                    onValueChange = { shortcutLabel = it.take(30) },
+                    label = { Text(stringResource(R.string.field_name)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_to_home_name_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cleanLabel = shortcutLabel.trim().ifBlank { manifestInfo.name }
+                    onConfirmAdd(cleanLabel, manifestInfo.startUrl)
+                },
+                modifier = Modifier.testTag("add_to_home_confirm_button")
+            ) {
+                Text(stringResource(R.string.add_to_home_screen))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }

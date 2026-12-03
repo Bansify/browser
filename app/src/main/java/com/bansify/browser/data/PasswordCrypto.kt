@@ -1,0 +1,261 @@
+package com.bansify.browser.data
+
+import android.net.Uri
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONObject
+import java.security.KeyStore
+import java.util.Locale
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+data class EncryptedPassword(
+    val cipherBase64: String,
+    val ivBase64: String
+)
+
+/**
+ * Encrypts and decrypts saved website passwords using a 256-bit AES-GCM key backed by the
+ * Android Keystore (`AndroidKeyStore`). In local JVM/Robolectric test environments where the
+ * hardware keystore provider is unavailable, falls back to an in-memory 256-bit AES key so
+ * real AES-GCM encryption is always exercised.
+ *
+ * Plaintext passwords are never written to disk or logged.
+ */
+object PasswordCrypto {
+    private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+    private const val KEY_ALIAS = "bansify_credentials_aes_gcm_v1"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val GCM_TAG_BITS = 128
+
+    @Volatile
+    private var jvmFallbackKey: SecretKey? = null
+
+    @Synchronized
+    private fun getOrCreateSecretKey(): SecretKey {
+        val keystoreResult = runCatching {
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            val existing = ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
+            if (existing != null) {
+                return@runCatching existing.secretKey
+            }
+            val keyGenerator = KeyGenerator.getInstance(
+                KeyProperties.KEY_ALGORITHM_AES,
+                ANDROID_KEYSTORE
+            )
+            val spec = KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+            keyGenerator.init(spec)
+            keyGenerator.generateKey()
+        }.getOrNull()
+
+        if (keystoreResult != null) return keystoreResult
+
+        return jvmFallbackKey ?: KeyGenerator.getInstance("AES").apply {
+            init(256)
+        }.generateKey().also { jvmFallbackKey = it }
+    }
+
+    fun encrypt(plainPassword: String): EncryptedPassword {
+        val key = getOrCreateSecretKey()
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val ivBytes = cipher.iv
+        val cipherBytes = cipher.doFinal(plainPassword.toByteArray(Charsets.UTF_8))
+        return EncryptedPassword(
+            cipherBase64 = Base64.encodeToString(cipherBytes, Base64.NO_WRAP),
+            ivBase64 = Base64.encodeToString(ivBytes, Base64.NO_WRAP)
+        )
+    }
+
+    fun decrypt(cipherBase64: String, ivBase64: String): String? {
+        if (cipherBase64.isBlank() || ivBase64.isBlank()) return null
+        return runCatching {
+            val key = getOrCreateSecretKey()
+            val ivBytes = Base64.decode(ivBase64, Base64.NO_WRAP)
+            val cipherBytes = Base64.decode(cipherBase64, Base64.NO_WRAP)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, ivBytes))
+            String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
+        }.getOrNull()
+    }
+
+    /**
+     * Normalizes a full URL into a canonical `scheme://host[:port]` origin for credential matching.
+     * Returns empty string for non-http(s) URLs.
+     */
+    fun extractOrigin(url: String): String {
+        val trimmed = url.trim()
+        if (trimmed.isBlank()) return ""
+        return runCatching {
+            val uri = Uri.parse(trimmed)
+            val scheme = uri.scheme?.lowercase(Locale.US) ?: return ""
+            if (scheme != "http" && scheme != "https") return ""
+            val host = uri.host?.lowercase(Locale.US)?.takeIf { it.isNotBlank() } ?: return ""
+            val port = uri.port
+            if (port > 0 && port != 80 && port != 443) {
+                "$scheme://$host:$port"
+            } else {
+                "$scheme://$host"
+            }
+        }.getOrDefault("")
+    }
+
+    /**
+     * JavaScript injected on page finish to:
+     * 1. Detect `<input type="password">` presence so the browser can offer user-initiated autofill.
+     * 2. Capture credentials on `<form>` submit or same-origin `fetch`/`XMLHttpRequest` when a
+     *    password input has a non-empty value, forwarding to `window.BansifyPasswordBridge`.
+     */
+    val PASSWORD_CAPTURE_JS: String = """
+        (function() {
+            if (window.__bansifyPwdHooked) {
+                if (window.__bansifyCheckPwdFields) window.__bansifyCheckPwdFields();
+                return;
+            }
+            window.__bansifyPwdHooked = true;
+
+            function findCredentialsInRoot(root) {
+                var pwdInputs = (root || document).querySelectorAll('input[type="password"]');
+                var pwdValue = '';
+                var pwdEl = null;
+                for (var i = 0; i < pwdInputs.length; i++) {
+                    if (pwdInputs[i].value && pwdInputs[i].value.length > 0) {
+                        pwdEl = pwdInputs[i];
+                        pwdValue = pwdInputs[i].value;
+                        break;
+                    }
+                }
+                if (!pwdEl || !pwdValue) return null;
+
+                var scope = pwdEl.form || root || document;
+                var candidates = scope.querySelectorAll(
+                    'input[type="email"], input[type="text"], input[type="tel"], input:not([type])'
+                );
+                var usernameValue = '';
+                for (var j = 0; j < candidates.length; j++) {
+                    var c = candidates[j];
+                    if (c !== pwdEl && c.value && c.value.trim().length > 0) {
+                        usernameValue = c.value.trim();
+                    }
+                }
+                return {
+                    origin: window.location.origin || window.location.href,
+                    username: usernameValue,
+                    password: pwdValue
+                };
+            }
+
+            var lastSentSignature = '';
+            function notifyCapture(creds) {
+                if (!creds || !creds.password) return;
+                if (!window.BansifyPasswordBridge || !window.BansifyPasswordBridge.onCredentialsSubmitted) return;
+                var sig = (creds.origin || '') + '|' + (creds.username || '') + '|' + creds.password.length;
+                var now = Date.now();
+                if (sig === lastSentSignature && (now - (window.__bansifyLastPwdTs || 0)) < 1500) return;
+                lastSentSignature = sig;
+                window.__bansifyLastPwdTs = now;
+                window.BansifyPasswordBridge.onCredentialsSubmitted(
+                    creds.origin || '',
+                    creds.username || '',
+                    creds.password
+                );
+            }
+
+            window.__bansifyCheckPwdFields = function() {
+                if (!window.BansifyPasswordBridge || !window.BansifyPasswordBridge.onPasswordFieldDetected) return;
+                var hasPwd = document.querySelectorAll('input[type="password"]').length > 0;
+                window.BansifyPasswordBridge.onPasswordFieldDetected(
+                    window.location.origin || window.location.href,
+                    hasPwd
+                );
+            };
+
+            document.addEventListener('submit', function(e) {
+                var creds = findCredentialsInRoot(e.target);
+                if (creds) notifyCapture(creds);
+            }, true);
+
+            document.addEventListener('focusin', function(e) {
+                if (e.target && e.target.tagName === 'INPUT') {
+                    window.__bansifyCheckPwdFields();
+                }
+            }, true);
+
+            if (window.fetch) {
+                var origFetch = window.fetch;
+                window.fetch = function() {
+                    try {
+                        var creds = findCredentialsInRoot(document);
+                        if (creds) notifyCapture(creds);
+                    } catch (err) {}
+                    return origFetch.apply(this, arguments);
+                };
+            }
+
+            if (window.XMLHttpRequest && window.XMLHttpRequest.prototype) {
+                var origSend = window.XMLHttpRequest.prototype.send;
+                window.XMLHttpRequest.prototype.send = function() {
+                    try {
+                        var creds = findCredentialsInRoot(document);
+                        if (creds) notifyCapture(creds);
+                    } catch (err) {}
+                    return origSend.apply(this, arguments);
+                };
+            }
+
+            window.__bansifyCheckPwdFields();
+        })();
+    """.trimIndent()
+
+    /**
+     * Builds JavaScript to fill a user-selected credential into the current page's login form.
+     * Never invoked automatically — only executed after an explicit user tap.
+     */
+    fun buildFillCredentialJs(username: String, plainPassword: String): String {
+        val payload = JSONObject().apply {
+            put("username", username)
+            put("password", plainPassword)
+        }.toString()
+        return """
+            (function() {
+                var data = $payload;
+                function setNativeValue(el, val) {
+                    var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+                    if (setter && setter.set) {
+                        setter.set.call(el, val);
+                    } else {
+                        el.value = val;
+                    }
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                var pwdInputs = document.querySelectorAll('input[type="password"]');
+                if (pwdInputs.length === 0) return false;
+                var pwdEl = pwdInputs[0];
+                var scope = pwdEl.form || document;
+                var userInputs = scope.querySelectorAll(
+                    'input[type="email"], input[type="text"], input[type="tel"], input:not([type])'
+                );
+                for (var i = 0; i < userInputs.length; i++) {
+                    var u = userInputs[i];
+                    if (u !== pwdEl && !u.readOnly && !u.disabled) {
+                        setNativeValue(u, data.username);
+                        break;
+                    }
+                }
+                setNativeValue(pwdEl, data.password);
+                return true;
+            })();
+        """.trimIndent()
+    }
+}

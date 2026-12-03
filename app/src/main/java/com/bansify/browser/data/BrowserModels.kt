@@ -77,6 +77,7 @@ data class BrowserSettings(
     val searchEngine: SearchEngine = SearchEngine.GOOGLE,
     val addressBarPosition: AddressBarPosition = AddressBarPosition.TOP,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val useDynamicColor: Boolean = true,
     val homepageEnabled: Boolean = true,
     val useCustomHomepage: Boolean = false,
     val customHomepageUrl: String = "https://www.google.com",
@@ -105,6 +106,11 @@ data class BrowserSettings(
     val simplifiedViewEnabled: Boolean = false,
     val askWhereToSaveDownloads: Boolean = false,
     val showRecentCardsOnNtp: Boolean = true,
+    /** Per-section switches for the New Tab Page feed (Phase 2). */
+    val showFeedRecentlyVisited: Boolean = true,
+    val showFeedBookmarks: Boolean = true,
+    val showFeedDownloads: Boolean = true,
+    val showFeedReadingList: Boolean = true,
     /** Host-based ad and tracker blocking, on by default, user can turn it off in Settings. */
     val adBlockEnabled: Boolean = true,
     /** Ask the user before a site gets camera, microphone or location. */
@@ -166,6 +172,33 @@ data class ReadingModeContent(
     val paragraphs: List<String>
 )
 
+/**
+ * Ephemeral in-memory prompt state when a login form or fetch/XHR with a password field is detected.
+ * Plaintext password is only kept while the bottom sheet is open and encrypted via AES-GCM on save.
+ */
+data class PendingPasswordCapture(
+    val origin: String,
+    val username: String,
+    val plainPassword: String,
+    val existingCredentialId: Long? = null
+) {
+    val isUpdate: Boolean
+        get() = existingCredentialId != null
+}
+
+/**
+ * Parsed Web App Manifest + page metadata for the "Add to Home screen" (honest PWA-lite) flow.
+ */
+data class WebAppManifestInfo(
+    val name: String,
+    val shortName: String,
+    val startUrl: String,
+    val iconUrl: String? = null,
+    val iconBitmap: Bitmap? = null,
+    val themeColor: String? = null,
+    val hasManifest: Boolean = false
+)
+
 enum class SettingsSubScreen(val title: String) {
     MAIN("Settings"),
     BANSIFY_ACCOUNT("Bansify Account & sync"),
@@ -197,6 +230,7 @@ sealed interface BrowserOverlay {
     data class TabSwitcher(val showIncognito: Boolean = false) : BrowserOverlay
     data class Omnibox(val initialQuery: String = "") : BrowserOverlay
     data object Bookmarks : BrowserOverlay
+    data object ReadingList : BrowserOverlay
     data object History : BrowserOverlay
     data object Downloads : BrowserOverlay
     data object RecentTabs : BrowserOverlay

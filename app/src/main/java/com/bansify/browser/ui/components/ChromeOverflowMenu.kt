@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,12 +43,13 @@ import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.FindInPage
-import androidx.compose.material.icons.outlined.Print
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
@@ -63,9 +66,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
@@ -75,11 +80,11 @@ import com.bansify.browser.ui.theme.ChromeDarkMenuSurface
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
 /**
- * Pixel-accurate Chrome Android 3-Dot Overflow Menu:
- * - Rendered in the root overlay layer aligned flush to TopEnd (or BottomEnd for bottom toolbar)
- *   with tight 6.dp right edge margin and sleek 256.dp width.
- * - Bounded automatically by available window height (status bar to navigation bar),
- *   so verticalScroll() reaches every bottom item (Desktop site, Settings, Help and feedback) cleanly.
+ * Pixel-accurate Chrome Android 3-Dot Floating Overflow Menu:
+ * - Rendered as a floating rounded card anchored at TopEnd (or BottomEnd for bottom address bar)
+ *   with a 278.dp width and 24.dp corner radius matching Chrome Android.
+ * - Top row of 5 circular actions (Back, Forward, Bookmark Star, Download Page, Reload/Stop).
+ * - Grouped list of all Chrome options separated by subtle dividers and scrollable within screen bounds.
  */
 @Composable
 fun ChromeOverflowMenu(
@@ -101,14 +106,17 @@ fun ChromeOverflowMenu(
     onSiteControls: () -> Unit,
     onDownloads: () -> Unit,
     onBookmarks: () -> Unit,
+    onReadingList: () -> Unit = {},
     onRecentTabs: () -> Unit,
     onShare: () -> Unit,
     onFindInPage: () -> Unit,
     onPrint: () -> Unit = {},
+    onScanQrCode: () -> Unit = {},
     onAllowAdsOnThisSite: () -> Unit = {},
     showAllowAds: Boolean = false,
     onTranslate: () -> Unit,
     onReadingMode: () -> Unit,
+    onAddToReadingList: () -> Unit = {},
     onAddToHomeScreen: () -> Unit,
     onToggleDesktopSite: () -> Unit,
     onSettings: () -> Unit,
@@ -122,7 +130,7 @@ fun ChromeOverflowMenu(
     val isDark = LocalIsDarkBrowserTheme.current
     val menuBg = if (isDark) ChromeDarkMenuSurface else MaterialTheme.colorScheme.surfaceContainerLow
     val circleBg = if (isDark) ChromeDarkMenuCircle else MaterialTheme.colorScheme.surfaceContainerHigh
-    val circleDisabledBg = if (isDark) Color(0xFF3E4044) else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+    val circleDisabledBg = if (isDark) Color(0xFF3A3C40) else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
     val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val scrollState = rememberScrollState()
 
@@ -132,15 +140,21 @@ fun ChromeOverflowMenu(
         }
     }
 
+    val transformOrigin = if (isBottomPlacement) {
+        TransformOrigin(1f, 1f)
+    } else {
+        TransformOrigin(1f, 0f)
+    }
+
     AnimatedVisibility(
         visible = expanded,
-        enter = fadeIn(tween(130)),
-        exit = fadeOut(tween(110))
+        enter = fadeIn(tween(130)) + scaleIn(tween(150), initialScale = 0.92f, transformOrigin = transformOrigin),
+        exit = fadeOut(tween(100)) + scaleOut(tween(110), targetScale = 0.94f, transformOrigin = transformOrigin)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.16f))
+                .background(Color.Black.copy(alpha = 0.14f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -149,19 +163,19 @@ fun ChromeOverflowMenu(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(
-                    top = if (isBottomPlacement) 12.dp else 6.dp,
-                    end = 6.dp,
-                    bottom = if (isBottomPlacement) 6.dp else 12.dp
+                    top = if (isBottomPlacement) 24.dp else 6.dp,
+                    end = 8.dp,
+                    bottom = if (isBottomPlacement) 6.dp else 24.dp
                 ),
             contentAlignment = if (isBottomPlacement) Alignment.BottomEnd else Alignment.TopEnd
         ) {
             Surface(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = menuBg,
-                shadowElevation = 16.dp,
-                tonalElevation = 4.dp,
+                shadowElevation = 18.dp,
+                tonalElevation = 6.dp,
                 modifier = Modifier
-                    .width(256.dp)
+                    .width(278.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -173,13 +187,13 @@ fun ChromeOverflowMenu(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(scrollState)
-                        .padding(top = 8.dp, bottom = 10.dp)
+                        .padding(top = 10.dp, bottom = 10.dp)
                 ) {
-                    // Exact Chrome Top 5 Circular Buttons Strip (Back, Forward, Star, Download, Reload)
+                    // Top Row of 5 Circular Chrome Actions
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -250,12 +264,12 @@ fun ChromeOverflowMenu(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
-                    // Section 1: Tabs & Groups
+                    // Group 1: Tabs & Groups
                     ChromeMenuRow(
                         icon = Icons.Outlined.AddBox,
-                        label = "New tab",
+                        label = stringResource(R.string.new_tab),
                         testTag = "menu_new_tab",
                         onClick = {
                             onDismiss()
@@ -266,30 +280,32 @@ fun ChromeOverflowMenu(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp)
+                            .height(48.dp)
                             .clickable {
                                 onDismiss()
                                 onNewIncognitoTab()
                             }
                             .testTag("menu_new_incognito_tab")
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 18.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IncognitoIcon(
-                            size = 20.dp,
+                            size = 21.dp,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.width(15.dp))
+                        Spacer(modifier = Modifier.width(16.dp))
                         Text(
-                            text = "New Incognito tab",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = stringResource(R.string.new_incognito_tab),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
                     ChromeMenuRow(
                         icon = Icons.Outlined.DashboardCustomize,
-                        label = "Add tab to new group",
+                        label = stringResource(R.string.menu_add_tab_to_group),
                         testTag = "menu_add_tab_group",
                         onClick = {
                             onDismiss()
@@ -297,12 +313,22 @@ fun ChromeOverflowMenu(
                         }
                     )
 
+                    ChromeMenuRow(
+                        icon = Icons.Outlined.QrCodeScanner,
+                        label = stringResource(R.string.menu_scan_qr_code),
+                        testTag = "menu_scan_qr",
+                        onClick = {
+                            onDismiss()
+                            onScanQrCode()
+                        }
+                    )
+
                     MenuSectionDivider(dividerColor)
 
-                    // Section 2: History, Clear Data, Site Controls
+                    // Group 2: History, Clear Data, Site Controls
                     ChromeMenuRow(
                         icon = Icons.Outlined.History,
-                        label = "History",
+                        label = stringResource(R.string.history),
                         testTag = "menu_history",
                         onClick = {
                             onDismiss()
@@ -312,7 +338,7 @@ fun ChromeOverflowMenu(
 
                     ChromeMenuRow(
                         icon = Icons.Outlined.DeleteOutline,
-                        label = "Delete browsing data",
+                        label = stringResource(R.string.delete_browsing_data),
                         testTag = "menu_delete_browsing_data",
                         onClick = {
                             onDismiss()
@@ -323,7 +349,7 @@ fun ChromeOverflowMenu(
                     if (isWebPage) {
                         ChromeMenuRow(
                             icon = Icons.Outlined.Tune,
-                            label = "Site controls",
+                            label = stringResource(R.string.site_settings_title),
                             testTag = "menu_site_controls",
                             onClick = {
                                 onDismiss()
@@ -334,10 +360,10 @@ fun ChromeOverflowMenu(
 
                     MenuSectionDivider(dividerColor)
 
-                    // Section 3: Downloads, Bookmarks, Recent tabs
+                    // Group 3: Downloads, Bookmarks, Reading list, Recent tabs
                     ChromeMenuRow(
                         icon = Icons.Outlined.DownloadDone,
-                        label = "Downloads",
+                        label = stringResource(R.string.downloads),
                         testTag = "menu_downloads",
                         onClick = {
                             onDismiss()
@@ -347,7 +373,7 @@ fun ChromeOverflowMenu(
 
                     ChromeMenuRow(
                         icon = Icons.Default.Star,
-                        label = "Bookmarks",
+                        label = stringResource(R.string.bookmarks),
                         testTag = "menu_bookmarks",
                         onClick = {
                             onDismiss()
@@ -356,8 +382,18 @@ fun ChromeOverflowMenu(
                     )
 
                     ChromeMenuRow(
+                        icon = Icons.Outlined.ChromeReaderMode,
+                        label = stringResource(R.string.reading_list_title),
+                        testTag = "menu_reading_list",
+                        onClick = {
+                            onDismiss()
+                            onReadingList()
+                        }
+                    )
+
+                    ChromeMenuRow(
                         icon = Icons.Outlined.Devices,
-                        label = "Recent tabs",
+                        label = stringResource(R.string.recent_tabs),
                         testTag = "menu_recent_tabs",
                         onClick = {
                             onDismiss()
@@ -365,123 +401,140 @@ fun ChromeOverflowMenu(
                         }
                     )
 
-                    if (isWebPage) {
-                        MenuSectionDivider(dividerColor)
+                    MenuSectionDivider(dividerColor)
 
-                        // Section 4: Page Actions
-                        ChromeMenuRow(
-                            icon = Icons.Outlined.Share,
-                            label = "Share...",
-                            testTag = "menu_share",
-                            onClick = {
-                                onDismiss()
-                                onShare()
-                            }
-                        )
-
-                        ChromeMenuRow(
-                            icon = Icons.Outlined.FindInPage,
-                            label = "Find in page",
-                            testTag = "menu_find_in_page",
-                            onClick = {
-                                onDismiss()
-                                onFindInPage()
-                            }
-                        )
-
-                        ChromeMenuRow(
-                            icon = Icons.Outlined.Print,
-                            label = "Print",
-                            testTag = "menu_print",
-                            onClick = {
-                                onDismiss()
-                                onPrint()
-                            }
-                        )
-
-                        if (showAllowAds) {
-                            ChromeMenuRow(
-                                icon = Icons.Outlined.Shield,
-                                label = "Allow ads on this site",
-                                testTag = "menu_allow_ads",
-                                onClick = {
-                                    onDismiss()
-                                    onAllowAdsOnThisSite()
-                                }
-                            )
+                    // Group 4: Page & Browser Actions (Always visible like Chrome Android)
+                    ChromeMenuRow(
+                        icon = Icons.Outlined.Share,
+                        label = stringResource(R.string.share),
+                        enabled = isWebPage,
+                        testTag = "menu_share",
+                        onClick = {
+                            onDismiss()
+                            onShare()
                         }
+                    )
 
-                        ChromeMenuRow(
-                            icon = Icons.Outlined.Translate,
-                            label = "Translate...",
-                            testTag = "menu_translate",
-                            onClick = {
-                                onDismiss()
-                                onTranslate()
-                            }
-                        )
-
-                        ChromeMenuRow(
-                            icon = Icons.Outlined.ChromeReaderMode,
-                            label = "Show Reading mode",
-                            testTag = "menu_reading_mode",
-                            onClick = {
-                                onDismiss()
-                                onReadingMode()
-                            }
-                        )
-
-                        ChromeMenuRow(
-                            icon = Icons.Outlined.AddToHomeScreen,
-                            label = "Install and create shortcut",
-                            testTag = "menu_add_to_home_screen",
-                            onClick = {
-                                onDismiss()
-                                onAddToHomeScreen()
-                            }
-                        )
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
-                                .clickable {
-                                    onDismiss()
-                                    onToggleDesktopSite()
-                                }
-                                .testTag("menu_desktop_site")
-                                .padding(start = 16.dp, end = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.DesktopWindows,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(15.dp))
-                            Text(
-                                text = "Desktop site",
-                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Checkbox(
-                                checked = activeTab.isDesktopSite,
-                                onCheckedChange = {
-                                    onDismiss()
-                                    onToggleDesktopSite()
-                                }
-                            )
+                    ChromeMenuRow(
+                        icon = Icons.Outlined.FindInPage,
+                        label = stringResource(R.string.find_in_page),
+                        enabled = isWebPage,
+                        testTag = "menu_find_in_page",
+                        onClick = {
+                            onDismiss()
+                            onFindInPage()
                         }
+                    )
+
+                    ChromeMenuRow(
+                        icon = Icons.Outlined.Print,
+                        label = stringResource(R.string.menu_print),
+                        enabled = isWebPage,
+                        testTag = "menu_print",
+                        onClick = {
+                            onDismiss()
+                            onPrint()
+                        }
+                    )
+
+                    if (showAllowAds) {
+                        ChromeMenuRow(
+                            icon = Icons.Outlined.Shield,
+                            label = stringResource(R.string.menu_allow_ads_on_this_site),
+                            testTag = "menu_allow_ads",
+                            onClick = {
+                                onDismiss()
+                                onAllowAdsOnThisSite()
+                            }
+                        )
+                    }
+
+                    ChromeMenuRow(
+                        icon = Icons.Outlined.Translate,
+                        label = stringResource(R.string.translate),
+                        enabled = isWebPage,
+                        testTag = "menu_translate",
+                        onClick = {
+                            onDismiss()
+                            onTranslate()
+                        }
+                    )
+
+                    ChromeMenuRow(
+                        icon = Icons.Outlined.ChromeReaderMode,
+                        label = stringResource(R.string.reading_mode_title),
+                        enabled = isWebPage,
+                        testTag = "menu_reading_mode",
+                        onClick = {
+                            onDismiss()
+                            onReadingMode()
+                        }
+                    )
+
+                    ChromeMenuRow(
+                        icon = Icons.Outlined.AddBox,
+                        label = stringResource(R.string.menu_add_to_reading_list),
+                        enabled = isWebPage,
+                        testTag = "menu_add_to_reading_list",
+                        onClick = {
+                            onDismiss()
+                            onAddToReadingList()
+                        }
+                    )
+
+                    ChromeMenuRow(
+                        icon = Icons.Outlined.AddToHomeScreen,
+                        label = stringResource(R.string.add_to_home_screen),
+                        enabled = isWebPage,
+                        testTag = "menu_add_to_home_screen",
+                        onClick = {
+                            onDismiss()
+                            onAddToHomeScreen()
+                        }
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clickable {
+                                onDismiss()
+                                onToggleDesktopSite()
+                            }
+                            .testTag("menu_desktop_site")
+                            .padding(start = 18.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DesktopWindows,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(
+                            text = stringResource(R.string.desktop_site),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Checkbox(
+                            checked = activeTab.isDesktopSite,
+                            onCheckedChange = {
+                                onDismiss()
+                                onToggleDesktopSite()
+                            }
+                        )
                     }
 
                     MenuSectionDivider(dividerColor)
 
-                    // Section 5: Settings & Help
+                    // Group 5: Settings & Help
                     ChromeMenuRow(
                         icon = Icons.Outlined.Settings,
-                        label = "Settings",
+                        label = stringResource(R.string.settings),
                         testTag = "menu_settings",
                         onClick = {
                             onDismiss()
@@ -491,7 +544,7 @@ fun ChromeOverflowMenu(
 
                     ChromeMenuRow(
                         icon = Icons.Outlined.HelpOutline,
-                        label = "Help and feedback",
+                        label = stringResource(R.string.help_and_feedback),
                         testTag = "menu_help_about",
                         onClick = {
                             onDismiss()
@@ -517,7 +570,7 @@ private fun MenuCircleAction(
 ) {
     Box(
         modifier = Modifier
-            .size(42.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .background(if (enabled) activeBg else disabledBg)
             .clickable(enabled = enabled, onClick = onClick)
@@ -536,7 +589,7 @@ private fun MenuCircleAction(
 @Composable
 private fun MenuSectionDivider(color: Color) {
     HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
         thickness = 0.6.dp,
         color = color
     )
@@ -547,28 +600,39 @@ private fun ChromeMenuRow(
     icon: ImageVector,
     label: String,
     testTag: String,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp)
-            .clickable(onClick = onClick)
+            .height(48.dp)
+            .clickable(enabled = enabled, onClick = onClick)
             .testTag(testTag)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
+            tint = if (enabled) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+            },
+            modifier = Modifier.size(21.dp)
         )
-        Spacer(modifier = Modifier.width(15.dp))
+        Spacer(modifier = Modifier.width(16.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-            color = MaterialTheme.colorScheme.onSurface
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
+            color = if (enabled) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

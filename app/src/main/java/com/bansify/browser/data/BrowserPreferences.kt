@@ -21,6 +21,7 @@ class BrowserPreferences(private val context: Context) {
         val SEARCH_ENGINE = stringPreferencesKey("search_engine")
         val ADDRESS_BAR_POSITION = stringPreferencesKey("address_bar_position")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         val HOMEPAGE_ENABLED = booleanPreferencesKey("homepage_enabled")
         val USE_CUSTOM_HOMEPAGE = booleanPreferencesKey("use_custom_homepage")
         val CUSTOM_HOMEPAGE_URL = stringPreferencesKey("custom_homepage_url")
@@ -53,6 +54,10 @@ class BrowserPreferences(private val context: Context) {
         val SIMPLIFIED_VIEW = booleanPreferencesKey("simplified_view")
         val ASK_WHERE_TO_SAVE = booleanPreferencesKey("ask_where_to_save")
         val SHOW_RECENT_CARDS = booleanPreferencesKey("show_recent_cards")
+        val SHOW_FEED_RECENTLY_VISITED = booleanPreferencesKey("show_feed_recently_visited")
+        val SHOW_FEED_BOOKMARKS = booleanPreferencesKey("show_feed_bookmarks")
+        val SHOW_FEED_DOWNLOADS = booleanPreferencesKey("show_feed_downloads")
+        val SHOW_FEED_READING_LIST = booleanPreferencesKey("show_feed_reading_list")
         val SHORTCUTS_SEEDED = booleanPreferencesKey("shortcuts_seeded")
     }
 
@@ -66,6 +71,7 @@ class BrowserPreferences(private val context: Context) {
         themeMode = prefs[Keys.THEME_MODE]
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM,
+        useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
         homepageEnabled = prefs[Keys.HOMEPAGE_ENABLED] ?: true,
         useCustomHomepage = prefs[Keys.USE_CUSTOM_HOMEPAGE] ?: false,
         customHomepageUrl = prefs[Keys.CUSTOM_HOMEPAGE_URL] ?: "https://www.google.com",
@@ -103,7 +109,11 @@ class BrowserPreferences(private val context: Context) {
         forceEnableZoom = prefs[Keys.FORCE_ENABLE_ZOOM] ?: false,
         simplifiedViewEnabled = prefs[Keys.SIMPLIFIED_VIEW] ?: false,
         askWhereToSaveDownloads = prefs[Keys.ASK_WHERE_TO_SAVE] ?: false,
-        showRecentCardsOnNtp = prefs[Keys.SHOW_RECENT_CARDS] ?: true
+        showRecentCardsOnNtp = prefs[Keys.SHOW_RECENT_CARDS] ?: true,
+        showFeedRecentlyVisited = prefs[Keys.SHOW_FEED_RECENTLY_VISITED] ?: true,
+        showFeedBookmarks = prefs[Keys.SHOW_FEED_BOOKMARKS] ?: true,
+        showFeedDownloads = prefs[Keys.SHOW_FEED_DOWNLOADS] ?: true,
+        showFeedReadingList = prefs[Keys.SHOW_FEED_READING_LIST] ?: true
     )
 
     val settingsFlow: Flow<BrowserSettings> = context.browserDataStore.data.map(::readSettings)
@@ -122,6 +132,7 @@ class BrowserPreferences(private val context: Context) {
             prefs[Keys.SEARCH_ENGINE] = updated.searchEngine.name
             prefs[Keys.ADDRESS_BAR_POSITION] = updated.addressBarPosition.name
             prefs[Keys.THEME_MODE] = updated.themeMode.name
+            prefs[Keys.USE_DYNAMIC_COLOR] = updated.useDynamicColor
             prefs[Keys.HOMEPAGE_ENABLED] = updated.homepageEnabled
             prefs[Keys.USE_CUSTOM_HOMEPAGE] = updated.useCustomHomepage
             prefs[Keys.CUSTOM_HOMEPAGE_URL] = updated.customHomepageUrl
@@ -154,6 +165,10 @@ class BrowserPreferences(private val context: Context) {
             prefs[Keys.SIMPLIFIED_VIEW] = updated.simplifiedViewEnabled
             prefs[Keys.ASK_WHERE_TO_SAVE] = updated.askWhereToSaveDownloads
             prefs[Keys.SHOW_RECENT_CARDS] = updated.showRecentCardsOnNtp
+            prefs[Keys.SHOW_FEED_RECENTLY_VISITED] = updated.showFeedRecentlyVisited
+            prefs[Keys.SHOW_FEED_BOOKMARKS] = updated.showFeedBookmarks
+            prefs[Keys.SHOW_FEED_DOWNLOADS] = updated.showFeedDownloads
+            prefs[Keys.SHOW_FEED_READING_LIST] = updated.showFeedReadingList
         }
     }
 }

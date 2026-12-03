@@ -12,6 +12,8 @@ class BrowserRepository(
     val history: Flow<List<HistoryEntity>> = dao.getAllHistory()
     val downloads: Flow<List<DownloadEntity>> = dao.getAllDownloads()
     val shortcuts: Flow<List<ShortcutEntity>> = dao.getAllShortcuts()
+    val credentials: Flow<List<CredentialEntity>> = dao.getAllCredentials()
+    val readingList: Flow<List<ReadingListEntity>> = dao.getAllReadingList()
 
     suspend fun ensureDefaultShortcuts() {
         val alreadySeeded = preferences.shortcutsSeededFlow.first()
@@ -144,17 +146,20 @@ class BrowserRepository(
 
     suspend fun deleteShortcut(id: Long) = dao.deleteShortcutById(id)
 
-    // Saved Tabs
+    // Saved Tabs (including Tab Groups & sortOrder)
     suspend fun loadSavedTabs(): List<SavedTabEntity> = dao.getSavedTabsOnce()
 
     suspend fun persistOpenTabs(tabs: List<BrowserTab>) {
-        val normalTabs = tabs.filter { !it.isIncognito }.map {
+        val normalTabs = tabs.filter { !it.isIncognito }.mapIndexed { index, it ->
             SavedTabEntity(
                 tabId = it.id,
                 url = it.url,
                 title = it.title,
                 isDesktopSite = it.isDesktopSite,
-                lastAccessedAt = it.lastAccessedAt
+                lastAccessedAt = it.lastAccessedAt,
+                groupName = it.groupName,
+                groupColor = it.groupColor,
+                sortOrder = index
             )
         }
         dao.clearSavedTabs()
@@ -162,4 +167,42 @@ class BrowserRepository(
             dao.saveTabs(normalTabs)
         }
     }
+
+    // Credentials (Local Password Manager)
+    suspend fun getCredentialsForOrigin(origin: String): List<CredentialEntity> =
+        dao.getCredentialsForOrigin(origin)
+
+    suspend fun getCredentialByOriginAndUsername(origin: String, username: String): CredentialEntity? =
+        dao.getCredentialByOriginAndUsername(origin, username)
+
+    suspend fun insertCredential(credential: CredentialEntity): Long =
+        dao.insertCredential(credential)
+
+    suspend fun updateCredential(credential: CredentialEntity) =
+        dao.updateCredential(credential)
+
+    suspend fun deleteCredential(id: Long) =
+        dao.deleteCredentialById(id)
+
+    suspend fun deleteAllCredentials() =
+        dao.deleteAllCredentials()
+
+    // Reading List
+    suspend fun getReadingListByUrl(url: String): ReadingListEntity? =
+        dao.getReadingListByUrl(url)
+
+    suspend fun getReadingListById(id: Long): ReadingListEntity? =
+        dao.getReadingListById(id)
+
+    suspend fun insertReadingListItem(item: ReadingListEntity): Long =
+        dao.insertReadingListItem(item)
+
+    suspend fun updateReadingListItem(item: ReadingListEntity) =
+        dao.updateReadingListItem(item)
+
+    suspend fun setReadingListItemRead(id: Long, isRead: Boolean) =
+        dao.setReadingListItemRead(id, isRead)
+
+    suspend fun deleteReadingListItem(id: Long) =
+        dao.deleteReadingListById(id)
 }

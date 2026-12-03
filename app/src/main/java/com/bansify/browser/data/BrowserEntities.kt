@@ -50,5 +50,34 @@ data class SavedTabEntity(
     val url: String,
     val title: String,
     val isDesktopSite: Boolean = false,
-    val lastAccessedAt: Long = System.currentTimeMillis()
+    val lastAccessedAt: Long = System.currentTimeMillis(),
+    val groupName: String? = null,
+    val groupColor: Long? = null,
+    val sortOrder: Int = 0
+)
+
+@Entity(tableName = "credentials")
+data class CredentialEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val origin: String,
+    val username: String,
+    /** Base64-encoded AES-GCM ciphertext + authentication tag. Never stores plaintext. */
+    val passwordCipher: String,
+    /** Base64-encoded 12-byte GCM initialization vector. */
+    val iv: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "reading_list")
+data class ReadingListEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val url: String,
+    val domain: String,
+    /** Extracted offline article paragraphs separated by double newlines. */
+    val articleText: String = "",
+    /** Optional compact Base64 thumbnail captured when the page was added. */
+    val thumbnailBase64: String = "",
+    val isRead: Boolean = false,
+    val savedAt: Long = System.currentTimeMillis()
 )

@@ -1,0 +1,207 @@
+package com.bansify.browser
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.bansify.browser.browser.WebManifestParser
+import com.bansify.browser.data.BrowserDatabase
+import com.bansify.browser.data.CredentialEntity
+import com.bansify.browser.data.PasswordCrypto
+import com.bansify.browser.data.ReadingListEntity
+import com.bansify.browser.data.SavedTabEntity
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class Phase2FeaturesTest {
+
+    @Test
+    fun passwordCrypto_encryptAndDecryptRoundTrip_andNoPlaintextInCipher() {
+        val secretPassword = "MyUltraSecretPassword!2026#Bansify"
+        val (cipherBase64, ivBase64) = PasswordCrypto.encrypt(secretPassword)
+
+        assertTrue(cipherBase64.isNotBlank())
+        assertTrue(ivBase64.isNotBlank())
+        assertFalse(cipherBase64.contains(secretPassword))
+        assertFalse(cipherBase64.contains("UltraSecret", ignoreCase = true))
+
+        val decrypted = PasswordCrypto.decrypt(cipherBase64, ivBase64)
+        assertEquals(secretPassword, decrypted)
+    }
+
+    @Test
+    fun passwordCrypto_usesDistinctIvForEachEncryption() {
+        val plain = "SamePasswordAcrossTwoCalls"
+        val (cipher1, iv1) = PasswordCrypto.encrypt(plain)
+        val (cipher2, iv2) = PasswordCrypto.encrypt(plain)
+
+        assertNotEquals(iv1, iv2)
+        assertNotEquals(cipher1, cipher2)
+        assertEquals(plain, PasswordCrypto.decrypt(cipher1, iv1))
+        assertEquals(plain, PasswordCrypto.decrypt(cipher2, iv2))
+    }
+
+    @Test
+    fun passwordCrypto_extractOriginAndBuildFillScript() {
+        assertEquals(
+            "https://accounts.example.com",
+            PasswordCrypto.extractOrigin("https://accounts.example.com/login?next=/dashboard")
+        )
+        assertEquals(
+            "http://localhost:8080",
+            PasswordCrypto.extractOrigin("http://localhost:8080/auth")
+        )
+
+        val script = PasswordCrypto.buildFillCredentialJs("alice@example.com", "p@ss\"word'123")
+        assertTrue(script.contains("alice@example.com"))
+        assertTrue(script.contains("p@ss\\\"word\\'123"))
+    }
+
+    @Test
+    fun webManifestParser_parsesManifestJsonAndSelectsHighestResIcon() {
+        val rawPayload = """
+            {
+              "manifestFound": true,
+              "manifestUrl": "https://app.example.com/manifest.webmanifest",
+              "manifest": {
+                "name": "Example Progressive App",
+                "short_name": "ExApp",
+                "start_url": "/launch?pwa=1",
+                "theme_color": "#1A73E8",
+                "icons": [
+                  { "src": "icons/icon-48.png", "sizes": "48x48" },
+                  { "src": "/icons/icon-512.png", "sizes": "512x512" },
+                  { "src": "icons/icon-192.png", "sizes": "192x192" }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val info = WebManifestParser.parseManifestJson(
+            rawEvalResult = rawPayload,
+            pageUrl = "https://app.example.com/index.html",
+            pageTitle = "Fallback Title"
+        )
+
+        assertTrue(info.hasManifest)
+        assertEquals("Example Progressive App", info.name)
+        assertEquals("ExApp", info.shortName)
+        assertEquals("https://app.example.com/launch?pwa=1", info.startUrl)
+        assertEquals("https://app.example.com/icons/icon-512.png", info.iconUrl)
+        assertEquals("#1A73E8", info.themeColor)
+    }
+
+    @Test
+    fun webManifestParser_fallsBackToPageTitleAndUrlWhenNoManifest() {
+        val info = WebManifestParser.parseManifestJson(
+            rawEvalResult = """{"manifestFound":false}""",
+            pageUrl = "https://news.example.org/article",
+            pageTitle = "Breaking News"
+        )
+
+        assertFalse(info.hasManifest)
+        assertEquals("Breaking News", info.name)
+        assertEquals("https://news.example.org/article", info.startUrl)
+        assertNull(info.iconUrl)
+    }
+
+    @Test
+    fun roomDatabase_persistsTabGroups_readingList_andEncryptedCredentialsWithoutPlaintextOnDisk() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbFile = context.getDatabasePath("test_phase2_bansify.db")
+        dbFile.delete()
+
+        val db = Room.databaseBuilder(context, BrowserDatabase::class.java, dbFile.name)
+            .addMigrations(BrowserDatabase.MIGRATION_1_2, BrowserDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val dao = db.browserDao()
+
+            // 1. Tab Groups persistence with sortOrder
+            dao.replaceSavedTabs(
+                listOf(
+                    SavedTabEntity(
+                        id = "tab-1",
+                        title = "Kotlin Docs",
+                        url = "https://kotlinlang.org",
+                        isActive = true,
+                        groupName = "Dev",
+                        groupColor = 0xFF1A73E8,
+                        sortOrder = 0
+                    ),
+                    SavedTabEntity(
+                        id = "tab-2",
+                        title = "Android Developers",
+                        url = "https://developer.android.com",
+                        isActive = false,
+                        groupName = "Dev",
+                        groupColor = 0xFF1A73E8,
+                        sortOrder = 1
+                    )
+                )
+            )
+            val savedTabs = dao.getSavedTabsOnce()
+            assertEquals(2, savedTabs.size)
+            assertEquals("Dev", savedTabs[0].groupName)
+            assertEquals(0xFF1A73E8L, savedTabs[0].groupColor)
+            assertEquals(0, savedTabs[0].sortOrder)
+            assertEquals(1, savedTabs[1].sortOrder)
+
+            // 2. Reading List offline article persistence
+            dao.insertReadingListItem(
+                ReadingListEntity(
+                    title = "Offline Architecture Guide",
+                    url = "https://example.com/offline-guide",
+                    domain = "example.com",
+                    articleText = "Paragraph one.\n\nParagraph two.",
+                    isRead = false
+                )
+            )
+            val readingItem = dao.getReadingListByUrl("https://example.com/offline-guide")
+            assertNotNull(readingItem)
+            assertEquals("Offline Architecture Guide", readingItem?.title)
+            assertTrue(readingItem!!.articleText.contains("Paragraph two."))
+
+            // 3. Encrypted Credential persistence (verify no plaintext in DB file)
+            val rawPlainPassword = "PlaintextCanaryPassword_998877!"
+            val (cipher, iv) = PasswordCrypto.encrypt(rawPlainPassword)
+            dao.insertCredential(
+                CredentialEntity(
+                    origin = "https://vault.example.com",
+                    username = "security_tester",
+                    passwordCipher = cipher,
+                    iv = iv
+                )
+            )
+
+            val savedCred = dao.getCredentialByOriginAndUsername(
+                "https://vault.example.com",
+                "security_tester"
+            )
+            assertNotNull(savedCred)
+            assertEquals(rawPlainPassword, PasswordCrypto.decrypt(savedCred!!.passwordCipher, savedCred.iv))
+        } finally {
+            db.close()
+        }
+
+        // Inspect raw SQLite database file bytes on disk to guarantee plaintext password never touches disk
+        if (dbFile.exists()) {
+            val rawBytesString = dbFile.readBytes().toString(Charsets.ISO_8859_1)
+            assertFalse(
+                "SQLite file on disk must never contain plaintext password",
+                rawBytesString.contains("PlaintextCanaryPassword_998877!")
+            )
+            dbFile.delete()
+        }
+    }
+}
