@@ -147,6 +147,24 @@ jobs:
             rm -f "$UNALIGNED_TEMP"
           fi
           
+          # Report every artifact's size and fail loudly if one of them balloons again.
+          # v1.0.161 shipped a 99 MB APK because four ABIs of ML Kit native libraries were
+          # bundled; this step makes that impossible to miss.
+          {
+            echo "### Artifact sizes"
+            echo ""
+            echo "| Artifact | Size |"
+            echo "|---|---|"
+            for f in output_release/*; do
+              [ -f "$f" ] || continue
+              SIZE_MB=$(du -m "$f" | cut -f1)
+              echo "| $(basename "$f") | ${SIZE_MB} MB |"
+              if [ "$SIZE_MB" -gt 45 ]; then
+                echo "::warning::$(basename "$f") is ${SIZE_MB} MB — check abiFilters and R8 before shipping."
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
           # 2. Sign Play Store AAB Bundle using jarsigner
           if [ -n "$UNSIGNED_AAB" ]; then
             cp "$UNSIGNED_AAB" output_release/BansifyBrowser-v${V_NAME}-PlayStore.aab

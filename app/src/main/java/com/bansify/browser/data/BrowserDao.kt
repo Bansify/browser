@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -97,6 +98,16 @@ interface BrowserDao {
 
     @Query("DELETE FROM saved_tabs")
     suspend fun clearSavedTabs()
+
+    /**
+     * Replaces the whole saved-tab list in one transaction, so a crash mid-write can never
+     * leave the user with zero tabs. Tab groups persist through [SavedTabEntity].
+     */
+    @Transaction
+    suspend fun replaceSavedTabs(tabs: List<SavedTabEntity>) {
+        clearSavedTabs()
+        if (tabs.isNotEmpty()) saveTabs(tabs)
+    }
 
     // --- Encrypted Credentials (Local Password Manager) ---
     @Query("SELECT * FROM credentials ORDER BY origin ASC, username ASC")

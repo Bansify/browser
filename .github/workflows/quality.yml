@@ -122,10 +122,12 @@ jobs:
 
       # Debug builds use the default ~/.android/debug.keystore that AGP creates on first use,
       # so no keystore step is needed here.
-      - name: Compile debug
+      - name: Compile debug + release (R8)
         run: |
           set -o pipefail
-          ./gradlew :app:assembleDebug --no-daemon --continue --stacktrace 2>&1 | tee gradle.log
+          # assembleRelease is built here on purpose: it is the only variant that runs R8, so a
+          # bad ProGuard rule has to fail this pull request instead of the release build later.
+          ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --continue --stacktrace 2>&1 | tee gradle.log
 
       - name: Publish the failure in the job summary
         if: failure()

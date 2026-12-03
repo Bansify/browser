@@ -21,6 +21,12 @@ android {
     versionName = (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Only the two ABIs real phones use. x86/x86_64 exist for emulators and were adding
+    // ~47 MB of native libraries to every download without a single user benefiting.
+    ndk {
+      abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    }
   }
 
   // Release signing comes from the environment (CI secrets); a missing keystore only
@@ -40,8 +46,11 @@ android {
 
   buildTypes {
     release {
-      isCrunchPngs = false
-      isMinifyEnabled = false
+      isCrunchPngs = true
+      // R8 trims the 47 MB of code down; rules for Room, Compose and the WebView JS bridge
+      // live in proguard-rules.pro.
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Signed only when KEYSTORE_PATH points at a real keystore (CI release builds).
       if (signingConfigs.getByName("release").storeFile != null) {
