@@ -117,6 +117,7 @@ import java.util.Locale
 fun BrowserApp(viewModel: BrowserViewModel) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val signInError by viewModel.signInError.collectAsStateWithLifecycle()
     val accountState by viewModel.accountState.collectAsStateWithLifecycle()
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
@@ -792,6 +793,24 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     onResolve = { proceed -> viewModel.resolveSafeBrowsing(proceed) }
                 )
             }
+
+                signInError?.let { detail ->
+                    AlertDialog(
+                        onDismissRequest = { viewModel.dismissSignInError() },
+                        title = { Text("Bansify sign-in failed") },
+                        text = {
+                            Text(
+                                detail + "\n\nApp " + com.bansify.browser.BuildConfig.VERSION_NAME
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { viewModel.dismissSignInError() }) {
+                                Text("Close")
+                            }
+                        }
+                    )
+                }
+
 
             // Root-aligned Chrome 3-Dot Floating Overflow Menu
             ChromeOverflowMenu(
