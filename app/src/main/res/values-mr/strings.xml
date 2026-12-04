@@ -642,4 +642,123 @@
 
     <!-- Phase 2: Add to Home Screen -->
     <string name="add_to_home_manifest_detected">वेब अ‍ॅप मॅनिफेस्ट आढळले</string>
+
+    <!-- Developer Mode -->
+    <string name="dev_options_title">डेव्हलपर पर्याय</string>
+    <string name="dev_options_settings_subtitle">पेज, कन्सोल, सोर्स आणि साइट डेटा तपासा</string>
+    <string name="dev_mode_tap_countdown_many_fmt">%1$d टॅप बाकी…</string>
+    <string name="dev_mode_tap_countdown_one">1 टॅप बाकी…</string>
+    <string name="dev_mode_unlocked_snackbar">डेव्हलपर पर्याय आता अनलॉक झाले आहेत</string>
+    <string name="dev_mode_already_unlocked_snackbar">डेव्हलपर पर्याय आधीच सुरू आहेत</string>
+    <string name="dev_options_turned_off_snackbar">डेव्हलपर पर्याय बंद केले</string>
+    <string name="dev_options_warning_banner">डेव्हलपर पर्याय सुरू आहेत. ही साधने पेज डेटा उघड करतात — काम पूर्ण झाल्यावर ती बंद करा.</string>
+    <string name="dev_options_master_switch_title">डेव्हलपर पर्याय वापरा</string>
+    <string name="dev_options_master_switch_subtitle">हे बंद केल्याने डेव्हलपर पर्याय लपवले जातात, रिमोट डीबगिंग बंद होते आणि लॉग साफ होतात</string>
+
+    <string name="dev_row_remote_debugging_title">रिमोट डीबगिंग</string>
+    <string name="dev_row_remote_debugging_desc">डेस्कटॉप Chrome मधून USB द्वारे उघडलेले टॅब तपासा</string>
+    <string name="dev_row_js_console_title">JavaScript कन्सोल</string>
+    <string name="dev_row_js_console_desc">कन्सोल आउटपुट पहा आणि सक्रिय टॅबवर JavaScript चालवा</string>
+    <string name="dev_row_page_source_title">पेज सोर्स</string>
+    <string name="dev_row_page_source_desc">सध्याच्या पेजचा लाइव्ह HTML वाचा आणि शोधा</string>
+    <string name="dev_row_device_info_title">डिव्हाइस आणि WebView माहिती</string>
+    <string name="dev_row_device_info_desc">अ‍ॅप, Chromium इंजिन, स्क्रीन आणि डिव्हाइस डायग्नॉस्टिक्स</string>
+    <string name="dev_row_user_agent_title">युझर एजंट</string>
+    <string name="dev_row_user_agent_desc">सक्रिय टॅबसाठी User-Agent स्ट्रिंग बदला</string>
+    <string name="dev_row_site_data_title">साइट डेटा</string>
+    <string name="dev_row_site_data_desc">सध्याच्या साइटच्या कुकीज आणि localStorage तपासा व साफ करा</string>
+    <string name="dev_row_error_log_title">त्रुटी लॉग</string>
+    <string name="dev_row_error_log_desc">अलीकडील नेटवर्क, SSL आणि रेंडरर त्रुटी</string>
+
+    <string name="dev_reset_title">डेव्हलपर सेटिंग्ज रीसेट करा</string>
+    <string name="dev_reset_subtitle">डेव्हलपर प्राधान्ये, लॉग आणि User-Agent बदल साफ करा आणि डेव्हलपर पर्याय लॉक करा</string>
+    <string name="dev_reset_confirm_title">डेव्हलपर सेटिंग्ज रीसेट करायच्या?</string>
+    <string name="dev_reset_confirm_body">यामुळे रिमोट डीबगिंग बंद होईल, कन्सोल आणि त्रुटी लॉग साफ होतील, प्रति-टॅब User-Agent रीसेट होईल आणि पुन्हा अनलॉक करेपर्यंत डेव्हलपर पर्याय लपवले जातील.</string>
+    <string name="dev_reset_action">रीसेट करा</string>
+    <string name="dev_reset_completed_snackbar">डेव्हलपर सेटिंग्ज रीसेट केल्या आहेत</string>
+
+    <string name="dev_remote_debugging_switch_label">रिमोट डीबगिंग सुरू करा (chrome://inspect)</string>
+    <string name="dev_remote_debugging_explanation">सुरू असताना, USB डीबगिंग चालू करून तुमचा फोन संगणकाशी जोडा आणि उघडलेले टॅब तपासण्यासाठी डेस्कटॉप Chrome मध्ये chrome://inspect उघडा. सामान्य ब्राउझिंग दरम्यान हे बंद ठेवा — हे सुरू असताना ADB प्रवेश असलेले कोणतेही अ‍ॅप किंवा संगणक तुमची उघडलेली पेज वाचू शकतात.</string>
+
+    <string name="dev_action_copy">कॉपी करा</string>
+    <string name="dev_action_copy_all">सर्व कॉपी करा</string>
+    <string name="dev_action_clear">साफ करा</string>
+    <string name="dev_filter_all">सर्व</string>
+    <string name="dev_filter_log">लॉग</string>
+    <string name="dev_filter_warn">इशारा</string>
+    <string name="dev_filter_errors">त्रुटी</string>
+
+    <string name="dev_console_active_tab_fmt">सक्रिय टॅब: %1$s</string>
+    <string name="dev_console_no_active_page">सध्याच्या टॅबमध्ये कोणतेही सक्रिय वेब पेज लोड केलेले नाही.</string>
+    <string name="dev_console_empty">अद्याप कोणतेही कन्सोल संदेश नाहीत.</string>
+    <string name="dev_console_input_hint">सक्रिय टॅबवर JavaScript चालवा…</string>
+    <string name="dev_console_run_cd">JavaScript चालवा</string>
+    <string name="dev_console_copied_all">कन्सोल आउटपुट क्लिपबोर्डवर कॉपी केले</string>
+    <string name="dev_console_cleared">कन्सोल साफ केले</string>
+
+    <string name="dev_page_source_empty_ntp">HTML सोर्स पाहण्यासाठी प्रथम वेब पेज उघडा.</string>
+    <string name="dev_page_source_loading">पेज HTML लोड होत आहे…</string>
+    <string name="dev_page_source_search_hint">सोर्समध्ये शोधा…</string>
+    <string name="dev_page_source_prev_match">मागील जुळणी</string>
+    <string name="dev_page_source_next_match">पुढील जुळणी</string>
+    <string name="dev_page_source_truncated_banner_fmt">%2$d KB पैकी पहिले %1$d KB दाखवत आहे</string>
+    <string name="dev_page_source_copied">पेज सोर्स क्लिपबोर्डवर कॉपी केला</string>
+
+    <string name="dev_info_copy_all_action">सर्व मजकूर म्हणून कॉपी करा</string>
+    <string name="dev_info_copied_item">मूल्य क्लिपबोर्डवर कॉपी केले</string>
+    <string name="dev_info_copied_all">डायग्नॉस्टिक्स क्लिपबोर्डवर कॉपी केले</string>
+    <string name="dev_info_section_app">अ‍ॅप</string>
+    <string name="dev_info_section_engine">इंजिन</string>
+    <string name="dev_info_section_screen">स्क्रीन</string>
+    <string name="dev_info_section_device">डिव्हाइस</string>
+    <string name="dev_info_section_features">वैशिष्ट्ये</string>
+    <string name="dev_info_app_version">आवृत्ती</string>
+    <string name="dev_info_package_name">पॅकेज नाव</string>
+    <string name="dev_info_install_source">इन्स्टॉल स्रोत</string>
+    <string name="dev_info_signature_sha256">सायनिंग SHA-256 (पहिले 16 अक्षरे)</string>
+    <string name="dev_info_abi_list">समर्थित ABI</string>
+    <string name="dev_info_webview_package">WebView पॅकेज</string>
+    <string name="dev_info_webview_version">WebView आवृत्ती</string>
+    <string name="dev_info_chromium_major">Chromium मुख्य आवृत्ती</string>
+    <string name="dev_info_default_ua">डिफॉल्ट User-Agent</string>
+    <string name="dev_info_screen_dp">स्क्रीन आकार (dp)</string>
+    <string name="dev_info_density">घनता आणि पिक्सेल गुणोत्तर</string>
+    <string name="dev_info_refresh_rate">रिफ्रेश दर</string>
+    <string name="dev_info_orientation">ओरिएंटेशन</string>
+    <string name="dev_info_manufacturer">उत्पादक</string>
+    <string name="dev_info_model">मॉडेल</string>
+    <string name="dev_info_android_version">Android आवृत्ती</string>
+    <string name="dev_info_feature_dark_mode">WebView डार्क मोड</string>
+    <string name="dev_info_feature_force_dark">WebView फोर्स डार्क</string>
+    <string name="dev_info_feature_service_worker">सर्व्हिस वर्कर बेसिक</string>
+    <string name="dev_info_feature_proxy">प्रॉक्सी नियंत्रक</string>
+    <string name="dev_feature_supported">समर्थित</string>
+    <string name="dev_feature_not_supported">असमर्थित</string>
+
+    <string name="dev_ua_active_tab_notice">केवळ सक्रिय टॅबवर त्वरित लागू होते.</string>
+    <string name="dev_ua_preset_default">डिफॉल्ट (डिव्हाइस)</string>
+    <string name="dev_ua_preset_chrome_android">Chrome Android</string>
+    <string name="dev_ua_preset_desktop_chrome">डेस्कटॉप Chrome</string>
+    <string name="dev_ua_preset_custom">कस्टम…</string>
+    <string name="dev_ua_custom_field_label">कस्टम User-Agent स्ट्रिंग</string>
+    <string name="dev_ua_custom_invalid_error">User-Agent रिकामा असू शकत नाही किंवा त्यात नवीन ओळ असू शकत नाही</string>
+    <string name="dev_ua_apply_action">लागू करा</string>
+    <string name="dev_ua_reset_default_action">डिव्हाइस डिफॉल्टवर रीसेट करा</string>
+    <string name="dev_ua_effective_section">सक्रिय टॅबमधील प्रभावी User-Agent (कॉपी करण्यासाठी टॅप करा)</string>
+    <string name="dev_ua_applied_snackbar">सक्रिय टॅबसाठी User-Agent अपडेट केला</string>
+
+    <string name="dev_site_data_empty_ntp">कुकीज आणि localStorage तपासण्यासाठी प्रथम वेबसाइट उघडा.</string>
+    <string name="dev_site_data_clear_button">या साइटचा डेटा साफ करा</string>
+    <string name="dev_site_data_clear_confirm_title">या साइटचा डेटा साफ करायचा?</string>
+    <string name="dev_site_data_clear_confirm_body">यामुळे तुम्ही या साइटवरून साइन आउट व्हाल आणि तिच्या कुकीज, localStorage, sessionStorage, WebStorage आणि कॅश केलेल्या फाइल्स हटवल्या जातील.</string>
+    <string name="dev_site_data_cookies_section_fmt">कुकीज (%1$d)</string>
+    <string name="dev_site_data_delete_all_cookies">साइटसाठी सर्व हटवा</string>
+    <string name="dev_site_data_no_cookies">या साइटसाठी कोणत्याही कुकीज आढळल्या नाहीत.</string>
+    <string name="dev_site_data_local_storage_section_fmt">localStorage (%1$d)</string>
+    <string name="dev_site_data_no_local_storage">या साइटसाठी कोणत्याही localStorage नोंदी आढळल्या नाहीत.</string>
+    <string name="dev_site_data_cleared_report_fmt">%1$d कुकीज, %2$d localStorage नोंदी, WebStorage आणि कॅश साफ केले</string>
+
+    <string name="dev_error_log_empty">या सत्रात कोणतीही नेटवर्क, SSL किंवा रेंडरर त्रुटी नोंदवली गेली नाही.</string>
+    <string name="dev_error_log_copied_all">त्रुटी लॉग क्लिपबोर्डवर कॉपी केला</string>
+    <string name="dev_error_log_cleared">त्रुटी लॉग साफ केला</string>
 </resources>

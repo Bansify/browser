@@ -1,5 +1,7 @@
 package com.bansify.browser.browser
 
+import com.bansify.browser.data.UserAgentPreset
+
 /**
  * User-agent handling for a real browser built on Android WebView.
  *
@@ -15,6 +17,12 @@ package com.bansify.browser.browser
  * actually rendering the page — an inconsistent UA is itself a bot signal.
  */
 object UserAgentUtils {
+
+    const val FALLBACK_CHROME_ANDROID_UA =
+        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+    const val FALLBACK_DESKTOP_CHROME_UA =
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
     /**
      * Removes the WebView-only markers while keeping the real engine version.
@@ -41,6 +49,69 @@ object UserAgentUtils {
             .replace(" Mobile", "")
         if (versionPart.isBlank()) return mobileUserAgent
         return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $versionPart"
+    }
+
+    /**
+     * Builds a clean Chrome Android UA (using Chrome's reduced platform token `Linux; Android 10; K`)
+     * while preserving the device's real Chromium version when present.
+     */
+    fun toChromeAndroid(deviceUserAgent: String): String {
+        val normalized = normalize(deviceUserAgent)
+        val chromeMatch = Regex("Chrome/([0-9.]+)").find(normalized)?.groupValues?.getOrNull(1)
+        val chromeVersion = chromeMatch?.takeIf { it.isNotBlank() } ?: "131.0.0.0"
+        return "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVersion Mobile Safari/537.36"
+    }
+
+    /**
+     * Validates a custom user-agent string entered in Developer Mode.
+     * Must look like a browser UA (contains a product/version slash token, reasonable length, no control chars).
+     */
+    fun isValidCustomUserAgent(candidate: String): Boolean {
+        val trimmed = candidate.trim()
+        if (trimmed.length < 8 || trimmed.length > 512) return false
+        if (trimmed.any { it == '\n' || it == '\r' || it.code < 32 }) return false
+        val slashIndex = trimmed.indexOf('/')
+        return slashIndex in 1 until trimmed.lastIndex
+    }
+
+    /**
+     * Resolves a per-tab [UserAgentPreset] into the effective User-Agent string.
+     * - [UserAgentPreset.DEFAULT] restores the normalized device UA.
+     * - [UserAgentPreset.CHROME_ANDROID] returns a Chrome Android mobile UA with the engine version.
+     * - [UserAgentPreset.DESKTOP_CHROME] returns a Desktop Chrome UA with the engine version.
+     * - [UserAgentPreset.CUSTOM] returns [customUserAgent] if valid, otherwise falls back to [deviceDefaultUa].
+     */
+    fun resolvePreset(
+        preset: UserAgentPreset,
+        deviceDefaultUa: String,
+        customUserAgent: String = ""
+    ): String {
+        val baseUa = normalize(deviceDefaultUa).ifBlank { FALLBACK_CHROME_ANDROID_UA }
+        return when (preset) {
+            UserAgentPreset.DEFAULT -> baseUa
+            UserAgentPreset.CHROME_ANDROID -> toChromeAndroid(baseUa)
+            UserAgentPreset.DESKTOP_CHROME -> {
+                val desktop = toDesktop(baseUa)
+                if (desktop != baseUa && desktop.contains("X11; Linux x86_64")) {
+                    desktop
+                } else {
+                    FALLBACK_DESKTOP_CHROME_UA
+                }
+            }
+            UserAgentPreset.CUSTOM -> {
+                if (isValidCustomUserAgent(customUserAgent)) {
+                    customUserAgent.trim()
+                } else {
+                    baseUa
+                }
+            }
+        }
+    }
+
+    /** Extracts the Chromium major version number from a User-Agent string, or "Unknown" if absent. */
+    fun extractChromiumMajorVersion(userAgent: String): String {
+        val match = Regex("Chrome/(\\d+)\\.").find(userAgent)
+        return match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "Unknown"
     }
 
     /** True when the UA still looks like an embedded WebView. */
