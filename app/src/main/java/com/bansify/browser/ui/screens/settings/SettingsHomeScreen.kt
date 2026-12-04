@@ -177,23 +177,21 @@ fun BansifySettingsHome(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = onSurface)
                 }
                 Spacer(modifier = Modifier.width(4.dp))
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.Bottom
-                ) {
+                Row(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Settings",
                         color = onSurface,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Medium,
-                        letterSpacing = (-0.25).sp
+                        letterSpacing = (-0.25).sp,
+                        modifier = Modifier.alignByBaseline()
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "v$appVersion",
                         color = onVariant,
                         fontSize = 12.sp,
-                        modifier = Modifier.padding(bottom = 5.dp)
+                        modifier = Modifier.alignByBaseline()
                     )
                 }
             }
@@ -231,19 +229,6 @@ fun BansifySettingsHome(
             }
         }
 
-        item(key = "footer") {
-            Spacer(modifier = Modifier.height(BansifyTokens.SectionGap))
-            Text(
-                text = "Made in India \u2764\uFE0F Made for India",
-                color = onVariant,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-        }
-
         visibleSections.forEach { section ->
             item(key = "label-${section.label}") {
                 Spacer(modifier = Modifier.height(BansifyTokens.SectionGap))
@@ -266,6 +251,19 @@ fun BansifySettingsHome(
                 )
                 Spacer(modifier = Modifier.height(BansifyTokens.RowGap))
             }
+        }
+
+        item(key = "footer") {
+            Spacer(modifier = Modifier.height(20.dp))
+            Text(
+                text = "Made in India \u2764\uFE0F Made for India",
+                color = onVariant,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
     }
 }
