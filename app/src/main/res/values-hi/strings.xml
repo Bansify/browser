@@ -764,4 +764,5 @@
     <string name="account_continue_with_bansify">Bansify account se continue karein</string>
     <string name="snackbar_bansify_signin_started">Apne Bansify account se sign in karein</string>
     <string name="snackbar_bansify_signin_failed">Bansify me sign in nahi ho saka</string>
+    <string name="snackbar_sync_failed">Sync Bansify tak nahi pahunch saka. Connection check karke dobara try karein.</string>
 </resources>

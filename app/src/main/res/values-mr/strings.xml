@@ -764,4 +764,5 @@
     <string name="account_continue_with_bansify">Bansify खात्यासह सुरू ठेवा</string>
     <string name="snackbar_bansify_signin_started">तुमच्या Bansify खात्याने साइन इन करा</string>
     <string name="snackbar_bansify_signin_failed">Bansify मध्ये साइन इन होऊ शकले नाही</string>
+    <string name="snackbar_sync_failed">Sync Bansify पर्यंत पोहोचू शकले नाही. कनेक्शन तपासून पुन्हा प्रयत्न करा.</string>
 </resources>
