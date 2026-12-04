@@ -117,8 +117,8 @@ class BrowserPreferences(private val context: Context) {
         showFeedBookmarks = prefs[Keys.SHOW_FEED_BOOKMARKS] ?: true,
         showFeedDownloads = prefs[Keys.SHOW_FEED_DOWNLOADS] ?: true,
         showFeedReadingList = prefs[Keys.SHOW_FEED_READING_LIST] ?: true,
-        developerModeUnlocked = prefs[Keys.DEVELOPER_MODE_UNLOCKED] ?: false,
-        developerOptionsEnabled = prefs[Keys.DEVELOPER_OPTIONS_ENABLED] ?: false,
+        developerModeUnlocked = prefs[Keys.DEVELOPER_MODE_UNLOCKED] ?: true,
+        developerOptionsEnabled = prefs[Keys.DEVELOPER_OPTIONS_ENABLED] ?: true,
         remoteDebuggingEnabled = prefs[Keys.REMOTE_DEBUGGING_ENABLED] ?: false
     )
 
