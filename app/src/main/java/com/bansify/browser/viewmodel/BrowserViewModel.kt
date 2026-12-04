@@ -60,6 +60,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -77,6 +78,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val repository = BrowserRepository(database.browserDao(), preferences)
     private val accountProvider: BansifyAccountProvider = RealBansifyAccountProvider(application)
     private val syncEngine: SyncEngine by lazy { SyncEngine(getApplication(), repository) }
+
+    /** Last preview of each tab, on disk, so the switcher survives a cold start. */
+    private val thumbnails by lazy { ThumbnailStore(getApplication()) }
 
     private val _signInError = MutableStateFlow<String?>(null)
 
@@ -328,8 +332,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         lastAccessedAt = it.lastAccessedAt
                     )
                 }
-                _tabs.value = restored
-                _activeTabId.value = restored.last().id
+                val withThumbs = restored.map { tab ->
+                    tab.copy(thumbnail = thumbnails.load(tab.id))
+                }
+                _tabs.value = withThumbs
+                _activeTabId.value = withThumbs.last().id
+                thumbnails.prune(withThumbs.map { it.id }.toSet())
             }
         }
     }
@@ -702,6 +710,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectTab(tabId: String) {
         if (_tabs.value.any { it.id == tabId }) {
+            // Capture the page we are leaving, so its card keeps a real preview.
+            val leaving = _activeTabId.value
+            if (leaving != tabId) WebViewPool.active?.captureThumbnail(leaving)
             _activeTabId.value = tabId
             updateTab(tabId) { it.copy(lastAccessedAt = System.currentTimeMillis()) }
             _overlay.value = BrowserOverlay.None
@@ -723,6 +734,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
 
         clearTranslationState(tabId)
+        if (!target.isIncognito) {
+            viewModelScope.launch(Dispatchers.IO) { thumbnails.delete(tabId) }
+        }
         _destroyedTabIds.tryEmit(tabId)
 
         if (remaining.isEmpty()) {
@@ -1095,7 +1109,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onThumbnailCaptured(tabId: String, bitmap: Bitmap) {
+        val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
         updateTab(tabId) { it.copy(thumbnail = bitmap) }
+        // Incognito previews must never touch disk.
+        if (!tab.isIncognito) {
+            viewModelScope.launch(Dispatchers.IO) { thumbnails.save(tabId, bitmap) }
+        }
     }
 
     fun onDownloadRecorded(
@@ -1329,6 +1348,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     // --- Overlays & UI States ---
 
     fun openOverlay(overlay: BrowserOverlay) {
+        // The switcher is about to show the active tab's card, so refresh its preview first.
+        if (overlay is BrowserOverlay.TabSwitcher) {
+            WebViewPool.active?.captureThumbnail(_activeTabId.value)
+        }
         _overlay.value = overlay
     }
 
