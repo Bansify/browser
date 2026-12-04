@@ -48,6 +48,10 @@ import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.SitePermissionStore
+import com.bansify.browser.updater.UpdateChecker
+import com.bansify.browser.updater.UpdateInstaller
+import com.bansify.browser.updater.UpdatePreferences
+import com.bansify.browser.updater.UpdateState
 import com.bansify.browser.sync.SyncEngine
 import com.bansify.browser.data.SnackbarEvent
 import com.bansify.browser.data.ThirdPartyCookiePolicy
@@ -80,6 +84,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val repository = BrowserRepository(database.browserDao(), preferences)
     private val accountProvider: BansifyAccountProvider = RealBansifyAccountProvider(application)
     private val syncEngine: SyncEngine by lazy { SyncEngine(getApplication(), repository) }
+    private val updatePrefs by lazy { UpdatePreferences(getApplication()) }
+
+    private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
+
+    val autoCheckUpdates: StateFlow<Boolean> =
+        updatePrefs.autoCheck.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    val showUpdatePopup: StateFlow<Boolean> =
+        updatePrefs.showPopup.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
 
     /** Last preview of each tab, on disk, so the switcher survives a cold start. */
     private val thumbnails by lazy { ThumbnailStore(getApplication()) }
@@ -2184,6 +2199,134 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             repository.persistOpenTabs(current)
         }
     }
+
+    // ---- Updates -------------------------------------------------------------
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        viewModelScope.launch { updatePrefs.setAutoCheck(enabled) }
+    }
+
+    fun setShowUpdatePopup(enabled: Boolean) {
+        viewModelScope.launch { updatePrefs.setShowPopup(enabled) }
+    }
+
+    /** Runs on every app open: silent, and only surfaces something when action is possible. */
+    fun checkForUpdatesOnLaunch() {
+        viewModelScope.launch {
+            val pending = updatePrefs.pendingApk()
+            if (pending != null) {
+                val (path, version) = pending
+                val apk = java.io.File(path)
+                if (apk.exists() && UpdateInstaller.verifySignature(getApplication(), apk)) {
+                    _updateState.value = UpdateState.ReadyToInstall(version, path)
+                    return@launch
+                }
+                updatePrefs.clearPendingApk()
+            }
+            if (autoCheckUpdates.value) checkForUpdates(silent = true)
+        }
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        if (_updateState.value is UpdateState.Checking) return
+        viewModelScope.launch {
+            _updateState.value = UpdateState.Checking
+            val current = appVersionName()
+            UpdateChecker.latest(current)
+                .onSuccess { release ->
+                    _updateState.value = if (release == null) {
+                        UpdateState.UpToDate(current)
+                    } else {
+                        UpdateState.Available(release, UpdateInstaller.isInstalledFromPlay(getApplication()))
+                    }
+                }
+                .onFailure {
+                    _updateState.value = if (silent) UpdateState.Idle else UpdateState.Failed("Could not reach the release server")
+                }
+        }
+    }
+
+    fun downloadUpdate() {
+        val available = _updateState.value as? UpdateState.Available ?: return
+        viewModelScope.launch {
+            _updateState.value = UpdateState.Downloading(0f)
+            UpdateInstaller.download(getApplication(), available.release) { progress ->
+                _updateState.value = UpdateState.Downloading(progress)
+            }.onSuccess { apk ->
+                if (!UpdateInstaller.verifySignature(getApplication(), apk)) {
+                    apk.delete()
+                    _updateState.value = UpdateState.Failed("The downloaded file failed its signature check")
+                    return@onSuccess
+                }
+                if (UpdateInstaller.apkVersionCode(getApplication(), apk) <= installedVersionCode()) {
+                    apk.delete()
+                    _updateState.value = UpdateState.Failed("That build is not newer than the installed one")
+                    return@onSuccess
+                }
+                updatePrefs.rememberPendingApk(apk.absolutePath, available.release.versionName)
+                _updateState.value = UpdateState.ReadyToInstall(available.release.versionName, apk.absolutePath)
+            }.onFailure {
+                _updateState.value = UpdateState.Failed("The download did not finish")
+            }
+        }
+    }
+
+    /** Opens the system installer, asking for unknown-source permission first when needed. */
+    fun installPendingUpdate() {
+        val ready = _updateState.value as? UpdateState.ReadyToInstall ?: return
+        val apk = java.io.File(ready.apkPath)
+        if (!apk.exists()) {
+            _updateState.value = UpdateState.Failed("The downloaded file is gone, download it again")
+            viewModelScope.launch { updatePrefs.clearPendingApk() }
+            return
+        }
+        if (!UpdateInstaller.canInstallPackages(getApplication())) {
+            val pkgUri = android.net.Uri.parse("package:" + getApplication<Application>().packageName)
+            launchIntent(
+                android.content.Intent(
+                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    pkgUri
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            return
+        }
+        launchIntent(UpdateInstaller.installIntent(getApplication(), apk))
+    }
+
+    fun openPlayListing() {
+        val pkg = getApplication<Application>().packageName
+        val market = android.content.Intent(
+            android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse("market://details?id=$pkg")
+        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!launchIntent(market)) {
+            launchIntent(
+                android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://play.google.com/store/apps/details?id=$pkg")
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    private fun launchIntent(intent: android.content.Intent): Boolean =
+        runCatching { getApplication<Application>().startActivity(intent) }.isSuccess
+
+    private fun appVersionName(): String = runCatching {
+        getApplication<Application>().packageManager
+            .getPackageInfo(getApplication<Application>().packageName, 0).versionName
+    }.getOrNull().orEmpty().ifBlank { "1.0" }
+
+    private fun installedVersionCode(): Long = runCatching {
+        val info = getApplication<Application>().packageManager
+            .getPackageInfo(getApplication<Application>().packageName, 0)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION") info.versionCode.toLong()
+        }
+    }.getOrDefault(0L)
+
 }
 
 /** A main-frame load failure shown over the page instead of a blank screen. */

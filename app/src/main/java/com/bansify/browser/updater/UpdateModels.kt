@@ -23,6 +23,7 @@ sealed interface UpdateState {
     data class UpToDate(val currentVersion: String) : UpdateState
     data class Available(val release: RemoteRelease, val fromPlay: Boolean) : UpdateState
     data class Downloading(val progress: Float) : UpdateState
-    data object ReadyToInstall : UpdateState
+    /** An APK is downloaded and verified but not installed yet. Survives a restart. */
+    data class ReadyToInstall(val version: String, val apkPath: String) : UpdateState
     data class Failed(val message: String) : UpdateState
 }
