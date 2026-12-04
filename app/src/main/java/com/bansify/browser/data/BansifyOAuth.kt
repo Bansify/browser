@@ -6,7 +6,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
+import android.util.Base64
 
 /**
  * Bansify Accounts — OAuth 2.0 Authorization Code flow with PKCE (S256).
@@ -167,6 +167,7 @@ object BansifyOAuth {
         }
     }
 
+    /** URL-safe, unpadded base64 — android.util keeps this working on API 24. */
     private fun base64Url(bytes: ByteArray): String =
-        Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
 }

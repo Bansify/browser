@@ -455,7 +455,7 @@ private fun BansifySignInCard(
                 modifier = Modifier
                     .size(64.dp)
                     .clip(CircleShape)
-                    .background(BrandBlue.value),
+                    .background(BrandBlue),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

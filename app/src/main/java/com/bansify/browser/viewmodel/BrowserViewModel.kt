@@ -32,7 +32,7 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.ClosedTab
 import com.bansify.browser.data.CredentialEntity
-import com.bansify.browser.data.DemoBansifyAccountProvider
+import com.bansify.browser.data.RealBansifyAccountProvider
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.HistoryEntity
