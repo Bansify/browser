@@ -18,11 +18,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Image
@@ -32,17 +32,13 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,11 +48,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.DownloadEntity
+import com.bansify.browser.ui.components.BansifyPastelPalette
+import com.bansify.browser.ui.components.ExpressiveGroupedCard
+import com.bansify.browser.ui.components.ExpressivePillSearchBar
+import com.bansify.browser.ui.components.ExpressiveTopHeader
+import com.bansify.browser.ui.components.expressiveCanvasColor
+import com.bansify.browser.ui.screens.settings.BansifyTokens
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,7 +79,7 @@ fun DownloadsScreen(
 ) {
     BackHandler { onClose() }
 
-    var searchActive by remember { mutableStateOf(false) }
+    val canvasBg = expressiveCanvasColor()
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
     val categories = listOf(
@@ -96,252 +101,286 @@ fun DownloadsScreen(
     }
 
     Scaffold(
+        containerColor = canvasBg,
         topBar = {
-            TopAppBar(
-                title = {
-                    if (searchActive) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text(stringResource(R.string.downloads_search_placeholder)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else {
-                        Text(stringResource(R.string.downloads))
-                    }
-                },
+            ExpressiveTopHeader(
+                title = stringResource(R.string.downloads),
+                onBack = onClose,
                 actions = {
-                    IconButton(onClick = {
-                        searchActive = !searchActive
-                        if (!searchActive) searchQuery = ""
-                    }) {
-                        Icon(
-                            imageVector = if (searchActive) Icons.Default.Close else Icons.Default.Search,
-                            contentDescription = stringResource(R.string.cd_search)
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = BansifyTokens.surfaceContainer(),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenDownloadsSettings)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = stringResource(R.string.cd_download_settings),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
-                    IconButton(onClick = onOpenDownloadsSettings) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = stringResource(R.string.cd_download_settings)
-                        )
-                    }
-                    IconButton(onClick = onClose) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.cd_close)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                }
             )
         }
     ) { innerPadding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .background(canvasBg)
+                .padding(innerPadding),
+            contentPadding = PaddingValues(bottom = 32.dp)
         ) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(categories, key = { it.first }) { (categoryKey, labelRes) ->
-                    FilterChip(
-                        selected = selectedCategory == categoryKey,
-                        onClick = { selectedCategory = categoryKey },
-                        label = { Text(stringResource(labelRes)) }
-                    )
+            item(key = "search_pill") {
+                ExpressivePillSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = stringResource(R.string.downloads_search_placeholder),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+
+            item(key = "category_chips") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(categories, key = { it.first }) { (categoryKey, labelRes) ->
+                        val isSelected = selectedCategory == categoryKey
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                BansifyTokens.surfaceContainer()
+                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { selectedCategory = categoryKey }
+                        ) {
+                            Text(
+                                text = stringResource(labelRes),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    BansifyTokens.onSurfaceVariant()
+                                },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
             if (filtered.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Outlined.DownloadForOffline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.downloads_empty_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.downloads_empty_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                item(key = "empty_downloads") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 28.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ExpressiveGroupedCard(index = 0, totalCount = 1) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DownloadForOffline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(44.dp)
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = stringResource(R.string.downloads_empty_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.downloads_empty_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             } else {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(filtered, key = { it.id }) { item ->
-                        var itemMenu by remember { mutableStateOf(false) }
-                        val icon = when (item.category) {
-                            "Pages" -> Icons.Outlined.Language
-                            "Images" -> Icons.Outlined.Image
-                            "Documents" -> Icons.Outlined.Description
-                            else -> Icons.Outlined.InsertDriveFile
-                        }
-                        val pct = ((downloadProgress[item.id] ?: 0f) * 100).toInt()
-                        val statusLabel = when (item.status) {
-                            "Downloading" -> stringResource(R.string.downloads_status_downloading_pct, pct)
-                            "Failed" -> stringResource(R.string.downloads_status_failed)
-                            else -> UrlUtils.formatShortDate(item.downloadedAt)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (item.status == "Completed" && item.localPath.isNotBlank()) {
-                                        onOpenFile(item.id)
-                                    } else {
-                                        onOpenDownloadUrl(item.url)
-                                    }
-                                }
-                                .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
+                item(key = "downloads_section_header") {
+                    Text(
+                        text = "${filtered.size} files",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 8.dp)
+                    )
+                }
+
+                itemsIndexed(filtered, key = { _, it -> it.id }) { idx, item ->
+                    var itemMenu by remember { mutableStateOf(false) }
+                    val (icon, pastelPair) = when (item.category) {
+                        "Pages" -> Icons.Outlined.Language to BansifyPastelPalette.Blue
+                        "Images" -> Icons.Outlined.Image to BansifyPastelPalette.Purple
+                        "Documents" -> Icons.Outlined.Description to BansifyPastelPalette.Mint
+                        else -> Icons.Outlined.InsertDriveFile to BansifyPastelPalette.Peach
+                    }
+                    val pct = ((downloadProgress[item.id] ?: 0f) * 100).toInt()
+                    val statusLabel = when (item.status) {
+                        "Downloading" -> stringResource(R.string.downloads_status_downloading_pct, pct)
+                        "Failed" -> stringResource(R.string.downloads_status_failed)
+                        else -> UrlUtils.formatShortDate(item.downloadedAt)
+                    }
+
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp)) {
+                        ExpressiveGroupedCard(index = idx, totalCount = filtered.size) {
+                            Row(
                                 modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (item.status == "Completed" && item.localPath.isNotBlank()) {
+                                            onOpenFile(item.id)
+                                        } else {
+                                            onOpenDownloadUrl(item.url)
+                                        }
+                                    }
+                                    .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.fileName,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = buildString {
-                                        append(UrlUtils.formatFileSize(item.sizeBytes))
-                                        append(" • ")
-                                        append(UrlUtils.extractShortDomain(item.url))
-                                        append(" • ")
-                                        append(statusLabel)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (item.status == "Failed") {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (item.status == "Downloading") {
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    LinearProgressIndicator(
-                                        progress = { downloadProgress[item.id] ?: 0f },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-                            Box {
-                                IconButton(onClick = { itemMenu = true }) {
-                                    Icon(
-                                        imageVector = Icons.Default.MoreVert,
-                                        contentDescription = stringResource(R.string.cd_download_options),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = itemMenu,
-                                    onDismissRequest = { itemMenu = false }
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(pastelPair.containerColor()),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    if (item.status == "Completed" && item.localPath.isNotBlank()) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.downloads_action_open_file)) },
-                                            onClick = {
-                                                itemMenu = false
-                                                onOpenFile(item.id)
-                                            }
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = pastelPair.contentColor(),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.fileName,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = buildString {
+                                            append(UrlUtils.formatFileSize(item.sizeBytes))
+                                            append(" • ")
+                                            append(UrlUtils.extractShortDomain(item.url))
+                                            append(" • ")
+                                            append(statusLabel)
+                                        },
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = if (item.status == "Failed") {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (item.status == "Downloading") {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        LinearProgressIndicator(
+                                            progress = { downloadProgress[item.id] ?: 0f },
+                                            modifier = Modifier.fillMaxWidth()
                                         )
                                     }
-                                    if (item.status == "Downloading") {
+                                }
+                                Box {
+                                    IconButton(onClick = { itemMenu = true }) {
+                                        Icon(
+                                            imageVector = Icons.Default.MoreVert,
+                                            contentDescription = stringResource(R.string.cd_download_options),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = itemMenu,
+                                        onDismissRequest = { itemMenu = false }
+                                    ) {
+                                        if (item.status == "Completed" && item.localPath.isNotBlank()) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.downloads_action_open_file)) },
+                                                onClick = {
+                                                    itemMenu = false
+                                                    onOpenFile(item.id)
+                                                }
+                                            )
+                                        }
+                                        if (item.status == "Downloading") {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        stringResource(R.string.downloads_action_cancel),
+                                                        color = MaterialTheme.colorScheme.error
+                                                    )
+                                                },
+                                                onClick = {
+                                                    itemMenu = false
+                                                    onCancelDownload(item.id)
+                                                }
+                                            )
+                                        }
+                                        if (item.status == "Failed") {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.downloads_action_retry)) },
+                                                onClick = {
+                                                    itemMenu = false
+                                                    onRetryDownload(item.id)
+                                                }
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.downloads_action_open_source)) },
+                                            onClick = {
+                                                itemMenu = false
+                                                onOpenDownloadUrl(item.url)
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.action_share)) },
+                                            onClick = {
+                                                itemMenu = false
+                                                onShareDownload(item)
+                                            }
+                                        )
                                         DropdownMenuItem(
                                             text = {
                                                 Text(
-                                                    stringResource(R.string.downloads_action_cancel),
+                                                    stringResource(R.string.action_delete),
                                                     color = MaterialTheme.colorScheme.error
                                                 )
                                             },
                                             onClick = {
                                                 itemMenu = false
-                                                onCancelDownload(item.id)
+                                                onDeleteDownload(item.id)
                                             }
                                         )
                                     }
-                                    if (item.status == "Failed") {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.downloads_action_retry)) },
-                                            onClick = {
-                                                itemMenu = false
-                                                onRetryDownload(item.id)
-                                            }
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.downloads_action_open_source)) },
-                                        onClick = {
-                                            itemMenu = false
-                                            onOpenDownloadUrl(item.url)
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.action_share)) },
-                                        onClick = {
-                                            itemMenu = false
-                                            onShareDownload(item)
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                stringResource(R.string.action_delete),
-                                                color = MaterialTheme.colorScheme.error
-                                            )
-                                        },
-                                        onClick = {
-                                            itemMenu = false
-                                            onDeleteDownload(item.id)
-                                        }
-                                    )
                                 }
                             }
                         }
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 72.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        )
                     }
                 }
             }

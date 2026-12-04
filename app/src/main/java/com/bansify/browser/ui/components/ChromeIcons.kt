@@ -139,7 +139,7 @@ fun ChromeTabCountBadge(
 }
 
 /**
- * Renders a live WebView favicon bitmap if present, or a crisp Material 3 domain monogram badge.
+ * Renders a live WebView favicon bitmap if present, or a crisp Bansify Expressive pastel monogram badge.
  */
 @Composable
 fun SiteAvatar(
@@ -151,8 +151,18 @@ fun SiteAvatar(
     modifier: Modifier = Modifier
 ) {
     val bitmap = remember(favicon) { favicon?.asImageBitmap() }
-    val bgColor = remember(url, accentColor) {
-        Color(accentColor ?: UrlUtils.colorForDomain(url))
+    val pastel = remember(url) {
+        bansifyPastelPairForKey(url.ifBlank { title })
+    }
+    val containerColor = remember(bitmap, accentColor, pastel) {
+        when {
+            bitmap != null -> Color.Transparent
+            accentColor != null -> Color(accentColor).copy(alpha = 0.22f)
+            else -> pastel.container
+        }
+    }
+    val fgColor = remember(accentColor, pastel) {
+        if (accentColor != null) Color(accentColor) else pastel.onContainer
     }
     val letter = remember(title, url) {
         UrlUtils.extractFirstLetter(title, url)
@@ -162,7 +172,7 @@ fun SiteAvatar(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (bitmap != null) MaterialTheme.colorScheme.surfaceContainerHigh else bgColor.copy(alpha = 0.14f)),
+            .background(if (bitmap != null) MaterialTheme.colorScheme.surfaceContainerHigh else containerColor),
         contentAlignment = Alignment.Center
     ) {
         if (bitmap != null) {
@@ -177,9 +187,9 @@ fun SiteAvatar(
         } else {
             Text(
                 text = letter,
-                color = bgColor,
-                fontSize = (size.value * 0.44f).sp,
-                fontWeight = FontWeight.SemiBold
+                color = fgColor,
+                fontSize = (size.value * 0.41f).sp,
+                fontWeight = FontWeight.Bold
             )
         }
     }

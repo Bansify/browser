@@ -605,6 +605,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     webViewPool.clearFindMatches(activeTab.id)
                     viewModel.setFindInPageActive(false)
                 },
+                adBlockedCount = AdBlocker.blockedCount(),
+                onShieldClick = {
+                    viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BLOCKING_PERMISSIONS))
+                },
                 overflowMenuContent = {}
             )
         }

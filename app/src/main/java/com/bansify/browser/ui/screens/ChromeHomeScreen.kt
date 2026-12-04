@@ -1,7 +1,9 @@
 package com.bansify.browser.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,26 +18,32 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,11 +53,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,12 +69,20 @@ import com.bansify.browser.data.HistoryEntity
 import com.bansify.browser.data.ReadingListEntity
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.ThirdPartyCookiePolicy
+import com.bansify.browser.ui.components.BansifyPastelPair
+import com.bansify.browser.ui.components.ExpressiveGroupedCard
+import com.bansify.browser.ui.components.bansifyPastelPair
+import com.bansify.browser.ui.components.bansifyPastelPairForKey
+import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
 /**
- * Bansify Browser home — a Chrome-shaped new tab page with a scrollable,
- * sectioned LazyColumn feed (Recently visited, Bookmarks, Downloads, Reading list)
- * backed purely by the local Room database.
+ * Bansify Browser Home / New Tab Page — implementing the Bansify Expressive Design System:
+ * - Centered "Bansify." wordmark + "Fast, private & expressive" tagline
+ * - Full-rounded Omnibox search pill with circular Indigo search icon badge, Voice & QR buttons
+ * - 3-Column Expressive Pastel Bento Quick Tiles (Bookmarks, Reading, Incognito)
+ * - Most Visited rounded 24.dp card with 5-column pastel shortcut grid & Edit/Add dialog
+ * - Grouped 20.dp/4.dp feed sections (Recently visited, Bookmarks, Downloads, Reading list)
  */
 @Composable
 fun ChromeHomeScreen(
@@ -95,12 +111,14 @@ fun ChromeHomeScreen(
 ) {
     val dark = LocalIsDarkBrowserTheme.current
     val background = if (isIncognito) {
-        if (dark) Color(0xFF1F1B24) else Color(0xFFF3EDF7)
+        if (dark) Color(0xFF15131D) else Color(0xFFEEEAF6)
     } else {
         MaterialTheme.colorScheme.background
     }
 
     var expandHistoryFeed by remember { mutableStateOf(false) }
+    var showAddShortcutDialog by remember { mutableStateOf(false) }
+    var editingShortcut by remember { mutableStateOf<ShortcutEntity?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -111,9 +129,9 @@ fun ChromeHomeScreen(
     ) {
         item(key = "ntp_header") {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(Modifier.height(if (isIncognito) 40.dp else 56.dp))
+                Spacer(Modifier.height(if (isIncognito) 24.dp else 28.dp))
                 Wordmark(isIncognito = isIncognito)
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(20.dp))
                 SearchPill(
                     isIncognito = isIncognito,
                     onSearchClick = onSearchClick,
@@ -143,74 +161,114 @@ fun ChromeHomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    QuickPill(
+                    ExpressiveBentoQuickTile(
                         icon = Icons.Filled.BookmarkBorder,
                         label = stringResource(R.string.bookmarks),
+                        badgeText = recentBookmarks.size.toString(),
+                        pastel = BansifyPastelPair(BansifyTokens.CardPurple, BansifyTokens.OnCardPurple),
                         modifier = Modifier.weight(1f),
                         onClick = onOpenBookmarks,
                     )
-                    QuickPill(
+                    ExpressiveBentoQuickTile(
                         icon = Icons.Outlined.MenuBook,
                         label = stringResource(R.string.reading_list_title),
+                        badgeText = readingList.size.toString(),
+                        pastel = BansifyPastelPair(BansifyTokens.CardBlue, BansifyTokens.OnCardBlue),
                         modifier = Modifier.weight(1f),
                         onClick = onOpenReadingList,
                     )
-                    QuickPill(
+                    ExpressiveBentoQuickTile(
                         icon = Icons.Outlined.VisibilityOff,
                         label = stringResource(R.string.incognito_label),
+                        badgeText = "Safe",
+                        pastel = BansifyPastelPair(BansifyTokens.CardMint, BansifyTokens.OnCardMint),
                         modifier = Modifier.weight(1f),
                         onClick = onNewIncognitoTabClick,
                     )
                 }
 
-                Spacer(Modifier.height(20.dp))
-                ShortcutRow(
+                Spacer(Modifier.height(14.dp))
+                ShortcutBentoCard(
                     shortcuts = shortcuts,
                     onOpenUrl = onOpenUrl,
-                    onAdd = { onAddShortcut("", "") },
+                    onAddClick = { showAddShortcutDialog = true },
+                    onEditShortcut = { editingShortcut = it }
                 )
             }
         }
 
-        // Section 1: Recently visited (uses LazyColumn items so 200+ history entries compose lazily)
-        if (settings.showFeedRecentlyVisited) {
-            feedSectionRecentlyVisited(
-                recentHistory = recentHistory,
-                expanded = expandHistoryFeed,
-                onToggleExpand = { expandHistoryFeed = !expandHistoryFeed },
-                onSeeAll = onOpenHistory,
-                onOpenUrl = onOpenUrl
-            )
-        }
+        if (settings.showRecentCardsOnNtp) {
+            // Section 1: Recently visited
+            if (settings.showFeedRecentlyVisited) {
+                feedSectionRecentlyVisited(
+                    recentHistory = recentHistory,
+                    expanded = expandHistoryFeed,
+                    onToggleExpand = { expandHistoryFeed = !expandHistoryFeed },
+                    onSeeAll = onOpenHistory,
+                    onOpenUrl = onOpenUrl
+                )
+            }
 
-        // Section 2: Bookmarks
-        if (settings.showFeedBookmarks) {
-            feedSectionBookmarks(
-                bookmarks = recentBookmarks,
-                onSeeAll = onOpenBookmarks,
-                onOpenUrl = onOpenUrl
-            )
-        }
+            // Section 2: Bookmarks
+            if (settings.showFeedBookmarks) {
+                feedSectionBookmarks(
+                    bookmarks = recentBookmarks,
+                    onSeeAll = onOpenBookmarks,
+                    onOpenUrl = onOpenUrl
+                )
+            }
 
-        // Section 3: Downloads
-        if (settings.showFeedDownloads) {
-            feedSectionDownloads(
-                downloads = recentDownloads,
-                onSeeAll = onOpenDownloads,
-                onOpenUrl = onOpenUrl
-            )
-        }
+            // Section 3: Downloads
+            if (settings.showFeedDownloads) {
+                feedSectionDownloads(
+                    downloads = recentDownloads,
+                    onSeeAll = onOpenDownloads,
+                    onOpenUrl = onOpenUrl
+                )
+            }
 
-        // Section 4: Reading list
-        if (settings.showFeedReadingList) {
-            feedSectionReadingList(
-                readingList = readingList,
-                onSeeAll = onOpenReadingList,
-                onOpenItem = onOpenReadingListItem
-            )
+            // Section 4: Reading list
+            if (settings.showFeedReadingList) {
+                feedSectionReadingList(
+                    readingList = readingList,
+                    onSeeAll = onOpenReadingList,
+                    onOpenItem = onOpenReadingListItem
+                )
+            }
         }
+    }
+
+    if (showAddShortcutDialog) {
+        AddOrEditShortcutDialog(
+            initialTitle = "",
+            initialUrl = "",
+            isEditing = false,
+            onDismiss = { showAddShortcutDialog = false },
+            onSave = { title, url ->
+                onAddShortcut(title, url)
+                showAddShortcutDialog = false
+            },
+            onDelete = null
+        )
+    }
+
+    editingShortcut?.let { target ->
+        AddOrEditShortcutDialog(
+            initialTitle = target.title,
+            initialUrl = target.url,
+            isEditing = true,
+            onDismiss = { editingShortcut = null },
+            onSave = { title, url ->
+                onUpdateShortcut(target.copy(title = title, url = url))
+                editingShortcut = null
+            },
+            onDelete = {
+                onDeleteShortcut(target.id)
+                editingShortcut = null
+            }
+        )
     }
 }
 
@@ -222,7 +280,7 @@ private fun LazyListScope.feedSectionRecentlyVisited(
     onOpenUrl: (String) -> Unit
 ) {
     item(key = "feed_header_history") {
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
         FeedSectionHeader(
             title = stringResource(R.string.feed_section_recently_visited),
             actionLabel = stringResource(R.string.see_all),
@@ -241,40 +299,50 @@ private fun LazyListScope.feedSectionRecentlyVisited(
     } else {
         val visibleItems = if (expanded) recentHistory else recentHistory.take(5)
         val hasExpandFooter = recentHistory.size > 5
+        val totalCards = visibleItems.size + if (hasExpandFooter) 1 else 0
         itemsIndexed(
             items = visibleItems,
             key = { _, entry -> "feed_history_${entry.id}" }
         ) { index, entry ->
-            val isLast = index == visibleItems.lastIndex && !hasExpandFooter
             FeedItemRow(
+                index = index,
+                totalCount = totalCards,
                 title = entry.title.ifBlank { entry.url },
                 subtitle = entry.url.hostLabel(),
                 badge = entry.url.initial(),
-                isLast = isLast,
+                pastel = bansifyPastelPairForKey(entry.url),
                 onClick = { onOpenUrl(entry.url) }
             )
+            if (index < totalCards - 1) {
+                Spacer(Modifier.height(2.dp))
+            }
         }
         if (hasExpandFooter) {
             item(key = "feed_history_expand_toggle") {
-                Box(
+                ExpressiveGroupedCard(
+                    index = totalCards - 1,
+                    totalCount = totalCards,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .clickable(onClick = onToggleExpand)
-                        .padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = if (expanded) {
-                            stringResource(R.string.feed_show_fewer)
-                        } else {
-                            stringResource(R.string.feed_show_more_fmt, recentHistory.size - 5)
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onToggleExpand)
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (expanded) {
+                                stringResource(R.string.feed_show_fewer)
+                            } else {
+                                stringResource(R.string.feed_show_more_fmt, recentHistory.size - 5)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
@@ -310,12 +378,17 @@ private fun LazyListScope.feedSectionBookmarks(
             key = { _, bm -> "feed_bookmark_${bm.id}" }
         ) { index, bm ->
             FeedItemRow(
+                index = index,
+                totalCount = visibleItems.size,
                 title = bm.title.ifBlank { bm.url },
                 subtitle = bm.url.hostLabel(),
                 badge = bm.url.initial(),
-                isLast = index == visibleItems.lastIndex,
+                pastel = bansifyPastelPairForKey(bm.url),
                 onClick = { onOpenUrl(bm.url) }
             )
+            if (index < visibleItems.lastIndex) {
+                Spacer(Modifier.height(2.dp))
+            }
         }
     }
 }
@@ -357,10 +430,12 @@ private fun LazyListScope.feedSectionDownloads(
                 }
             }
             FeedItemRow(
+                index = index,
+                totalCount = visibleItems.size,
                 title = dl.fileName,
                 subtitle = "$sizeLabel${dl.status}",
                 badge = dl.fileName.take(1).uppercase().ifBlank { "D" },
-                isLast = index == visibleItems.lastIndex,
+                pastel = bansifyPastelPair(index + 2),
                 onClick = {
                     if (dl.url.startsWith("http")) {
                         onOpenUrl(dl.url)
@@ -369,6 +444,9 @@ private fun LazyListScope.feedSectionDownloads(
                     }
                 }
             )
+            if (index < visibleItems.lastIndex) {
+                Spacer(Modifier.height(2.dp))
+            }
         }
     }
 }
@@ -407,12 +485,17 @@ private fun LazyListScope.feedSectionReadingList(
                 stringResource(R.string.reading_list_unread)
             }
             FeedItemRow(
+                index = index,
+                totalCount = visibleItems.size,
                 title = item.title.ifBlank { item.url },
                 subtitle = "${item.domain} • $statusLabel",
                 badge = item.domain.take(1).uppercase().ifBlank { "R" },
-                isLast = index == visibleItems.lastIndex,
+                pastel = bansifyPastelPairForKey(item.domain),
                 onClick = { onOpenItem(item) }
             )
+            if (index < visibleItems.lastIndex) {
+                Spacer(Modifier.height(2.dp))
+            }
         }
     }
 }
@@ -427,94 +510,93 @@ private fun FeedSectionHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 6.dp)
+            .padding(horizontal = 24.dp, vertical = 8.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = actionLabel,
-            style = MaterialTheme.typography.labelLarge,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onAction)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
 }
 
 @Composable
 private fun FeedItemRow(
+    index: Int,
+    totalCount: Int,
     title: String,
     subtitle: String,
     badge: String,
-    isLast: Boolean = false,
+    pastel: BansifyPastelPair,
     onClick: () -> Unit
 ) {
-    val rowShape = if (isLast) {
-        RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
-    } else {
-        RectangleShape
-    }
-    Column(
+    ExpressiveGroupedCard(
+        index = index,
+        totalCount = totalCount,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(rowShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 11.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    .background(pastel.container),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = badge,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = pastel.onContainer,
                 )
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyMedium,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(1.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        if (!isLast) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 66.dp, end = 16.dp),
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Filled.NorthWest,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -525,56 +607,74 @@ private fun FeedEmptyStateCard(
     icon: ImageVector,
     text: String
 ) {
-    Row(
+    ExpressiveGroupedCard(
+        index = 0,
+        totalCount = 1,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(horizontal = 18.dp, vertical = 15.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
 @Composable
 private fun Wordmark(isIncognito: Boolean) {
     val dark = LocalIsDarkBrowserTheme.current
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = stringResource(if (isIncognito) R.string.incognito_label else R.string.brand_wordmark),
-            fontSize = 36.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.8).sp,
-            color = if (isIncognito) {
-                if (dark) Color(0xFFD0BCFF) else Color(0xFF6750A4)
-            } else {
-                MaterialTheme.colorScheme.onBackground
-            },
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = stringResource(if (isIncognito) R.string.incognito_label else R.string.brand_wordmark),
+                fontSize = 40.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = (-1.5).sp,
+                color = if (isIncognito) {
+                    if (dark) Color(0xFFC2C0FF) else Color(0xFF4B46C8)
+                } else {
+                    MaterialTheme.colorScheme.onBackground
+                },
+            )
+            if (!isIncognito) {
+                Spacer(Modifier.width(3.dp))
+                Box(
+                    Modifier
+                        .padding(top = 14.dp)
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            }
+        }
         if (!isIncognito) {
-            Spacer(Modifier.width(4.dp))
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Fast, private & expressive",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -587,13 +687,13 @@ private fun SearchPill(
     onVoiceSearchClick: () -> Unit,
     onQrScannerClick: () -> Unit = {},
 ) {
-    val surface = MaterialTheme.colorScheme.surfaceContainerHigh
+    val surface = MaterialTheme.colorScheme.surfaceContainer
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .height(58.dp)
-            .clip(RoundedCornerShape(29.dp))
+            .height(56.dp)
+            .clip(RoundedCornerShape(28.dp))
             .background(surface)
             .clickable(onClick = onSearchClick)
             .padding(start = 10.dp, end = 8.dp),
@@ -601,15 +701,15 @@ private fun SearchPill(
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(38.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainer),
+                .background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Filled.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = Color.White,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -618,135 +718,313 @@ private fun SearchPill(
             text = stringResource(
                 if (isIncognito) R.string.home_search_incognito else R.string.search_or_type_url
             ),
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        IconButton(
-            onClick = onVoiceSearchClick,
+        Box(
             modifier = Modifier
-                .size(40.dp)
-                .testTag("ntp_mic_button")
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable(onClick = onVoiceSearchClick)
+                .testTag("ntp_mic_button"),
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Filled.Mic,
                 contentDescription = stringResource(R.string.cd_voice_search),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(21.dp),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(18.dp),
             )
         }
-        IconButton(
-            onClick = onQrScannerClick,
+        Spacer(Modifier.width(4.dp))
+        Box(
             modifier = Modifier
-                .size(40.dp)
-                .testTag("ntp_qr_button")
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable(onClick = onQrScannerClick)
+                .testTag("ntp_qr_button"),
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Outlined.QrCodeScanner,
                 contentDescription = stringResource(R.string.cd_scan_qr),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(21.dp),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
 }
 
 @Composable
-private fun QuickPill(
+private fun ExpressiveBentoQuickTile(
     icon: ImageVector,
     label: String,
+    badgeText: String,
+    pastel: BansifyPastelPair,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Row(
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = pastel.container,
         modifier = modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = pastel.onContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = badgeText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = pastel.onContainer.copy(alpha = 0.78f)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = pastel.onContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ShortcutRow(
+private fun ShortcutBentoCard(
     shortcuts: List<ShortcutEntity>,
     onOpenUrl: (String) -> Unit,
-    onAdd: () -> Unit,
+    onAddClick: () -> Unit,
+    onEditShortcut: (ShortcutEntity) -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(vertical = 12.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        Text(
-            text = stringResource(R.string.home_most_visited),
-            modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 6.dp),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            items(shortcuts, key = { it.id }) { shortcut ->
-                Column(
-                    modifier = Modifier
-                        .width(76.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onOpenUrl(shortcut.url) }
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+            Text(
+                text = stringResource(R.string.home_most_visited),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable(onClick = onAddClick)
+            ) {
+                Text(
+                    text = "Edit",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        // Display shortcuts in a clean 5-column grid (chunked into rows of 5) + "+ Add" tile
+        val visibleShortcuts = shortcuts.take(9)
+        val totalSlots = visibleShortcuts.size + 1
+        val rowsCount = (totalSlots + 4) / 5
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (rowIdx in 0 until rowsCount) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = shortcut.title.initial(),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                    for (colIdx in 0 until 5) {
+                        val itemIndex = rowIdx * 5 + colIdx
+                        if (itemIndex < visibleShortcuts.size) {
+                            val shortcut = visibleShortcuts[itemIndex]
+                            val pastel = bansifyPastelPair(itemIndex)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .combinedClickable(
+                                        onClick = { onOpenUrl(shortcut.url) },
+                                        onLongClick = { onEditShortcut(shortcut) }
+                                    )
+                                    .padding(vertical = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(pastel.container),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = shortcut.title.ifBlank { shortcut.url }.initial(),
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = pastel.onContainer
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = shortcut.title.ifBlank { shortcut.url.hostLabel() },
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        } else if (itemIndex == visibleShortcuts.size) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(onClick = onAddClick)
+                                    .padding(vertical = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = stringResource(R.string.save),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "Add",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
-                    Spacer(Modifier.height(7.dp))
-                    Text(
-                        text = shortcut.title.ifBlank { shortcut.url.hostLabel() },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun AddOrEditShortcutDialog(
+    initialTitle: String,
+    initialUrl: String,
+    isEditing: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (title: String, url: String) -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    var title by remember(initialTitle) { mutableStateOf(initialTitle) }
+    var url by remember(initialUrl) { mutableStateOf(initialUrl) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(if (isEditing) stringResource(R.string.edit) else "Add shortcut")
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(stringResource(R.string.field_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text(stringResource(R.string.homepage_url_label)) },
+                    placeholder = { Text("https://example.com") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (isEditing && onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.delete),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cleanUrl = url.trim().let {
+                        if (it.isNotEmpty() && !it.startsWith("http://") && !it.startsWith("https://")) {
+                            "https://$it"
+                        } else {
+                            it
+                        }
+                    }
+                    val cleanTitle = title.trim().ifBlank { cleanUrl.hostLabel() }
+                    if (cleanUrl.isNotBlank()) {
+                        onSave(cleanTitle, cleanUrl)
+                    }
+                },
+                enabled = url.isNotBlank()
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }
 
 @Composable
@@ -759,12 +1037,13 @@ private fun IncognitoCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(18.dp),
     ) {
         Text(
             text = stringResource(R.string.home_incognito_card_title),
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
         )
         Spacer(Modifier.height(8.dp))
         Text(

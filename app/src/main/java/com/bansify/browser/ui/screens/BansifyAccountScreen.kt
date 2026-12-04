@@ -68,6 +68,8 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.SecureGreen
 import com.bansify.browser.ui.theme.SecureGreenDark
 
+import com.bansify.browser.ui.components.ExpressiveTopHeader
+
 private val BansifyAvatarColors = listOf(
     0xFF1A73E8L,
     0xFF188038L,
@@ -103,27 +105,16 @@ fun BansifyAccountScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        stringResource(
-                            if (accountState.isSignedIn) {
-                                R.string.account_sync_title
-                            } else {
-                                R.string.account_sign_in_title
-                            }
-                        )
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("bansify_account_back")) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back)
-                        )
+            ExpressiveTopHeader(
+                title = stringResource(
+                    if (accountState.isSignedIn) {
+                        R.string.account_sync_title
+                    } else {
+                        R.string.account_sign_in_title
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = canvasBg)
+                ),
+                onBack = onBack,
+                backTestTag = "bansify_account_back"
             )
         }
     ) { innerPadding ->
