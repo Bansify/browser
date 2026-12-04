@@ -1,0 +1,59 @@
+# AGENTS.md — hard rules for this repository
+
+These are not suggestions. A change that breaks one of them is rejected, however good it
+looks, and however much time it saves.
+
+## 1. Deploy workers through GitHub — never from the API or the dashboard
+
+Worker code lives in the repository and is deployed by **Cloudflare Workers Builds** on push.
+
+- Do **not** upload a worker with the Cloudflare API, `wrangler deploy` from a laptop, or the
+  dashboard editor.
+- Reason: the next automatic build deploys the repository's code and **silently overwrites**
+  a hand-uploaded script. That is exactly how the sync API was lost once already — a manual
+  upload of `browser` replaced the working script with a dashboard template.
+- If an urgent hotfix really must go out directly, it is not done until the same change is in
+  the repository, and `docs/INFRASTRUCTURE.md` records that a manual deploy happened and why.
+
+## 2. Never edit `.github/workflows/*` without explicit permission
+
+Three workflows exist: `build_apk.yml`, `quality.yml`, `release.yml`. Adapt them; do not add
+new workflow files and do not restructure them without being asked.
+
+## 3. Identity is fixed
+
+`applicationId` and `namespace` are both `com.bansify.browser`. The OAuth client id is
+`browser`. Neither changes without a product decision, because installs and tokens depend on
+them.
+
+## 4. Every infrastructure change updates the documentation
+
+`docs/INFRASTRUCTURE.md` lists the account, databases, workers, pages, endpoints and the
+OAuth client. If you touch any of it, update that file **in the same PR**. Twice now the sync
+API pointed at a worker that no longer existed because nothing recorded where it lived.
+
+## 5. Room migrations must be real
+
+Bump the version and add an explicit `Migration`. Never rely on
+`fallbackToDestructiveMigration` to ship a schema change — it wipes the user's bookmarks,
+history and downloads.
+
+## 6. Secrets never touch the repository or the logs
+
+Keystore material, passwords, tokens and aliases live in GitHub Secrets or Cloudflare
+bindings. Never print them, never commit them, never paste them into a PR body.
+
+## 7. Bot verification must not regress
+
+The WebView user agent is normalised (no `; wv`, no `Version/4.0`), `setAcceptCookie` is
+driven by the user setting only, and the viewport follows the UA. Breaking any of these
+brings back the Cloudflare and Google captcha loops.
+
+## 8. The ad blocker never blocks the main frame
+
+Blocking subresources is the feature. Blocking the page the user asked for is a bug.
+
+## 9. History is never synced
+
+Bookmarks, open tabs and encrypted credentials sync. History does not, for privacy and
+storage cost. Do not add it because a schema makes it convenient.
