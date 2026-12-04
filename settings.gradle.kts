@@ -12,7 +12,11 @@ pluginManagement {
   }
 }
 
-plugins { id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0" }
+// No toolchain auto-provisioning plugin here on purpose: it is resolved from the Gradle
+// Plugin Portal on every configuration, and that lookup has now failed twice on the release
+// runner ("was not found in any of the following sources"), blocking a release for a plugin
+// we do not need. CI installs the JDK explicitly (setup-gradle java-version), and local
+// developers already have one.
 
 dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
