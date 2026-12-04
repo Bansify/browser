@@ -74,7 +74,23 @@
                 <data android:scheme="https" />
             </intent-filter>
 
-            <!-- Bansify Accounts OAuth redirect: com.bansify.browser:/oauth/callback -->
+            <!--
+              Bansify Accounts OAuth redirect: com.bansify.browser:/oauth/callback
+
+              The redirect has a single slash, so the URI carries no authority: declaring a
+              host here made the filter match nothing, startActivity failed and the consent
+              page spun forever. The path-only filter below is the one that actually fires.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="com.bansify.browser"
+                    android:pathPrefix="/oauth/callback" />
+            </intent-filter>
+
+            <!-- Same redirect written with an authority, in case a client sends //oauth -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
