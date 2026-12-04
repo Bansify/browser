@@ -1,0 +1,173 @@
+package com.bansify.browser.data
+
+import android.content.Context
+import android.net.Uri
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+/**
+ * Real Bansify Accounts provider: OAuth 2.0 + PKCE against accounts.bansify.com.
+ *
+ * The user taps "Continue with Bansify account", the browser opens the Accounts consent
+ * page in a tab, and the redirect comes back to this app through the custom scheme. Access
+ * and refresh tokens are encrypted with an Android Keystore key before they touch disk.
+ */
+class RealBansifyAccountProvider(private val context: Context) : BansifyAccountProvider {
+
+    private object Keys {
+        val IS_SIGNED_IN = booleanPreferencesKey("is_signed_in")
+        val USER_ID = stringPreferencesKey("user_id")
+        val DISPLAY_NAME = stringPreferencesKey("display_name")
+        val EMAIL = stringPreferencesKey("email")
+        val AVATAR_COLOR = longPreferencesKey("avatar_color")
+        val ACCESS_CIPHER = stringPreferencesKey("access_token_cipher")
+        val ACCESS_IV = stringPreferencesKey("access_token_iv")
+        val REFRESH_CIPHER = stringPreferencesKey("refresh_token_cipher")
+        val REFRESH_IV = stringPreferencesKey("refresh_token_iv")
+        val PENDING_VERIFIER = stringPreferencesKey("pending_code_verifier")
+        val PENDING_STATE = stringPreferencesKey("pending_oauth_state")
+        val SYNC_EVERYTHING = booleanPreferencesKey("sync_everything")
+        val SYNC_BOOKMARKS = booleanPreferencesKey("sync_bookmarks")
+        val SYNC_HISTORY = booleanPreferencesKey("sync_history")
+        val SYNC_OPEN_TABS = booleanPreferencesKey("sync_open_tabs")
+        val SYNC_SHORTCUTS = booleanPreferencesKey("sync_shortcuts")
+        val SYNC_SETTINGS = booleanPreferencesKey("sync_settings")
+        val SYNC_DOWNLOADS = booleanPreferencesKey("sync_downloads")
+        val AUTOCOMPLETE_SEARCHES = booleanPreferencesKey("autocomplete_searches")
+        val IMPROVE_SUGGESTIONS = booleanPreferencesKey("improve_suggestions")
+        val USAGE_REPORTS = booleanPreferencesKey("usage_reports")
+        val LAST_SYNCED_AT = longPreferencesKey("last_synced_at")
+    }
+
+    override val accountState: Flow<BansifyAccountState> =
+        context.bansifyAccountDataStore.data.map { prefs ->
+            BansifyAccountState(
+                isSignedIn = prefs[Keys.IS_SIGNED_IN] ?: false,
+                userId = prefs[Keys.USER_ID] ?: "",
+                displayName = prefs[Keys.DISPLAY_NAME] ?: "",
+                email = prefs[Keys.EMAIL] ?: "",
+                avatarColorHex = prefs[Keys.AVATAR_COLOR] ?: 0xFF1A73E8L,
+                syncEverything = prefs[Keys.SYNC_EVERYTHING] ?: true,
+                syncBookmarks = prefs[Keys.SYNC_BOOKMARKS] ?: true,
+                // History is never synced: privacy and storage cost. Kept for the UI, always false.
+                syncHistory = false,
+                syncOpenTabs = prefs[Keys.SYNC_OPEN_TABS] ?: true,
+                syncShortcuts = prefs[Keys.SYNC_SHORTCUTS] ?: true,
+                syncSettings = prefs[Keys.SYNC_SETTINGS] ?: true,
+                syncDownloadsList = prefs[Keys.SYNC_DOWNLOADS] ?: false,
+                autocompleteSearches = prefs[Keys.AUTOCOMPLETE_SEARCHES] ?: true,
+                improveSearchSuggestions = prefs[Keys.IMPROVE_SUGGESTIONS] ?: true,
+                usageReportsEnabled = prefs[Keys.USAGE_REPORTS] ?: false,
+                lastSyncedAt = prefs[Keys.LAST_SYNCED_AT] ?: 0L,
+                isSyncing = false
+            )
+        }
+
+    /** Profile edits are not a thing in OAuth: the profile lives in Accounts. */
+    override suspend fun signIn(displayName: String, email: String, avatarColorHex: Long) = Unit
+
+    override suspend fun updateProfile(displayName: String, email: String, avatarColorHex: Long) = Unit
+
+    override suspend fun signOut() {
+        context.bansifyAccountDataStore.edit { prefs ->
+            prefs[Keys.IS_SIGNED_IN] = false
+            prefs[Keys.USER_ID] = ""
+            prefs[Keys.DISPLAY_NAME] = ""
+            prefs[Keys.EMAIL] = ""
+            prefs.remove(Keys.ACCESS_CIPHER)
+            prefs.remove(Keys.ACCESS_IV)
+            prefs.remove(Keys.REFRESH_CIPHER)
+            prefs.remove(Keys.REFRESH_IV)
+            prefs.remove(Keys.PENDING_VERIFIER)
+            prefs.remove(Keys.PENDING_STATE)
+            prefs[Keys.LAST_SYNCED_AT] = 0L
+        }
+    }
+
+    override suspend fun updateSyncPreferences(transform: (BansifyAccountState) -> BansifyAccountState) {
+        val current = accountState.first()
+        val updated = transform(current)
+        context.bansifyAccountDataStore.edit { prefs ->
+            prefs[Keys.SYNC_EVERYTHING] = updated.syncEverything
+            prefs[Keys.SYNC_BOOKMARKS] = updated.syncBookmarks
+            prefs[Keys.SYNC_OPEN_TABS] = updated.syncOpenTabs
+            prefs[Keys.SYNC_SHORTCUTS] = updated.syncShortcuts
+            prefs[Keys.SYNC_SETTINGS] = updated.syncSettings
+            prefs[Keys.SYNC_DOWNLOADS] = updated.syncDownloadsList
+            prefs[Keys.AUTOCOMPLETE_SEARCHES] = updated.autocompleteSearches
+            prefs[Keys.IMPROVE_SUGGESTIONS] = updated.improveSearchSuggestions
+            prefs[Keys.USAGE_REPORTS] = updated.usageReportsEnabled
+        }
+    }
+
+    /** Sync engine lands next; for now this only records that a signed-in user asked for it. */
+    override suspend fun performSync(): Long {
+        val state = accountState.first()
+        if (!state.isSignedIn) return 0L
+        val now = System.currentTimeMillis()
+        context.bansifyAccountDataStore.edit { prefs -> prefs[Keys.LAST_SYNCED_AT] = now }
+        return now
+    }
+
+    /** Builds the authorize URL and remembers the PKCE verifier for the callback. */
+    suspend fun beginSignIn(): String {
+        val pkce = BansifyOAuth.newPkce()
+        context.bansifyAccountDataStore.edit { prefs ->
+            prefs[Keys.PENDING_VERIFIER] = pkce.verifier
+            prefs[Keys.PENDING_STATE] = pkce.state
+        }
+        return BansifyOAuth.authorizeUrl(pkce)
+    }
+
+    /** Handles the redirect from accounts.bansify.com and stores encrypted tokens. */
+    suspend fun completeSignIn(callback: Uri): Result<Unit> = runCatching {
+        val error = callback.getQueryParameter("error")
+        if (!error.isNullOrBlank()) error("Sign-in was cancelled ($error)")
+
+        val code = callback.getQueryParameter("code")
+            ?: error("The redirect carried no code")
+        val state = callback.getQueryParameter("state")
+
+        val prefs = context.bansifyAccountDataStore.data.first()
+        val expectedState = prefs[Keys.PENDING_STATE]
+        if (!expectedState.isNullOrBlank() && state != expectedState) {
+            error("Sign-in state did not match")
+        }
+        val verifier = prefs[Keys.PENDING_VERIFIER] ?: error("No sign-in was in progress")
+
+        val tokens = BansifyOAuth.exchangeCode(code, verifier).getOrThrow()
+        val profile = BansifyOAuth.userInfo(tokens.accessToken).getOrThrow()
+
+        val access = PasswordCrypto.encrypt(tokens.accessToken)
+        val refresh = tokens.refreshToken?.let { PasswordCrypto.encrypt(it) }
+
+        context.bansifyAccountDataStore.edit { p ->
+            p[Keys.IS_SIGNED_IN] = true
+            p[Keys.USER_ID] = profile.userId
+            p[Keys.DISPLAY_NAME] = profile.displayName
+            p[Keys.EMAIL] = profile.email
+            p[Keys.ACCESS_CIPHER] = access.cipherBase64
+            p[Keys.ACCESS_IV] = access.ivBase64
+            if (refresh != null) {
+                p[Keys.REFRESH_CIPHER] = refresh.cipherBase64
+                p[Keys.REFRESH_IV] = refresh.ivBase64
+            }
+            p.remove(Keys.PENDING_VERIFIER)
+            p.remove(Keys.PENDING_STATE)
+            p[Keys.LAST_SYNCED_AT] = System.currentTimeMillis()
+        }
+    }
+
+    /** Decrypted access token for API calls. Never log this value. */
+    suspend fun accessToken(): String? {
+        val prefs = context.bansifyAccountDataStore.data.first()
+        val cipher = prefs[Keys.ACCESS_CIPHER] ?: return null
+        val iv = prefs[Keys.ACCESS_IV] ?: return null
+        return PasswordCrypto.decrypt(cipher, iv)
+    }
+}

@@ -761,4 +761,7 @@
     <string name="dev_error_log_empty">इस सत्र में कोई नेटवर्क, SSL या रेंडरर त्रुटि दर्ज नहीं हुई।</string>
     <string name="dev_error_log_copied_all">त्रुटि लॉग क्लिपबोर्ड पर कॉपी किया गया</string>
     <string name="dev_error_log_cleared">त्रुटि लॉग साफ़ किया गया</string>
+    <string name="account_continue_with_bansify">Bansify account se continue karein</string>
+    <string name="snackbar_bansify_signin_started">Apne Bansify account se sign in karein</string>
+    <string name="snackbar_bansify_signin_failed">Bansify me sign in nahi ho saka</string>
 </resources>

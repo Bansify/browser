@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
-private val Context.bansifyAccountDataStore: DataStore<Preferences> by preferencesDataStore(
+internal val Context.bansifyAccountDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "bansify_account_store"
 )
 

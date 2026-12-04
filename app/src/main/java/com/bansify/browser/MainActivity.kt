@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.bansify.browser.browser.WebViewPool
+import com.bansify.browser.data.BansifyOAuth
 import com.bansify.browser.ui.BrowserApp
 import com.bansify.browser.viewmodel.BrowserViewModel
 
@@ -37,6 +38,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (BansifyOAuth.isCallback(intent.data)) {
+            intent.data?.let { viewModel.handleBansifyAuthCallback(it) }
+            return
+        }
         handleIncomingIntent(intent)
     }
 

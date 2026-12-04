@@ -761,4 +761,7 @@
     <string name="dev_error_log_empty">No network, SSL, or renderer errors recorded in this session.</string>
     <string name="dev_error_log_copied_all">Error log copied to clipboard</string>
     <string name="dev_error_log_cleared">Error log cleared</string>
+    <string name="account_continue_with_bansify">Continue with Bansify account</string>
+    <string name="snackbar_bansify_signin_started">Sign in with your Bansify account</string>
+    <string name="snackbar_bansify_signin_failed">Could not sign in to Bansify</string>
 </resources>
