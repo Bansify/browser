@@ -48,6 +48,10 @@ import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.SitePermissionStore
+import com.bansify.browser.updater.UpdateChecker
+import com.bansify.browser.updater.UpdateInstaller
+import com.bansify.browser.updater.UpdatePreferences
+import com.bansify.browser.updater.UpdateState
 import com.bansify.browser.sync.SyncEngine
 import com.bansify.browser.data.SnackbarEvent
 import com.bansify.browser.data.ThirdPartyCookiePolicy
