@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -156,7 +158,9 @@ fun BansifySettingsHome(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(canvas),
+            .background(canvas)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             start = BansifyTokens.PageMargin,
             end = BansifyTokens.PageMargin,
@@ -173,7 +177,10 @@ fun BansifySettingsHome(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = onSurface)
                 }
                 Spacer(modifier = Modifier.width(4.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.Bottom
+                ) {
                     Text(
                         text = "Settings",
                         color = onSurface,
@@ -181,10 +188,12 @@ fun BansifySettingsHome(
                         fontWeight = FontWeight.Medium,
                         letterSpacing = (-0.25).sp
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Bansify Browser v$appVersion \u2022 $preferenceCount preferences",
+                        text = "v$appVersion",
                         color = onVariant,
-                        fontSize = 13.sp
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 5.dp)
                     )
                 }
             }
@@ -220,6 +229,19 @@ fun BansifySettingsHome(
                     modifier = Modifier.padding(vertical = 24.dp)
                 )
             }
+        }
+
+        item(key = "footer") {
+            Spacer(modifier = Modifier.height(BansifyTokens.SectionGap))
+            Text(
+                text = "Made in India \u2764\uFE0F Made for India",
+                color = onVariant,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
 
         visibleSections.forEach { section ->

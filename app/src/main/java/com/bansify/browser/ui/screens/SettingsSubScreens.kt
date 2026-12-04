@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -157,28 +159,46 @@ fun SettingsSubScreenContent(
         SettingsSubScreen.DEV_ERROR_LOG -> stringResource(R.string.dev_options_title)
     }
 
+    val tokens = com.bansify.browser.ui.screens.settings.BansifyTokens
+    val isDarkTokens = LocalIsDarkBrowserTheme.current
+    val pageCanvas = if (isDarkTokens) tokens.DarkBackground else tokens.LightBackground
+    val pageOnSurface = if (isDarkTokens) tokens.DarkOnSurface else tokens.LightOnSurface
+
     Scaffold(
-        containerColor = canvasBg,
+        containerColor = pageCanvas,
         topBar = {
-            TopAppBar(
-                title = { Text(subScreenTitle) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = canvasBg)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(pageCanvas)
+                    .statusBarsPadding()
+                    .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_back),
+                        tint = pageOnSurface
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = subScreenTitle,
+                    color = pageOnSurface,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-0.15).sp
+                )
+            }
         }
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .background(canvasBg)
-                .padding(innerPadding),
+                .background(pageCanvas)
+                .padding(innerPadding)
+                .navigationBarsPadding(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
