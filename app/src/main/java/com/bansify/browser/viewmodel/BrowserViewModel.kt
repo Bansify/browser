@@ -84,6 +84,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val repository = BrowserRepository(database.browserDao(), preferences)
     private val accountProvider: BansifyAccountProvider = RealBansifyAccountProvider(application)
     private val syncEngine: SyncEngine by lazy { SyncEngine(getApplication(), repository) }
+    private val updatePrefs by lazy { UpdatePreferences(getApplication()) }
+
+    private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
+
+    val autoCheckUpdates: StateFlow<Boolean> =
+        updatePrefs.autoCheck.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    val showUpdatePopup: StateFlow<Boolean> =
+        updatePrefs.showPopup.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
 
     /** Last preview of each tab, on disk, so the switcher survives a cold start. */
     private val thumbnails by lazy { ThumbnailStore(getApplication()) }
