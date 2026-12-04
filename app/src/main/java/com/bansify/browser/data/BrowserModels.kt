@@ -127,8 +127,8 @@ data class BrowserSettings(
     /** Query template for the custom engine; %s is replaced with the query. */
     val customSearchTemplate: String = "",
     /** Developer Mode state persisted in DataStore. */
-    val developerModeUnlocked: Boolean = false,
-    val developerOptionsEnabled: Boolean = false,
+    val developerModeUnlocked: Boolean = true,
+    val developerOptionsEnabled: Boolean = true,
     val remoteDebuggingEnabled: Boolean = false
 ) {
     /** Template to use for searches: the custom one when selected and valid, else the engine's. */

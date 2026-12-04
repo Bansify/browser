@@ -116,6 +116,15 @@ fun SettingsSubScreenContent(
     adBlockAllowlist: Set<String> = emptySet(),
     onDisallowAds: (String) -> Unit = {},
     onClearAdsAllowlist: () -> Unit = {},
+    updateState: com.bansify.browser.updater.UpdateState = com.bansify.browser.updater.UpdateState.Idle,
+    autoCheckUpdates: Boolean = true,
+    showUpdatePopup: Boolean = true,
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadUpdate: () -> Unit = {},
+    onInstallUpdate: () -> Unit = {},
+    onOpenPlayListing: () -> Unit = {},
+    onSetAutoCheckUpdates: (Boolean) -> Unit = {},
+    onSetShowUpdatePopup: (Boolean) -> Unit = {},
     credentials: List<CredentialEntity> = emptyList(),
     onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit = { _, _, _, _ -> },
     onDeleteCredential: (Long) -> Unit = {},
@@ -1180,6 +1189,22 @@ fun SettingsSubScreenContent(
                 }
 
                 SettingsSubScreen.ABOUT -> {
+                    item {
+                        com.bansify.browser.ui.screens.settings.BansifyUpdateCard(
+                            state = updateState,
+                            autoCheck = autoCheckUpdates,
+                            showPopup = showUpdatePopup,
+                            onCheck = onCheckForUpdates,
+                            onDownload = onDownloadUpdate,
+                            onInstall = onInstallUpdate,
+                            onOpenPlay = onOpenPlayListing,
+                            onSetAutoCheck = onSetAutoCheckUpdates,
+                            onSetShowPopup = onSetShowUpdatePopup
+                        )
+                        androidx.compose.foundation.layout.Spacer(
+                            modifier = androidx.compose.ui.Modifier.height(12.dp)
+                        )
+                    }
                     item {
                         val webViewPkg = remember {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

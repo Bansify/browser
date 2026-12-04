@@ -119,6 +119,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val signInError by viewModel.signInError.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsStateWithLifecycle()
+    val showUpdatePopup by viewModel.showUpdatePopup.collectAsStateWithLifecycle()
     val accountState by viewModel.accountState.collectAsStateWithLifecycle()
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
@@ -401,6 +404,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             webViewPool.clearIncognitoData()
         }
         hadIncognitoTab = hasIncognitoTab
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.checkForUpdatesOnLaunch()
     }
 
     LaunchedEffect(Unit) {
@@ -1079,6 +1086,15 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 is BrowserOverlay.Settings -> {
                     SettingsScreen(
                         subScreen = currentOverlay.subScreen,
+                        updateState = updateState,
+                        autoCheckUpdates = autoCheckUpdates,
+                        showUpdatePopup = showUpdatePopup,
+                        onCheckForUpdates = { viewModel.checkForUpdates() },
+                        onDownloadUpdate = { viewModel.downloadUpdate() },
+                        onInstallUpdate = { viewModel.installPendingUpdate() },
+                        onOpenPlayListing = { viewModel.openPlayListing() },
+                        onSetAutoCheckUpdates = { viewModel.setAutoCheckUpdates(it) },
+                        onSetShowUpdatePopup = { viewModel.setShowUpdatePopup(it) },
                         settings = settings,
                         accountState = accountState,
                         bookmarksCount = bookmarks.size,
