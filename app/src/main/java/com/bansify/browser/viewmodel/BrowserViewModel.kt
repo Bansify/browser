@@ -46,6 +46,7 @@ import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.SitePermissionStore
+import com.bansify.browser.sync.SyncEngine
 import com.bansify.browser.data.SnackbarEvent
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.TimeRange
@@ -75,6 +76,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val preferences = BrowserPreferences(application)
     private val repository = BrowserRepository(database.browserDao(), preferences)
     private val accountProvider: BansifyAccountProvider = RealBansifyAccountProvider(application)
+    private val syncEngine: SyncEngine by lazy { SyncEngine(getApplication(), repository) }
 
     /** Tab that opened the Accounts consent page, so it can be closed when we come back. */
     private var pendingAuthTabId: String? = null
@@ -1604,9 +1606,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             _isSyncing.value = true
             try {
-                accountProvider.performSync()
-                val activeCount = accountState.value.activeSyncCategoriesCount
-                showSnackbar(getString(R.string.snackbar_sync_complete_fmt, activeCount))
+                val provider = accountProvider as? RealBansifyAccountProvider
+                val token = provider?.accessToken()
+                if (token.isNullOrBlank()) {
+                    showSnackbar(getString(R.string.snackbar_sync_failed))
+                } else {
+                    val summary = syncEngine.sync(token, deviceName = "Bansify Browser").getOrNull()
+                    if (summary == null) {
+                        showSnackbar(getString(R.string.snackbar_sync_failed))
+                    } else {
+                        // Record the timestamp only after a successful round-trip.
+                        provider.performSync()
+                        val activeCount = accountState.value.activeSyncCategoriesCount
+                        showSnackbar(getString(R.string.snackbar_sync_complete_fmt, activeCount))
+                    }
+                }
             } finally {
                 _isSyncing.value = false
             }
