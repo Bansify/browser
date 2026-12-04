@@ -1,0 +1,173 @@
+package com.bansify.browser.data
+
+import android.net.Uri
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.security.SecureRandom
+import android.util.Base64
+
+/**
+ * Bansify Accounts — OAuth 2.0 Authorization Code flow with PKCE (S256).
+ *
+ * The user never types a password into this app. Tapping "Continue with Bansify account"
+ * opens accounts.bansify.com inside the browser itself; after sign-in the Accounts worker
+ * redirects to [REDIRECT_URI], this app catches that intent and exchanges the one-time code
+ * for tokens. Nothing secret is ever shipped in the APK.
+ */
+object BansifyOAuth {
+
+    /** Public first-party client id registered in `Bansify/accounts`. */
+    const val CLIENT_ID = "browser"
+
+    const val ACCOUNTS_BASE = "https://accounts.bansify.com"
+    const val API_BASE = "$ACCOUNTS_BASE/api"
+
+    /** Custom-scheme redirect; matches the intent filter in AndroidManifest.xml. */
+    const val REDIRECT_URI = "com.bansify.browser:/oauth/callback"
+
+    /** Verified App Link alternative once browser.bansify.com publishes assetlinks.json. */
+    const val APP_LINK_REDIRECT_URI = "https://browser.bansify.com/oauth/callback"
+
+    const val SCOPE = "profile email offline_access"
+
+    val AUTHORIZE_URL: String get() = "$API_BASE/oauth/authorize"
+    val TOKEN_URL: String get() = "$API_BASE/oauth/token"
+    val USERINFO_URL: String get() = "$API_BASE/oauth/userinfo"
+    val REVOKE_URL: String get() = "$API_BASE/oauth/revoke"
+
+    data class Pkce(val verifier: String, val challenge: String, val state: String)
+
+    /** RFC 7636 S256: verifier 43-128 chars, challenge = base64url(sha256(verifier)). */
+    fun newPkce(random: SecureRandom = SecureRandom()): Pkce {
+        val bytes = ByteArray(64).also { random.nextBytes(it) }
+        val verifier = base64Url(bytes).take(96)
+        val challenge = base64Url(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
+        val state = base64Url(ByteArray(24).also { random.nextBytes(it) })
+        return Pkce(verifier, challenge, state)
+    }
+
+    fun authorizeUrl(pkce: Pkce, redirectUri: String = REDIRECT_URI): String =
+        Uri.parse(AUTHORIZE_URL).buildUpon()
+            .appendQueryParameter("client_id", CLIENT_ID)
+            .appendQueryParameter("redirect_uri", redirectUri)
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("scope", SCOPE)
+            .appendQueryParameter("code_challenge", pkce.challenge)
+            .appendQueryParameter("code_challenge_method", "S256")
+            .appendQueryParameter("state", pkce.state)
+            .build()
+            .toString()
+
+    /** True when this intent is the OAuth redirect coming back from Accounts. */
+    fun isCallback(uri: Uri?): Boolean {
+        if (uri == null) return false
+        val target = uri.toString()
+        return target.startsWith(REDIRECT_URI) || target.startsWith(APP_LINK_REDIRECT_URI)
+    }
+
+    data class Tokens(
+        val accessToken: String,
+        val refreshToken: String?,
+        val expiresInSeconds: Long
+    )
+
+    data class Profile(
+        val userId: String,
+        val displayName: String,
+        val email: String
+    )
+
+    /** Exchanges the one-time code for tokens. Returns null on any failure. */
+    suspend fun exchangeCode(
+        code: String,
+        verifier: String,
+        redirectUri: String = REDIRECT_URI
+    ): Result<Tokens> = runCatching {
+        val body = listOf(
+            "grant_type" to "authorization_code",
+            "code" to code,
+            "redirect_uri" to redirectUri,
+            "client_id" to CLIENT_ID,
+            "code_verifier" to verifier
+        ).joinToString("&") { (k, v) -> "$k=${Uri.encode(v)}" }
+
+        val json = postForm(TOKEN_URL, body)
+        val access = json.optString("access_token")
+        if (access.isBlank()) error("No access token in the response")
+        Tokens(
+            accessToken = access,
+            refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() },
+            expiresInSeconds = json.optLong("expires_in", 3600L)
+        )
+    }
+
+    suspend fun refresh(refreshToken: String): Result<Tokens> = runCatching {
+        val body = listOf(
+            "grant_type" to "refresh_token",
+            "refresh_token" to refreshToken,
+            "client_id" to CLIENT_ID
+        ).joinToString("&") { (k, v) -> "$k=${Uri.encode(v)}" }
+
+        val json = postForm(TOKEN_URL, body)
+        val access = json.optString("access_token")
+        if (access.isBlank()) error("No access token in the response")
+        Tokens(
+            accessToken = access,
+            refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() } ?: refreshToken,
+            expiresInSeconds = json.optLong("expires_in", 3600L)
+        )
+    }
+
+    suspend fun userInfo(accessToken: String): Result<Profile> = runCatching {
+        val connection = (URL(USERINFO_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Accept", "application/json")
+        }
+        val text = try {
+            connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+        val json = JSONObject(text)
+        Profile(
+            userId = json.optString("sub").ifBlank { json.optString("id") },
+            displayName = json.optString("name").ifBlank { json.optString("email").substringBefore('@') },
+            email = json.optString("email")
+        )
+    }
+
+    private fun postForm(url: String, body: String): JSONObject {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toByteArray()) }
+            val stream = if (connection.responseCode in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            }
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (connection.responseCode !in 200..299) {
+                error("Token endpoint returned ${connection.responseCode}")
+            }
+            return JSONObject(text)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** URL-safe, unpadded base64 — android.util keeps this working on API 24. */
+    private fun base64Url(bytes: ByteArray): String =
+        Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+}

@@ -96,8 +96,12 @@ class DeveloperModeTest {
         assertTrue(resolvedDesktopChrome.isNotBlank())
         assertTrue(resolvedCustom.isNotBlank())
 
-        // Default restores exact original device UA
-        assertEquals(deviceDefault, resolvedDefault)
+        // Default is the UA this browser actually sends: WebView markers are stripped by
+        // normalize(), which is what keeps Cloudflare and Google from treating us as an
+        // embedded app view. Asserting the raw device string would re-break bot verification.
+        assertEquals(UserAgentUtils.normalize(deviceDefault), resolvedDefault)
+        assertFalse(resolvedDefault.contains("; wv"))
+        assertFalse(resolvedDefault.contains("Version/4.0"))
         assertEquals(customUa, resolvedCustom)
 
         // Distinct presets

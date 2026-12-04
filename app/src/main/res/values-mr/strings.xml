@@ -761,4 +761,7 @@
     <string name="dev_error_log_empty">या सत्रात कोणतीही नेटवर्क, SSL किंवा रेंडरर त्रुटी नोंदवली गेली नाही.</string>
     <string name="dev_error_log_copied_all">त्रुटी लॉग क्लिपबोर्डवर कॉपी केला</string>
     <string name="dev_error_log_cleared">त्रुटी लॉग साफ केला</string>
+    <string name="account_continue_with_bansify">Bansify खात्यासह सुरू ठेवा</string>
+    <string name="snackbar_bansify_signin_started">तुमच्या Bansify खात्याने साइन इन करा</string>
+    <string name="snackbar_bansify_signin_failed">Bansify मध्ये साइन इन होऊ शकले नाही</string>
 </resources>

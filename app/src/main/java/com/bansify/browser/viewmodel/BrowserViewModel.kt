@@ -32,7 +32,7 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.ClosedTab
 import com.bansify.browser.data.CredentialEntity
-import com.bansify.browser.data.DemoBansifyAccountProvider
+import com.bansify.browser.data.RealBansifyAccountProvider
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.HistoryEntity
@@ -74,7 +74,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val database = BrowserDatabase.getInstance(application)
     private val preferences = BrowserPreferences(application)
     private val repository = BrowserRepository(database.browserDao(), preferences)
-    private val accountProvider: BansifyAccountProvider = DemoBansifyAccountProvider(application)
+    private val accountProvider: BansifyAccountProvider = RealBansifyAccountProvider(application)
 
     private val _isSyncing = MutableStateFlow(false)
 
@@ -1528,6 +1528,34 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // --- Bansify Account & Sync ---
+
+    /**
+     * Opens the Bansify Accounts consent page inside the browser itself. The redirect comes
+     * back through the custom scheme and lands in [handleBansifyAuthCallback].
+     */
+    fun startBansifySignIn() {
+        val provider = accountProvider as? RealBansifyAccountProvider ?: return
+        viewModelScope.launch {
+            runCatching { provider.beginSignIn() }
+                .onSuccess { url ->
+                    createNewTab(url = url, isIncognito = false)
+                    showSnackbar(getString(R.string.snackbar_bansify_signin_started))
+                }
+                .onFailure { showSnackbar(getString(R.string.snackbar_bansify_signin_failed)) }
+        }
+    }
+
+    /** Called from MainActivity when accounts.bansify.com redirects back to this app. */
+    fun handleBansifyAuthCallback(uri: android.net.Uri) {
+        val provider = accountProvider as? RealBansifyAccountProvider ?: return
+        viewModelScope.launch {
+            provider.completeSignIn(uri)
+                .onSuccess { showSnackbar(getString(R.string.snackbar_signed_in_account)) }
+                .onFailure {
+                    showSnackbar(getString(R.string.snackbar_bansify_signin_failed))
+                }
+        }
+    }
 
     fun signInBansifyAccount(displayName: String, email: String, avatarColorHex: Long = 0xFF1A73E8L) {
         viewModelScope.launch {
