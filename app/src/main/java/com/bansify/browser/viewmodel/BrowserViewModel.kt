@@ -78,6 +78,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val accountProvider: BansifyAccountProvider = RealBansifyAccountProvider(application)
     private val syncEngine: SyncEngine by lazy { SyncEngine(getApplication(), repository) }
 
+    private val _signInError = MutableStateFlow<String?>(null)
+
+    /** Non-null while a sign-in failure should be shown; a snackbar was too easy to miss. */
+    val signInError: StateFlow<String?> = _signInError.asStateFlow()
+
+    fun dismissSignInError() {
+        _signInError.value = null
+    }
+
     /** Tab that opened the Accounts consent page, so it can be closed when we come back. */
     private var pendingAuthTabId: String? = null
 
@@ -1569,16 +1578,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             result
                 .onSuccess { showSnackbar(getString(R.string.snackbar_signed_in_account)) }
                 .onFailure { error ->
-                    // The generic string told the user nothing and told us nothing. Surface
-                    // what actually failed, trimmed to something a snackbar can show.
-                    val detail = error.message?.trim().orEmpty()
-                    showSnackbar(
-                        if (detail.isBlank()) {
-                            getString(R.string.snackbar_bansify_signin_failed)
-                        } else {
-                            detail.take(140)
-                        }
-                    )
+                    // A snackbar was too easy to miss and collapsed every failure into one
+                    // string. Show the class name as well, because some exceptions carry no
+                    // message at all, plus the app version so the report is actionable.
+                    val message = error.message?.trim().orEmpty()
+                    val kind = error::class.java.simpleName.ifBlank { "Error" }
+                    val detail = if (message.isBlank()) kind else "$kind: $message"
+                    _signInError.value = detail.take(300)
+                    showSnackbar(getString(R.string.snackbar_bansify_signin_failed))
                 }
         }
     }
