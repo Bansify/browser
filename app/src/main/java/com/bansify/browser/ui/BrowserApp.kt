@@ -39,6 +39,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -624,7 +625,21 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     SnackbarHost(
                         hostState = snackbarHostState,
                         modifier = Modifier.navigationBarsPadding()
-                    )
+                    ) { data ->
+                        // Default Snackbar colours come from inverseSurface, which rendered a
+                        // white card on the dark browser chrome and was unreadable. Pin the
+                        // colours to the browser's own dark/light decision.
+                        Snackbar(
+                            snackbarData = data,
+                            containerColor = if (LocalIsDarkBrowserTheme.current) {
+                                Color(0xFF2A2D31)
+                            } else {
+                                Color(0xFF1F2226)
+                            },
+                            contentColor = Color.White,
+                            actionColor = Color(0xFF8AB4F8)
+                        )
+                    }
                 },
                 topBar = {
                     Column(modifier = Modifier.fillMaxWidth()) {
