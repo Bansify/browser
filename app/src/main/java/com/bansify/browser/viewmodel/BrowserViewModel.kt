@@ -20,6 +20,8 @@ import com.bansify.browser.browser.PageTranslationState
 import com.bansify.browser.browser.PageTranslator
 import com.bansify.browser.browser.SupportedTranslationLanguage
 import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.browser.ThumbnailStore
+import com.bansify.browser.browser.WebViewPool
 import com.bansify.browser.browser.UserAgentUtils
 import com.bansify.browser.data.BansifyAccountProvider
 import com.bansify.browser.data.BansifyAccountState
