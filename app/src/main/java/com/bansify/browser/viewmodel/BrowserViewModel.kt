@@ -76,6 +76,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val repository = BrowserRepository(database.browserDao(), preferences)
     private val accountProvider: BansifyAccountProvider = RealBansifyAccountProvider(application)
 
+    /** Tab that opened the Accounts consent page, so it can be closed when we come back. */
+    private var pendingAuthTabId: String? = null
+
     private val _isSyncing = MutableStateFlow(false)
 
     val accountState: StateFlow<BansifyAccountState> = combine(
@@ -1539,6 +1542,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             runCatching { provider.beginSignIn() }
                 .onSuccess { url ->
                     createNewTab(url = url, isIncognito = false)
+                    // The consent page ends by navigating to a custom scheme, which a WebView
+                    // cannot load: the tab would sit on "Signing in..." forever. Remember it
+                    // so the callback can close it.
+                    pendingAuthTabId = activeTab.value.id
                     showSnackbar(getString(R.string.snackbar_bansify_signin_started))
                 }
                 .onFailure { showSnackbar(getString(R.string.snackbar_bansify_signin_failed)) }
@@ -1549,7 +1556,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun handleBansifyAuthCallback(uri: android.net.Uri) {
         val provider = accountProvider as? RealBansifyAccountProvider ?: return
         viewModelScope.launch {
-            provider.completeSignIn(uri)
+            val result = provider.completeSignIn(uri)
+            // Close the consent tab either way: on success it is finished, on failure it
+            // would only re-open a dead page.
+            val authTab = pendingAuthTabId
+            pendingAuthTabId = null
+            if (authTab != null && tabs.value.any { it.id == authTab }) {
+                closeTab(authTab, allowUndo = false)
+            }
+            result
                 .onSuccess { showSnackbar(getString(R.string.snackbar_signed_in_account)) }
                 .onFailure {
                     showSnackbar(getString(R.string.snackbar_bansify_signin_failed))
