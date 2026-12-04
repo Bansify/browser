@@ -1,0 +1,294 @@
+package com.bansify.browser.ui.screens.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.SettingsSubScreen
+import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+
+private data class SettingsRow(
+    val title: String,
+    val subtitle: String,
+    val target: SettingsSubScreen,
+    val icon: ImageVector,
+    val badge: Color,
+    val onBadge: Color
+)
+
+private data class SettingsSection(
+    val label: String,
+    val rows: List<SettingsRow>
+)
+
+/**
+ * Settings home, rebuilt to the Bansify design system: tonal charcoal canvas, indigo-violet
+ * accents, pastel Bento badges and pill-shaped grouped rows.
+ */
+@Composable
+fun BansifySettingsHome(
+    settings: BrowserSettings,
+    appVersion: String,
+    preferenceCount: Int,
+    onBack: () -> Unit,
+    onNavigate: (SettingsSubScreen) -> Unit
+) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val canvas = if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
+    val container = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
+
+    var query by remember { mutableStateOf("") }
+
+    val sections = remember(settings) {
+        listOf(
+            SettingsSection(
+                "Account",
+                listOf(
+                    SettingsRow("You and Bansify", "Sync bookmarks, tabs and passwords", SettingsSubScreen.BANSIFY_ACCOUNT, Icons.Outlined.Person, BansifyTokens.CardBlue, BansifyTokens.OnCardBlue),
+                    SettingsRow("Bansify services", "Mail, Drive, Store and more", SettingsSubScreen.BANSIFY_SERVICES, Icons.Outlined.Cloud, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan)
+                )
+            ),
+            SettingsSection(
+                "Basics",
+                listOf(
+                    SettingsRow("Search engine", settings.searchEngine.displayName, SettingsSubScreen.SEARCH_ENGINE, Icons.Outlined.Search, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple),
+                    SettingsRow("Address bar", "Top", SettingsSubScreen.ADDRESS_BAR, Icons.Outlined.Link, BansifyTokens.CardMint, BansifyTokens.OnCardMint),
+                    SettingsRow("Homepage", "New tab page", SettingsSubScreen.HOMEPAGE, Icons.Outlined.Home, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach),
+                    SettingsRow("Default browser", "Set Bansify as your default", SettingsSubScreen.DEFAULT_BROWSER, Icons.Outlined.CheckCircle, BansifyTokens.CardRose, BansifyTokens.OnCardRose)
+                )
+            ),
+            SettingsSection(
+                "Privacy & security",
+                listOf(
+                    SettingsRow("Privacy and security", "Cookies, data and safe browsing", SettingsSubScreen.PRIVACY_SECURITY, Icons.Outlined.Shield, BansifyTokens.CardBlue, BansifyTokens.OnCardBlue),
+                    SettingsRow("Safety check", "Review what needs attention", SettingsSubScreen.SAFETY_CHECK, Icons.Outlined.CheckCircle, BansifyTokens.CardMint, BansifyTokens.OnCardMint),
+                    SettingsRow("Blocking & permissions", "Ads, trackers and site access", SettingsSubScreen.BLOCKING_PERMISSIONS, Icons.Outlined.Block, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple),
+                    SettingsRow("Site settings", "Content and per-site rules", SettingsSubScreen.SITE_SETTINGS, Icons.Outlined.Tune, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan)
+                )
+            ),
+            SettingsSection(
+                "Appearance & content",
+                listOf(
+                    SettingsRow("Appearance", "Theme, accent and layout", SettingsSubScreen.APPEARANCE, Icons.Outlined.Palette, BansifyTokens.CardRose, BansifyTokens.OnCardRose),
+                    SettingsRow("Notifications", "Downloads and site alerts", SettingsSubScreen.NOTIFICATIONS, Icons.Outlined.Notifications, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach),
+                    SettingsRow("Accessibility", "Text size and zoom", SettingsSubScreen.ACCESSIBILITY, Icons.Outlined.Accessibility, BansifyTokens.CardMint, BansifyTokens.OnCardMint),
+                    SettingsRow("Languages", "English", SettingsSubScreen.LANGUAGES, Icons.Outlined.Language, BansifyTokens.CardBlue, BansifyTokens.OnCardBlue),
+                    SettingsRow("Downloads", "Where files are saved", SettingsSubScreen.DOWNLOADS_SETTINGS, Icons.Outlined.Download, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan)
+                )
+            ),
+            SettingsSection(
+                "Advanced",
+                listOf(
+                    SettingsRow("Developer options", "Console, remote debugging, tools", SettingsSubScreen.DEVELOPER_OPTIONS, Icons.Outlined.Code, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple),
+                    SettingsRow("About Bansify", "Bansify Browser $appVersion", SettingsSubScreen.ABOUT, Icons.Outlined.Info, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach)
+                )
+            )
+        )
+    }
+
+    val visibleSections = remember(query, sections) {
+        if (query.isBlank()) {
+            sections
+        } else {
+            sections.mapNotNull { section ->
+                val hits = section.rows.filter {
+                    it.title.contains(query, ignoreCase = true) ||
+                        it.subtitle.contains(query, ignoreCase = true)
+                }
+                if (hits.isEmpty()) null else section.copy(rows = hits)
+            }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(canvas),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = BansifyTokens.PageMargin,
+            end = BansifyTokens.PageMargin,
+            top = 8.dp,
+            bottom = 32.dp
+        )
+    ) {
+        item(key = "header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = onSurface)
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Settings",
+                        color = onSurface,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = (-0.25).sp
+                    )
+                    Text(
+                        text = "Bansify Browser v$appVersion \u2022 $preferenceCount preferences",
+                        color = onVariant,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+
+        item(key = "search") {
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                placeholder = { Text("Search settings", color = onVariant, fontSize = 14.sp) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = onVariant) },
+                shape = BansifyTokens.FullShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = container,
+                    unfocusedContainerColor = container,
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedTextColor = onSurface,
+                    unfocusedTextColor = onSurface
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        if (visibleSections.isEmpty()) {
+            item(key = "empty") {
+                Text(
+                    text = "No matching settings",
+                    color = onVariant,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(vertical = 24.dp)
+                )
+            }
+        }
+
+        visibleSections.forEach { section ->
+            item(key = "label-${section.label}") {
+                Spacer(modifier = Modifier.height(BansifyTokens.SectionGap))
+                Text(
+                    text = section.label.uppercase(),
+                    color = accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
+            items(section.rows, key = { it.title }) { row ->
+                SettingsRowCard(
+                    row = row,
+                    container = container,
+                    onSurface = onSurface,
+                    onVariant = onVariant,
+                    onClick = { onNavigate(row.target) }
+                )
+                Spacer(modifier = Modifier.height(BansifyTokens.RowGap))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsRowCard(
+    row: SettingsRow,
+    container: Color,
+    onSurface: Color,
+    onVariant: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(container, BansifyTokens.CardShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .background(row.badge, BansifyTokens.BadgeShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(row.icon, contentDescription = null, tint = row.onBadge, modifier = Modifier.size(20.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = row.title,
+                color = onSurface,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium
+            )
+            if (row.subtitle.isNotBlank()) {
+                Text(text = row.subtitle, color = onVariant, fontSize = 13.sp)
+            }
+        }
+        Icon(
+            Icons.Outlined.ChevronRight,
+            contentDescription = null,
+            tint = onVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}

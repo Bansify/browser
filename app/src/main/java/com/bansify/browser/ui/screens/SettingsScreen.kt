@@ -76,6 +76,7 @@ import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.expressiveCanvasColor
+import com.bansify.browser.ui.screens.settings.BansifySettingsHome
 import com.bansify.browser.ui.theme.BrandBlue
 
 private data class SettingsEntry(
@@ -197,7 +198,16 @@ fun SettingsScreen(
             return
         }
 
-        SettingsSubScreen.MAIN -> Unit
+        SettingsSubScreen.MAIN -> {
+            BansifySettingsHome(
+                settings = settings,
+                appVersion = com.bansify.browser.BuildConfig.VERSION_NAME,
+                preferenceCount = 17,
+                onBack = onBack,
+                onNavigate = onNavigateSubScreen
+            )
+            return
+        }
 
         else -> {
             SettingsSubScreenContent(
