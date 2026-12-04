@@ -1,0 +1,87 @@
+# Infrastructure — what lives where
+
+Written down because it has been forgotten twice. If something here is out of date, fix it
+in the same PR that changes the infrastructure.
+
+## Cloudflare
+
+Account: **The Bansify Org** (`53c7503cbecd6c548349980df2dc7b7f`)
+
+| Thing | Name | Purpose |
+|---|---|---|
+| Worker | `accounts` | Bansify Accounts: sign-in, sessions, **OAuth 2.0 + PKCE provider** |
+| Worker | **`browser`** | **Browser sync API** (bookmarks, tabs, credentials). D1 binding `DB` |
+| Pages | `browserweb` | Static site for **browser.bansify.com** (source: `Bansify/browserweb`) |
+| D1 | `browser` | Sync tables for this app |
+| D1 | `accounts` | Accounts + `ecosystem_apps` (the OAuth client registry) |
+
+### D1 `browser`
+
+`9fdaa39c-e02b-4987-95b8-4be8d68b2e32`
+
+```
+users          id, email, created_at
+devices        id, user_id, name, platform, last_seen
+bookmarks      id, user_id, url, title, folder, sort_order, updated_at, deleted
+tab_sessions   id, user_id, device_id, url, title, position, updated_at, deleted
+credentials    id, user_id, origin, username, password_cipher, iv, updated_at, deleted
+```
+
+No history table, by design: history never leaves the device.
+
+### Worker `browser` — sync API
+
+Base URL: `https://browser.bansify.workers.dev`
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `GET /health` | none | `{ok:true}` deploy check |
+| `GET /v1/me` | Bearer | user + device list |
+| `POST /v1/sync/push` | Bearer | upsert bookmarks / tabs / credentials |
+| `GET /v1/sync/pull?since=<ms>` | Bearer | changes since a cursor |
+
+Every request verifies the bearer token against
+`https://accounts.bansify.com/api/oauth/userinfo`. Bindings: `DB` → D1 `browser`.
+Compatibility date `2026-11-01`.
+
+## OAuth client
+
+Registered in D1 `accounts` → `ecosystem_apps` (migration `0017_browser_first_party.sql`):
+
+| Field | Value |
+|---|---|
+| client_id | `browser` |
+| android_package | `com.bansify.browser` |
+| redirect_uris | `https://browser.bansify.com/oauth/callback`, `com.bansify.browser:/oauth/callback` |
+| allowed_scopes | `profile`, `email`, `offline_access` |
+| PKCE | S256 mandatory |
+
+App side: `data/BansifyOAuth.kt` (endpoints, PKCE) and `data/RealBansifyAccountProvider.kt`
+(token storage).
+
+## Traps that already bit us
+
+1. **Do not create a `browserweb` worker.** The sync API is the **`browser`** worker. A
+   second worker by that name was created once and silently replaced the sync API with an
+   empty script.
+2. **The redirect has no authority.** `com.bansify.browser:/oauth/callback` — single slash.
+   An intent filter with `android:host` will never match it; use `scheme` + `pathPrefix`.
+3. **The consent page ends on a custom scheme**, which a WebView cannot load. The app must
+   close the consent tab itself once the callback lands.
+4. **Workers Builds is connected to this repo** and fails, because the repo holds no worker
+   source. Either add a `server/` folder with the worker + `wrangler.toml`, or disconnect
+   Workers Builds for the `browser` worker and deploy manually. Until then the failing
+   check is cosmetic, but a push cannot be trusted to redeploy the worker.
+
+## Deploying the sync worker
+
+It is deployed through the Cloudflare API (multipart upload, ES module):
+
+```
+PUT /accounts/<account>/workers/scripts/browser
+metadata: { main_module: "worker.js", compatibility_date: "2026-11-01",
+            bindings: [{ type: "d1", name: "DB", id: "<browser db id>" }] }
+POST /accounts/<account>/workers/scripts/browser/subdomain  { enabled: true }
+```
+
+Verify with `curl https://browser.bansify.workers.dev/health`.
