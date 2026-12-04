@@ -20,12 +20,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.MenuBook
@@ -33,15 +33,12 @@ import androidx.compose.material.icons.outlined.OfflinePin
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,13 +51,19 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.ReadingListEntity
+import com.bansify.browser.ui.components.BansifyPastelPalette
+import com.bansify.browser.ui.components.ExpressiveGroupedCard
+import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.SiteAvatar
+import com.bansify.browser.ui.components.expressiveCanvasColor
 import java.text.DateFormat
 import java.util.Date
 
@@ -77,6 +80,7 @@ fun ReadingListScreen(
 ) {
     BackHandler { onClose() }
 
+    val canvasBg = expressiveCanvasColor()
     var filterMode by remember { mutableStateOf(0) } // 0 = All, 1 = Unread, 2 = Read
     val filteredItems = remember(items, filterMode) {
         when (filterMode) {
@@ -87,31 +91,52 @@ fun ReadingListScreen(
     }
 
     Scaffold(
+        containerColor = canvasBg,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.reading_list_title)) },
+            ExpressiveTopHeader(
+                title = stringResource(R.string.reading_list_title),
+                onBack = onClose,
+                backTestTag = "reading_list_close_button",
                 actions = {
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.testTag("reading_list_close_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.cd_close)
-                        )
+                    if (canSaveCurrentPage) {
+                        val bluePair = BansifyPastelPalette.Blue
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = bluePair.containerColor(),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable(onClick = onSaveCurrentPage)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = bluePair.contentColor(),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.menu_add_to_reading_list),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = bluePair.contentColor()
+                                )
+                            }
+                        }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                }
             )
         },
         floatingActionButton = {
             if (canSaveCurrentPage) {
                 FloatingActionButton(
                     onClick = onSaveCurrentPage,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.testTag("reading_list_add_current_fab")
                 ) {
                     Icon(
@@ -125,6 +150,7 @@ fun ReadingListScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(canvasBg)
                 .padding(innerPadding)
         ) {
             LazyRow(
@@ -135,6 +161,7 @@ fun ReadingListScreen(
                     FilterChip(
                         selected = filterMode == 0,
                         onClick = { filterMode = 0 },
+                        shape = RoundedCornerShape(50),
                         label = { Text(stringResource(R.string.filter_all)) },
                         modifier = Modifier.testTag("reading_list_filter_all")
                     )
@@ -143,6 +170,7 @@ fun ReadingListScreen(
                     FilterChip(
                         selected = filterMode == 1,
                         onClick = { filterMode = 1 },
+                        shape = RoundedCornerShape(50),
                         label = { Text(stringResource(R.string.reading_list_unread)) },
                         modifier = Modifier.testTag("reading_list_filter_unread")
                     )
@@ -151,40 +179,46 @@ fun ReadingListScreen(
                     FilterChip(
                         selected = filterMode == 2,
                         onClick = { filterMode = 2 },
+                        shape = RoundedCornerShape(50),
                         label = { Text(stringResource(R.string.reading_list_read)) },
                         modifier = Modifier.testTag("reading_list_filter_read")
                     )
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
             if (filteredItems.isEmpty()) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 28.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Outlined.MenuBook,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.reading_list_empty_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.reading_list_empty_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    ExpressiveGroupedCard(index = 0, totalCount = 1) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.MenuBook,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(44.dp)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = stringResource(R.string.reading_list_empty_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.reading_list_empty_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             } else {
@@ -192,19 +226,18 @@ fun ReadingListScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("reading_list_column"),
-                    contentPadding = PaddingValues(vertical = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    items(filteredItems, key = { it.id }) { item ->
-                        ReadingListRow(
-                            item = item,
-                            onOpenOffline = { onOpenItemOffline(item) },
-                            onToggleRead = { onToggleRead(item) },
-                            onDelete = { onDeleteItem(item.id) }
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 84.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        )
+                    itemsIndexed(filteredItems, key = { _, it -> it.id }) { idx, item ->
+                        ExpressiveGroupedCard(index = idx, totalCount = filteredItems.size) {
+                            ReadingListRow(
+                                item = item,
+                                onOpenOffline = { onOpenItemOffline(item) },
+                                onToggleRead = { onToggleRead(item) },
+                                onDelete = { onDeleteItem(item.id) }
+                            )
+                        }
                     }
                 }
             }
@@ -249,20 +282,12 @@ private fun ReadingListRow(
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             )
         } else {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center
-            ) {
-                SiteAvatar(title = item.title, url = item.url, size = 36.dp)
-            }
+            SiteAvatar(title = item.title, url = item.url, size = 44.dp)
         }
 
         Spacer(modifier = Modifier.width(14.dp))
@@ -270,8 +295,8 @@ private fun ReadingListRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.title.ifBlank { item.url },
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (item.isRead) FontWeight.Normal else FontWeight.SemiBold,
+                fontSize = 15.sp,
+                fontWeight = if (item.isRead) FontWeight.Normal else FontWeight.Medium,
                 textDecoration = if (item.isRead) TextDecoration.LineThrough else TextDecoration.None,
                 color = if (item.isRead) {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -285,16 +310,18 @@ private fun ReadingListRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "${item.domain} • $dateFormatted",
-                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (item.articleText.isNotBlank()) {
                     Spacer(modifier = Modifier.width(6.dp))
+                    val mintPair = BansifyPastelPalette.Mint
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer
+                        color = mintPair.containerColor()
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -303,14 +330,14 @@ private fun ReadingListRow(
                             Icon(
                                 imageVector = Icons.Outlined.OfflinePin,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                tint = mintPair.contentColor(),
                                 modifier = Modifier.size(11.dp)
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
                                 text = stringResource(R.string.reading_list_offline_badge),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                color = mintPair.contentColor()
                             )
                         }
                     }

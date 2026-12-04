@@ -1,9 +1,12 @@
 package com.bansify.browser.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,24 +18,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,11 +38,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.TimeRange
+import com.bansify.browser.ui.components.BansifyPastelPalette
+import com.bansify.browser.ui.components.ExpressiveGroupedCard
+import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
+import com.bansify.browser.ui.components.expressiveCanvasColor
+import com.bansify.browser.ui.screens.settings.BansifyTokens
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +69,7 @@ fun DeleteBrowsingDataScreen(
 ) {
     BackHandler { onBack() }
 
+    val canvasBg = expressiveCanvasColor()
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Basic, 1 = Advanced
     var timeRange by remember { mutableStateOf(TimeRange.LAST_24_HOURS) }
     var timeMenuExpanded by remember { mutableStateOf(false) }
@@ -75,26 +81,11 @@ fun DeleteBrowsingDataScreen(
     var closeOpenTabs by remember { mutableStateOf(false) }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.delete_browsing_data)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        },
+        containerColor = canvasBg,
         bottomBar = {
             Surface(
                 tonalElevation = 2.dp,
-                color = MaterialTheme.colorScheme.surface,
+                color = canvasBg,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
@@ -116,124 +107,219 @@ fun DeleteBrowsingDataScreen(
                             )
                         },
                         enabled = clearHistory || clearCookies || clearCache || clearSiteData || closeOpenTabs,
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier.testTag("confirm_delete_browsing_data")
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("confirm_delete_browsing_data")
                     ) {
-                        Text(stringResource(R.string.delete_data_confirm_button))
+                        Text(
+                            text = stringResource(R.string.delete_data_confirm_button),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
             }
         }
     ) { innerPadding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .background(canvasBg)
+                .padding(innerPadding),
+            contentPadding = PaddingValues(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            TabRow(selectedTabIndex = selectedTab) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text(stringResource(R.string.tab_basic)) }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text(stringResource(R.string.tab_advanced)) }
+            item(key = "hero_header") {
+                ExpressivePastelHeroHeader(
+                    title = stringResource(R.string.delete_browsing_data),
+                    subtitle = stringResource(R.string.delete_data_cookies_summary),
+                    icon = Icons.Outlined.DeleteOutline,
+                    pastel = BansifyPastelPalette[5],
+                    onBack = onBack,
+                    badgeText = timeRangeLabel(timeRange),
+                    modifier = Modifier.padding(bottom = 12.dp)
                 )
             }
 
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                item {
-                    // Time Range Picker Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { timeMenuExpanded = true }
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.delete_data_time_range),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Box {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Basic / Advanced Expressive Pill Toggle
+            item(key = "mode_selector") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val tabs = listOf(
+                        0 to stringResource(R.string.tab_basic),
+                        1 to stringResource(R.string.tab_advanced)
+                    )
+                    tabs.forEach { (idx, label) ->
+                        val isSelected = selectedTab == idx
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                BansifyTokens.surfaceContainer()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .clickable { selectedTab = idx }
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Text(
-                                    text = timeRangeLabel(timeRange),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.ArrowDropDown,
-                                    contentDescription = stringResource(R.string.cd_select_time_range),
-                                    tint = MaterialTheme.colorScheme.primary
+                                    text = label,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        BansifyTokens.onSurfaceVariant()
+                                    }
                                 )
                             }
-                            DropdownMenu(
-                                expanded = timeMenuExpanded,
-                                onDismissRequest = { timeMenuExpanded = false }
-                            ) {
-                                TimeRange.entries.forEach { range ->
-                                    DropdownMenuItem(
-                                        text = { Text(timeRangeLabel(range)) },
-                                        onClick = {
-                                            timeRange = range
-                                            timeMenuExpanded = false
-                                        }
-                                    )
+                        }
+                    }
+                }
+            }
+
+            // Time Range Picker Card
+            item(key = "time_range_card") {
+                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    ExpressiveGroupedCard(index = 0, totalCount = 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { timeMenuExpanded = true }
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.delete_data_time_range),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = BansifyTokens.surfaceContainerHigh()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = timeRangeLabel(timeRange),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Default.ArrowDropDown,
+                                            contentDescription = stringResource(R.string.cd_select_time_range),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = timeMenuExpanded,
+                                    onDismissRequest = { timeMenuExpanded = false }
+                                ) {
+                                    TimeRange.entries.forEach { range ->
+                                        DropdownMenuItem(
+                                            text = { Text(timeRangeLabel(range)) },
+                                            onClick = {
+                                                timeRange = range
+                                                timeMenuExpanded = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
+            }
 
-                item {
-                    ClearDataCheckRow(
-                        title = stringResource(R.string.delete_data_browsing_history_title),
-                        summary = if (historyCount == 0) {
-                            stringResource(R.string.delete_data_no_items)
-                        } else {
-                            stringResource(R.string.delete_data_visited_items_fmt, historyCount)
-                        },
-                        checked = clearHistory,
-                        onCheckedChange = { clearHistory = it }
-                    )
-                    ClearDataCheckRow(
-                        title = stringResource(R.string.cookies_and_site_data),
-                        summary = stringResource(R.string.delete_data_cookies_summary),
-                        checked = clearCookies,
-                        onCheckedChange = { clearCookies = it }
-                    )
-                    ClearDataCheckRow(
-                        title = stringResource(R.string.delete_data_cached_images_title),
-                        summary = stringResource(R.string.delete_data_cached_images_summary),
-                        checked = clearCache,
-                        onCheckedChange = { clearCache = it }
-                    )
-                }
+            val totalRows = if (selectedTab == 1) 5 else 3
 
-                if (selectedTab == 1) {
-                    item {
+            item(key = "row_history") {
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    ExpressiveGroupedCard(index = 0, totalCount = totalRows) {
                         ClearDataCheckRow(
-                            title = stringResource(R.string.delete_data_web_storage_title),
-                            summary = stringResource(R.string.delete_data_web_storage_summary),
-                            checked = clearSiteData,
-                            onCheckedChange = { clearSiteData = it }
-                        )
-                        ClearDataCheckRow(
-                            title = stringResource(R.string.account_sync_open_tabs_title),
-                            summary = stringResource(R.string.delete_data_open_tabs_summary_fmt, openNormalTabCount),
-                            checked = closeOpenTabs,
-                            onCheckedChange = { closeOpenTabs = it }
+                            title = stringResource(R.string.delete_data_browsing_history_title),
+                            summary = if (historyCount == 0) {
+                                stringResource(R.string.delete_data_no_items)
+                            } else {
+                                stringResource(R.string.delete_data_visited_items_fmt, historyCount)
+                            },
+                            checked = clearHistory,
+                            onCheckedChange = { clearHistory = it }
                         )
                     }
                 }
+            }
 
-                item { Spacer(modifier = Modifier.height(24.dp)) }
+            item(key = "row_cookies") {
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    ExpressiveGroupedCard(index = 1, totalCount = totalRows) {
+                        ClearDataCheckRow(
+                            title = stringResource(R.string.cookies_and_site_data),
+                            summary = stringResource(R.string.delete_data_cookies_summary),
+                            checked = clearCookies,
+                            onCheckedChange = { clearCookies = it }
+                        )
+                    }
+                }
+            }
+
+            item(key = "row_cache") {
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    ExpressiveGroupedCard(index = 2, totalCount = totalRows) {
+                        ClearDataCheckRow(
+                            title = stringResource(R.string.delete_data_cached_images_title),
+                            summary = stringResource(R.string.delete_data_cached_images_summary),
+                            checked = clearCache,
+                            onCheckedChange = { clearCache = it }
+                        )
+                    }
+                }
+            }
+
+            if (selectedTab == 1) {
+                item(key = "row_site_data") {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        ExpressiveGroupedCard(index = 3, totalCount = totalRows) {
+                            ClearDataCheckRow(
+                                title = stringResource(R.string.delete_data_web_storage_title),
+                                summary = stringResource(R.string.delete_data_web_storage_summary),
+                                checked = clearSiteData,
+                                onCheckedChange = { clearSiteData = it }
+                            )
+                        }
+                    }
+                }
+
+                item(key = "row_open_tabs") {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        ExpressiveGroupedCard(index = 4, totalCount = totalRows) {
+                            ClearDataCheckRow(
+                                title = stringResource(R.string.account_sync_open_tabs_title),
+                                summary = stringResource(R.string.delete_data_open_tabs_summary_fmt, openNormalTabCount),
+                                checked = closeOpenTabs,
+                                onCheckedChange = { closeOpenTabs = it }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -274,12 +360,13 @@ private fun ClearDataCheckRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = summary,
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

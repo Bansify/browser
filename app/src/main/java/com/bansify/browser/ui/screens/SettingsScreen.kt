@@ -785,6 +785,7 @@ fun ExpressiveSettingsCardRow(
     subtitle: String? = null,
     testTag: String = "",
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    pastel: com.bansify.browser.ui.components.BansifyPastelPair = com.bansify.browser.ui.components.bansifyPastelPair(index),
     onClick: () -> Unit
 ) {
     ExpressiveGroupedCard(
@@ -797,37 +798,40 @@ fun ExpressiveSettingsCardRow(
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
                 .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
-                .padding(horizontal = 20.dp, vertical = 17.dp),
+                .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        .background(pastel.container),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(19.dp)
+                        tint = pastel.onContainer,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width(14.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

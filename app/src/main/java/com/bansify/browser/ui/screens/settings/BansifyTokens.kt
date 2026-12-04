@@ -1,8 +1,10 @@
 package com.bansify.browser.ui.screens.settings
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
 /**
  * Tokens from the Bansify Mobile Browser design system (bansify_design_system.md).
@@ -51,4 +53,16 @@ object BansifyTokens {
     val SectionGap = 24.dp
     val RowGap = 2.dp
     val Gutter = 12.dp
+
+    @Composable
+    fun surfaceContainer(): Color =
+        if (LocalIsDarkBrowserTheme.current) DarkContainer else LightContainer
+
+    @Composable
+    fun surfaceContainerHigh(): Color =
+        if (LocalIsDarkBrowserTheme.current) DarkContainerHigh else LightContainerHigh
+
+    @Composable
+    fun onSurfaceVariant(): Color =
+        if (LocalIsDarkBrowserTheme.current) DarkOnSurfaceVariant else LightOnSurfaceVariant
 }

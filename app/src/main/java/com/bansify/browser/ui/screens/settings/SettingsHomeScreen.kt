@@ -43,6 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +66,8 @@ private data class SettingsRow(
     val target: SettingsSubScreen,
     val icon: ImageVector,
     val badge: Color,
-    val onBadge: Color
+    val onBadge: Color,
+    val testTag: String = ""
 )
 
 private data class SettingsSection(
@@ -94,49 +96,59 @@ fun BansifySettingsHome(
 
     var query by remember { mutableStateOf("") }
 
-    val sections = remember(settings) {
+    val addressBarSub = if (settings.addressBarPosition == com.bansify.browser.data.AddressBarPosition.BOTTOM) "Bottom" else "Top"
+
+    val sections = remember(settings, addressBarSub, appVersion) {
         listOf(
             SettingsSection(
                 "Account",
                 listOf(
-                    SettingsRow("You and Bansify", "Sync bookmarks, tabs and passwords", SettingsSubScreen.BANSIFY_ACCOUNT, Icons.Outlined.Person, BansifyTokens.CardBlue, BansifyTokens.OnCardBlue),
-                    SettingsRow("Bansify services", "Mail, Drive, Store and more", SettingsSubScreen.BANSIFY_SERVICES, Icons.Outlined.Cloud, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan)
+                    SettingsRow("You and Bansify", "Sync bookmarks, tabs and passwords", SettingsSubScreen.BANSIFY_ACCOUNT, Icons.Outlined.Person, BansifyTokens.CardBlue, BansifyTokens.OnCardBlue, "settings_bansify_account"),
+                    SettingsRow("Bansify services", "Mail, Drive, Store and more", SettingsSubScreen.BANSIFY_SERVICES, Icons.Outlined.Cloud, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan, "settings_bansify_services")
                 )
             ),
             SettingsSection(
                 "Basics",
                 listOf(
-                    SettingsRow("Search engine", settings.searchEngine.displayName, SettingsSubScreen.SEARCH_ENGINE, Icons.Outlined.Search, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple),
-                    SettingsRow("Address bar", "Top", SettingsSubScreen.ADDRESS_BAR, Icons.Outlined.Link, BansifyTokens.CardMint, BansifyTokens.OnCardMint),
-                    SettingsRow("Homepage", "New tab page", SettingsSubScreen.HOMEPAGE, Icons.Outlined.Home, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach),
-                    SettingsRow("Default browser", "Set Bansify as your default", SettingsSubScreen.DEFAULT_BROWSER, Icons.Outlined.CheckCircle, BansifyTokens.CardRose, BansifyTokens.OnCardRose)
+                    SettingsRow("Search engine", settings.searchEngine.displayName, SettingsSubScreen.SEARCH_ENGINE, Icons.Outlined.Search, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_search_engine"),
+                    SettingsRow("Address bar", addressBarSub, SettingsSubScreen.ADDRESS_BAR, Icons.Outlined.Link, BansifyTokens.CardMint, BansifyTokens.OnCardMint, "settings_address_bar"),
+                    SettingsRow("Homepage", if (settings.homepageEnabled) "On" else "Off", SettingsSubScreen.HOMEPAGE, Icons.Outlined.Home, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_homepage"),
+                    SettingsRow("Tabs and groups", "Inactive tabs and external links", SettingsSubScreen.TABS, Icons.Outlined.Tune, BansifyTokens.CardBlue, BansifyTokens.OnCardBlue, "settings_tabs"),
+                    SettingsRow("Autofill and passwords", "Saved passwords, forms & addresses", SettingsSubScreen.AUTOFILL, Icons.Outlined.Shield, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_autofill"),
+                    SettingsRow("Default browser", "Set Bansify as your default", SettingsSubScreen.DEFAULT_BROWSER, Icons.Outlined.CheckCircle, BansifyTokens.CardRose, BansifyTokens.OnCardRose, "settings_default_browser")
                 )
             ),
             SettingsSection(
                 "Privacy & security",
                 listOf(
-                    SettingsRow("Privacy and security", "Cookies, data and safe browsing", SettingsSubScreen.PRIVACY_SECURITY, Icons.Outlined.Shield, BansifyTokens.CardBlue, BansifyTokens.OnCardBlue),
-                    SettingsRow("Safety check", "Review what needs attention", SettingsSubScreen.SAFETY_CHECK, Icons.Outlined.CheckCircle, BansifyTokens.CardMint, BansifyTokens.OnCardMint),
-                    SettingsRow("Blocking & permissions", "Ads, trackers and site access", SettingsSubScreen.BLOCKING_PERMISSIONS, Icons.Outlined.Block, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple),
-                    SettingsRow("Site settings", "Content and per-site rules", SettingsSubScreen.SITE_SETTINGS, Icons.Outlined.Tune, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan)
+                    SettingsRow("Privacy and security", "Cookies, data and safe browsing", SettingsSubScreen.PRIVACY_SECURITY, Icons.Outlined.Shield, BansifyTokens.CardBlue, BansifyTokens.OnCardBlue, "settings_privacy"),
+                    SettingsRow("Safety check", "Review what needs attention", SettingsSubScreen.SAFETY_CHECK, Icons.Outlined.CheckCircle, BansifyTokens.CardMint, BansifyTokens.OnCardMint, "settings_safety_check"),
+                    SettingsRow("Blocking & permissions", "Ads, trackers and site access", SettingsSubScreen.BLOCKING_PERMISSIONS, Icons.Outlined.Block, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_blocking_permissions"),
+                    SettingsRow("Site settings", "Content and per-site rules", SettingsSubScreen.SITE_SETTINGS, Icons.Outlined.Tune, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan, "settings_site_settings")
                 )
             ),
             SettingsSection(
                 "Appearance & content",
                 listOf(
-                    SettingsRow("Appearance", "Theme, accent and layout", SettingsSubScreen.APPEARANCE, Icons.Outlined.Palette, BansifyTokens.CardRose, BansifyTokens.OnCardRose),
-                    SettingsRow("Notifications", "Downloads and site alerts", SettingsSubScreen.NOTIFICATIONS, Icons.Outlined.Notifications, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach),
-                    SettingsRow("Accessibility", "Text size and zoom", SettingsSubScreen.ACCESSIBILITY, Icons.Outlined.Accessibility, BansifyTokens.CardMint, BansifyTokens.OnCardMint),
-                    SettingsRow("Languages", "English", SettingsSubScreen.LANGUAGES, Icons.Outlined.Language, BansifyTokens.CardBlue, BansifyTokens.OnCardBlue),
-                    SettingsRow("Downloads", "Where files are saved", SettingsSubScreen.DOWNLOADS_SETTINGS, Icons.Outlined.Download, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan)
+                    SettingsRow("Appearance", "Theme, accent and layout", SettingsSubScreen.APPEARANCE, Icons.Outlined.Palette, BansifyTokens.CardRose, BansifyTokens.OnCardRose, "settings_appearance"),
+                    SettingsRow("Notifications", "Downloads and site alerts", SettingsSubScreen.NOTIFICATIONS, Icons.Outlined.Notifications, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_notifications"),
+                    SettingsRow("Accessibility", "Text size and zoom", SettingsSubScreen.ACCESSIBILITY, Icons.Outlined.Accessibility, BansifyTokens.CardMint, BansifyTokens.OnCardMint, "settings_accessibility"),
+                    SettingsRow("Languages", settings.preferredLanguage, SettingsSubScreen.LANGUAGES, Icons.Outlined.Language, BansifyTokens.CardBlue, BansifyTokens.OnCardBlue, "settings_languages"),
+                    SettingsRow("Downloads", "Where files are saved", SettingsSubScreen.DOWNLOADS_SETTINGS, Icons.Outlined.Download, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan, "settings_downloads")
                 )
             ),
             SettingsSection(
                 "Advanced",
-                listOf(
-                    SettingsRow("Developer options", "Console, remote debugging, tools", SettingsSubScreen.DEVELOPER_OPTIONS, Icons.Outlined.Code, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple),
-                    SettingsRow("About Bansify", "Bansify Browser $appVersion", SettingsSubScreen.ABOUT, Icons.Outlined.Info, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach)
-                )
+                buildList {
+                    if (settings.developerModeUnlocked && settings.developerOptionsEnabled) {
+                        add(
+                            SettingsRow("Developer options", "Console, remote debugging, tools", SettingsSubScreen.DEVELOPER_OPTIONS, Icons.Outlined.Code, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_developer_options")
+                        )
+                    }
+                    add(
+                        SettingsRow("About Bansify", "Bansify Browser $appVersion", SettingsSubScreen.ABOUT, Icons.Outlined.Info, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_about")
+                    )
+                }
             )
         )
     }
@@ -173,7 +185,10 @@ fun BansifySettingsHome(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.testTag("settings_back")
+                ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = onSurface)
                 }
                 Spacer(modifier = Modifier.width(4.dp))
@@ -214,7 +229,9 @@ fun BansifySettingsHome(
                     focusedTextColor = onSurface,
                     unfocusedTextColor = onSurface
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_search_input")
             )
         }
 
@@ -281,6 +298,13 @@ private fun SettingsRowCard(
             .fillMaxWidth()
             .background(container, BansifyTokens.CardShape)
             .clickable(onClick = onClick)
+            .then(
+                if (row.testTag.isNotEmpty()) {
+                    Modifier.testTag(row.testTag)
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)

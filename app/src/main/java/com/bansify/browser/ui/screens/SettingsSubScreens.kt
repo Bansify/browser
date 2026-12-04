@@ -12,6 +12,7 @@ import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,22 +25,49 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Cookie
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.Tab
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material.icons.outlined.ViewDay
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -59,10 +87,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,12 +97,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.BuildConfig
@@ -92,12 +127,25 @@ import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.ThemeMode
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.ToolbarShortcut
+import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
-import com.bansify.browser.ui.components.expressiveCanvasColor
+import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
+import com.bansify.browser.ui.components.ExpressivePastelIconBadge
+import com.bansify.browser.ui.components.ExpressiveTopHeader
+import com.bansify.browser.ui.components.bansifyPastelPair
+import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.SecureGreen
 import com.bansify.browser.ui.theme.SecureGreenDark
 import kotlin.math.roundToInt
+
+private data class SubScreenHeroSpec(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val pastel: BansifyPastelPair,
+    val badgeText: String? = null
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,73 +179,220 @@ fun SettingsSubScreenContent(
     onDeleteAllCredentials: () -> Unit = {},
     onApplicationVersionClick: () -> Unit = {}
 ) {
-    val canvasBg = expressiveCanvasColor()
     val context = LocalContext.current
-
-    val subScreenTitle = when (subScreen) {
-        SettingsSubScreen.MAIN -> stringResource(R.string.settings)
-        SettingsSubScreen.BANSIFY_ACCOUNT -> stringResource(R.string.account_sync_title)
-        SettingsSubScreen.BANSIFY_SERVICES -> stringResource(R.string.bansify_services_title)
-        SettingsSubScreen.SEARCH_ENGINE -> stringResource(R.string.search_engine_title)
-        SettingsSubScreen.ADDRESS_BAR -> stringResource(R.string.address_bar_title)
-        SettingsSubScreen.PRIVACY_SECURITY -> stringResource(R.string.privacy_security_title)
-        SettingsSubScreen.BLOCKING_PERMISSIONS -> stringResource(R.string.blocking_permissions_title)
-        SettingsSubScreen.SAFE_BROWSING -> stringResource(R.string.safe_browsing_title)
-        SettingsSubScreen.THIRD_PARTY_COOKIES -> stringResource(R.string.third_party_cookies_title)
-        SettingsSubScreen.SAFETY_CHECK -> stringResource(R.string.safety_check_title)
-        SettingsSubScreen.DEFAULT_BROWSER -> stringResource(R.string.default_browser_title)
-        SettingsSubScreen.AUTOFILL -> stringResource(R.string.autofill_passwords_title)
-        SettingsSubScreen.APPEARANCE -> stringResource(R.string.appearance_title)
-        SettingsSubScreen.THEME -> stringResource(R.string.theme_title)
-        SettingsSubScreen.TOOLBAR_SHORTCUT -> stringResource(R.string.toolbar_shortcut_title)
-        SettingsSubScreen.HOMEPAGE -> stringResource(R.string.homepage_title)
-        SettingsSubScreen.TABS -> stringResource(R.string.tabs_and_groups_title)
-        SettingsSubScreen.NOTIFICATIONS -> stringResource(R.string.notifications_title)
-        SettingsSubScreen.SITE_SETTINGS -> stringResource(R.string.site_settings_title)
-        SettingsSubScreen.LANGUAGES -> stringResource(R.string.languages_title)
-        SettingsSubScreen.ACCESSIBILITY -> stringResource(R.string.accessibility_title)
-        SettingsSubScreen.DOWNLOADS_SETTINGS -> stringResource(R.string.downloads)
-        SettingsSubScreen.ABOUT -> stringResource(R.string.about_bansify_title)
-        SettingsSubScreen.DEVELOPER_OPTIONS,
-        SettingsSubScreen.DEV_REMOTE_DEBUGGING,
-        SettingsSubScreen.DEV_JS_CONSOLE,
-        SettingsSubScreen.DEV_PAGE_SOURCE,
-        SettingsSubScreen.DEV_DEVICE_WEBVIEW_INFO,
-        SettingsSubScreen.DEV_USER_AGENT,
-        SettingsSubScreen.DEV_SITE_DATA,
-        SettingsSubScreen.DEV_ERROR_LOG -> stringResource(R.string.dev_options_title)
-    }
-
-    val tokens = com.bansify.browser.ui.screens.settings.BansifyTokens
+    val tokens = BansifyTokens
     val isDarkTokens = LocalIsDarkBrowserTheme.current
     val pageCanvas = if (isDarkTokens) tokens.DarkBackground else tokens.LightBackground
-    val pageOnSurface = if (isDarkTokens) tokens.DarkOnSurface else tokens.LightOnSurface
+
+    val siteSettingsAllowedCount = remember(settings) {
+        listOf(
+            settings.javascriptEnabled,
+            settings.cookiesEnabled,
+            settings.popupsAllowed,
+            settings.loadImagesEnabled,
+            settings.defaultDesktopSite,
+            settings.mediaAutoplayEnabled
+        ).count { it }
+    }
+    val siteSettingsBlockedCount = 6 - siteSettingsAllowedCount
+
+    val heroSpec: SubScreenHeroSpec? = when (subScreen) {
+        SettingsSubScreen.ABOUT -> null
+        SettingsSubScreen.SITE_SETTINGS -> SubScreenHeroSpec(
+            title = stringResource(R.string.site_settings_title),
+            subtitle = "Manage default permissions and content behavior for all websites",
+            icon = Icons.Outlined.Tune,
+            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
+            badgeText = "$siteSettingsAllowedCount allowed • $siteSettingsBlockedCount blocked"
+        )
+        SettingsSubScreen.APPEARANCE -> SubScreenHeroSpec(
+            title = stringResource(R.string.appearance_title),
+            subtitle = "Theme, accent colors, font & toolbar",
+            icon = Icons.Outlined.Palette,
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+            badgeText = "${themeModeLabel(settings.themeMode)} • Indigo"
+        )
+        SettingsSubScreen.THEME -> SubScreenHeroSpec(
+            title = stringResource(R.string.theme_title),
+            subtitle = "Choose light, dark, or system default appearance",
+            icon = Icons.Outlined.Palette,
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+            badgeText = themeModeLabel(settings.themeMode)
+        )
+        SettingsSubScreen.TOOLBAR_SHORTCUT -> SubScreenHeroSpec(
+            title = stringResource(R.string.toolbar_shortcut_title),
+            subtitle = "Quick action button shown next to the address bar",
+            icon = Icons.Outlined.ViewDay,
+            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
+            badgeText = toolbarShortcutLabel(settings.toolbarShortcut)
+        )
+        SettingsSubScreen.SEARCH_ENGINE -> SubScreenHeroSpec(
+            title = stringResource(R.string.search_engine_title),
+            subtitle = "Choose your default address bar search provider",
+            icon = Icons.Outlined.Search,
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+            badgeText = settings.searchEngine.displayName
+        )
+        SettingsSubScreen.ADDRESS_BAR -> SubScreenHeroSpec(
+            title = stringResource(R.string.address_bar_title),
+            subtitle = "Place the toolbar at the top or bottom of your screen",
+            icon = Icons.Outlined.ViewDay,
+            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
+            badgeText = if (settings.addressBarPosition == AddressBarPosition.BOTTOM) "Bottom" else "Top"
+        )
+        SettingsSubScreen.PRIVACY_SECURITY -> SubScreenHeroSpec(
+            title = stringResource(R.string.privacy_security_title),
+            subtitle = "Cookies, HTTPS-First, and safe browsing protection",
+            icon = Icons.Outlined.Shield,
+            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
+            badgeText = safeBrowsingLevelLabel(settings.safeBrowsingLevel)
+        )
+        SettingsSubScreen.SAFE_BROWSING -> SubScreenHeroSpec(
+            title = stringResource(R.string.safe_browsing_title),
+            subtitle = "Protection against dangerous sites and downloads",
+            icon = Icons.Outlined.Shield,
+            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue)
+        )
+        SettingsSubScreen.THIRD_PARTY_COOKIES -> SubScreenHeroSpec(
+            title = stringResource(R.string.third_party_cookies_title),
+            subtitle = "Control cross-site tracking cookies while browsing",
+            icon = Icons.Outlined.Cookie,
+            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach)
+        )
+        SettingsSubScreen.BLOCKING_PERMISSIONS -> SubScreenHeroSpec(
+            title = stringResource(R.string.blocking_permissions_title),
+            subtitle = "Ad & tracker shield and per-site hardware access",
+            icon = Icons.Outlined.Block,
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+            badgeText = "$adBlockedCount blocked"
+        )
+        SettingsSubScreen.SAFETY_CHECK -> SubScreenHeroSpec(
+            title = stringResource(R.string.safety_check_title),
+            subtitle = "Verify your browser security and privacy configuration",
+            icon = Icons.Outlined.CheckCircle,
+            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
+            badgeText = "Protected"
+        )
+        SettingsSubScreen.DEFAULT_BROWSER -> SubScreenHeroSpec(
+            title = stringResource(R.string.default_browser_title),
+            subtitle = "Open web links from all your apps in Bansify",
+            icon = Icons.Outlined.Home,
+            pastel = BansifyPastelPair(tokens.CardRose, tokens.OnCardRose)
+        )
+        SettingsSubScreen.AUTOFILL -> SubScreenHeroSpec(
+            title = stringResource(R.string.autofill_passwords_title),
+            subtitle = "Encrypted password manager, forms, and addresses",
+            icon = Icons.Outlined.Key,
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+            badgeText = "${credentials.size} saved"
+        )
+        SettingsSubScreen.HOMEPAGE -> SubScreenHeroSpec(
+            title = stringResource(R.string.homepage_title),
+            subtitle = "Configure your Home button and New Tab feed cards",
+            icon = Icons.Outlined.Home,
+            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
+            badgeText = stringResource(if (settings.homepageEnabled) R.string.state_on else R.string.state_off)
+        )
+        SettingsSubScreen.TABS -> SubScreenHeroSpec(
+            title = stringResource(R.string.tabs_and_groups_title),
+            subtitle = "External link handling and inactive tab auto-close",
+            icon = Icons.Outlined.Tab,
+            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue)
+        )
+        SettingsSubScreen.NOTIFICATIONS -> SubScreenHeroSpec(
+            title = stringResource(R.string.notifications_title),
+            subtitle = "Control site alerts and download completion banners",
+            icon = Icons.Outlined.Notifications,
+            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach)
+        )
+        SettingsSubScreen.LANGUAGES -> SubScreenHeroSpec(
+            title = stringResource(R.string.languages_title),
+            subtitle = "Preferred web content language and page translation",
+            icon = Icons.Outlined.Language,
+            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
+            badgeText = settings.preferredLanguage.substringBefore(" ")
+        )
+        SettingsSubScreen.ACCESSIBILITY -> SubScreenHeroSpec(
+            title = stringResource(R.string.accessibility_title),
+            subtitle = "Text scaling, pinch-to-zoom, and simplified reader view",
+            icon = Icons.Outlined.Accessibility,
+            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
+            badgeText = "${settings.textZoomPercent}%"
+        )
+        SettingsSubScreen.DOWNLOADS_SETTINGS -> SubScreenHeroSpec(
+            title = stringResource(R.string.downloads),
+            subtitle = "Download folder location and save prompts",
+            icon = Icons.Outlined.Download,
+            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan)
+        )
+        else -> null
+    }
+
+    val webViewPkg = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WebView.getCurrentWebViewPackage()
+        } else {
+            null
+        }
+    }
+    val defaultWebViewLabel = stringResource(R.string.about_default_webview)
+    val webViewEngineDisplay = webViewPkg?.let { "${it.packageName} (${it.versionName})" } ?: defaultWebViewLabel
 
     Scaffold(
         containerColor = pageCanvas,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(pageCanvas)
-                    .statusBarsPadding()
-                    .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_back),
-                        tint = pageOnSurface
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = subScreenTitle,
-                    color = pageOnSurface,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = (-0.15).sp
+            if (subScreen == SettingsSubScreen.ABOUT) {
+                ExpressiveTopHeader(
+                    title = stringResource(R.string.about_bansify_title),
+                    onBack = onBack,
+                    actions = {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    val summary = buildString {
+                                        appendLine("Bansify Browser ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                                        appendLine("Package: ${BuildConfig.APPLICATION_ID}")
+                                        appendLine("WebView: $webViewEngineDisplay")
+                                        appendLine("OS: Android ${Build.VERSION.RELEASE}; ${Build.MODEL}")
+                                    }
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("About Bansify", summary))
+                                    Toast.makeText(context, "Build info copied", Toast.LENGTH_SHORT).show()
+                                }
+                                .testTag("about_copy_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ContentCopy,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Copy",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                )
+            } else if (heroSpec != null) {
+                ExpressivePastelHeroHeader(
+                    title = heroSpec.title,
+                    subtitle = heroSpec.subtitle,
+                    icon = heroSpec.icon,
+                    pastel = heroSpec.pastel,
+                    badgeText = heroSpec.badgeText,
+                    onBack = onBack
                 )
             }
         }
@@ -208,7 +403,7 @@ fun SettingsSubScreenContent(
                 .background(pageCanvas)
                 .padding(innerPadding)
                 .navigationBarsPadding(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             when (subScreen) {
@@ -483,6 +678,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.autofill_save_forms_title),
                             subtitle = stringResource(R.string.autofill_save_forms_subtitle),
                             checked = settings.saveFormDataEnabled,
+                            icon = Icons.Outlined.Edit,
+                            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(saveFormDataEnabled = v) } }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -492,6 +689,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.autofill_addresses_title),
                             subtitle = stringResource(R.string.autofill_addresses_subtitle),
                             checked = settings.autofillAddressesEnabled,
+                            icon = Icons.Outlined.Home,
+                            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(autofillAddressesEnabled = v) } }
                         )
                     }
@@ -508,18 +707,260 @@ fun SettingsSubScreenContent(
 
                 SettingsSubScreen.APPEARANCE -> {
                     item {
+                        var selectedAccentIndex by remember { mutableIntStateOf(0) }
                         val isDynamicColorSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+                        // 1. Theme mode 3-column pill cards (Light, Dark, System)
+                        ExpressiveSettingsSectionTitle("Theme mode")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val modeCards = listOf(
+                                Triple(ThemeMode.LIGHT, stringResource(R.string.theme_light), Icons.Outlined.LightMode),
+                                Triple(ThemeMode.DARK, stringResource(R.string.theme_dark), Icons.Outlined.DarkMode),
+                                Triple(ThemeMode.SYSTEM, "System", Icons.Outlined.BrightnessAuto)
+                            )
+                            modeCards.forEach { (mode, label, modeIcon) ->
+                                val isSelected = settings.themeMode == mode
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainer
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .then(
+                                            if (isSelected) {
+                                                Modifier.border(
+                                                    2.dp,
+                                                    MaterialTheme.colorScheme.primary,
+                                                    RoundedCornerShape(20.dp)
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clickable { onUpdateSettings { it.copy(themeMode = mode) } }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = modeIcon,
+                                            contentDescription = null,
+                                            tint = if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Text(
+                                            text = label,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        // 2. Accent palette 2x2 Bento Grid
+                        ExpressiveSettingsSectionTitle("Accent palette")
+                        val accentCards = listOf(
+                            Triple("Indigo", "#4B46C8", BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple)),
+                            Triple("Lavender", "#6B3FA0", BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue)),
+                            Triple("Mint", "#115C2D", BansifyPastelPair(tokens.CardMint, tokens.OnCardMint)),
+                            Triple("Rose", "#8E2457", BansifyPastelPair(tokens.CardRose, tokens.OnCardRose))
+                        )
+                        val swatchColors = listOf(
+                            Color(0xFF4B46C8),
+                            Color(0xFF6B3FA0),
+                            Color(0xFF115C2D),
+                            Color(0xFF8E2457)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (rowIdx in 0..1) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    for (colIdx in 0..1) {
+                                        val idx = rowIdx * 2 + colIdx
+                                        val (name, hexLabel, pastelPair) = accentCards[idx]
+                                        val isChosen = selectedAccentIndex == idx
+                                        Surface(
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = pastelPair.container,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .then(
+                                                    if (isChosen) {
+                                                        Modifier.border(
+                                                            2.dp,
+                                                            MaterialTheme.colorScheme.primary,
+                                                            RoundedCornerShape(18.dp)
+                                                        )
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
+                                                .clickable { selectedAccentIndex = idx }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(28.dp)
+                                                        .clip(CircleShape)
+                                                        .background(swatchColors[idx]),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (isChosen) {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.Check,
+                                                            contentDescription = null,
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Column {
+                                                    Text(
+                                                        text = name,
+                                                        fontSize = 13.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = pastelPair.onContainer
+                                                    )
+                                                    Text(
+                                                        text = if (isChosen) "Active" else hexLabel,
+                                                        fontSize = 11.sp,
+                                                        color = pastelPair.onContainer.copy(alpha = 0.78f)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        // 3. Layout & typography grouped rows
+                        ExpressiveSettingsSectionTitle("Layout & typography")
+
+                        // Row 0: Theme sub-screen row (keeps compatibility with tests & sub-navigation)
                         ExpressiveSettingsCardRow(
                             index = 0,
-                            totalCount = 4,
+                            totalCount = 6,
                             title = stringResource(R.string.theme_title),
                             subtitle = themeModeLabel(settings.themeMode),
+                            icon = Icons.Outlined.Palette,
+                            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
                             onClick = { onNavigateSubScreen(SettingsSubScreen.THEME) }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
+
+                        // Row 1: Inline Address Bar Top / Bottom Toggle + sub-screen navigation
+                        ExpressiveGroupedCard(index = 1, totalCount = 6) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onNavigateSubScreen(SettingsSubScreen.ADDRESS_BAR) }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ExpressivePastelIconBadge(
+                                    icon = Icons.Outlined.ViewDay,
+                                    pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue)
+                                )
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.address_bar_title),
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Toolbar placement",
+                                        fontSize = 12.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        val isTop = settings.addressBarPosition == AddressBarPosition.TOP
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(
+                                                    if (isTop) MaterialTheme.colorScheme.primary else Color.Transparent
+                                                )
+                                                .clickable {
+                                                    onUpdateSettings { it.copy(addressBarPosition = AddressBarPosition.TOP) }
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.address_bar_top),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isTop) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(
+                                                    if (!isTop) MaterialTheme.colorScheme.primary else Color.Transparent
+                                                )
+                                                .clickable {
+                                                    onUpdateSettings { it.copy(addressBarPosition = AddressBarPosition.BOTTOM) }
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.address_bar_bottom),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (!isTop) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        // Row 2: Dynamic color (Material You) switch
                         ExpressiveSwitchCard(
-                            index = 1,
-                            totalCount = 4,
+                            index = 2,
+                            totalCount = 6,
                             title = stringResource(R.string.appearance_dynamic_color_title),
                             subtitle = stringResource(
                                 if (isDynamicColorSupported) {
@@ -530,6 +971,8 @@ fun SettingsSubScreenContent(
                             ),
                             checked = isDynamicColorSupported && settings.useDynamicColor,
                             enabled = isDynamicColorSupported,
+                            icon = Icons.Outlined.Palette,
+                            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
                             testTag = "settings_dynamic_color_switch",
                             onCheckedChange = { v ->
                                 if (isDynamicColorSupported) {
@@ -538,21 +981,41 @@ fun SettingsSubScreenContent(
                             }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
+
+                        // Row 3: Toolbar shortcut
                         ExpressiveSettingsCardRow(
-                            index = 2,
-                            totalCount = 4,
+                            index = 3,
+                            totalCount = 6,
                             title = stringResource(R.string.toolbar_shortcut_title),
                             subtitle = toolbarShortcutLabel(settings.toolbarShortcut),
+                            icon = Icons.Outlined.OpenInNew,
+                            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
                             onClick = { onNavigateSubScreen(SettingsSubScreen.TOOLBAR_SHORTCUT) }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
+
+                        // Row 4: Show recent cards on New Tab
                         ExpressiveSwitchCard(
-                            index = 3,
-                            totalCount = 4,
+                            index = 4,
+                            totalCount = 6,
                             title = stringResource(R.string.appearance_show_recent_cards_title),
                             subtitle = stringResource(R.string.appearance_show_recent_cards_subtitle),
                             checked = settings.showRecentCardsOnNtp,
+                            icon = Icons.Outlined.Home,
+                            pastel = BansifyPastelPair(tokens.CardRose, tokens.OnCardRose),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(showRecentCardsOnNtp = v) } }
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        // Row 5: Font size & scaling link to Accessibility
+                        ExpressiveSettingsCardRow(
+                            index = 5,
+                            totalCount = 6,
+                            title = "Font size",
+                            subtitle = "Page text scaling (${settings.textZoomPercent}%)",
+                            icon = Icons.Outlined.FormatSize,
+                            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
+                            onClick = { onNavigateSubScreen(SettingsSubScreen.ACCESSIBILITY) }
                         )
                     }
                 }
@@ -608,6 +1071,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.state_on),
                             subtitle = stringResource(R.string.homepage_show_button_subtitle),
                             checked = settings.homepageEnabled,
+                            icon = Icons.Outlined.Home,
+                            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
                             onCheckedChange = { enabled ->
                                 onUpdateSettings { it.copy(homepageEnabled = enabled) }
                             }
@@ -658,6 +1123,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.feed_section_recently_visited),
                             subtitle = stringResource(R.string.homepage_feed_recently_visited_subtitle),
                             checked = settings.showFeedRecentlyVisited,
+                            icon = Icons.Outlined.Language,
+                            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
                             testTag = "settings_feed_recently_visited_switch",
                             onCheckedChange = { v ->
                                 onUpdateSettings { it.copy(showFeedRecentlyVisited = v) }
@@ -670,6 +1137,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.bookmarks),
                             subtitle = stringResource(R.string.homepage_feed_bookmarks_subtitle),
                             checked = settings.showFeedBookmarks,
+                            icon = Icons.Outlined.CheckCircle,
+                            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
                             testTag = "settings_feed_bookmarks_switch",
                             onCheckedChange = { v ->
                                 onUpdateSettings { it.copy(showFeedBookmarks = v) }
@@ -682,6 +1151,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.downloads),
                             subtitle = stringResource(R.string.homepage_feed_downloads_subtitle),
                             checked = settings.showFeedDownloads,
+                            icon = Icons.Outlined.Download,
+                            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
                             testTag = "settings_feed_downloads_switch",
                             onCheckedChange = { v ->
                                 onUpdateSettings { it.copy(showFeedDownloads = v) }
@@ -694,6 +1165,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.reading_list_title),
                             subtitle = stringResource(R.string.homepage_feed_reading_list_subtitle),
                             checked = settings.showFeedReadingList,
+                            icon = Icons.Outlined.Info,
+                            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
                             testTag = "settings_feed_reading_list_switch",
                             onCheckedChange = { v ->
                                 onUpdateSettings { it.copy(showFeedReadingList = v) }
@@ -711,6 +1184,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.tabs_external_links_title),
                             subtitle = stringResource(R.string.tabs_external_links_subtitle),
                             checked = settings.openExternalLinksInNewTab,
+                            icon = Icons.Outlined.OpenInNew,
+                            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
                             onCheckedChange = { v ->
                                 onUpdateSettings { it.copy(openExternalLinksInNewTab = v) }
                             }
@@ -745,6 +1220,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.notifications_show_title),
                             subtitle = stringResource(R.string.notifications_show_subtitle),
                             checked = settings.notificationsEnabled,
+                            icon = Icons.Outlined.Notifications,
+                            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(notificationsEnabled = v) } }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -754,6 +1231,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.notifications_downloads_title),
                             subtitle = stringResource(R.string.notifications_downloads_subtitle),
                             checked = settings.downloadNotificationsEnabled,
+                            icon = Icons.Outlined.Download,
+                            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(downloadNotificationsEnabled = v) } }
                         )
                     }
@@ -794,6 +1273,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.languages_offer_translate_title),
                             subtitle = stringResource(R.string.languages_offer_translate_subtitle),
                             checked = settings.offerTranslatePages,
+                            icon = Icons.Outlined.Language,
+                            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(offerTranslatePages = v) } }
                         )
                     }
@@ -812,6 +1293,8 @@ fun SettingsSubScreenContent(
                                 stringResource(R.string.blocking_ads_off_subtitle)
                             },
                             checked = settings.adBlockEnabled,
+                            icon = Icons.Outlined.Block,
+                            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(adBlockEnabled = v) } }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -827,8 +1310,11 @@ fun SettingsSubScreenContent(
                                 }
                             ),
                             checked = settings.sitePermissionPromptsEnabled,
+                            icon = Icons.Outlined.Shield,
+                            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(sitePermissionPromptsEnabled = v) } }
                         )
+
                         if (adBlockedCount > 0) {
                             TextButton(onClick = onResetAdBlockCount) {
                                 Text(stringResource(R.string.blocking_reset_counter))
@@ -934,6 +1420,8 @@ fun SettingsSubScreenContent(
                             totalCount = 6,
                             title = stringResource(R.string.delete_browsing_data),
                             subtitle = stringResource(R.string.privacy_delete_browsing_data_subtitle),
+                            icon = Icons.Outlined.DeleteOutline,
+                            pastel = BansifyPastelPair(tokens.CardRose, tokens.OnCardRose),
                             onClick = onOpenDeleteBrowsingData
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -942,6 +1430,8 @@ fun SettingsSubScreenContent(
                             totalCount = 6,
                             title = stringResource(R.string.safe_browsing_title),
                             subtitle = safeBrowsingLevelLabel(settings.safeBrowsingLevel),
+                            icon = Icons.Outlined.Shield,
+                            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
                             onClick = { onNavigateSubScreen(SettingsSubScreen.SAFE_BROWSING) }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -951,6 +1441,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.privacy_always_secure_connections),
                             subtitle = stringResource(R.string.privacy_always_secure_connections_subtitle),
                             checked = settings.httpsFirstEnabled,
+                            icon = Icons.Outlined.Lock,
+                            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(httpsFirstEnabled = v) } }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -960,6 +1452,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.privacy_do_not_track_title),
                             subtitle = stringResource(R.string.privacy_do_not_track_subtitle),
                             checked = settings.doNotTrackEnabled,
+                            icon = Icons.Outlined.VisibilityOff,
+                            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(doNotTrackEnabled = v) } }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -968,6 +1462,8 @@ fun SettingsSubScreenContent(
                             totalCount = 6,
                             title = stringResource(R.string.third_party_cookies_title),
                             subtitle = thirdPartyCookiePolicyLabel(settings.thirdPartyCookiePolicy),
+                            icon = Icons.Outlined.Cookie,
+                            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
                             onClick = { onNavigateSubScreen(SettingsSubScreen.THIRD_PARTY_COOKIES) }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -977,6 +1473,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.privacy_lock_incognito_title),
                             subtitle = stringResource(R.string.privacy_lock_incognito_subtitle),
                             checked = settings.lockIncognitoOnLeave,
+                            icon = Icons.Outlined.Key,
+                            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(lockIncognitoOnLeave = v) } }
                         )
                     }
@@ -1027,6 +1525,8 @@ fun SettingsSubScreenContent(
                                 }
                             ),
                             checked = settings.javascriptEnabled,
+                            icon = Icons.Outlined.Code,
+                            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(javascriptEnabled = v) } }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -1042,6 +1542,8 @@ fun SettingsSubScreenContent(
                                 }
                             ),
                             checked = settings.cookiesEnabled,
+                            icon = Icons.Outlined.Cookie,
+                            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(cookiesEnabled = v) } }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -1057,6 +1559,8 @@ fun SettingsSubScreenContent(
                                 }
                             ),
                             checked = settings.popupsAllowed,
+                            icon = Icons.Outlined.OpenInNew,
+                            pastel = BansifyPastelPair(tokens.CardRose, tokens.OnCardRose),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(popupsAllowed = v) } }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -1072,6 +1576,8 @@ fun SettingsSubScreenContent(
                                 }
                             ),
                             checked = settings.loadImagesEnabled,
+                            icon = Icons.Outlined.Image,
+                            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(loadImagesEnabled = v) } }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -1087,6 +1593,8 @@ fun SettingsSubScreenContent(
                                 }
                             ),
                             checked = settings.defaultDesktopSite,
+                            icon = Icons.Outlined.DesktopWindows,
+                            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(defaultDesktopSite = v) } }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -1102,6 +1610,8 @@ fun SettingsSubScreenContent(
                                 }
                             ),
                             checked = settings.mediaAutoplayEnabled,
+                            icon = Icons.Outlined.PlayCircle,
+                            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(mediaAutoplayEnabled = v) } }
                         )
                     }
@@ -1153,6 +1663,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.accessibility_force_zoom_title),
                             subtitle = stringResource(R.string.accessibility_force_zoom_subtitle),
                             checked = settings.forceEnableZoom,
+                            icon = Icons.Outlined.FormatSize,
+                            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(forceEnableZoom = v) } }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -1162,6 +1674,8 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.accessibility_simplified_view_title),
                             subtitle = stringResource(R.string.accessibility_simplified_view_subtitle),
                             checked = settings.simplifiedViewEnabled,
+                            icon = Icons.Outlined.Accessibility,
+                            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(simplifiedViewEnabled = v) } }
                         )
                     }
@@ -1174,6 +1688,8 @@ fun SettingsSubScreenContent(
                             totalCount = 2,
                             title = stringResource(R.string.downloads_location_title),
                             subtitle = stringResource(R.string.downloads_location_path),
+                            icon = Icons.Outlined.Download,
+                            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
                             onClick = {}
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -1183,13 +1699,74 @@ fun SettingsSubScreenContent(
                             title = stringResource(R.string.downloads_ask_where_title),
                             subtitle = stringResource(R.string.downloads_ask_where_subtitle),
                             checked = settings.askWhereToSaveDownloads,
+                            icon = Icons.Outlined.CheckCircle,
+                            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
                             onCheckedChange = { v -> onUpdateSettings { it.copy(askWhereToSaveDownloads = v) } }
                         )
                     }
                 }
 
                 SettingsSubScreen.ABOUT -> {
-                    item {
+                    // 1. Orion-style Hero Identity Card (CardBlue to CardPurple gradient)
+                    item(key = "about_hero_identity_card") {
+                        AboutBansifyHeroIdentityCard()
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+
+                    // 2. 2x2 Pastel Bento Stat Grid
+                    item(key = "about_bento_stats_grid") {
+                        val shortWebViewVer = remember(webViewPkg) {
+                            webViewPkg?.versionName?.substringBefore(' ')?.take(14) ?: "System"
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AboutPastelStatCard(
+                                    icon = Icons.Outlined.Verified,
+                                    badge = "BUILD ${BuildConfig.VERSION_CODE}",
+                                    value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                    label = "App version",
+                                    pastel = BansifyPastelPair(tokens.CardRose, tokens.OnCardRose),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AboutPastelStatCard(
+                                    icon = Icons.Outlined.Language,
+                                    badge = "ENGINE",
+                                    value = shortWebViewVer,
+                                    label = "Android System WebView",
+                                    pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AboutPastelStatCard(
+                                    icon = Icons.Outlined.Smartphone,
+                                    badge = "DEVICE",
+                                    value = "Android ${Build.VERSION.RELEASE}",
+                                    label = Build.MODEL,
+                                    pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AboutPastelStatCard(
+                                    icon = Icons.Outlined.CloudDone,
+                                    badge = "LOCAL + CLOUD",
+                                    value = "Room + Sync",
+                                    label = "Encrypted SQLite",
+                                    pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    // 3. Bansify Update Card
+                    item(key = "about_update_card") {
                         com.bansify.browser.ui.screens.settings.BansifyUpdateCard(
                             state = updateState,
                             autoCheck = autoCheckUpdates,
@@ -1201,45 +1778,96 @@ fun SettingsSubScreenContent(
                             onSetAutoCheck = onSetAutoCheckUpdates,
                             onSetShowPopup = onSetShowUpdatePopup
                         )
-                        androidx.compose.foundation.layout.Spacer(
-                            modifier = androidx.compose.ui.Modifier.height(12.dp)
-                        )
+                        Spacer(modifier = Modifier.height(14.dp))
                     }
-                    item {
-                        val webViewPkg = remember {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                WebView.getCurrentWebViewPackage()
-                            } else {
-                                null
-                            }
-                        }
-                        val defaultWebViewLabel = stringResource(R.string.about_default_webview)
+
+                    // 4. Build & environment grouped list (Row 0 unlocks Developer Mode on 7 taps)
+                    item(key = "about_build_env_list") {
+                        ExpressiveSettingsSectionTitle("Build & environment")
                         val realVersionValue = remember {
                             "Bansify Browser ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
                         }
                         val aboutItems = listOf(
-                            stringResource(R.string.about_app_version_label) to realVersionValue,
-                            stringResource(R.string.about_package_name_label) to BuildConfig.APPLICATION_ID,
-                            stringResource(R.string.about_webview_engine_label) to (webViewPkg?.let { "${it.packageName} (${it.versionName})" }
-                                ?: defaultWebViewLabel),
-                            stringResource(R.string.about_os_label) to "Android ${Build.VERSION.RELEASE}; ${Build.MODEL}",
-                            stringResource(R.string.about_account_storage_label) to stringResource(R.string.about_account_storage_value)
+                            Triple(
+                                stringResource(R.string.about_app_version_label),
+                                realVersionValue,
+                                false
+                            ),
+                            Triple(
+                                stringResource(R.string.about_package_name_label),
+                                BuildConfig.APPLICATION_ID,
+                                true
+                            ),
+                            Triple(
+                                stringResource(R.string.about_webview_engine_label),
+                                webViewEngineDisplay,
+                                true
+                            ),
+                            Triple(
+                                stringResource(R.string.about_os_label),
+                                "Android ${Build.VERSION.RELEASE}; ${Build.MODEL}",
+                                false
+                            ),
+                            Triple(
+                                stringResource(R.string.about_account_storage_label),
+                                stringResource(R.string.about_account_storage_value),
+                                false
+                            )
                         )
-                        aboutItems.forEachIndexed { idx, (label, value) ->
-                            ExpressiveSettingsCardRow(
+                        aboutItems.forEachIndexed { idx, (label, value, isMono) ->
+                            ExpressiveGroupedCard(
                                 index = idx,
                                 totalCount = aboutItems.size,
-                                title = label,
-                                subtitle = value,
-                                testTag = if (idx == 0) "about_application_version_row" else "about_row_$idx",
-                                onClick = {
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            if (idx == 0) {
+                                                onApplicationVersionClick()
+                                            }
+                                        }
+                                        .testTag(if (idx == 0) "about_application_version_row" else "about_row_$idx")
+                                        .padding(horizontal = 20.dp, vertical = 15.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = value,
+                                            fontSize = if (isMono) 12.5.sp else 13.sp,
+                                            fontFamily = if (isMono) FontFamily.Monospace else FontFamily.Default,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     if (idx == 0) {
-                                        onApplicationVersionClick()
+                                        Icon(
+                                            imageVector = Icons.Outlined.ChevronRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
                                 }
-                            )
+                            }
                             if (idx < aboutItems.lastIndex) Spacer(modifier = Modifier.height(2.dp))
                         }
+
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Text(
+                            text = "Made with Expressive Material 3 • Bansify Browser",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
@@ -1257,6 +1885,172 @@ fun SettingsSubScreenContent(
             }
 
             item { Spacer(modifier = Modifier.height(28.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun AboutBansifyHeroIdentityCard() {
+    val tokens = BansifyTokens
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(tokens.CardBlue, tokens.CardPurple)
+                )
+            )
+    ) {
+        Canvas(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(165.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            val blobPath = Path().apply {
+                moveTo(w * 0.62f, h * 0.08f)
+                cubicTo(w * 0.96f, h * 0.14f, w * 1.15f, h * 0.48f, w * 1.02f, h * 0.80f)
+                cubicTo(w * 0.92f, h * 1.08f, w * 0.50f, h * 1.14f, w * 0.22f, h * 0.94f)
+                cubicTo(w * 0.02f, h * 0.76f, w * 0.12f, h * 0.34f, w * 0.36f, h * 0.14f)
+                close()
+            }
+            drawPath(path = blobPath, color = tokens.LightPrimary.copy(alpha = 0.14f))
+            drawCircle(
+                color = tokens.OnCardBlue.copy(alpha = 0.08f),
+                radius = w * 0.30f,
+                center = Offset(w * 0.74f, h * 0.66f)
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "BANSIFY BROWSER",
+                    color = tokens.OnCardBlue,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color.White.copy(alpha = 0.62f)
+                ) {
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME}",
+                        color = tokens.OnCardBlue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(tokens.LightPrimary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "B",
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Column {
+                    Text(
+                        text = "Bansify Mobile",
+                        color = tokens.OnCardBlue,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = (-0.5).sp
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${BuildConfig.APPLICATION_ID} • Fast & Private",
+                        color = tokens.OnCardBlue.copy(alpha = 0.8f),
+                        fontSize = 12.5.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutPastelStatCard(
+    icon: ImageVector,
+    badge: String,
+    value: String,
+    label: String,
+    pastel: BansifyPastelPair,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = pastel.container,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(114.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = pastel.onContainer,
+                    modifier = Modifier.size(21.dp)
+                )
+                Text(
+                    text = badge,
+                    color = pastel.onContainer.copy(alpha = 0.72f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Column {
+                Text(
+                    text = value,
+                    color = pastel.onContainer,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-0.3).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = label,
+                    color = pastel.onContainer.copy(alpha = 0.8f),
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -1350,7 +2144,7 @@ private fun SafetyCheckItemCard(
     title: String,
     subtitle: String,
     isSafe: Boolean,
-    safeColor: androidx.compose.ui.graphics.Color,
+    safeColor: Color,
     onClick: () -> Unit
 ) {
     ExpressiveGroupedCard(index = index, totalCount = totalCount) {
@@ -1429,6 +2223,8 @@ private fun ExpressiveSwitchCard(
     subtitle: String,
     checked: Boolean,
     enabled: Boolean = true,
+    icon: ImageVector? = null,
+    pastel: BansifyPastelPair = bansifyPastelPair(index),
     testTag: String? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -1438,13 +2234,23 @@ private fun ExpressiveSwitchCard(
                 .fillMaxWidth()
                 .clickable(enabled = enabled) { onCheckedChange(!checked) }
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-                .padding(horizontal = 20.dp, vertical = 15.dp),
+                .padding(horizontal = 18.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (icon != null) {
+                ExpressivePastelIconBadge(
+                    icon = icon,
+                    pastel = pastel
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
                     color = if (enabled) {
                         MaterialTheme.colorScheme.onSurface
                     } else {
@@ -1454,7 +2260,7 @@ private fun ExpressiveSwitchCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1568,7 +2374,7 @@ private fun PasswordManagerSection(
         if (credentials.isEmpty()) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -1599,7 +2405,7 @@ private fun PasswordManagerSection(
             grouped.entries.forEach { (origin, siteCreds) ->
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
