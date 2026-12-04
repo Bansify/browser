@@ -36,9 +36,11 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tab
+import android.webkit.WebView
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,10 +67,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
+import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.SettingsSubScreen
+import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.theme.BrandBlue
@@ -112,7 +117,23 @@ fun SettingsScreen(
     credentials: List<com.bansify.browser.data.CredentialEntity> = emptyList(),
     onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit = { _, _, _, _ -> },
     onDeleteCredential: (Long) -> Unit = {},
-    onDeleteAllCredentials: () -> Unit = {}
+    onDeleteAllCredentials: () -> Unit = {},
+    activeTab: BrowserTab = BrowserTab(),
+    activeWebView: WebView? = null,
+    deviceDefaultUserAgent: String = "",
+    effectiveUserAgent: String = "",
+    consoleEntries: List<DeveloperModeTools.ConsoleEntry> = emptyList(),
+    devErrorEntries: List<DeveloperModeTools.DevErrorEntry> = emptyList(),
+    onApplicationVersionClick: () -> Unit = {},
+    onSetDeveloperOptionsMasterEnabled: (Boolean) -> Unit = {},
+    onSetRemoteDebuggingEnabled: (Boolean) -> Unit = {},
+    onResetDeveloperSettings: () -> Unit = {},
+    onEvaluateConsoleSnippet: (String) -> Unit = {},
+    onClearConsole: () -> Unit = {},
+    onClearDevErrors: () -> Unit = {},
+    onApplyUserAgent: (UserAgentPreset, String) -> Unit = { _, _ -> },
+    onClearWebViewCache: () -> Unit = {},
+    onShowSnackbar: (String) -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -144,6 +165,38 @@ fun SettingsScreen(
             return
         }
 
+        SettingsSubScreen.DEVELOPER_OPTIONS,
+        SettingsSubScreen.DEV_REMOTE_DEBUGGING,
+        SettingsSubScreen.DEV_JS_CONSOLE,
+        SettingsSubScreen.DEV_PAGE_SOURCE,
+        SettingsSubScreen.DEV_DEVICE_WEBVIEW_INFO,
+        SettingsSubScreen.DEV_USER_AGENT,
+        SettingsSubScreen.DEV_SITE_DATA,
+        SettingsSubScreen.DEV_ERROR_LOG -> {
+            DeveloperOptionsScreenContent(
+                subScreen = subScreen,
+                settings = settings,
+                activeTab = activeTab,
+                activeWebView = activeWebView,
+                deviceDefaultUserAgent = deviceDefaultUserAgent,
+                effectiveUserAgent = effectiveUserAgent,
+                consoleEntries = consoleEntries,
+                devErrorEntries = devErrorEntries,
+                onBack = onBack,
+                onNavigateSubScreen = onNavigateSubScreen,
+                onSetMasterEnabled = onSetDeveloperOptionsMasterEnabled,
+                onSetRemoteDebuggingEnabled = onSetRemoteDebuggingEnabled,
+                onResetDeveloperSettings = onResetDeveloperSettings,
+                onEvaluateConsoleSnippet = onEvaluateConsoleSnippet,
+                onClearConsole = onClearConsole,
+                onClearDevErrors = onClearDevErrors,
+                onApplyUserAgent = onApplyUserAgent,
+                onClearWebViewCache = onClearWebViewCache,
+                onShowSnackbar = onShowSnackbar
+            )
+            return
+        }
+
         SettingsSubScreen.MAIN -> Unit
 
         else -> {
@@ -165,7 +218,8 @@ fun SettingsScreen(
                 credentials = credentials,
                 onSaveCredential = onSaveCredential,
                 onDeleteCredential = onDeleteCredential,
-                onDeleteAllCredentials = onDeleteAllCredentials
+                onDeleteAllCredentials = onDeleteAllCredentials,
+                onApplicationVersionClick = onApplicationVersionClick
             )
             return
         }
@@ -198,6 +252,8 @@ fun SettingsScreen(
     val languagesTitle = stringResource(R.string.languages_title)
     val downloadsTitle = stringResource(R.string.downloads)
     val aboutTitle = stringResource(R.string.about_bansify_title)
+    val devOptionsTitle = stringResource(R.string.dev_options_title)
+    val devOptionsSub = stringResource(R.string.dev_options_settings_subtitle)
 
     val basicsItems = remember(
         settings,
@@ -269,65 +325,96 @@ fun SettingsScreen(
         siteSettingsTitle,
         languagesTitle,
         downloadsTitle,
-        aboutTitle
+        aboutTitle,
+        devOptionsTitle,
+        devOptionsSub
     ) {
-        listOf(
-            SettingsEntry(
-                title = tabsTitle,
-                testTag = "settings_tabs",
-                target = SettingsSubScreen.TABS,
-                keywords = "inactive auto close groups external links"
-            ),
-            SettingsEntry(
-                title = homepageTitle,
-                subtitle = homepageSub,
-                testTag = "settings_homepage",
-                target = SettingsSubScreen.HOMEPAGE,
-                keywords = "home button custom url start page"
-            ),
-            SettingsEntry(
-                title = notificationsTitle,
-                testTag = "settings_notifications",
-                target = SettingsSubScreen.NOTIFICATIONS,
-                keywords = "alerts downloads sites"
-            ),
-            SettingsEntry(
-                title = appearanceTitle,
-                testTag = "settings_appearance",
-                target = SettingsSubScreen.APPEARANCE,
-                keywords = "theme dark light system toolbar shortcut dynamic wallpaper material you"
-            ),
-            SettingsEntry(
-                title = accessibilityTitle,
-                testTag = "settings_accessibility",
-                target = SettingsSubScreen.ACCESSIBILITY,
-                keywords = "text scaling font zoom simplified reading"
-            ),
-            SettingsEntry(
-                title = siteSettingsTitle,
-                testTag = "settings_site_settings",
-                target = SettingsSubScreen.SITE_SETTINGS,
-                keywords = "javascript cookies popups images desktop autoplay permissions"
-            ),
-            SettingsEntry(
-                title = languagesTitle,
-                testTag = "settings_languages",
-                target = SettingsSubScreen.LANGUAGES,
-                keywords = "translate english hindi marathi"
-            ),
-            SettingsEntry(
-                title = downloadsTitle,
-                testTag = "settings_downloads",
-                target = SettingsSubScreen.DOWNLOADS_SETTINGS,
-                keywords = "storage folder files save"
-            ),
-            SettingsEntry(
-                title = aboutTitle,
-                testTag = "settings_about",
-                target = SettingsSubScreen.ABOUT,
-                keywords = "version webview package android info"
+        buildList {
+            add(
+                SettingsEntry(
+                    title = tabsTitle,
+                    testTag = "settings_tabs",
+                    target = SettingsSubScreen.TABS,
+                    keywords = "inactive auto close groups external links"
+                )
             )
-        )
+            add(
+                SettingsEntry(
+                    title = homepageTitle,
+                    subtitle = homepageSub,
+                    testTag = "settings_homepage",
+                    target = SettingsSubScreen.HOMEPAGE,
+                    keywords = "home button custom url start page"
+                )
+            )
+            add(
+                SettingsEntry(
+                    title = notificationsTitle,
+                    testTag = "settings_notifications",
+                    target = SettingsSubScreen.NOTIFICATIONS,
+                    keywords = "alerts downloads sites"
+                )
+            )
+            add(
+                SettingsEntry(
+                    title = appearanceTitle,
+                    testTag = "settings_appearance",
+                    target = SettingsSubScreen.APPEARANCE,
+                    keywords = "theme dark light system toolbar shortcut dynamic wallpaper material you"
+                )
+            )
+            add(
+                SettingsEntry(
+                    title = accessibilityTitle,
+                    testTag = "settings_accessibility",
+                    target = SettingsSubScreen.ACCESSIBILITY,
+                    keywords = "text scaling font zoom simplified reading"
+                )
+            )
+            add(
+                SettingsEntry(
+                    title = siteSettingsTitle,
+                    testTag = "settings_site_settings",
+                    target = SettingsSubScreen.SITE_SETTINGS,
+                    keywords = "javascript cookies popups images desktop autoplay permissions"
+                )
+            )
+            add(
+                SettingsEntry(
+                    title = languagesTitle,
+                    testTag = "settings_languages",
+                    target = SettingsSubScreen.LANGUAGES,
+                    keywords = "translate english hindi marathi"
+                )
+            )
+            add(
+                SettingsEntry(
+                    title = downloadsTitle,
+                    testTag = "settings_downloads",
+                    target = SettingsSubScreen.DOWNLOADS_SETTINGS,
+                    keywords = "storage folder files save"
+                )
+            )
+            if (settings.developerModeUnlocked && settings.developerOptionsEnabled) {
+                add(
+                    SettingsEntry(
+                        title = devOptionsTitle,
+                        subtitle = devOptionsSub,
+                        testTag = "settings_developer_options",
+                        target = SettingsSubScreen.DEVELOPER_OPTIONS,
+                        keywords = "developer debug console source user agent cookies error log inspect"
+                    )
+                )
+            }
+            add(
+                SettingsEntry(
+                    title = aboutTitle,
+                    testTag = "settings_about",
+                    target = SettingsSubScreen.ABOUT,
+                    keywords = "version webview package android info"
+                )
+            )
+        }
     }
 
     val query = searchQuery.trim()
@@ -735,6 +822,7 @@ private fun settingsIconFor(target: SettingsSubScreen): androidx.compose.ui.grap
         SettingsSubScreen.NOTIFICATIONS -> Icons.Outlined.Notifications
         SettingsSubScreen.APPEARANCE -> Icons.Outlined.Palette
         SettingsSubScreen.ACCESSIBILITY -> Icons.Outlined.Accessibility
+        SettingsSubScreen.DEVELOPER_OPTIONS -> Icons.Outlined.Code
         SettingsSubScreen.ABOUT -> Icons.Outlined.Info
         else -> Icons.Outlined.Settings
     }

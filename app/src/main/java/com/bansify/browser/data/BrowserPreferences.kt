@@ -58,6 +58,9 @@ class BrowserPreferences(private val context: Context) {
         val SHOW_FEED_BOOKMARKS = booleanPreferencesKey("show_feed_bookmarks")
         val SHOW_FEED_DOWNLOADS = booleanPreferencesKey("show_feed_downloads")
         val SHOW_FEED_READING_LIST = booleanPreferencesKey("show_feed_reading_list")
+        val DEVELOPER_MODE_UNLOCKED = booleanPreferencesKey("developer_mode_unlocked")
+        val DEVELOPER_OPTIONS_ENABLED = booleanPreferencesKey("developer_options_enabled")
+        val REMOTE_DEBUGGING_ENABLED = booleanPreferencesKey("remote_debugging_enabled")
         val SHORTCUTS_SEEDED = booleanPreferencesKey("shortcuts_seeded")
     }
 
@@ -113,7 +116,10 @@ class BrowserPreferences(private val context: Context) {
         showFeedRecentlyVisited = prefs[Keys.SHOW_FEED_RECENTLY_VISITED] ?: true,
         showFeedBookmarks = prefs[Keys.SHOW_FEED_BOOKMARKS] ?: true,
         showFeedDownloads = prefs[Keys.SHOW_FEED_DOWNLOADS] ?: true,
-        showFeedReadingList = prefs[Keys.SHOW_FEED_READING_LIST] ?: true
+        showFeedReadingList = prefs[Keys.SHOW_FEED_READING_LIST] ?: true,
+        developerModeUnlocked = prefs[Keys.DEVELOPER_MODE_UNLOCKED] ?: false,
+        developerOptionsEnabled = prefs[Keys.DEVELOPER_OPTIONS_ENABLED] ?: false,
+        remoteDebuggingEnabled = prefs[Keys.REMOTE_DEBUGGING_ENABLED] ?: false
     )
 
     val settingsFlow: Flow<BrowserSettings> = context.browserDataStore.data.map(::readSettings)
@@ -169,6 +175,9 @@ class BrowserPreferences(private val context: Context) {
             prefs[Keys.SHOW_FEED_BOOKMARKS] = updated.showFeedBookmarks
             prefs[Keys.SHOW_FEED_DOWNLOADS] = updated.showFeedDownloads
             prefs[Keys.SHOW_FEED_READING_LIST] = updated.showFeedReadingList
+            prefs[Keys.DEVELOPER_MODE_UNLOCKED] = updated.developerModeUnlocked
+            prefs[Keys.DEVELOPER_OPTIONS_ENABLED] = updated.developerOptionsEnabled
+            prefs[Keys.REMOTE_DEBUGGING_ENABLED] = updated.remoteDebuggingEnabled
         }
     }
 }

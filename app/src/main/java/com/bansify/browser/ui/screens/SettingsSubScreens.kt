@@ -76,6 +76,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
 import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BrowserSettings
@@ -116,7 +117,8 @@ fun SettingsSubScreenContent(
     credentials: List<CredentialEntity> = emptyList(),
     onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit = { _, _, _, _ -> },
     onDeleteCredential: (Long) -> Unit = {},
-    onDeleteAllCredentials: () -> Unit = {}
+    onDeleteAllCredentials: () -> Unit = {},
+    onApplicationVersionClick: () -> Unit = {}
 ) {
     val canvasBg = expressiveCanvasColor()
     val context = LocalContext.current
@@ -145,6 +147,14 @@ fun SettingsSubScreenContent(
         SettingsSubScreen.ACCESSIBILITY -> stringResource(R.string.accessibility_title)
         SettingsSubScreen.DOWNLOADS_SETTINGS -> stringResource(R.string.downloads)
         SettingsSubScreen.ABOUT -> stringResource(R.string.about_bansify_title)
+        SettingsSubScreen.DEVELOPER_OPTIONS,
+        SettingsSubScreen.DEV_REMOTE_DEBUGGING,
+        SettingsSubScreen.DEV_JS_CONSOLE,
+        SettingsSubScreen.DEV_PAGE_SOURCE,
+        SettingsSubScreen.DEV_DEVICE_WEBVIEW_INFO,
+        SettingsSubScreen.DEV_USER_AGENT,
+        SettingsSubScreen.DEV_SITE_DATA,
+        SettingsSubScreen.DEV_ERROR_LOG -> stringResource(R.string.dev_options_title)
     }
 
     Scaffold(
@@ -1159,9 +1169,12 @@ fun SettingsSubScreenContent(
                             }
                         }
                         val defaultWebViewLabel = stringResource(R.string.about_default_webview)
+                        val realVersionValue = remember {
+                            "Bansify Browser ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                        }
                         val aboutItems = listOf(
-                            stringResource(R.string.about_app_version_label) to stringResource(R.string.about_app_version_value),
-                            stringResource(R.string.about_package_name_label) to "com.bansify.browser",
+                            stringResource(R.string.about_app_version_label) to realVersionValue,
+                            stringResource(R.string.about_package_name_label) to BuildConfig.APPLICATION_ID,
                             stringResource(R.string.about_webview_engine_label) to (webViewPkg?.let { "${it.packageName} (${it.versionName})" }
                                 ?: defaultWebViewLabel),
                             stringResource(R.string.about_os_label) to "Android ${Build.VERSION.RELEASE}; ${Build.MODEL}",
@@ -1173,7 +1186,12 @@ fun SettingsSubScreenContent(
                                 totalCount = aboutItems.size,
                                 title = label,
                                 subtitle = value,
-                                onClick = {}
+                                testTag = if (idx == 0) "about_application_version_row" else "about_row_$idx",
+                                onClick = {
+                                    if (idx == 0) {
+                                        onApplicationVersionClick()
+                                    }
+                                }
                             )
                             if (idx < aboutItems.lastIndex) Spacer(modifier = Modifier.height(2.dp))
                         }
@@ -1182,7 +1200,15 @@ fun SettingsSubScreenContent(
 
                 SettingsSubScreen.MAIN,
                 SettingsSubScreen.BANSIFY_ACCOUNT,
-                SettingsSubScreen.BANSIFY_SERVICES -> Unit
+                SettingsSubScreen.BANSIFY_SERVICES,
+                SettingsSubScreen.DEVELOPER_OPTIONS,
+                SettingsSubScreen.DEV_REMOTE_DEBUGGING,
+                SettingsSubScreen.DEV_JS_CONSOLE,
+                SettingsSubScreen.DEV_PAGE_SOURCE,
+                SettingsSubScreen.DEV_DEVICE_WEBVIEW_INFO,
+                SettingsSubScreen.DEV_USER_AGENT,
+                SettingsSubScreen.DEV_SITE_DATA,
+                SettingsSubScreen.DEV_ERROR_LOG -> Unit
             }
 
             item { Spacer(modifier = Modifier.height(28.dp)) }

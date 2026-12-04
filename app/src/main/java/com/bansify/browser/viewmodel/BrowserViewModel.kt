@@ -15,10 +15,12 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.R
+import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.browser.PageTranslationState
 import com.bansify.browser.browser.PageTranslator
 import com.bansify.browser.browser.SupportedTranslationLanguage
 import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.browser.UserAgentUtils
 import com.bansify.browser.data.BansifyAccountProvider
 import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BookmarkEntity
@@ -47,11 +49,13 @@ import com.bansify.browser.data.SitePermissionStore
 import com.bansify.browser.data.SnackbarEvent
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.TimeRange
+import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.data.WebAppManifestInfo
 import android.util.Base64
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URLEncoder
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -222,6 +226,23 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private val _pageError = MutableStateFlow<PageError?>(null)
     val pageError: StateFlow<PageError?> = _pageError.asStateFlow()
+
+    // --- Developer Mode State (In-Memory Ring Buffers & Unlock Counter) ---
+    private val unlockCounter = DeveloperModeTools.UnlockCounter()
+    private val consoleBuffer = DeveloperModeTools.RingBuffer<DeveloperModeTools.ConsoleEntry>(
+        DeveloperModeTools.CONSOLE_BUFFER_CAPACITY
+    )
+    private val errorBuffer = DeveloperModeTools.RingBuffer<DeveloperModeTools.DevErrorEntry>(
+        DeveloperModeTools.ERROR_LOG_BUFFER_CAPACITY
+    )
+    private val consoleIdSeq = AtomicLong(1L)
+    private val errorIdSeq = AtomicLong(1L)
+
+    private val _consoleEntries = MutableStateFlow<List<DeveloperModeTools.ConsoleEntry>>(emptyList())
+    val consoleEntries: StateFlow<List<DeveloperModeTools.ConsoleEntry>> = _consoleEntries.asStateFlow()
+
+    private val _devErrorEntries = MutableStateFlow<List<DeveloperModeTools.DevErrorEntry>>(emptyList())
+    val devErrorEntries: StateFlow<List<DeveloperModeTools.DevErrorEntry>> = _devErrorEntries.asStateFlow()
 
     private val sitePermissionStore = SitePermissionStore(getApplication())
 
@@ -1318,6 +1339,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 SettingsSubScreen.TOOLBAR_SHORTCUT -> {
                     _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.APPEARANCE)
                 }
+                SettingsSubScreen.DEV_REMOTE_DEBUGGING,
+                SettingsSubScreen.DEV_JS_CONSOLE,
+                SettingsSubScreen.DEV_PAGE_SOURCE,
+                SettingsSubScreen.DEV_DEVICE_WEBVIEW_INFO,
+                SettingsSubScreen.DEV_USER_AGENT,
+                SettingsSubScreen.DEV_SITE_DATA,
+                SettingsSubScreen.DEV_ERROR_LOG -> {
+                    _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.DEVELOPER_OPTIONS)
+                }
                 else -> _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.MAIN)
             }
         } else {
@@ -1785,6 +1815,263 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun dismissAddToHomeScreenSheet() {
         _pendingHomeScreenShortcut.value = null
+    }
+
+    // --- Developer Mode ---
+
+    /**
+     * Called when the user taps "Application version" in Settings -> About.
+     * 7 taps within 5 seconds unlocks Developer Mode.
+     */
+    fun onApplicationVersionTapped() {
+        val currentSettings = settings.value
+        val alreadyUnlocked = currentSettings.developerModeUnlocked && currentSettings.developerOptionsEnabled
+        when (val result = unlockCounter.recordTap(System.currentTimeMillis(), alreadyUnlocked)) {
+            DeveloperModeTools.UnlockCounter.TapResult.AlreadyUnlocked -> {
+                showSnackbar(getString(R.string.dev_mode_already_unlocked_snackbar))
+            }
+            DeveloperModeTools.UnlockCounter.TapResult.Silent -> Unit
+            is DeveloperModeTools.UnlockCounter.TapResult.Countdown -> {
+                val remaining = result.remainingTaps
+                val msg = if (remaining == 1) {
+                    getString(R.string.dev_mode_tap_countdown_one)
+                } else {
+                    getString(R.string.dev_mode_tap_countdown_many_fmt, remaining)
+                }
+                showSnackbar(msg)
+            }
+            DeveloperModeTools.UnlockCounter.TapResult.Unlocked -> {
+                updateSettings {
+                    it.copy(
+                        developerModeUnlocked = true,
+                        developerOptionsEnabled = true
+                    )
+                }
+                showSnackbar(getString(R.string.dev_mode_unlocked_snackbar))
+            }
+        }
+    }
+
+    /**
+     * Master switch at the top of Developer Options.
+     * Turning it off hides the entry in Settings, disables remote debugging, and clears in-memory logs.
+     */
+    fun setDeveloperOptionsMasterEnabled(enabled: Boolean) {
+        if (!enabled) {
+            runCatching { WebView.setWebContentsDebuggingEnabled(false) }
+            consoleBuffer.clear()
+            errorBuffer.clear()
+            _consoleEntries.value = emptyList()
+            _devErrorEntries.value = emptyList()
+            unlockCounter.reset()
+            updateSettings {
+                it.copy(
+                    developerOptionsEnabled = false,
+                    developerModeUnlocked = false,
+                    remoteDebuggingEnabled = false
+                )
+            }
+            _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.MAIN)
+            showSnackbar(getString(R.string.dev_options_turned_off_snackbar))
+        } else {
+            updateSettings {
+                it.copy(
+                    developerModeUnlocked = true,
+                    developerOptionsEnabled = true
+                )
+            }
+        }
+    }
+
+    /**
+     * Toggles WebView.setWebContentsDebuggingEnabled(true/false) and persists it in DataStore.
+     */
+    fun setRemoteDebuggingEnabled(enabled: Boolean) {
+        val allowed = enabled && settings.value.developerModeUnlocked && settings.value.developerOptionsEnabled
+        runCatching { WebView.setWebContentsDebuggingEnabled(allowed) }
+        updateSettings { it.copy(remoteDebuggingEnabled = allowed) }
+    }
+
+    /**
+     * Red "Reset developer settings" action at the bottom of Developer Options.
+     * Clears every developer preference, disables remote debugging, clears logs,
+     * resets per-tab User-Agent overrides, and locks Developer Mode again.
+     */
+    fun resetDeveloperSettings(onResetUserAgents: (List<BrowserTab>) -> Unit = {}) {
+        runCatching { WebView.setWebContentsDebuggingEnabled(false) }
+        consoleBuffer.clear()
+        errorBuffer.clear()
+        _consoleEntries.value = emptyList()
+        _devErrorEntries.value = emptyList()
+        unlockCounter.reset()
+
+        _tabs.update { list ->
+            list.map {
+                it.copy(
+                    userAgentPreset = UserAgentPreset.DEFAULT,
+                    customUserAgent = ""
+                )
+            }
+        }
+        onResetUserAgents(_tabs.value)
+
+        updateSettings {
+            it.copy(
+                developerModeUnlocked = false,
+                developerOptionsEnabled = false,
+                remoteDebuggingEnabled = false
+            )
+        }
+        _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.MAIN)
+        showSnackbar(getString(R.string.dev_reset_completed_snackbar))
+    }
+
+    fun onConsoleMessage(
+        tabId: String,
+        level: DeveloperModeTools.ConsoleLevel,
+        message: String,
+        sourceId: String,
+        lineNumber: Int
+    ) {
+        val entry = DeveloperModeTools.ConsoleEntry(
+            id = consoleIdSeq.getAndIncrement(),
+            tabId = tabId,
+            level = level,
+            message = message,
+            sourceId = sourceId,
+            lineNumber = lineNumber,
+            timestampMs = System.currentTimeMillis()
+        )
+        consoleBuffer.add(entry)
+        _consoleEntries.value = consoleBuffer.snapshot()
+    }
+
+    fun clearConsole() {
+        consoleBuffer.clear()
+        _consoleEntries.value = emptyList()
+    }
+
+    fun evaluateConsoleSnippet(webView: WebView?, snippet: String) {
+        val clean = snippet.trim()
+        if (clean.isEmpty()) return
+        val tab = activeTab.value
+        val cmdEntry = DeveloperModeTools.ConsoleEntry(
+            id = consoleIdSeq.getAndIncrement(),
+            tabId = tab.id,
+            level = DeveloperModeTools.ConsoleLevel.LOG,
+            message = "> $clean",
+            sourceId = "console",
+            lineNumber = 1,
+            timestampMs = System.currentTimeMillis()
+        )
+        consoleBuffer.add(cmdEntry)
+        _consoleEntries.value = consoleBuffer.snapshot()
+
+        if (webView == null || tab.isNewTab) {
+            val errEntry = DeveloperModeTools.ConsoleEntry(
+                id = consoleIdSeq.getAndIncrement(),
+                tabId = tab.id,
+                level = DeveloperModeTools.ConsoleLevel.ERROR,
+                message = getString(R.string.dev_console_no_active_page),
+                sourceId = "console",
+                lineNumber = 1,
+                timestampMs = System.currentTimeMillis()
+            )
+            consoleBuffer.add(errEntry)
+            _consoleEntries.value = consoleBuffer.snapshot()
+            return
+        }
+
+        // Wrap in try/catch inside JS so syntax or runtime errors are returned cleanly alongside console errors.
+        val wrappedJs = """
+            (function() {
+                try {
+                    var __r = eval(${org.json.JSONObject.quote(clean)});
+                    if (__r === undefined) return "undefined";
+                    if (__r === null) return "null";
+                    if (typeof __r === "object") {
+                        try { return JSON.stringify(__r, null, 2); } catch (_) { return String(__r); }
+                    }
+                    return String(__r);
+                } catch (__e) {
+                    return "__BANSIFY_JS_ERR__:" + (__e && __e.stack ? __e.stack : String(__e));
+                }
+            })();
+        """.trimIndent()
+
+        viewModelScope.launch {
+            val raw = runCatching { PageTranslator.evaluateJs(webView, wrappedJs) }.getOrNull()
+            val decoded = DeveloperModeTools.decodeJsEvalResult(raw)
+            val isErr = decoded.startsWith("__BANSIFY_JS_ERR__:")
+            val text = if (isErr) decoded.removePrefix("__BANSIFY_JS_ERR__:") else "< $decoded"
+            val resultEntry = DeveloperModeTools.ConsoleEntry(
+                id = consoleIdSeq.getAndIncrement(),
+                tabId = tab.id,
+                level = if (isErr) DeveloperModeTools.ConsoleLevel.ERROR else DeveloperModeTools.ConsoleLevel.LOG,
+                message = text,
+                sourceId = "eval",
+                lineNumber = 1,
+                timestampMs = System.currentTimeMillis()
+            )
+            consoleBuffer.add(resultEntry)
+            _consoleEntries.value = consoleBuffer.snapshot()
+        }
+    }
+
+    fun onDevErrorLogged(
+        tabId: String,
+        type: DeveloperModeTools.DevErrorType,
+        url: String,
+        code: String,
+        description: String,
+        isMainFrame: Boolean
+    ) {
+        val tabTitle = _tabs.value.firstOrNull { it.id == tabId }?.title.orEmpty()
+        val fullDescription = if (type == DeveloperModeTools.DevErrorType.CRASH && tabTitle.isNotBlank()) {
+            "$description ($tabTitle)"
+        } else {
+            description
+        }
+        val entry = DeveloperModeTools.DevErrorEntry(
+            id = errorIdSeq.getAndIncrement(),
+            tabId = tabId,
+            type = type,
+            url = url,
+            code = code,
+            description = fullDescription,
+            isMainFrame = isMainFrame,
+            timestampMs = System.currentTimeMillis()
+        )
+        errorBuffer.add(entry)
+        _devErrorEntries.value = errorBuffer.snapshot()
+    }
+
+    fun clearDevErrors() {
+        errorBuffer.clear()
+        _devErrorEntries.value = emptyList()
+    }
+
+    /**
+     * Applies a User-Agent preset or custom UA string to the active tab immediately,
+     * without prompting to reload.
+     */
+    fun applyUserAgentToActiveTab(
+        preset: UserAgentPreset,
+        customUserAgent: String,
+        onApplied: (BrowserTab) -> Unit
+    ) {
+        val tab = activeTab.value
+        val trimmedCustom = customUserAgent.trim()
+        if (preset == UserAgentPreset.CUSTOM && !UserAgentUtils.isValidCustomUserAgent(trimmedCustom)) {
+            showSnackbar(getString(R.string.dev_ua_custom_invalid_error))
+            return
+        }
+        val updated = tab.copy(
+            userAgentPreset = preset,
+            customUserAgent = if (preset == UserAgentPreset.CUSTOM) trimmedCustom else tab.customUserAgent
+        )
+        updateTab(tab.id) { updated }
+        onApplied(updated)
     }
 
     private fun updateTab(tabId: String, transform: (BrowserTab) -> BrowserTab) {

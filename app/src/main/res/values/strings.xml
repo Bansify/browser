@@ -642,4 +642,123 @@
 
     <!-- Phase 2: Add to Home Screen -->
     <string name="add_to_home_manifest_detected">Web App Manifest detected</string>
+
+    <!-- Developer Mode -->
+    <string name="dev_options_title">Developer options</string>
+    <string name="dev_options_settings_subtitle">Inspect pages, console, source, and site data</string>
+    <string name="dev_mode_tap_countdown_many_fmt">%1$d taps to go…</string>
+    <string name="dev_mode_tap_countdown_one">1 tap to go…</string>
+    <string name="dev_mode_unlocked_snackbar">Developer options are now unlocked</string>
+    <string name="dev_mode_already_unlocked_snackbar">Developer options are already enabled</string>
+    <string name="dev_options_turned_off_snackbar">Developer options turned off</string>
+    <string name="dev_options_warning_banner">Developer options are on. These tools expose page data — turn them off when you are done.</string>
+    <string name="dev_options_master_switch_title">Use developer options</string>
+    <string name="dev_options_master_switch_subtitle">Turning this off hides Developer options, disables remote debugging, and clears logs</string>
+
+    <string name="dev_row_remote_debugging_title">Remote debugging</string>
+    <string name="dev_row_remote_debugging_desc">Inspect open tabs over USB from desktop Chrome</string>
+    <string name="dev_row_js_console_title">JavaScript console</string>
+    <string name="dev_row_js_console_desc">View console output and run JavaScript on the active tab</string>
+    <string name="dev_row_page_source_title">Page source</string>
+    <string name="dev_row_page_source_desc">Read and search the live HTML of the current page</string>
+    <string name="dev_row_device_info_title">Device and WebView info</string>
+    <string name="dev_row_device_info_desc">App, Chromium engine, screen, and device diagnostics</string>
+    <string name="dev_row_user_agent_title">User agent</string>
+    <string name="dev_row_user_agent_desc">Override the User-Agent string for the active tab</string>
+    <string name="dev_row_site_data_title">Site data</string>
+    <string name="dev_row_site_data_desc">Inspect and clear cookies and localStorage for the current site</string>
+    <string name="dev_row_error_log_title">Error log</string>
+    <string name="dev_row_error_log_desc">Recent network, SSL, and renderer errors</string>
+
+    <string name="dev_reset_title">Reset developer settings</string>
+    <string name="dev_reset_subtitle">Clear developer preferences, logs, and User-Agent overrides, and lock Developer options</string>
+    <string name="dev_reset_confirm_title">Reset developer settings?</string>
+    <string name="dev_reset_confirm_body">This will turn off remote debugging, clear console and error logs, reset per-tab User-Agent overrides, and hide Developer options until unlocked again.</string>
+    <string name="dev_reset_action">Reset</string>
+    <string name="dev_reset_completed_snackbar">Developer settings have been reset</string>
+
+    <string name="dev_remote_debugging_switch_label">Enable remote debugging (chrome://inspect)</string>
+    <string name="dev_remote_debugging_explanation">When enabled, connect your phone to a computer with USB debugging on and open chrome://inspect in desktop Chrome to inspect open tabs. Leave this off during normal browsing — any app or computer with ADB access can read your open pages while it is on.</string>
+
+    <string name="dev_action_copy">Copy</string>
+    <string name="dev_action_copy_all">Copy all</string>
+    <string name="dev_action_clear">Clear</string>
+    <string name="dev_filter_all">All</string>
+    <string name="dev_filter_log">Log</string>
+    <string name="dev_filter_warn">Warn</string>
+    <string name="dev_filter_errors">Errors</string>
+
+    <string name="dev_console_active_tab_fmt">Active tab: %1$s</string>
+    <string name="dev_console_no_active_page">No active web page is loaded in the current tab.</string>
+    <string name="dev_console_empty">No console messages yet.</string>
+    <string name="dev_console_input_hint">Run JavaScript on active tab…</string>
+    <string name="dev_console_run_cd">Run JavaScript</string>
+    <string name="dev_console_copied_all">Console output copied to clipboard</string>
+    <string name="dev_console_cleared">Console cleared</string>
+
+    <string name="dev_page_source_empty_ntp">Open a web page first to view its HTML source.</string>
+    <string name="dev_page_source_loading">Loading page HTML…</string>
+    <string name="dev_page_source_search_hint">Find in source…</string>
+    <string name="dev_page_source_prev_match">Previous match</string>
+    <string name="dev_page_source_next_match">Next match</string>
+    <string name="dev_page_source_truncated_banner_fmt">Showing first %1$d KB of %2$d KB</string>
+    <string name="dev_page_source_copied">Page source copied to clipboard</string>
+
+    <string name="dev_info_copy_all_action">Copy all as text</string>
+    <string name="dev_info_copied_item">Value copied to clipboard</string>
+    <string name="dev_info_copied_all">Diagnostics copied to clipboard</string>
+    <string name="dev_info_section_app">App</string>
+    <string name="dev_info_section_engine">Engine</string>
+    <string name="dev_info_section_screen">Screen</string>
+    <string name="dev_info_section_device">Device</string>
+    <string name="dev_info_section_features">Features</string>
+    <string name="dev_info_app_version">Version</string>
+    <string name="dev_info_package_name">Package name</string>
+    <string name="dev_info_install_source">Install source</string>
+    <string name="dev_info_signature_sha256">Signing SHA-256 (first 16 chars)</string>
+    <string name="dev_info_abi_list">Supported ABIs</string>
+    <string name="dev_info_webview_package">WebView package</string>
+    <string name="dev_info_webview_version">WebView version</string>
+    <string name="dev_info_chromium_major">Chromium major version</string>
+    <string name="dev_info_default_ua">Default User-Agent</string>
+    <string name="dev_info_screen_dp">Screen size (dp)</string>
+    <string name="dev_info_density">Density &amp; pixel ratio</string>
+    <string name="dev_info_refresh_rate">Refresh rate</string>
+    <string name="dev_info_orientation">Orientation</string>
+    <string name="dev_info_manufacturer">Manufacturer</string>
+    <string name="dev_info_model">Model</string>
+    <string name="dev_info_android_version">Android version</string>
+    <string name="dev_info_feature_dark_mode">WebView dark mode</string>
+    <string name="dev_info_feature_force_dark">WebView force dark</string>
+    <string name="dev_info_feature_service_worker">Service worker basic usage</string>
+    <string name="dev_info_feature_proxy">Proxy controller</string>
+    <string name="dev_feature_supported">Supported</string>
+    <string name="dev_feature_not_supported">Not supported</string>
+
+    <string name="dev_ua_active_tab_notice">Applies immediately to the active tab only.</string>
+    <string name="dev_ua_preset_default">Default (device)</string>
+    <string name="dev_ua_preset_chrome_android">Chrome Android</string>
+    <string name="dev_ua_preset_desktop_chrome">Desktop Chrome</string>
+    <string name="dev_ua_preset_custom">Custom…</string>
+    <string name="dev_ua_custom_field_label">Custom User-Agent string</string>
+    <string name="dev_ua_custom_invalid_error">User-Agent cannot be empty or contain line breaks</string>
+    <string name="dev_ua_apply_action">Apply</string>
+    <string name="dev_ua_reset_default_action">Reset to device default</string>
+    <string name="dev_ua_effective_section">Effective User-Agent in active tab (tap to copy)</string>
+    <string name="dev_ua_applied_snackbar">User-Agent updated for the active tab</string>
+
+    <string name="dev_site_data_empty_ntp">Open a website first to inspect its cookies and localStorage.</string>
+    <string name="dev_site_data_clear_button">Clear this site\'s data</string>
+    <string name="dev_site_data_clear_confirm_title">Clear this site\'s data?</string>
+    <string name="dev_site_data_clear_confirm_body">This will sign you out of this site and delete its cookies, localStorage, sessionStorage, WebStorage, and cached files.</string>
+    <string name="dev_site_data_cookies_section_fmt">Cookies (%1$d)</string>
+    <string name="dev_site_data_delete_all_cookies">Delete all for site</string>
+    <string name="dev_site_data_no_cookies">No cookies found for this site.</string>
+    <string name="dev_site_data_local_storage_section_fmt">localStorage (%1$d)</string>
+    <string name="dev_site_data_no_local_storage">No localStorage entries found for this site.</string>
+    <string name="dev_site_data_cleared_report_fmt">Cleared %1$d cookies, %2$d localStorage entries, WebStorage, and cache</string>
+
+    <string name="dev_error_log_empty">No network, SSL, or renderer errors recorded in this session.</string>
+    <string name="dev_error_log_copied_all">Error log copied to clipboard</string>
+    <string name="dev_error_log_cleared">Error log cleared</string>
 </resources>

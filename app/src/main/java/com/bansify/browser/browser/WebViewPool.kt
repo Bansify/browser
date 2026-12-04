@@ -15,6 +15,7 @@ import android.os.Environment
 import android.view.View
 import android.view.ViewGroup
 import android.os.Bundle
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
@@ -40,6 +41,7 @@ import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.SafeBrowsingLevel
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.ThirdPartyCookiePolicy
+import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.data.WebAppManifestInfo
 import java.io.File
 
@@ -56,9 +58,18 @@ class WebViewPool(
 
     init {
         active = this
+        setRemoteDebuggingEnabled(false)
     }
 
     fun adBlockerInstance(): AdBlocker = adBlocker
+
+    fun setRemoteDebuggingEnabled(enabled: Boolean) {
+        if (lastRemoteDebuggingState == enabled) return
+        lastRemoteDebuggingState = enabled
+        runCatching {
+            WebView.setWebContentsDebuggingEnabled(enabled)
+        }
+    }
 
     /**
      * Gives the visible tab the important renderer priority and demotes the rest, so a stack of
@@ -137,10 +148,28 @@ class WebViewPool(
             origin: String,
             hasPasswordField: Boolean
         ) {}
+
+        fun onConsoleMessage(
+            tabId: String,
+            level: DeveloperModeTools.ConsoleLevel,
+            message: String,
+            sourceId: String,
+            lineNumber: Int
+        ) {}
+
+        fun onDevErrorLogged(
+            tabId: String,
+            type: DeveloperModeTools.DevErrorType,
+            url: String,
+            code: String,
+            description: String,
+            isMainFrame: Boolean
+        ) {}
     }
 
     private val webViews = mutableMapOf<String, WebView>()
     private val defaultUserAgents = mutableMapOf<String, String>()
+    private var lastRemoteDebuggingState: Boolean? = null
 
     /** Hosts an incognito tab actually visited, so their cookies can be removed when it closes. */
     private val incognitoHosts = mutableSetOf<String>()
@@ -167,6 +196,7 @@ class WebViewPool(
 
     fun getOrCreateWebView(tab: BrowserTab, settings: BrowserSettings): WebView {
         currentSettings = settings
+        setRemoteDebuggingEnabled(settings.isRemoteDebuggingActive)
         val existing = webViews[tab.id]
         if (existing != null) {
             applySettingsToWebView(existing, tab, settings)
@@ -185,6 +215,7 @@ class WebViewPool(
 
     fun updateSettingsForAll(tabs: List<BrowserTab>, settings: BrowserSettings) {
         currentSettings = settings
+        setRemoteDebuggingEnabled(settings.isRemoteDebuggingActive)
         val tabMap = tabs.associateBy { it.id }
         webViews.forEach { (id, wv) ->
             val tab = tabMap[id]
@@ -441,6 +472,45 @@ class WebViewPool(
         if (!tab.isNewTab) {
             wv.reload()
         }
+    }
+
+    fun getDeviceDefaultUserAgent(tabId: String): String {
+        defaultUserAgents[tabId]?.takeIf { it.isNotBlank() }?.let { return it }
+        val existingWv = webViews[tabId]
+        if (existingWv != null) {
+            val normalized = UserAgentUtils.normalize(existingWv.settings.userAgentString)
+            defaultUserAgents[tabId] = normalized
+            return normalized
+        }
+        val raw = runCatching {
+            WebSettings.getDefaultUserAgent(context)
+        }.getOrDefault(UserAgentUtils.FALLBACK_CHROME_ANDROID_UA)
+        return UserAgentUtils.normalize(raw)
+    }
+
+    fun getEffectiveUserAgent(tab: BrowserTab, settings: BrowserSettings = currentSettings): String {
+        webViews[tab.id]?.settings?.userAgentString?.takeIf { it.isNotBlank() }?.let { return it }
+        val deviceUa = getDeviceDefaultUserAgent(tab.id)
+        return if (tab.userAgentPreset != UserAgentPreset.DEFAULT) {
+            UserAgentUtils.resolvePreset(tab.userAgentPreset, deviceUa, tab.customUserAgent)
+        } else {
+            val wantDesktop = tab.isDesktopSite || settings.defaultDesktopSite
+            if (wantDesktop) {
+                UserAgentUtils.toDesktop(deviceUa).takeIf { it != deviceUa } ?: DESKTOP_USER_AGENT
+            } else {
+                deviceUa
+            }
+        }
+    }
+
+    /**
+     * Immediately applies the active tab's User-Agent preset or custom UA to its live WebView
+     * without prompting for or forcing a page reload, reusing [defaultUserAgents] and [applySettingsToWebView].
+     */
+    fun applyUserAgentForTab(tab: BrowserTab, settings: BrowserSettings = currentSettings) {
+        currentSettings = settings
+        val wv = webViews[tab.id] ?: return
+        applySettingsToWebView(wv, tab, settings)
     }
 
     fun findInPage(tabId: String, query: String) {
@@ -732,12 +802,25 @@ class WebViewPool(
                 request: WebResourceRequest?,
                 error: WebResourceError?
             ) {
-                if (request?.isForMainFrame != true) return
+                val reqUrl = request?.url?.toString().orEmpty()
+                val errCode = error?.errorCode ?: -1
                 val description = error?.description?.toString().orEmpty()
                     .ifBlank { "The page could not be loaded" }
+                val isMainFrame = request?.isForMainFrame == true
+                if (reqUrl.isNotBlank() && reqUrl != "about:blank") {
+                    callbacks.onDevErrorLogged(
+                        tabId = tab.id,
+                        type = DeveloperModeTools.DevErrorType.NETWORK,
+                        url = reqUrl,
+                        code = "ERR_$errCode",
+                        description = description,
+                        isMainFrame = isMainFrame
+                    )
+                }
+                if (!isMainFrame) return
                 callbacks.onPageError(
                     tabId = tab.id,
-                    url = request.url?.toString().orEmpty(),
+                    url = reqUrl,
                     message = description,
                     isSslError = false
                 )
@@ -750,11 +833,30 @@ class WebViewPool(
             ) {
                 // A browser must never silently continue past a bad certificate.
                 handler?.cancel()
-                val host = runCatching { Uri.parse(error?.url.orEmpty()).host }.getOrNull()
+                val rawUrl = error?.url.orEmpty()
+                val host = runCatching { Uri.parse(rawUrl).host }.getOrNull()
+                val sslCode = when (error?.primaryError) {
+                    SslError.SSL_NOTYETVALID -> "SSL_NOTYETVALID"
+                    SslError.SSL_EXPIRED -> "SSL_EXPIRED"
+                    SslError.SSL_IDMISMATCH -> "SSL_IDMISMATCH"
+                    SslError.SSL_UNTRUSTED -> "SSL_UNTRUSTED"
+                    SslError.SSL_DATE_INVALID -> "SSL_DATE_INVALID"
+                    SslError.SSL_INVALID -> "SSL_INVALID"
+                    else -> "SSL_ERROR"
+                }
+                val msg = "The certificate for ${host ?: "this site"} is not trusted, so the connection was blocked."
+                callbacks.onDevErrorLogged(
+                    tabId = tab.id,
+                    type = DeveloperModeTools.DevErrorType.SSL,
+                    url = rawUrl.ifBlank { host.orEmpty() },
+                    code = sslCode,
+                    description = msg,
+                    isMainFrame = true
+                )
                 callbacks.onPageError(
                     tabId = tab.id,
-                    url = error?.url.orEmpty(),
-                    message = "The certificate for ${host ?: "this site"} is not trusted, so the connection was blocked.",
+                    url = rawUrl,
+                    message = msg,
                     isSslError = true
                 )
             }
@@ -766,6 +868,16 @@ class WebViewPool(
                 // Returning true tells the framework we handled it: the app keeps running
                 // instead of being killed along with the dead renderer.
                 val didCrash = detail?.didCrash() ?: true
+                val lastUrl = runCatching { view?.url }.getOrNull().orEmpty().ifBlank { tab.url }
+                val lastTitle = runCatching { view?.title }.getOrNull().orEmpty().ifBlank { tab.title }
+                callbacks.onDevErrorLogged(
+                    tabId = tab.id,
+                    type = DeveloperModeTools.DevErrorType.CRASH,
+                    url = lastUrl,
+                    code = if (didCrash) "RENDERER_CRASH" else "RENDERER_OOM",
+                    description = "${if (didCrash) "Renderer crashed" else "Renderer killed by OS"} — ${lastTitle.ifBlank { "Tab" }}",
+                    isMainFrame = true
+                )
                 webViews.remove(tab.id)
                 defaultUserAgents.remove(tab.id)
                 runCatching {
@@ -791,6 +903,18 @@ class WebViewPool(
 
             override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
                 callbacks.onFaviconReceived(tab.id, icon)
+            }
+
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                val msg = consoleMessage ?: return false
+                callbacks.onConsoleMessage(
+                    tabId = tab.id,
+                    level = DeveloperModeTools.ConsoleLevel.fromWebViewLevel(msg.messageLevel()),
+                    message = msg.message().orEmpty(),
+                    sourceId = msg.sourceId().orEmpty(),
+                    lineNumber = msg.lineNumber()
+                )
+                return true
             }
 
             override fun onJsAlert(
@@ -1004,11 +1128,23 @@ class WebViewPool(
 
         val deviceUa = defaultUserAgents[tab.id]
             ?: UserAgentUtils.normalize(ws.userAgentString)
-        val wantDesktop = tab.isDesktopSite || settings.defaultDesktopSite
-        val desiredUa = if (wantDesktop) {
-            UserAgentUtils.toDesktop(deviceUa).takeIf { it != deviceUa } ?: DESKTOP_USER_AGENT
+        val wantDesktop: Boolean
+        val desiredUa: String
+        if (tab.userAgentPreset != UserAgentPreset.DEFAULT) {
+            desiredUa = UserAgentUtils.resolvePreset(
+                preset = tab.userAgentPreset,
+                deviceDefaultUa = deviceUa,
+                customUserAgent = tab.customUserAgent
+            )
+            wantDesktop = tab.userAgentPreset == UserAgentPreset.DESKTOP_CHROME ||
+                (tab.userAgentPreset == UserAgentPreset.CUSTOM && !desiredUa.contains("Mobile", ignoreCase = true))
         } else {
-            deviceUa
+            wantDesktop = tab.isDesktopSite || settings.defaultDesktopSite
+            desiredUa = if (wantDesktop) {
+                UserAgentUtils.toDesktop(deviceUa).takeIf { it != deviceUa } ?: DESKTOP_USER_AGENT
+            } else {
+                deviceUa
+            }
         }
         if (ws.userAgentString != desiredUa) {
             ws.userAgentString = desiredUa

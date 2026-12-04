@@ -73,6 +73,13 @@ enum class TimeRange(val label: String, val durationMillis: Long) {
     ALL_TIME("All time", Long.MAX_VALUE)
 }
 
+enum class UserAgentPreset {
+    DEFAULT,
+    CHROME_ANDROID,
+    DESKTOP_CHROME,
+    CUSTOM
+}
+
 data class BrowserSettings(
     val searchEngine: SearchEngine = SearchEngine.GOOGLE,
     val addressBarPosition: AddressBarPosition = AddressBarPosition.TOP,
@@ -118,7 +125,11 @@ data class BrowserSettings(
     /** Name shown for a user-supplied search engine. */
     val customSearchName: String = "",
     /** Query template for the custom engine; %s is replaced with the query. */
-    val customSearchTemplate: String = ""
+    val customSearchTemplate: String = "",
+    /** Developer Mode state persisted in DataStore. */
+    val developerModeUnlocked: Boolean = false,
+    val developerOptionsEnabled: Boolean = false,
+    val remoteDebuggingEnabled: Boolean = false
 ) {
     /** Template to use for searches: the custom one when selected and valid, else the engine's. */
     val effectiveSearchTemplate: String
@@ -131,6 +142,9 @@ data class BrowserSettings(
         } else {
             searchEngine.queryUrlTemplate
         }
+
+    val isRemoteDebuggingActive: Boolean
+        get() = developerModeUnlocked && developerOptionsEnabled && remoteDebuggingEnabled
 }
 
 data class BrowserTab(
@@ -139,6 +153,8 @@ data class BrowserTab(
     val title: String = "New tab",
     val isIncognito: Boolean = false,
     val isDesktopSite: Boolean = false,
+    val userAgentPreset: UserAgentPreset = UserAgentPreset.DEFAULT,
+    val customUserAgent: String = "",
     val groupName: String? = null,
     val groupColor: Long? = null,
     val progress: Int = 0,
@@ -222,7 +238,15 @@ enum class SettingsSubScreen(val title: String) {
     SITE_SETTINGS("Site settings"),
     LANGUAGES("Languages"),
     DOWNLOADS_SETTINGS("Downloads"),
-    ABOUT("About Bansify")
+    ABOUT("About Bansify"),
+    DEVELOPER_OPTIONS("Developer options"),
+    DEV_REMOTE_DEBUGGING("Remote debugging"),
+    DEV_JS_CONSOLE("JavaScript console"),
+    DEV_PAGE_SOURCE("Page source"),
+    DEV_DEVICE_WEBVIEW_INFO("Device and WebView info"),
+    DEV_USER_AGENT("User agent"),
+    DEV_SITE_DATA("Site data"),
+    DEV_ERROR_LOG("Error log")
 }
 
 sealed interface BrowserOverlay {

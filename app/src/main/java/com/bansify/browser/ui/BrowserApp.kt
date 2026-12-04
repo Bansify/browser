@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bansify.browser.MainActivity
 import com.bansify.browser.R
 import com.bansify.browser.browser.AdBlocker
+import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.browser.WebViewPool
 import com.bansify.browser.data.AddressBarPosition
@@ -145,6 +146,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val pendingPasswordCapture by viewModel.pendingPasswordCapture.collectAsStateWithLifecycle()
     val activeTabFillableCredentials by viewModel.activeTabFillableCredentials.collectAsStateWithLifecycle()
     val pendingHomeScreenShortcut by viewModel.pendingHomeScreenShortcut.collectAsStateWithLifecycle()
+    val consoleEntries by viewModel.consoleEntries.collectAsStateWithLifecycle()
+    val devErrorEntries by viewModel.devErrorEntries.collectAsStateWithLifecycle()
     var dismissedFillTabId by remember { mutableStateOf<String?>(null) }
 
     var overflowMenuExpanded by remember { mutableStateOf(false) }
@@ -331,6 +334,27 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     hasPasswordField: Boolean
                 ) {
                     viewModel.onPasswordFieldDetected(tabId, origin, hasPasswordField)
+                }
+
+                override fun onConsoleMessage(
+                    tabId: String,
+                    level: DeveloperModeTools.ConsoleLevel,
+                    message: String,
+                    sourceId: String,
+                    lineNumber: Int
+                ) {
+                    viewModel.onConsoleMessage(tabId, level, message, sourceId, lineNumber)
+                }
+
+                override fun onDevErrorLogged(
+                    tabId: String,
+                    type: DeveloperModeTools.DevErrorType,
+                    url: String,
+                    code: String,
+                    description: String,
+                    isMainFrame: Boolean
+                ) {
+                    viewModel.onDevErrorLogged(tabId, type, url, code, description, isMainFrame)
                 }
             }
         )
@@ -1036,7 +1060,42 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                             viewModel.saveManualCredential(id, origin, username, plainPassword)
                         },
                         onDeleteCredential = { id -> viewModel.deleteCredential(id) },
-                        onDeleteAllCredentials = { viewModel.deleteAllCredentials() }
+                        onDeleteAllCredentials = { viewModel.deleteAllCredentials() },
+                        activeTab = activeTab,
+                        activeWebView = webViewPool.getWebViewIfExists(activeTab.id),
+                        deviceDefaultUserAgent = webViewPool.getDeviceDefaultUserAgent(activeTab.id),
+                        effectiveUserAgent = webViewPool.getEffectiveUserAgent(activeTab, settings),
+                        consoleEntries = consoleEntries,
+                        devErrorEntries = devErrorEntries,
+                        onApplicationVersionClick = { viewModel.onApplicationVersionTapped() },
+                        onSetDeveloperOptionsMasterEnabled = { enabled ->
+                            viewModel.setDeveloperOptionsMasterEnabled(enabled)
+                        },
+                        onSetRemoteDebuggingEnabled = { enabled ->
+                            viewModel.setRemoteDebuggingEnabled(enabled)
+                        },
+                        onResetDeveloperSettings = {
+                            viewModel.resetDeveloperSettings { updatedTabs ->
+                                updatedTabs.forEach { tab ->
+                                    webViewPool.applyUserAgentForTab(tab, viewModel.settings.value)
+                                }
+                            }
+                        },
+                        onEvaluateConsoleSnippet = { snippet ->
+                            viewModel.evaluateConsoleSnippet(
+                                webView = webViewPool.getWebViewIfExists(activeTab.id),
+                                snippet = snippet
+                            )
+                        },
+                        onClearConsole = { viewModel.clearConsole() },
+                        onClearDevErrors = { viewModel.clearDevErrors() },
+                        onApplyUserAgent = { preset, customUa ->
+                            viewModel.applyUserAgentToActiveTab(preset, customUa) { updatedTab ->
+                                webViewPool.applyUserAgentForTab(updatedTab, settings)
+                            }
+                        },
+                        onClearWebViewCache = { webViewPool.clearAllCaches() },
+                        onShowSnackbar = { msg -> viewModel.showSnackbar(msg) }
                     )
                 }
             }
