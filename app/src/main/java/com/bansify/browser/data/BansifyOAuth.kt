@@ -1,6 +1,8 @@
 package com.bansify.browser.data
 
 import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -127,19 +129,7 @@ object BansifyOAuth {
     }
 
     suspend fun userInfo(accessToken: String): Result<Profile> = runCatching {
-        val connection = (URL(USERINFO_URL).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 15_000
-            readTimeout = 15_000
-            setRequestProperty("Authorization", "Bearer $accessToken")
-            setRequestProperty("Accept", "application/json")
-        }
-        val text = try {
-            connection.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            connection.disconnect()
-        }
-        val json = JSONObject(text)
+        val json = getJson(USERINFO_URL, accessToken)
         Profile(
             userId = json.optString("sub").ifBlank { json.optString("id") },
             displayName = json.optString("name").ifBlank { json.optString("email").substringBefore('@') },
@@ -147,7 +137,24 @@ object BansifyOAuth {
         )
     }
 
-    private fun postForm(url: String, body: String): JSONObject {
+    /** Bearer GET on the IO dispatcher: doing this on Main throws NetworkOnMainThreadException. */
+    private suspend fun getJson(url: String, accessToken: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 15_000
+                setRequestProperty("Authorization", "Bearer $accessToken")
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+    private suspend fun postForm(url: String, body: String): JSONObject = withContext(Dispatchers.IO) {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
