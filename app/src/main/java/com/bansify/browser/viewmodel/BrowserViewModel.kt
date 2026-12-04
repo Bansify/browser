@@ -2281,7 +2281,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         if (!UpdateInstaller.canInstallPackages(getApplication())) {
-            launchIntent(UpdateInstaller.unknownSourcesIntent(getApplication()))
+            val pkgUri = android.net.Uri.parse("package:" + getApplication<Application>().packageName)
+            launchIntent(
+                android.content.Intent(
+                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    pkgUri
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
             return
         }
         launchIntent(UpdateInstaller.installIntent(getApplication(), apk))
