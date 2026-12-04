@@ -38,14 +38,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (BansifyOAuth.isCallback(intent.data)) {
-            intent.data?.let { viewModel.handleBansifyAuthCallback(it) }
-            return
-        }
         handleIncomingIntent(intent)
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
+        // The OAuth redirect can arrive on a cold start too (the system may have killed us
+        // while the consent page was open), so it is checked here rather than only in
+        // onNewIntent. Opening it as a tab would silently drop the code.
+        if (BansifyOAuth.isCallback(intent?.data)) {
+            intent?.data?.let { viewModel.handleBansifyAuthCallback(it) }
+            return
+        }
         if (intent?.action == Intent.ACTION_VIEW) {
             val url = intent.dataString
             if (!url.isNullOrBlank()) {

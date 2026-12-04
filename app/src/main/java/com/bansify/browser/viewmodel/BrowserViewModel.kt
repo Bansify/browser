@@ -1568,8 +1568,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
             result
                 .onSuccess { showSnackbar(getString(R.string.snackbar_signed_in_account)) }
-                .onFailure {
-                    showSnackbar(getString(R.string.snackbar_bansify_signin_failed))
+                .onFailure { error ->
+                    // The generic string told the user nothing and told us nothing. Surface
+                    // what actually failed, trimmed to something a snackbar can show.
+                    val detail = error.message?.trim().orEmpty()
+                    showSnackbar(
+                        if (detail.isBlank()) {
+                            getString(R.string.snackbar_bansify_signin_failed)
+                        } else {
+                            detail.take(140)
+                        }
+                    )
                 }
         }
     }
