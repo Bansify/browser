@@ -28,6 +28,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        // Keep the last visible page as the tab's preview, so the switcher still has a real
+        // card after the process is killed in the background.
+        WebViewPool.active?.captureThumbnail(viewModel.activeTab.value.id)
+        super.onPause()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         val poolState = Bundle()
         WebViewPool.active?.saveStateTo(poolState)
