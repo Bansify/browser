@@ -46,6 +46,7 @@ import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.SitePermissionStore
+import com.bansify.browser.sync.SyncEngine
 import com.bansify.browser.data.SnackbarEvent
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.TimeRange
