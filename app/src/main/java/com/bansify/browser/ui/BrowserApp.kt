@@ -1038,9 +1038,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         onNavigateSubScreen = { sub -> viewModel.navigateSettingsSubScreen(sub) },
                         onOpenDeleteBrowsingData = { viewModel.openOverlay(BrowserOverlay.DeleteBrowsingData) },
                         onUpdateSettings = { transform -> viewModel.updateSettings(transform) },
-                        onSignInBansify = { name, email, color ->
-                            viewModel.signInBansifyAccount(name, email, color)
-                        },
+                        // One action: opens accounts.bansify.com inside this browser.
+                        onSignInBansify = { _, _, _ -> viewModel.startBansifySignIn() },
                         onUpdateBansifyProfile = { name, email, color ->
                             viewModel.updateBansifyProfile(name, email, color)
                         },

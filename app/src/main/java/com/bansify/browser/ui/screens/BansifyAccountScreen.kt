@@ -444,11 +444,6 @@ fun BansifyAccountScreen(
 private fun BansifySignInCard(
     onSignIn: (displayName: String, email: String, avatarColorHex: Long) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var selectedColor by remember { mutableLongStateOf(BansifyAvatarColors.first()) }
-    val defaultUserName = stringResource(R.string.account_default_user_name)
-
     ExpressiveGroupedCard(index = 0, totalCount = 1) {
         Column(
             modifier = Modifier
@@ -460,11 +455,11 @@ private fun BansifySignInCard(
                 modifier = Modifier
                     .size(64.dp)
                     .clip(CircleShape)
-                    .background(Color(selectedColor)),
+                    .background(BrandBlue.value),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "B",
+                    text = "B",
                     color = Color.White,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold
@@ -487,100 +482,18 @@ private fun BansifySignInCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            ) {
-                Text(
-                    text = stringResource(R.string.account_demo_badge),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(R.string.account_full_name_label)) },
-                placeholder = { Text(stringResource(R.string.account_full_name_placeholder)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("bansify_signin_name")
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            OutlinedTextField(
-                value = email,
-                onValueChange = { email = it },
-                label = { Text(stringResource(R.string.account_email_label)) },
-                placeholder = { Text(stringResource(R.string.account_email_placeholder)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("bansify_signin_email")
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
-            ) {
-                BansifyAvatarColors.forEach { hex ->
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(Color(hex))
-                            .then(
-                                if (selectedColor == hex) {
-                                    Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .clickable { selectedColor = hex }
-                    )
-                }
-            }
-
             Spacer(modifier = Modifier.height(20.dp))
 
+            // One action only: the Accounts consent page opens inside this browser.
             Button(
-                onClick = {
-                    val resolvedName = name.trim().ifBlank { defaultUserName }
-                    val resolvedEmail = email.trim().ifBlank { "user@bansify.com" }
-                    onSignIn(resolvedName, resolvedEmail, selectedColor)
-                },
+                onClick = { onSignIn("", "", 0xFF1A73E8L) },
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .testTag("bansify_signin_submit")
+                    .testTag("bansify_continue_button")
             ) {
-                Text(stringResource(R.string.account_sign_in_button))
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            FilledTonalButton(
-                onClick = {
-                    onSignIn("Bansify Demo", "demo@bansify.com", BrandBlue.value.toLong().let { 0xFF1A73E8L })
-                },
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .testTag("bansify_quick_demo_signin")
-            ) {
-                Text(stringResource(R.string.account_quick_demo_login))
+                Text(stringResource(R.string.account_continue_with_bansify))
             }
         }
     }
