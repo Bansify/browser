@@ -16,7 +16,7 @@ import java.net.URL
  */
 object SyncApi {
 
-    const val BASE_URL = "https://browser.bansify.workers.dev"
+    const val BASE_URL = "https://api.browser.bansify.com"
 
     data class RemoteBookmark(
         val id: String,

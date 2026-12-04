@@ -10,7 +10,7 @@ Account: **The Bansify Org** (`53c7503cbecd6c548349980df2dc7b7f`)
 | Thing | Name | Purpose |
 |---|---|---|
 | Worker | `accounts` | Bansify Accounts: sign-in, sessions, **OAuth 2.0 + PKCE provider** |
-| Worker | **`browser`** | **Browser sync API** (bookmarks, tabs, credentials). D1 binding `DB` |
+| Worker | **`browser`** | **Browser sync API** (bookmarks, tabs, credentials). D1 binding `DB`. Custom domain **`api.browser.bansify.com`** |
 | Pages | `browserweb` | Static site for **browser.bansify.com** (source: `Bansify/browserweb`) |
 | D1 | `browser` | Sync tables for this app |
 | D1 | `accounts` | Accounts + `ecosystem_apps` (the OAuth client registry) |
@@ -31,7 +31,8 @@ No history table, by design: history never leaves the device.
 
 ### Worker `browser` — sync API
 
-Base URL: `https://browser.bansify.workers.dev`
+Base URL: **`https://api.browser.bansify.com`** (Workers custom domain; the
+`browser.bansify.workers.dev` host still answers but is not used by the app)
 
 | Endpoint | Auth | Purpose |
 |---|---|---|
