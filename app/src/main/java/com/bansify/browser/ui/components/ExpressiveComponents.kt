@@ -30,13 +30,22 @@ fun expressiveCardShape(index: Int, totalCount: Int): Shape {
 
 @Composable
 fun expressiveCanvasColor(): Color {
-    return MaterialTheme.colorScheme.surfaceContainerLowest
+    val isDark = LocalIsDarkBrowserTheme.current
+    return if (isDark) {
+        com.bansify.browser.ui.screens.settings.BansifyTokens.DarkBackground
+    } else {
+        com.bansify.browser.ui.screens.settings.BansifyTokens.LightBackground
+    }
 }
 
 @Composable
 fun expressiveCardColor(): Color {
     val isDark = LocalIsDarkBrowserTheme.current
-    return if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
+    return if (isDark) {
+        com.bansify.browser.ui.screens.settings.BansifyTokens.DarkContainer
+    } else {
+        com.bansify.browser.ui.screens.settings.BansifyTokens.LightContainer
+    }
 }
 
 @Composable
