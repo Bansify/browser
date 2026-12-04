@@ -48,6 +48,12 @@ object BansifyOAuth {
         return Pkce(verifier, challenge, state)
     }
 
+    /** Rebuilds a Pkce from a stored verifier, so a second tap cannot invalidate the first flow. */
+    fun pkceFromVerifier(verifier: String, state: String): Pkce {
+        val challenge = base64Url(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
+        return Pkce(verifier, challenge, state)
+    }
+
     fun authorizeUrl(pkce: Pkce, redirectUri: String = REDIRECT_URI): String =
         Uri.parse(AUTHORIZE_URL).buildUpon()
             .appendQueryParameter("client_id", CLIENT_ID)
@@ -159,7 +165,21 @@ object BansifyOAuth {
             }
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (connection.responseCode !in 200..299) {
-                error("Token endpoint returned ${connection.responseCode}")
+                // Surface what the server actually said: invalid_grant, redirect mismatch,
+                // PKCE failure and unauthorised_client all look identical to the user otherwise.
+                val detail = runCatching {
+                    val body = JSONObject(text)
+                    val code = body.optString("error")
+                    val description = body.optString("error_description")
+                    listOf(code, description).filter { it.isNotBlank() }.joinToString(": ")
+                }.getOrNull().orEmpty()
+                error(
+                    if (detail.isBlank()) {
+                        "Sign-in was rejected (HTTP ${connection.responseCode})"
+                    } else {
+                        "Sign-in was rejected ($detail)"
+                    }
+                )
             }
             return JSONObject(text)
         } finally {

@@ -19,6 +19,11 @@ import kotlinx.coroutines.flow.map
  */
 class RealBansifyAccountProvider(private val context: Context) : BansifyAccountProvider {
 
+    private companion object {
+        /** How long a started sign-in stays valid before a new PKCE pair is generated. */
+        const val PENDING_FLOW_TTL_MS = 10 * 60 * 1000L
+    }
+
     private object Keys {
         val IS_SIGNED_IN = booleanPreferencesKey("is_signed_in")
         val USER_ID = stringPreferencesKey("user_id")
@@ -31,6 +36,7 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         val REFRESH_IV = stringPreferencesKey("refresh_token_iv")
         val PENDING_VERIFIER = stringPreferencesKey("pending_code_verifier")
         val PENDING_STATE = stringPreferencesKey("pending_oauth_state")
+        val PENDING_AT = longPreferencesKey("pending_oauth_at")
         val SYNC_EVERYTHING = booleanPreferencesKey("sync_everything")
         val SYNC_BOOKMARKS = booleanPreferencesKey("sync_bookmarks")
         val SYNC_HISTORY = booleanPreferencesKey("sync_history")
@@ -114,12 +120,31 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         return now
     }
 
-    /** Builds the authorize URL and remembers the PKCE verifier for the callback. */
+    /**
+     * Builds the authorize URL and remembers the PKCE verifier for the callback.
+     *
+     * If a flow is already in progress (a second tap, or coming back to the consent page),
+     * the existing verifier is reused. Overwriting it would make the first code fail PKCE
+     * at the token exchange, which is exactly what "sign-in did nothing" looked like.
+     */
     suspend fun beginSignIn(): String {
+        val prefs = context.bansifyAccountDataStore.data.first()
+        val existingVerifier = prefs[Keys.PENDING_VERIFIER]
+        val existingState = prefs[Keys.PENDING_STATE]
+        val startedAt = prefs[Keys.PENDING_AT] ?: 0L
+        val stillFresh = System.currentTimeMillis() - startedAt < PENDING_FLOW_TTL_MS
+
+        if (!existingVerifier.isNullOrBlank() && !existingState.isNullOrBlank() && stillFresh) {
+            return BansifyOAuth.authorizeUrl(
+                BansifyOAuth.pkceFromVerifier(existingVerifier, existingState)
+            )
+        }
+
         val pkce = BansifyOAuth.newPkce()
-        context.bansifyAccountDataStore.edit { prefs ->
-            prefs[Keys.PENDING_VERIFIER] = pkce.verifier
-            prefs[Keys.PENDING_STATE] = pkce.state
+        context.bansifyAccountDataStore.edit { p ->
+            p[Keys.PENDING_VERIFIER] = pkce.verifier
+            p[Keys.PENDING_STATE] = pkce.state
+            p[Keys.PENDING_AT] = System.currentTimeMillis()
         }
         return BansifyOAuth.authorizeUrl(pkce)
     }
@@ -159,6 +184,7 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             }
             p.remove(Keys.PENDING_VERIFIER)
             p.remove(Keys.PENDING_STATE)
+            p.remove(Keys.PENDING_AT)
             p[Keys.LAST_SYNCED_AT] = System.currentTimeMillis()
         }
     }
