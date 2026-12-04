@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Snackbar
@@ -787,6 +788,23 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             }
 
             safeBrowsingWarning?.let { warning ->
+                signInError?.let { detail ->
+                    AlertDialog(
+                        onDismissRequest = { viewModel.dismissSignInError() },
+                        title = { Text("Bansify sign-in failed") },
+                        text = {
+                            Text(
+                                detail + "\n\nApp " + com.bansify.browser.BuildConfig.VERSION_NAME
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { viewModel.dismissSignInError() }) {
+                                Text("Close")
+                            }
+                        }
+                    )
+                }
+
                 SafeBrowsingDialog(
                     warning = warning,
                     onResolve = { proceed -> viewModel.resolveSafeBrowsing(proceed) }
