@@ -188,7 +188,7 @@ object BansifyOAuth {
                     }
                 )
             }
-            return JSONObject(text)
+            JSONObject(text)
         } finally {
             connection.disconnect()
         }
