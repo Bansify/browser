@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
@@ -161,7 +162,8 @@ fun SettingsScreen(
                 onUpdateProfile = onUpdateBansifyProfile,
                 onSignOut = onSignOutBansify,
                 onUpdateSync = onUpdateBansifySync,
-                onSyncNow = onSyncNow
+                onSyncNow = onSyncNow,
+                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) }
             )
             return
         }
@@ -170,7 +172,8 @@ fun SettingsScreen(
             BansifyServicesScreen(
                 accountState = accountState,
                 onBack = onBack,
-                onUpdateSync = onUpdateBansifySync
+                onUpdateSync = onUpdateBansifySync,
+                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) }
             )
             return
         }
@@ -766,14 +769,15 @@ fun SettingsScreen(
 
 @Composable
 fun ExpressiveSettingsSectionTitle(title: String) {
+    val isDark = com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme.current
+    val accent = if (isDark) com.bansify.browser.ui.screens.settings.BansifyTokens.DarkPrimary else com.bansify.browser.ui.screens.settings.BansifyTokens.LightPrimary
     Text(
-        text = title,
-        style = MaterialTheme.typography.titleSmall.copy(
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
-        ),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 10.dp)
+        text = title.uppercase(),
+        color = accent,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)
     )
 }
 
@@ -788,6 +792,10 @@ fun ExpressiveSettingsCardRow(
     pastel: com.bansify.browser.ui.components.BansifyPastelPair = com.bansify.browser.ui.components.bansifyPastelPair(index),
     onClick: () -> Unit
 ) {
+    val isDark = com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme.current
+    val onSurface = if (isDark) com.bansify.browser.ui.screens.settings.BansifyTokens.DarkOnSurface else com.bansify.browser.ui.screens.settings.BansifyTokens.LightOnSurface
+    val onVariant = if (isDark) com.bansify.browser.ui.screens.settings.BansifyTokens.DarkOnSurfaceVariant else com.bansify.browser.ui.screens.settings.BansifyTokens.LightOnSurfaceVariant
+
     ExpressiveGroupedCard(
         index = index,
         totalCount = totalCount,
@@ -798,44 +806,46 @@ fun ExpressiveSettingsCardRow(
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
                 .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (icon != null) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(CircleShape)
-                        .background(pastel.container),
+                        .background(pastel.container, com.bansify.browser.ui.screens.settings.BansifyTokens.BadgeShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = pastel.onContainer,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(14.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = onSurface,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium
                 )
                 if (!subtitle.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = onVariant,
+                        fontSize = 13.sp
                     )
                 }
             }
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = onVariant,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

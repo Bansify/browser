@@ -344,13 +344,14 @@ fun SettingsSubScreenContent(
             if (subScreen == SettingsSubScreen.ABOUT) {
                 ExpressiveTopHeader(
                     title = stringResource(R.string.about_bansify_title),
+                    badgeText = "v${BuildConfig.VERSION_NAME}",
                     onBack = onBack,
                     actions = {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(tokens.surfaceContainer())
                                 .clickable {
                                     val summary = buildString {
                                         appendLine("Bansify Browser ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
@@ -362,26 +363,15 @@ fun SettingsSubScreenContent(
                                     cm?.setPrimaryClip(ClipData.newPlainText("About Bansify", summary))
                                     Toast.makeText(context, "Build info copied", Toast.LENGTH_SHORT).show()
                                 }
-                                .testTag("about_copy_button")
+                                .testTag("about_copy_button"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.ContentCopy,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "Copy",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = "Copy build info",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 )
@@ -392,7 +382,8 @@ fun SettingsSubScreenContent(
                     icon = heroSpec.icon,
                     pastel = heroSpec.pastel,
                     badgeText = heroSpec.badgeText,
-                    onBack = onBack
+                    onBack = onBack,
+                    onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) }
                 )
             }
         }
@@ -803,17 +794,17 @@ fun SettingsSubScreenContent(
                                         val (name, hexLabel, pastelPair) = accentCards[idx]
                                         val isChosen = selectedAccentIndex == idx
                                         Surface(
-                                            shape = RoundedCornerShape(18.dp),
-                                            color = pastelPair.container,
+                                            shape = tokens.CardShape,
+                                            color = tokens.surfaceContainer(),
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .clip(RoundedCornerShape(18.dp))
+                                                .clip(tokens.CardShape)
                                                 .then(
                                                     if (isChosen) {
                                                         Modifier.border(
-                                                            2.dp,
+                                                            1.5.dp,
                                                             MaterialTheme.colorScheme.primary,
-                                                            RoundedCornerShape(18.dp)
+                                                            tokens.CardShape
                                                         )
                                                     } else {
                                                         Modifier
@@ -828,31 +819,42 @@ fun SettingsSubScreenContent(
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(28.dp)
-                                                        .clip(CircleShape)
-                                                        .background(swatchColors[idx]),
+                                                        .size(36.dp)
+                                                        .background(pastelPair.container, tokens.BadgeShape),
                                                     contentAlignment = Alignment.Center
                                                 ) {
-                                                    if (isChosen) {
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.Check,
-                                                            contentDescription = null,
-                                                            tint = Color.White,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(20.dp)
+                                                            .clip(CircleShape)
+                                                            .background(swatchColors[idx]),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        if (isChosen) {
+                                                            Icon(
+                                                                imageVector = Icons.Outlined.Check,
+                                                                contentDescription = null,
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(13.dp)
+                                                            )
+                                                        }
                                                     }
                                                 }
                                                 Column {
                                                     Text(
                                                         text = name,
-                                                        fontSize = 13.5.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = pastelPair.onContainer
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = MaterialTheme.colorScheme.onSurface
                                                     )
                                                     Text(
                                                         text = if (isChosen) "Active" else hexLabel,
-                                                        fontSize = 11.sp,
-                                                        color = pastelPair.onContainer.copy(alpha = 0.78f)
+                                                        fontSize = 12.sp,
+                                                        color = if (isChosen) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        }
                                                     )
                                                 }
                                             }
@@ -1892,43 +1894,22 @@ fun SettingsSubScreenContent(
 @Composable
 private fun AboutBansifyHeroIdentityCard() {
     val tokens = BansifyTokens
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(tokens.CardBlue, tokens.CardPurple)
-                )
-            )
-    ) {
-        Canvas(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .size(165.dp)
-        ) {
-            val w = size.width
-            val h = size.height
-            val blobPath = Path().apply {
-                moveTo(w * 0.62f, h * 0.08f)
-                cubicTo(w * 0.96f, h * 0.14f, w * 1.15f, h * 0.48f, w * 1.02f, h * 0.80f)
-                cubicTo(w * 0.92f, h * 1.08f, w * 0.50f, h * 1.14f, w * 0.22f, h * 0.94f)
-                cubicTo(w * 0.02f, h * 0.76f, w * 0.12f, h * 0.34f, w * 0.36f, h * 0.14f)
-                close()
-            }
-            drawPath(path = blobPath, color = tokens.LightPrimary.copy(alpha = 0.14f))
-            drawCircle(
-                color = tokens.OnCardBlue.copy(alpha = 0.08f),
-                radius = w * 0.30f,
-                center = Offset(w * 0.74f, h * 0.66f)
-            )
-        }
+    val isDark = LocalIsDarkBrowserTheme.current
+    val container = if (isDark) tokens.DarkContainer else tokens.LightContainer
+    val onSurface = if (isDark) tokens.DarkOnSurface else tokens.LightOnSurface
+    val onVariant = if (isDark) tokens.DarkOnSurfaceVariant else tokens.LightOnSurfaceVariant
+    val accent = if (isDark) tokens.DarkPrimary else tokens.LightPrimary
 
+    Surface(
+        shape = tokens.CardShape,
+        color = container,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1937,20 +1918,21 @@ private fun AboutBansifyHeroIdentityCard() {
             ) {
                 Text(
                     text = "BANSIFY BROWSER",
-                    color = tokens.OnCardBlue,
+                    color = accent,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.sp
                 )
                 Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.62f)
+                    shape = tokens.FullShape,
+                    color = if (isDark) tokens.DarkContainerHigh else tokens.LightContainerHigh
                 ) {
                     Text(
                         text = "v${BuildConfig.VERSION_NAME}",
-                        color = tokens.OnCardBlue,
+                        color = accent,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                     )
                 }
@@ -1962,30 +1944,29 @@ private fun AboutBansifyHeroIdentityCard() {
             ) {
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(tokens.LightPrimary),
+                        .size(48.dp)
+                        .background(tokens.CardBlue, tokens.BadgeShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "B",
-                        color = Color.White,
-                        fontSize = 24.sp,
+                        color = tokens.OnCardBlue,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 Column {
                     Text(
                         text = "Bansify Mobile",
-                        color = tokens.OnCardBlue,
-                        fontSize = 24.sp,
+                        color = onSurface,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Medium,
-                        letterSpacing = (-0.5).sp
+                        letterSpacing = (-0.3).sp
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "${BuildConfig.APPLICATION_ID} • Fast & Private",
-                        color = tokens.OnCardBlue.copy(alpha = 0.8f),
+                        color = onVariant,
                         fontSize = 12.5.sp
                     )
                 }
@@ -2003,9 +1984,15 @@ private fun AboutPastelStatCard(
     pastel: BansifyPastelPair,
     modifier: Modifier = Modifier
 ) {
+    val tokens = BansifyTokens
+    val isDark = LocalIsDarkBrowserTheme.current
+    val container = if (isDark) tokens.DarkContainer else tokens.LightContainer
+    val onSurface = if (isDark) tokens.DarkOnSurface else tokens.LightOnSurface
+    val onVariant = if (isDark) tokens.DarkOnSurfaceVariant else tokens.LightOnSurfaceVariant
+
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = pastel.container,
+        shape = tokens.CardShape,
+        color = container,
         modifier = modifier
     ) {
         Column(
@@ -2020,33 +2007,41 @@ private fun AboutPastelStatCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = pastel.onContainer,
-                    modifier = Modifier.size(21.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .background(pastel.container, tokens.BadgeShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = pastel.onContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 Text(
                     text = badge,
-                    color = pastel.onContainer.copy(alpha = 0.72f),
+                    color = onVariant,
                     fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
             Column {
                 Text(
                     text = value,
-                    color = pastel.onContainer,
-                    fontSize = 17.sp,
+                    color = onSurface,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = (-0.3).sp,
+                    letterSpacing = (-0.2).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = label,
-                    color = pastel.onContainer.copy(alpha = 0.8f),
-                    fontSize = 11.5.sp,
+                    color = onVariant,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -2187,12 +2182,16 @@ private fun ExpressiveRadioCard(
     selected: Boolean,
     onSelect: () -> Unit
 ) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+
     ExpressiveGroupedCard(index = index, totalCount = totalCount) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onSelect)
-                .padding(horizontal = 16.dp, vertical = 15.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(selected = selected, onClick = onSelect)
@@ -2200,14 +2199,15 @@ private fun ExpressiveRadioCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = onSurface
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontSize = 13.sp,
+                        color = onVariant
                     )
                 }
             }
@@ -2228,13 +2228,17 @@ private fun ExpressiveSwitchCard(
     testTag: String? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+
     ExpressiveGroupedCard(index = index, totalCount = totalCount) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = enabled) { onCheckedChange(!checked) }
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-                .padding(horizontal = 18.dp, vertical = 15.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
@@ -2242,27 +2246,22 @@ private fun ExpressiveSwitchCard(
                     icon = icon,
                     pastel = pastel
                 )
-                Spacer(modifier = Modifier.width(14.dp))
+                Spacer(modifier = Modifier.width(12.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = if (enabled) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                    }
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (enabled) onSurface else onSurface.copy(alpha = 0.55f)
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        fontSize = 13.sp,
+                        color = onVariant
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(12.dp))
             Switch(

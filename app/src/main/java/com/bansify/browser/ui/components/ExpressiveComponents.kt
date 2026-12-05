@@ -1,11 +1,9 @@
 package com.bansify.browser.ui.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,14 +31,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -138,7 +136,7 @@ fun ExpressiveGroupedCard(
 }
 
 /**
- * Circular or rounded-square pastel icon badge used inside grouped list rows and Bento cards.
+ * 36.dp rounded-square (12.dp radius) pastel icon badge matching SettingsHomeScreen.
  */
 @Composable
 fun ExpressivePastelIconBadge(
@@ -146,8 +144,8 @@ fun ExpressivePastelIconBadge(
     pastel: BansifyPastelPair,
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
-    iconSize: Dp = 18.dp,
-    shape: Shape = CircleShape
+    iconSize: Dp = 20.dp,
+    shape: Shape = BansifyTokens.BadgeShape
 ) {
     Box(
         modifier = modifier
@@ -166,9 +164,9 @@ fun ExpressivePastelIconBadge(
 }
 
 /**
- * Expressive Pastel Hero Header used on sub-screens (Appearance, Site Settings, Privacy, etc.).
- * Features a rounded 24.dp bottom container, organic decorative blob in the bottom-right,
- * circular back button, optional top-right status pill badge, and large title + subtitle.
+ * Unified Pill Top Header used on sub-screens (replaces the old big pastel hero card).
+ * Matches SettingsHomeScreen:
+ * [52.dp Circle Back] [52.dp Pill Title + optional baseline badgeText] [52.dp Circle HelpOutline]
  */
 @Composable
 fun ExpressivePastelHeroHeader(
@@ -179,135 +177,24 @@ fun ExpressivePastelHeroHeader(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     badgeText: String? = null,
-    backButtonTestTag: String = ""
+    backButtonTestTag: String = "",
+    onHelpClick: (() -> Unit)? = null
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
-            .background(pastel.container)
-    ) {
-        // Decorative organic blob in the bottom-right corner
-        Canvas(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .size(150.dp)
-        ) {
-            val w = size.width
-            val h = size.height
-            val blobPath = Path().apply {
-                moveTo(w * 0.65f, h * 0.08f)
-                cubicTo(w * 0.95f, h * 0.12f, w * 1.15f, h * 0.45f, w * 1.05f, h * 0.78f)
-                cubicTo(w * 0.95f, h * 1.08f, w * 0.55f, h * 1.15f, w * 0.25f, h * 0.95f)
-                cubicTo(w * 0.02f, h * 0.78f, w * 0.12f, h * 0.35f, w * 0.35f, h * 0.16f)
-                cubicTo(w * 0.48f, h * 0.06f, w * 0.55f, h * 0.06f, w * 0.65f, h * 0.08f)
-                close()
-            }
-            drawPath(
-                path = blobPath,
-                color = pastel.onContainer.copy(alpha = 0.08f)
-            )
-            drawCircle(
-                color = pastel.onContainer.copy(alpha = 0.05f),
-                radius = w * 0.28f,
-                center = Offset(w * 0.75f, h * 0.68f)
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.58f))
-                        .clickable(onClick = onBack)
-                        .then(if (backButtonTestTag.isNotEmpty()) Modifier.testTag(backButtonTestTag) else Modifier),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_back),
-                        tint = pastel.onContainer,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                if (!badgeText.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color.White.copy(alpha = 0.62f)
-                    ) {
-                        Text(
-                            text = badgeText,
-                            color = pastel.onContainer,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.68f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = pastel.onContainer,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        color = pastel.onContainer,
-                        fontSize = 25.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = (-0.5).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (subtitle.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = subtitle,
-                            color = pastel.onContainer.copy(alpha = 0.82f),
-                            fontSize = 13.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-    }
+    ExpressiveTopHeader(
+        title = title,
+        onBack = onBack,
+        modifier = modifier,
+        backTestTag = backButtonTestTag,
+        badgeText = badgeText,
+        onHelpClick = onHelpClick
+    )
 }
 
 /**
- * Standard Bansify Expressive Top Header with circular surfaceContainer back button,
- * 24.sp Medium title, and customizable right-side pill button or icon actions.
+ * Standard Bansify Pill Top Header matching SettingsHomeScreen:
+ * - Left: 52.dp circular container back button
+ * - Middle: 52.dp full-rounded pill container with title + optional baseline-aligned badgeText
+ * - Right: custom actions OR 52.dp circular Help & feedback button (Icons.Outlined.HelpOutline)
  */
 @Composable
 fun ExpressiveTopHeader(
@@ -315,20 +202,28 @@ fun ExpressiveTopHeader(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     backTestTag: String = "",
-    actions: @Composable RowScope.() -> Unit = {}
+    badgeText: String? = null,
+    onHelpClick: (() -> Unit)? = null,
+    actions: (@Composable RowScope.() -> Unit)? = null
 ) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val container = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(52.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .background(container)
                 .clickable(onClick = onBack)
                 .then(if (backTestTag.isNotEmpty()) Modifier.testTag(backTestTag) else Modifier),
             contentAlignment = Alignment.Center
@@ -336,29 +231,71 @@ fun ExpressiveTopHeader(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = stringResource(R.string.cd_back),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp)
+                tint = onSurface,
+                modifier = Modifier.size(22.dp)
             )
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(52.dp)
+                .clip(BansifyTokens.FullShape)
+                .background(container)
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    color = onSurface,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-0.3).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .alignByBaseline()
+                )
+                if (!badgeText.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = badgeText,
+                        color = onVariant,
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.alignByBaseline()
+                    )
+                }
+            }
+        }
 
-        Text(
-            text = title,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = (-0.4).sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            content = actions
-        )
+        if (actions != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                content = actions
+            )
+        } else if (onHelpClick != null) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(container)
+                    .clickable(onClick = onHelpClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.HelpOutline,
+                    contentDescription = stringResource(R.string.cd_help_and_about),
+                    tint = onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
     }
 }
 
@@ -373,9 +310,15 @@ fun ExpressivePillSearchBar(
     modifier: Modifier = Modifier,
     testTag: String = ""
 ) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val container = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
+
     Surface(
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = BansifyTokens.FullShape,
+        color = container,
         modifier = modifier
             .fillMaxWidth()
             .height(50.dp)
@@ -389,7 +332,7 @@ fun ExpressivePillSearchBar(
             Icon(
                 imageVector = Icons.Default.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = onVariant,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -402,10 +345,10 @@ fun ExpressivePillSearchBar(
                     onValueChange = onQueryChange,
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 15.5.sp
+                        color = onSurface,
+                        fontSize = 15.sp
                     ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    cursorBrush = SolidColor(accent),
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier),
@@ -413,8 +356,8 @@ fun ExpressivePillSearchBar(
                         if (query.isEmpty()) {
                             Text(
                                 text = placeholder,
-                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                                color = onVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -431,7 +374,7 @@ fun ExpressivePillSearchBar(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.cd_clear),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = onVariant,
                         modifier = Modifier.size(18.dp)
                     )
                 }

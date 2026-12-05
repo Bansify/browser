@@ -112,9 +112,6 @@ fun BansifyBrowserTheme(
 
     val colorScheme = when {
         isIncognito -> ChromeIncognitoColorScheme
-        useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
         useDark -> ChromeDarkColorScheme
         else -> ChromeLightColorScheme
     }

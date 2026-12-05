@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Link
@@ -183,37 +184,73 @@ fun BansifySettingsHome(
         item(key = "header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.testTag("settings_back")
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .background(container, androidx.compose.foundation.shape.CircleShape)
+                        .clickable(onClick = onBack)
+                        .testTag("settings_back"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = onSurface)
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                Row(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Settings",
-                        color = onSurface,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = (-0.25).sp,
-                        modifier = Modifier.alignByBaseline()
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = onSurface,
+                        modifier = Modifier.size(22.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "v$appVersion",
-                        color = onVariant,
-                        fontSize = 12.sp,
-                        modifier = Modifier.alignByBaseline()
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .background(container, BansifyTokens.FullShape)
+                        .padding(horizontal = 22.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Row {
+                        Text(
+                            text = "Settings",
+                            color = onSurface,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = (-0.3).sp,
+                            modifier = Modifier.alignByBaseline()
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "v$appVersion",
+                            color = onVariant,
+                            fontSize = 12.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            modifier = Modifier.alignByBaseline()
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .background(container, androidx.compose.foundation.shape.CircleShape)
+                        .clickable { onNavigate(SettingsSubScreen.ABOUT) }
+                        .testTag("settings_help_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Outlined.HelpOutline,
+                        contentDescription = "Help and feedback",
+                        tint = onSurface,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
         }
 
         item(key = "search") {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
