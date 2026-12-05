@@ -1,8 +1,10 @@
 package com.bansify.browser.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -35,8 +38,6 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,11 +63,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
@@ -88,9 +91,11 @@ sealed interface ToolbarDownloadChipState {
 
 /**
  * Bansify Expressive Browser Toolbar:
- * - On NTP: [Circular Home Button] [Mint Shield "X blocked" Pill] ... [Download Chip] [Circular Account Avatar] [Circular Tab Counter] [Circular 3-dot]
- * - On Webpage: [Circular Home Button] [Expressive Pill URL Bar with Lock/Tune, Mic & QR] [Download Chip] [+ / Shortcut] [Circular Tab Counter] [Circular 3-dot]
- * - Supports both Top and Bottom address bar placement cleanly with system insets.
+ * - On Home (NTP): 12-petal scallop flower controls matching Settings (Home, Account, Tab Count, 3-dot).
+ *   When rendered inside the scrolling Home screen (`inScrollableHome = true`), it uses a transparent
+ *   surface so it flows seamlessly with the Home page gradient and scrolls off-screen like Settings.
+ * - On Webpage: Spacious pill URL bar (without Mic/QR clutter so URLs get maximum width) framed by
+ *   refined tonal Bansify toolbar controls.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -124,20 +129,35 @@ fun ChromeToolbar(
     isTabletTabStripVisible: Boolean = false,
     adBlockedCount: Long = 0L,
     onShieldClick: () -> Unit = {},
+    inScrollableHome: Boolean = false,
     overflowMenuContent: @Composable () -> Unit
 ) {
     var tabQuickMenuExpanded by remember { mutableStateOf(false) }
+    val isDark = LocalIsDarkBrowserTheme.current
 
-    val toolbarBg = if (activeTab.isNewTab) {
-        MaterialTheme.colorScheme.background
-    } else {
-        MaterialTheme.colorScheme.surface
+    val toolbarBg = when {
+        inScrollableHome -> Color.Transparent
+        activeTab.isNewTab -> MaterialTheme.colorScheme.background
+        else -> if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
     }
 
     val insetModifier = when {
         isBottomPlacement -> Modifier.navigationBarsPadding()
         isTabletTabStripVisible -> Modifier
         else -> Modifier.statusBarsPadding()
+    }
+
+    val webButtonBg = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val webButtonBorder = if (isDark) {
+        BansifyPastelPalette.Purple.container.copy(alpha = 0.16f)
+    } else {
+        BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.09f)
+    }
+    val urlPillBg = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainer
+    val urlPillBorder = if (isDark) {
+        BansifyPastelPalette.Blue.container.copy(alpha = 0.18f)
+    } else {
+        BansifyPastelPalette.Blue.onContainer.copy(alpha = 0.11f)
     }
 
     Surface(
@@ -157,217 +177,241 @@ fun ChromeToolbar(
                     onFindNext = onFindNext,
                     onClose = onCloseFindInPage
                 )
-            } else {
+            } else if (activeTab.isNewTab) {
+                // Home Screen Header Row with 12-petal scallop flower buttons matching Settings
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
-                        .padding(horizontal = 12.dp),
+                        .height(60.dp)
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (settings.homepageEnabled) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
-                                .clickable(onClick = onHomeClick)
-                                .testTag("toolbar_home_button"),
-                            contentAlignment = Alignment.Center
+                        HomeFlowerToolbarButton(
+                            pastel = BansifyPastelPalette.Purple,
+                            onClick = onHomeClick,
+                            testTag = "toolbar_home_button"
+                        ) { tint ->
+                            Icon(
+                                imageVector = Icons.Outlined.Home,
+                                contentDescription = stringResource(R.string.cd_home),
+                                tint = tint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    } else if (activeTab.isIncognito) {
+                        HomeFlowerToolbarButton(
+                            pastel = BansifyPastelPalette.Purple,
+                            onClick = null,
+                            testTag = "toolbar_incognito_badge"
+                        ) { tint ->
+                            IncognitoIcon(
+                                size = 20.dp,
+                                tint = tint
+                            )
+                        }
+                    }
+
+                    if (activeTab.isIncognito && settings.homepageEnabled) {
+                        IncognitoIcon(
+                            size = 20.dp,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    // Compact Download Progress / Saved Chip
+                    AnimatedVisibility(visible = downloadChipState !is ToolbarDownloadChipState.Hidden) {
+                        ToolbarDownloadChip(
+                            state = downloadChipState,
+                            onClick = onDownloadChipClick
+                        )
+                    }
+
+                    // Account Avatar in matching flower badge
+                    if (!activeTab.isIncognito) {
+                        HomeFlowerToolbarButton(
+                            pastel = BansifyPastelPalette.Blue,
+                            onClick = onAccountClick,
+                            testTag = "ntp_account_avatar"
+                        ) { tint ->
+                            if (accountState.isSignedIn) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(accountState.avatarColorHex)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = accountState.initialLetter,
+                                        color = Color.White,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.AccountCircle,
+                                    contentDescription = stringResource(R.string.cd_bansify_account),
+                                    tint = tint,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Tabs Count in matching 12-petal flower button
+                    if (!isTabletTabStripVisible) {
+                        Box {
+                            HomeFlowerToolbarButton(
+                                pastel = BansifyPastelPalette.Cyan,
+                                onClick = onTabSwitcherClick,
+                                onLongClick = { tabQuickMenuExpanded = true },
+                                testTag = "tab_switcher_button"
+                            ) { tint ->
+                                ChromeTabCountBadge(
+                                    count = tabCount,
+                                    color = tint
+                                )
+                            }
+
+                            TabQuickDropdownMenu(
+                                expanded = tabQuickMenuExpanded,
+                                onDismiss = { tabQuickMenuExpanded = false },
+                                onNewTabClick = onNewTabClick,
+                                onNewIncognitoTabClick = onNewIncognitoTabClick,
+                                onCloseActiveTabClick = onCloseActiveTabClick
+                            )
+                        }
+                    }
+
+                    // 3-Dot Overflow Menu Trigger in matching 12-petal flower button
+                    Box {
+                        HomeFlowerToolbarButton(
+                            pastel = BansifyPastelPalette.Peach,
+                            onClick = { onOverflowMenuChange(true) },
+                            testTag = "overflow_menu_button"
+                        ) { tint ->
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.cd_more_options),
+                                tint = tint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        overflowMenuContent()
+                    }
+                }
+            } else {
+                // Webpage Native Header: Clean spacious URL bar (no Mic / no QR) + polished Bansify controls
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (settings.homepageEnabled) {
+                        WebToolbarIconButton(
+                            background = webButtonBg,
+                            borderColor = webButtonBorder,
+                            onClick = onHomeClick,
+                            testTag = "toolbar_home_button"
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Home,
                                 contentDescription = stringResource(R.string.cd_home),
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    } else if (activeTab.isNewTab && activeTab.isIncognito) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            IncognitoIcon(
-                                size = 20.dp,
-                                tint = MaterialTheme.colorScheme.onSurface
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
 
-                    // On Webpage: Clean Pill Omnibox with Lock/Warning, domain, Mic & QR
-                    if (!activeTab.isNewTab) {
-                        val displayUrl = remember(activeTab.url) {
-                            activeTab.url
-                                .removePrefix("https://")
-                                .removePrefix("http://")
-                                .removePrefix("www.")
-                                .trimEnd('/')
-                        }
+                    val displayUrl = remember(activeTab.url) {
+                        activeTab.url
+                            .removePrefix("https://")
+                            .removePrefix("http://")
+                            .removePrefix("www.")
+                            .trimEnd('/')
+                    }
 
-                        Row(
+                    val securityBadgeBg = when {
+                        activeTab.isIncognito -> if (isDark) BansifyPastelPalette.Purple.container.copy(alpha = 0.20f) else BansifyPastelPalette.Purple.container
+                        !activeTab.isSecure -> MaterialTheme.colorScheme.errorContainer
+                        else -> if (isDark) BansifyPastelPalette.Mint.container.copy(alpha = 0.18f) else BansifyPastelPalette.Mint.container
+                    }
+                    val securityBadgeTint = when {
+                        activeTab.isIncognito -> if (isDark) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Purple.onContainer
+                        !activeTab.isSecure -> MaterialTheme.colorScheme.error
+                        else -> if (isDark) BansifyPastelPalette.Mint.container else BansifyPastelPalette.Mint.onContainer
+                    }
+
+                    // Spacious Pill URL Bar without Mic or QR buttons so URL gets maximum room
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(21.dp))
+                            .background(urlPillBg)
+                            .border(1.dp, urlPillBorder, RoundedCornerShape(21.dp))
+                            .combinedClickable(
+                                onClick = onOmniboxClick,
+                                onLongClick = onPageInfoClick
+                            )
+                            .testTag("omnibox_bar")
+                            .padding(start = 7.dp, end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(21.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
-                                .combinedClickable(
-                                    onClick = onOmniboxClick,
-                                    onLongClick = onPageInfoClick
-                                )
-                                .testTag("omnibox_bar")
-                                .padding(start = 12.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(securityBadgeBg)
+                                .clickable(onClick = onPageInfoClick),
+                            contentAlignment = Alignment.Center
                         ) {
                             if (activeTab.isIncognito) {
                                 IncognitoIcon(
-                                    size = 17.dp,
-                                    tint = MaterialTheme.colorScheme.onSurface
+                                    size = 15.dp,
+                                    tint = securityBadgeTint
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
                             } else if (!activeTab.isSecure) {
                                 Icon(
                                     imageVector = Icons.Outlined.WarningAmber,
                                     contentDescription = stringResource(R.string.cd_page_info),
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clickable(onClick = onPageInfoClick)
+                                    tint = securityBadgeTint,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
                             } else {
                                 Icon(
                                     imageVector = Icons.Outlined.Lock,
                                     contentDescription = stringResource(R.string.cd_page_info),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clickable(onClick = onPageInfoClick)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-
-                            Text(
-                                text = displayUrl,
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            IconButton(
-                                onClick = onVoiceSearchClick,
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .testTag("toolbar_omnibox_mic_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Mic,
-                                    contentDescription = stringResource(R.string.cd_voice_search),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-
-                            IconButton(
-                                onClick = onQrScannerClick,
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .testTag("toolbar_omnibox_qr_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.QrCodeScanner,
-                                    contentDescription = stringResource(R.string.cd_scan_qr),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
+                                    tint = securityBadgeTint,
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
                         }
-                    } else {
-                        // On New Tab Page: Live Mint Privacy Shield Pill ("X blocked")
-                        if (!activeTab.isIncognito && settings.adBlockEnabled) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = BansifyTokens.CardMint,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable(onClick = onShieldClick)
-                                    .testTag("ntp_shield_pill")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(BansifyTokens.OnCardMint)
-                                    )
-                                    Text(
-                                        text = "$adBlockedCount blocked",
-                                        color = BansifyTokens.OnCardMint,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        } else if (activeTab.isIncognito) {
-                            IncognitoIcon(
-                                size = 20.dp,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
 
-                        Spacer(modifier = Modifier.weight(1f))
+                        Spacer(modifier = Modifier.width(8.dp))
 
-                        if (!activeTab.isIncognito) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                    .clickable(onClick = onAccountClick)
-                                    .testTag("ntp_account_avatar"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (accountState.isSignedIn) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(accountState.avatarColorHex)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = accountState.initialLetter,
-                                            color = Color.White,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.AccountCircle,
-                                        contentDescription = stringResource(R.string.cd_bansify_account),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-                        }
+                        Text(
+                            text = displayUrl,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
 
-                    // Compact Download Progress / Saved Chip in the toolbar area
+                    // Compact Download Progress / Saved Chip
                     AnimatedVisibility(visible = downloadChipState !is ToolbarDownloadChipState.Hidden) {
                         ToolbarDownloadChip(
                             state = downloadChipState,
@@ -376,35 +420,29 @@ fun ChromeToolbar(
                     }
 
                     // Toolbar Shortcut icon (Default: '+' New Tab)
-                    if (!activeTab.isNewTab && settings.toolbarShortcut != ToolbarShortcut.NONE) {
+                    if (settings.toolbarShortcut != ToolbarShortcut.NONE) {
                         when (settings.toolbarShortcut) {
                             ToolbarShortcut.NEW_TAB -> {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                                        .clickable(onClick = onNewTabClick)
-                                        .testTag("toolbar_shortcut_new_tab"),
-                                    contentAlignment = Alignment.Center
+                                WebToolbarIconButton(
+                                    background = webButtonBg,
+                                    borderColor = webButtonBorder,
+                                    onClick = onNewTabClick,
+                                    testTag = "toolbar_shortcut_new_tab"
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Add,
                                         contentDescription = stringResource(R.string.new_tab),
                                         tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(21.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
                             ToolbarShortcut.SHARE -> {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                                        .clickable(onClick = onShareClick)
-                                        .testTag("toolbar_shortcut_share"),
-                                    contentAlignment = Alignment.Center
+                                WebToolbarIconButton(
+                                    background = webButtonBg,
+                                    borderColor = webButtonBorder,
+                                    onClick = onShareClick,
+                                    testTag = "toolbar_shortcut_share"
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Share,
@@ -415,20 +453,25 @@ fun ChromeToolbar(
                                 }
                             }
                             ToolbarShortcut.BOOKMARK -> {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                                        .clickable(onClick = onToggleBookmarkClick)
-                                        .testTag("toolbar_shortcut_bookmark"),
-                                    contentAlignment = Alignment.Center
+                                WebToolbarIconButton(
+                                    background = if (isBookmarked) {
+                                        if (isDark) BansifyPastelPalette.Rose.container.copy(alpha = 0.22f) else BansifyPastelPalette.Rose.container
+                                    } else {
+                                        webButtonBg
+                                    },
+                                    borderColor = webButtonBorder,
+                                    onClick = onToggleBookmarkClick,
+                                    testTag = "toolbar_shortcut_bookmark"
                                 ) {
                                     Icon(
                                         imageVector = if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder,
                                         contentDescription = stringResource(R.string.cd_bookmark),
-                                        tint = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(20.dp)
+                                        tint = if (isBookmarked) {
+                                            if (isDark) BansifyPastelPalette.Rose.container else BansifyPastelPalette.Rose.onContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
                             }
@@ -436,14 +479,15 @@ fun ChromeToolbar(
                         }
                     }
 
-                    // Tab Switcher Counter Box (replaced by top horizontal tab strip on 600dp+ tablet/foldable)
+                    // Tab Switcher Counter Box
                     if (!isTabletTabStripVisible) {
                         Box {
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .background(webButtonBg)
+                                    .border(1.dp, webButtonBorder, CircleShape)
                                     .combinedClickable(
                                         onClick = onTabSwitcherClick,
                                         onLongClick = { tabQuickMenuExpanded = true }
@@ -457,53 +501,29 @@ fun ChromeToolbar(
                                 )
                             }
 
-                            DropdownMenu(
+                            TabQuickDropdownMenu(
                                 expanded = tabQuickMenuExpanded,
-                                onDismissRequest = { tabQuickMenuExpanded = false },
-                                shape = RoundedCornerShape(16.dp),
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.new_tab)) },
-                                    onClick = {
-                                        tabQuickMenuExpanded = false
-                                        onNewTabClick()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.new_incognito_tab)) },
-                                    onClick = {
-                                        tabQuickMenuExpanded = false
-                                        onNewIncognitoTabClick()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.close_tab)) },
-                                    onClick = {
-                                        tabQuickMenuExpanded = false
-                                        onCloseActiveTabClick()
-                                    }
-                                )
-                            }
+                                onDismiss = { tabQuickMenuExpanded = false },
+                                onNewTabClick = onNewTabClick,
+                                onNewIncognitoTabClick = onNewIncognitoTabClick,
+                                onCloseActiveTabClick = onCloseActiveTabClick
+                            )
                         }
                     }
 
                     // 3-Dot Overflow Menu Trigger
                     Box {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
-                                .clickable { onOverflowMenuChange(true) }
-                                .testTag("overflow_menu_button"),
-                            contentAlignment = Alignment.Center
+                        WebToolbarIconButton(
+                            background = webButtonBg,
+                            borderColor = webButtonBorder,
+                            onClick = { onOverflowMenuChange(true) },
+                            testTag = "overflow_menu_button"
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
                                 contentDescription = stringResource(R.string.cd_more_options),
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                         overflowMenuContent()
@@ -515,6 +535,111 @@ fun ChromeToolbar(
                 ProgressOrDivider(activeTab)
             }
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeFlowerToolbarButton(
+    pastel: BansifyPastelPair,
+    onClick: (() -> Unit)?,
+    onLongClick: (() -> Unit)? = null,
+    testTag: String,
+    size: Dp = 44.dp,
+    content: @Composable (tint: Color) -> Unit
+) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val fill = if (isDark) BansifyTokens.DarkContainerHighest else pastel.container.copy(alpha = 0.80f)
+    val stroke = if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.14f)
+    val tint = if (isDark) pastel.container else pastel.onContainer
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .then(
+                when {
+                    onClick != null && onLongClick != null -> Modifier.combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick
+                    )
+                    onClick != null -> Modifier.clickable(onClick = onClick)
+                    else -> Modifier
+                }
+            )
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val flowerPath = buildScallop12Path(this.size)
+            drawPath(path = flowerPath, color = fill)
+            drawPath(
+                path = flowerPath,
+                color = stroke,
+                style = Stroke(width = 1.15.dp.toPx())
+            )
+        }
+        content(tint)
+    }
+}
+
+@Composable
+private fun WebToolbarIconButton(
+    background: Color,
+    borderColor: Color,
+    onClick: () -> Unit,
+    testTag: String,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(background)
+            .border(1.dp, borderColor, CircleShape)
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun TabQuickDropdownMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onNewTabClick: () -> Unit,
+    onNewIncognitoTabClick: () -> Unit,
+    onCloseActiveTabClick: () -> Unit
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(16.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.new_tab)) },
+            onClick = {
+                onDismiss()
+                onNewTabClick()
+            }
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.new_incognito_tab)) },
+            onClick = {
+                onDismiss()
+                onNewIncognitoTabClick()
+            }
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.close_tab)) },
+            onClick = {
+                onDismiss()
+                onCloseActiveTabClick()
+            }
+        )
     }
 }
 

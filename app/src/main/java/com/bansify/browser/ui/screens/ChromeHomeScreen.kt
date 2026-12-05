@@ -28,16 +28,16 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.DataSaverOn
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DownloadDone
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -52,16 +52,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
+import com.bansify.browser.browser.AdBlocker
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.DownloadEntity
@@ -70,17 +75,20 @@ import com.bansify.browser.data.ReadingListEntity
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.ui.components.BansifyPastelPair
+import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.bansifyPastelPair
 import com.bansify.browser.ui.components.bansifyPastelPairForKey
+import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
 /**
  * Bansify Browser Home / New Tab Page — implementing the Bansify Expressive Design System:
- * - Centered "Bansify." wordmark + "Fast, private & expressive" tagline
- * - Full-rounded Omnibox search pill with circular Indigo search icon badge, Voice & QR buttons
- * - 3-Column Expressive Pastel Bento Quick Tiles (Bookmarks, Reading, Incognito)
+ * - Full-page scrolling layout (top flower action bar scrolls cleanly with the page, just like Settings)
+ * - Centered "Bansify Browser" wordmark + "Made In India ❤️ Made For India" tagline
+ * - Clean Omnibox search pill with Indigo search icon & Voice button
+ * - 6-Card Expressive Pastel Bento Grid (Bookmarks, Reading list, Incognito / Ads blocked, Data saved, QR scanner)
  * - Most Visited rounded 24.dp card with 5-column pastel shortcut grid & Edit/Add dialog
  * - Grouped 20.dp/4.dp feed sections (Recently visited, Bookmarks, Downloads, Reading list)
  */
@@ -93,9 +101,13 @@ fun ChromeHomeScreen(
     recentHistory: List<HistoryEntity>,
     recentDownloads: List<DownloadEntity> = emptyList(),
     readingList: List<ReadingListEntity> = emptyList(),
+    adBlockedCount: Long = 0L,
+    adBlockedBytesSaved: Long = 0L,
+    topHeaderBar: (@Composable () -> Unit)? = null,
     onSearchClick: () -> Unit,
     onVoiceSearchClick: () -> Unit,
     onQrScannerClick: () -> Unit = {},
+    onShieldClick: () -> Unit = {},
     onNewTabClick: () -> Unit,
     onNewIncognitoTabClick: () -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -113,30 +125,48 @@ fun ChromeHomeScreen(
     val background = if (isIncognito) {
         if (dark) Color(0xFF15131D) else Color(0xFFEEEAF6)
     } else {
-        MaterialTheme.colorScheme.background
+        if (dark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
     }
 
     var expandHistoryFeed by remember { mutableStateOf(false) }
     var showAddShortcutDialog by remember { mutableStateOf(false) }
     var editingShortcut by remember { mutableStateOf<ShortcutEntity?>(null) }
 
+    val formattedDataSaved = remember(adBlockedBytesSaved) {
+        AdBlocker.formatSavedData(adBlockedBytesSaved)
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(background)
+            .drawBehind {
+                if (!isIncognito) {
+                    drawAmbientSettingsCanvas(
+                        isDark = dark,
+                        primaryPastel = BansifyPastelPalette.Purple,
+                        includeTopGradientWash = true
+                    )
+                }
+            }
             .testTag("ntp_feed_lazy_column"),
         contentPadding = PaddingValues(bottom = 32.dp),
     ) {
+        if (topHeaderBar != null) {
+            item(key = "ntp_top_bar") {
+                topHeaderBar()
+            }
+        }
+
         item(key = "ntp_header") {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(Modifier.height(if (isIncognito) 24.dp else 28.dp))
+                Spacer(Modifier.height(if (topHeaderBar != null) 14.dp else if (isIncognito) 24.dp else 28.dp))
                 Wordmark(isIncognito = isIncognito)
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(18.dp))
                 SearchPill(
                     isIncognito = isIncognito,
                     onSearchClick = onSearchClick,
                     onVoiceSearchClick = onVoiceSearchClick,
-                    onQrScannerClick = onQrScannerClick,
                 )
             }
         }
@@ -157,6 +187,8 @@ fun ChromeHomeScreen(
         item(key = "ntp_quick_pills_and_shortcuts") {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Spacer(Modifier.height(14.dp))
+
+                // Row 1 of 6-Card Bento Grid: Bookmarks, Reading list, Incognito
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -167,25 +199,66 @@ fun ChromeHomeScreen(
                         icon = Icons.Filled.BookmarkBorder,
                         label = stringResource(R.string.bookmarks),
                         badgeText = recentBookmarks.size.toString(),
-                        pastel = BansifyPastelPair(BansifyTokens.CardPurple, BansifyTokens.OnCardPurple),
+                        pastel = BansifyPastelPalette.Purple,
                         modifier = Modifier.weight(1f),
+                        testTag = "ntp_bookmarks_tile",
                         onClick = onOpenBookmarks,
                     )
                     ExpressiveBentoQuickTile(
                         icon = Icons.Outlined.MenuBook,
                         label = stringResource(R.string.reading_list_title),
                         badgeText = readingList.size.toString(),
-                        pastel = BansifyPastelPair(BansifyTokens.CardBlue, BansifyTokens.OnCardBlue),
+                        pastel = BansifyPastelPalette.Blue,
                         modifier = Modifier.weight(1f),
+                        testTag = "ntp_reading_list_tile",
                         onClick = onOpenReadingList,
                     )
                     ExpressiveBentoQuickTile(
                         icon = Icons.Outlined.VisibilityOff,
                         label = stringResource(R.string.incognito_label),
                         badgeText = "Safe",
-                        pastel = BansifyPastelPair(BansifyTokens.CardMint, BansifyTokens.OnCardMint),
+                        pastel = BansifyPastelPalette.Mint,
                         modifier = Modifier.weight(1f),
+                        testTag = "ntp_incognito_tile",
                         onClick = onNewIncognitoTabClick,
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // Row 2 of 6-Card Bento Grid: Ads blocked (below Bookmarks), Data saved, QR scanner (right)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ExpressiveBentoQuickTile(
+                        icon = Icons.Outlined.Shield,
+                        label = stringResource(R.string.home_card_ads_blocked),
+                        badgeText = adBlockedCount.toString(),
+                        pastel = BansifyPastelPalette.Rose,
+                        modifier = Modifier.weight(1f),
+                        testTag = "ntp_ads_blocked_card",
+                        onClick = onShieldClick,
+                    )
+                    ExpressiveBentoQuickTile(
+                        icon = Icons.Outlined.DataSaverOn,
+                        label = stringResource(R.string.home_card_data_saved),
+                        badgeText = formattedDataSaved,
+                        pastel = BansifyPastelPalette.Cyan,
+                        modifier = Modifier.weight(1f),
+                        testTag = "ntp_data_saved_card",
+                        onClick = onShieldClick,
+                    )
+                    ExpressiveBentoQuickTile(
+                        icon = Icons.Outlined.QrCodeScanner,
+                        label = stringResource(R.string.home_card_qr_scanner),
+                        badgeText = stringResource(R.string.home_card_scan_badge),
+                        pastel = BansifyPastelPalette.Peach,
+                        modifier = Modifier.weight(1f),
+                        testTag = "ntp_qr_button",
+                        onClick = onQrScannerClick,
                     )
                 }
 
@@ -640,41 +713,56 @@ private fun FeedEmptyStateCard(
 private fun Wordmark(isIncognito: Boolean) {
     val dark = LocalIsDarkBrowserTheme.current
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
+        if (isIncognito) {
             Text(
-                text = stringResource(if (isIncognito) R.string.incognito_label else R.string.brand_wordmark),
-                fontSize = 40.sp,
+                text = stringResource(R.string.incognito_label),
+                fontSize = 36.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = (-1.5).sp,
-                color = if (isIncognito) {
-                    if (dark) Color(0xFFC2C0FF) else Color(0xFF4B46C8)
-                } else {
-                    MaterialTheme.colorScheme.onBackground
-                },
+                letterSpacing = (-1.1).sp,
+                color = if (dark) Color(0xFFC2C0FF) else Color(0xFF4B46C8),
+                maxLines = 1
             )
-            if (!isIncognito) {
-                Spacer(Modifier.width(3.dp))
-                Box(
-                    Modifier
-                        .padding(top = 14.dp)
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                )
+        } else {
+            val brandTitle = buildAnnotatedString {
+                withStyle(
+                    SpanStyle(
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                ) {
+                    append("Bansify ")
+                }
+                withStyle(
+                    SpanStyle(
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                ) {
+                    append("Browser")
+                }
             }
-        }
-        if (!isIncognito) {
-            Spacer(Modifier.height(2.dp))
             Text(
-                text = "Fast, private & expressive",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = brandTitle,
+                fontSize = 32.sp,
+                letterSpacing = (-0.9).sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.home_tagline_india),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -685,7 +773,6 @@ private fun SearchPill(
     isIncognito: Boolean,
     onSearchClick: () -> Unit,
     onVoiceSearchClick: () -> Unit,
-    onQrScannerClick: () -> Unit = {},
 ) {
     val surface = MaterialTheme.colorScheme.surfaceContainer
     Row(
@@ -696,7 +783,8 @@ private fun SearchPill(
             .clip(RoundedCornerShape(28.dp))
             .background(surface)
             .clickable(onClick = onSearchClick)
-            .padding(start = 10.dp, end = 8.dp),
+            .testTag("ntp_search_bar")
+            .padding(start = 10.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -726,7 +814,7 @@ private fun SearchPill(
         )
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(38.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable(onClick = onVoiceSearchClick)
@@ -737,24 +825,7 @@ private fun SearchPill(
                 imageVector = Icons.Filled.Mic,
                 contentDescription = stringResource(R.string.cd_voice_search),
                 tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Spacer(Modifier.width(4.dp))
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable(onClick = onQrScannerClick)
-                .testTag("ntp_qr_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.QrCodeScanner,
-                contentDescription = stringResource(R.string.cd_scan_qr),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(19.dp),
             )
         }
     }
@@ -767,6 +838,7 @@ private fun ExpressiveBentoQuickTile(
     badgeText: String,
     pastel: BansifyPastelPair,
     modifier: Modifier = Modifier,
+    testTag: String = "",
     onClick: () -> Unit,
 ) {
     Surface(
@@ -775,9 +847,10 @@ private fun ExpressiveBentoQuickTile(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
+            .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 11.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -786,7 +859,7 @@ private fun ExpressiveBentoQuickTile(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(32.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(pastel.container),
                     contentAlignment = Alignment.Center
@@ -795,20 +868,22 @@ private fun ExpressiveBentoQuickTile(
                         imageVector = icon,
                         contentDescription = null,
                         tint = pastel.onContainer,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
                 Text(
                     text = badgeText,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(9.dp))
             Text(
                 text = label,
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,

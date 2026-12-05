@@ -564,6 +564,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         DeviceFormFactor.AUTO -> currentConfig.screenWidthDp >= 600
     }
 
+    val adBlockedCount by AdBlocker.blockedCountFlow.collectAsStateWithLifecycle()
+    val adBlockedBytesSaved by AdBlocker.bytesSavedFlow.collectAsStateWithLifecycle()
+
     BansifyBrowserTheme(
         themeMode = settings.themeMode,
         accentPalette = settings.accentPalette,
@@ -577,7 +580,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     ) {
         val isDarkNow = LocalIsDarkBrowserTheme.current
 
-        val toolbarComposable: @Composable () -> Unit = {
+        val toolbarComposable: @Composable (Boolean) -> Unit = { inScrollableHome ->
             ChromeToolbar(
                 activeTab = activeTab,
                 tabCount = tabCountForCurrentMode,
@@ -621,10 +624,11 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     webViewPool.clearFindMatches(activeTab.id)
                     viewModel.setFindInPageActive(false)
                 },
-                adBlockedCount = AdBlocker.blockedCount(),
+                adBlockedCount = adBlockedCount,
                 onShieldClick = {
                     viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BLOCKING_PERMISSIONS))
                 },
+                inScrollableHome = inScrollableHome,
                 overflowMenuContent = {}
             )
         }
@@ -687,13 +691,13 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         if (isTabletLayout) {
                             tabletStripComposable()
                         }
-                        if (!isBottomAddressBar) {
-                            toolbarComposable()
+                        if (!isBottomAddressBar && !activeTab.isNewTab) {
+                            toolbarComposable(false)
                         }
                     }
                 },
                 bottomBar = {
-                    if (isBottomAddressBar) toolbarComposable()
+                    if (isBottomAddressBar) toolbarComposable(false)
                 }
             ) { innerPadding ->
                 Column(
@@ -736,9 +740,21 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                                 recentHistory = history,
                                 recentDownloads = downloads,
                                 readingList = readingList,
+                                adBlockedCount = adBlockedCount,
+                                adBlockedBytesSaved = adBlockedBytesSaved,
+                                topHeaderBar = if (!isBottomAddressBar) {
+                                    { toolbarComposable(true) }
+                                } else {
+                                    null
+                                },
                                 onSearchClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },
                                 onVoiceSearchClick = { launchVoiceSearch() },
                                 onQrScannerClick = { viewModel.setQrScannerVisible(true) },
+                                onShieldClick = {
+                                    viewModel.openOverlay(
+                                        BrowserOverlay.Settings(SettingsSubScreen.BLOCKING_PERMISSIONS)
+                                    )
+                                },
                                 onNewTabClick = { viewModel.createNewTab(isIncognito = false) },
                                 onNewIncognitoTabClick = { viewModel.createNewTab(isIncognito = true) },
                                 onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) },
@@ -1146,7 +1162,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         onSignOutBansify = { viewModel.signOutBansifyAccount() },
                         onUpdateBansifySync = { transform -> viewModel.updateBansifySync(transform) },
                         onSyncNow = { viewModel.triggerManualSync() },
-                        adBlockedCount = AdBlocker.blockedCount(),
+                        adBlockedCount = adBlockedCount,
                         sitePermissionDecisions = sitePermissionDecisions,
                         onResetAdBlockCount = { AdBlocker.resetBlockedCount() },
                         onForgetSitePermission = { origin -> viewModel.forgetSitePermission(origin) },
