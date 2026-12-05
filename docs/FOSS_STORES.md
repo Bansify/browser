@@ -1,86 +1,114 @@
 # Publishing on FOSS app stores
 
-Status of getting Bansify Browser into the free-software stores, what each one needs, and
-what is still blocking us.
+F-Droid is deliberately out of scope for now. These three are the targets.
 
-## Where we are
+| Store | Who signs | Submission | Status |
+|---|---|---|---|
+| **Obtainium** | us | none | works today |
+| **Zapstore** | us | `zapstore.yaml` + one claim | manifest committed |
+| **IzzyOnDroid** | us | GitLab issue | metadata committed |
 
-| Store | Status | Blocker |
-|---|---|---|
-| **Obtainium** | Works today, no submission | none |
-| **IzzyOnDroid** | Metadata ready, not submitted | none — GPL-3.0 added |
-| **F-Droid** | Metadata ready, not submitted | the in-app updater (licence settled: GPL-3.0) |
+All three ship the **same signing key** as our GitHub release APK, so a user can move between
+them without uninstalling. That is the whole reason F-Droid is deferred: it signs with its own
+key, which would make a second, incompatible install.
 
-## 1. Obtainium — nothing to do
+---
 
-Obtainium is not a store; it is an installer that follows a GitHub releases page. Users add
-`https://github.com/Bansify/browser` and it picks up each release APK automatically.
+## 1. Obtainium — nothing to submit
 
-What makes it work well, and what we already do:
-- one release per version, with a stable asset name (`BansifyBrowser-v<version>-Release.apk`)
-- an APK that installs over the previous one (same signing key)
+Obtainium is an installer, not a store. It watches a release page.
 
-No listing, no review, no account. Mention it in the README and on the website.
+The link users need:
 
-## 2. IzzyOnDroid — easiest real store
-
-IzzyOnDroid republishes FOSS APKs that are built elsewhere, so our GitHub release build is
-used as-is. That means **the in-app updater is fine here** — this store does not build the app.
-
-Requirements:
-- a FOSS licence in the repository — **GPL-3.0, added**
-- the fastlane metadata we already added (`fastlane/metadata/android/en-US/`)
-- an icon at `fastlane/metadata/android/en-US/images/icon.png` (512×512)
-- phone screenshots at `.../images/phoneScreenshots/1.png`, `2.png`, …
-- no trackers or ads in the APK (we have none)
-
-Submission: open an issue at `https://gitlab.com/IzzyOnDroid/repo/-/issues` with the request
-template, linking `https://github.com/Bansify/browser`. The metadata in this repository is
-picked up from the release tag.
-
-## 3. F-Droid — the big one, and the strict one
-
-F-Droid **builds from source** and then signs the APK itself. Two consequences:
-
-1. ~~The licence is mandatory.~~ **Settled:** the repository is GPL-3.0-only, which grants the
-   four freedoms F-Droid requires.
-2. **The in-app updater has to go.** F-Droid's inclusion policy does not allow an app to
-   update itself; updating is the client's job. Our `UpdateChecker` / `UpdateInstaller`
-   download and install a new APK, which fails this rule.
-
-### The clean way to satisfy rule 2
-
-Add a `foss` product flavour where the update check only **opens the release page** in a
-browser instead of downloading an APK:
-
-```kotlin
-productFlavors {
-    create("standard") { /* current behaviour: download + install */ }
-    create("foss") { dimension = "store"; buildConfigField("boolean", "SELF_UPDATE", "false") }
-}
+```
+https://apps.obtainium.imranr.dev/redirect?r=https://github.com/Bansify/browser
 ```
 
-`UpdateSection` reads `BuildConfig.SELF_UPDATE`: when false the button opens
-`https://github.com/Bansify/browser/releases/latest` and the "auto update" switch is hidden.
-F-Droid builds the `foss` flavour; GitHub and Play keep the current behaviour.
+It is already in the README. Nothing else to do — every release we publish is picked up
+automatically.
 
-This was previously cancelled as a flavour split. It comes back only if F-Droid is wanted,
-because it is the single change that policy actually requires.
+---
 
-### Submission
+## 2. Zapstore — manifest is committed, one claim needed
 
-Open an RFP (Request For Packaging) at `https://gitlab.com/fdroid/rfp/-/issues` with the
-repository URL, or send a merge request to `fdroid/fdroiddata` with a build recipe.
+`zapstore.yaml` is in the repository root. It points at our GitHub releases and pulls name,
+summary and description from the fastlane folder.
 
-## Checklist before either submission
+**What is already done:** the manifest, the 512×512 icon at
+`fastlane/metadata/android/en-US/images/icon.png`, the GPL-3.0 licence.
 
-- [x] **LICENSE file** — GPL-3.0-only, added
-- [ ] `fastlane/metadata/android/en-US/images/icon.png` (512×512)
-- [ ] `fastlane/metadata/android/en-US/images/phoneScreenshots/*.png`
-- [ ] `README.md` section: what it is, how to install, Obtainium link
-- [ ] `foss` flavour with the updater reduced to a link (F-Droid only)
+**What only the owner can do — the claim.** Zapstore needs proof that the app's signing
+certificate belongs to the publisher's Nostr key. That is signed with the release keystore,
+so it must be done once, by hand, on a machine that has the keystore:
 
-## What we deliberately do not claim
+```
+zsp            # the wizard, no arguments
+```
 
-The app blocks ads and trackers from a host list. It is not a network-level blocker, and the
-store listing must not say it is.
+The wizard asks three things: where the APK comes from (answer: the GitHub repository), the
+keystore (once, to sign the claim), and how new releases arrive (choose: let the catalogue
+publish from the public release source). It writes/refreshes `zapstore.yaml` — keep the
+committed copy, it is already correct.
+
+The claim lasts about two years. `zsp publish` never reads the keystore.
+
+**Requirements the catalogue relay checks on every release:**
+- an `arm64-v8a` APK (our universal build qualifies)
+- a `versionCode` higher than the last published one
+- the APK asset name matching `.*Release\.apk$` — that is what `match` in the manifest does
+
+**Never paste the keystore, its password or the alias into a chat, an issue or a commit.**
+
+---
+
+## 3. IzzyOnDroid — metadata ready, issue not filed
+
+IzzyOnDroid republishes developer-signed APKs and scans them before listing. Our release APK
+is used as-is, so the in-app updater is fine here.
+
+**Done:** `fastlane/metadata/android/en-US/` (title, short description, full description,
+icon), GPL-3.0 licence, no trackers or ad libraries in the APK.
+
+**Still needed from the owner:** the request itself, because it needs a GitLab account.
+
+Open an issue here: `https://gitlab.com/IzzyOnDroid/repo/-/issues/new`
+
+Use this text:
+
+```
+App name: Bansify Browser
+Package: com.bansify.browser
+Repository: https://github.com/Bansify/browser
+Releases: https://github.com/Bansify/browser/releases
+Licence: GPL-3.0-only
+APK pattern: BansifyBrowser-*-Release.apk
+Metadata: fastlane/metadata/android/en-US/ in the repository
+Anti-features: none known — no ads, no trackers, no analytics
+```
+
+They usually reply within a few days. If they ask for a different APK naming or a specific
+metadata field, that is a small change on our side.
+
+---
+
+## 4. Accrescent — wait
+
+Security-focused, developer-signed, keys pinned on first install. Developer sign-up is not
+open at the moment, so there is nothing to submit yet. Worth revisiting.
+
+---
+
+## Checklist
+
+- [x] GPL-3.0 `LICENSE`
+- [x] fastlane metadata + 512×512 icon
+- [x] `zapstore.yaml`
+- [x] Obtainium link in the README
+- [ ] Phone screenshots for the listings (need a device run)
+- [ ] Zapstore claim (`zsp` wizard, once, with the keystore)
+- [ ] IzzyOnDroid issue
+
+## What we do not claim
+
+The ad blocker works from a host list. It is not a network-level blocker, and no listing
+should say it is.

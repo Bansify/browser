@@ -1,0 +1,28 @@
+# Zapstore listing. Committed so the catalogue can read it and so CI can publish
+# releases without a wizard run.
+#
+# The claim that ties this app to a Nostr pubkey is created once with the release
+# keystore (zsp wizard) and lasts about two years. zsp publish never reads the keystore.
+repository: https://github.com/Bansify/browser
+release_filter: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+match: '.*Release\.apk$'
+
+name: Bansify Browser
+summary: Fast, private browser with ad blocking and sync
+description: |
+  Bansify Browser is a fast, private Android browser.
+
+  Ad blocking and tracker protection work out of the box, with a per-site allowlist when a
+  page needs to load everything.
+
+  Tabs, bookmarks and passwords sync through your Bansify account. Passwords are encrypted
+  on the device before they leave it, and browsing history is never synced.
+
+  Also included: a download manager, per-site permission controls, Safe Browsing warnings,
+  reader mode, page translation and custom search engines.
+license: GPL-3.0-only
+website: https://browser.bansify.com
+tags: [browser, privacy, internet]
+
+icon: fastlane/metadata/android/en-US/images/icon.png
+metadata_sources: [fastlane, github]
