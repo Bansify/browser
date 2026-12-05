@@ -106,7 +106,11 @@ import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
+import com.bansify.browser.ui.components.ExpressivePastelIconBadge
+import com.bansify.browser.ui.components.ExpressiveTopHeader
+import com.bansify.browser.ui.components.bansifyPastelPair
 import com.bansify.browser.ui.components.expressiveCanvasColor
+import com.bansify.browser.ui.screens.settings.BansifyTokens
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -148,6 +152,7 @@ fun DeveloperOptionsScreenContent(
             DevRemoteDebuggingScreen(
                 settings = settings,
                 onBack = onBack,
+                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) },
                 onSetRemoteDebuggingEnabled = onSetRemoteDebuggingEnabled
             )
         }
@@ -182,6 +187,7 @@ fun DeveloperOptionsScreenContent(
                 deviceDefaultUserAgent = deviceDefaultUserAgent,
                 effectiveUserAgent = effectiveUserAgent,
                 onBack = onBack,
+                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) },
                 onApplyUserAgent = onApplyUserAgent,
                 onShowSnackbar = onShowSnackbar
             )
@@ -282,17 +288,11 @@ private fun DeveloperOptionsMainScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.dev_options_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("dev_options_back")) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = canvasBg)
+            ExpressiveTopHeader(
+                title = stringResource(R.string.dev_options_title),
+                onBack = onBack,
+                backTestTag = "dev_options_back",
+                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) }
             )
         }
     ) { innerPadding ->
@@ -384,31 +384,24 @@ private fun DeveloperOptionsMainScreen(
                             .padding(horizontal = 18.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = row.icon,
-                                contentDescription = row.title,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
+                        ExpressivePastelIconBadge(
+                            icon = row.icon,
+                            pastel = bansifyPastelPair(index)
+                        )
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = row.title,
-                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = row.description,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -439,7 +432,7 @@ private fun DeveloperOptionsMainScreen(
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
-                                .clip(CircleShape)
+                                .clip(BansifyTokens.BadgeShape)
                                 .background(MaterialTheme.colorScheme.errorContainer),
                             contentAlignment = Alignment.Center
                         ) {
@@ -511,23 +504,17 @@ private fun DeveloperOptionsMainScreen(
 private fun DevRemoteDebuggingScreen(
     settings: BrowserSettings,
     onBack: () -> Unit,
+    onHelpClick: () -> Unit,
     onSetRemoteDebuggingEnabled: (Boolean) -> Unit
 ) {
     val canvasBg = expressiveCanvasColor()
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.dev_row_remote_debugging_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = canvasBg)
+            ExpressiveTopHeader(
+                title = stringResource(R.string.dev_row_remote_debugging_title),
+                onBack = onBack,
+                onHelpClick = onHelpClick
             )
         }
     ) { innerPadding ->
@@ -633,16 +620,9 @@ private fun DevJsConsoleScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.dev_row_js_console_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back)
-                        )
-                    }
-                },
+            ExpressiveTopHeader(
+                title = stringResource(R.string.dev_row_js_console_title),
+                onBack = onBack,
                 actions = {
                     IconButton(
                         onClick = { copyAll() },
@@ -667,8 +647,7 @@ private fun DevJsConsoleScreen(
                             contentDescription = stringResource(R.string.dev_action_clear)
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = canvasBg)
+                }
             )
         }
     ) { innerPadding ->
@@ -962,16 +941,9 @@ private fun DevPageSourceScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.dev_row_page_source_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back)
-                        )
-                    }
-                },
+            ExpressiveTopHeader(
+                title = stringResource(R.string.dev_row_page_source_title),
+                onBack = onBack,
                 actions = {
                     IconButton(
                         onClick = {
@@ -989,8 +961,7 @@ private fun DevPageSourceScreen(
                             contentDescription = stringResource(R.string.dev_action_copy_all)
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = canvasBg)
+                }
             )
         }
     ) { innerPadding ->
@@ -1301,16 +1272,9 @@ private fun DevDeviceWebViewInfoScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.dev_row_device_info_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back)
-                        )
-                    }
-                },
+            ExpressiveTopHeader(
+                title = stringResource(R.string.dev_row_device_info_title),
+                onBack = onBack,
                 actions = {
                     TextButton(
                         onClick = { copyAllAsText() },
@@ -1324,8 +1288,7 @@ private fun DevDeviceWebViewInfoScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.dev_info_copy_all_action))
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = canvasBg)
+                }
             )
         }
     ) { innerPadding ->
@@ -1400,6 +1363,7 @@ private fun DevUserAgentScreen(
     deviceDefaultUserAgent: String,
     effectiveUserAgent: String,
     onBack: () -> Unit,
+    onHelpClick: () -> Unit,
     onApplyUserAgent: (UserAgentPreset, String) -> Unit,
     onShowSnackbar: (String) -> Unit
 ) {
@@ -1428,17 +1392,10 @@ private fun DevUserAgentScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.dev_row_user_agent_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = canvasBg)
+            ExpressiveTopHeader(
+                title = stringResource(R.string.dev_row_user_agent_title),
+                onBack = onBack,
+                onHelpClick = onHelpClick
             )
         }
     ) { innerPadding ->
@@ -1767,16 +1724,9 @@ private fun DevSiteDataScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.dev_row_site_data_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back)
-                        )
-                    }
-                },
+            ExpressiveTopHeader(
+                title = stringResource(R.string.dev_row_site_data_title),
+                onBack = onBack,
                 actions = {
                     IconButton(
                         onClick = { refreshSiteData() },
@@ -1787,8 +1737,7 @@ private fun DevSiteDataScreen(
                             contentDescription = stringResource(R.string.cd_reload)
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = canvasBg)
+                }
             )
         }
     ) { innerPadding ->
@@ -2064,16 +2013,9 @@ private fun DevErrorLogScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.dev_row_error_log_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back)
-                        )
-                    }
-                },
+            ExpressiveTopHeader(
+                title = stringResource(R.string.dev_row_error_log_title),
+                onBack = onBack,
                 actions = {
                     IconButton(
                         onClick = { copyAll() },
@@ -2098,8 +2040,7 @@ private fun DevErrorLogScreen(
                             contentDescription = stringResource(R.string.dev_action_clear)
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = canvasBg)
+                }
             )
         }
     ) { innerPadding ->

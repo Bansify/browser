@@ -93,7 +93,8 @@ fun BansifyAccountScreen(
     onUpdateProfile: (displayName: String, email: String, avatarColorHex: Long) -> Unit,
     onSignOut: () -> Unit,
     onUpdateSync: ((BansifyAccountState) -> BansifyAccountState) -> Unit,
-    onSyncNow: () -> Unit
+    onSyncNow: () -> Unit,
+    onHelpClick: (() -> Unit)? = null
 ) {
     BackHandler { onBack() }
 
@@ -114,7 +115,8 @@ fun BansifyAccountScreen(
                     }
                 ),
                 onBack = onBack,
-                backTestTag = "bansify_account_back"
+                backTestTag = "bansify_account_back",
+                onHelpClick = onHelpClick
             )
         }
     ) { innerPadding ->
@@ -559,7 +561,8 @@ private fun SyncSwitchRow(
 fun BansifyServicesScreen(
     accountState: BansifyAccountState,
     onBack: () -> Unit,
-    onUpdateSync: ((BansifyAccountState) -> BansifyAccountState) -> Unit
+    onUpdateSync: ((BansifyAccountState) -> BansifyAccountState) -> Unit,
+    onHelpClick: (() -> Unit)? = null
 ) {
     BackHandler { onBack() }
     val canvasBg = expressiveCanvasColor()
@@ -567,17 +570,10 @@ fun BansifyServicesScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.bansify_services_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = canvasBg)
+            ExpressiveTopHeader(
+                title = stringResource(R.string.bansify_services_title),
+                onBack = onBack,
+                onHelpClick = onHelpClick
             )
         }
     ) { innerPadding ->

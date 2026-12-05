@@ -82,6 +82,16 @@ fun DeleteBrowsingDataScreen(
 
     Scaffold(
         containerColor = canvasBg,
+        topBar = {
+            ExpressivePastelHeroHeader(
+                title = stringResource(R.string.delete_browsing_data),
+                subtitle = stringResource(R.string.delete_data_cookies_summary),
+                icon = Icons.Outlined.DeleteOutline,
+                pastel = BansifyPastelPalette[5],
+                onBack = onBack,
+                badgeText = timeRangeLabel(timeRange)
+            )
+        },
         bottomBar = {
             Surface(
                 tonalElevation = 2.dp,
@@ -131,17 +141,6 @@ fun DeleteBrowsingDataScreen(
             contentPadding = PaddingValues(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            item(key = "hero_header") {
-                ExpressivePastelHeroHeader(
-                    title = stringResource(R.string.delete_browsing_data),
-                    subtitle = stringResource(R.string.delete_data_cookies_summary),
-                    icon = Icons.Outlined.DeleteOutline,
-                    pastel = BansifyPastelPalette[5],
-                    onBack = onBack,
-                    badgeText = timeRangeLabel(timeRange),
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
-            }
 
             // Basic / Advanced Expressive Pill Toggle
             item(key = "mode_selector") {

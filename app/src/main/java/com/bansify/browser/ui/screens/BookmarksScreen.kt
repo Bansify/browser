@@ -532,10 +532,10 @@ private fun FolderPastelBentoCard(
     val containerColor = spec.pastel.containerColor()
     val contentColor = spec.pastel.contentColor()
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = containerColor,
+        shape = BansifyTokens.CardShape,
+        color = if (isSelected) BansifyTokens.surfaceContainerHigh() else BansifyTokens.surfaceContainer(),
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(BansifyTokens.CardShape)
             .clickable(onClick = onClick)
     ) {
         Column(
@@ -551,25 +551,22 @@ private fun FolderPastelBentoCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (isSelected) contentColor else Color.White.copy(alpha = 0.55f)
-                        ),
+                        .size(36.dp)
+                        .background(containerColor, BansifyTokens.BadgeShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = spec.icon,
                         contentDescription = null,
-                        tint = if (isSelected) containerColor else contentColor,
+                        tint = contentColor,
                         modifier = Modifier.size(18.dp)
                     )
                 }
                 Text(
                     text = spec.count.toString(),
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = contentColor.copy(alpha = 0.78f)
+                    fontWeight = FontWeight.SemiBold,
+                    color = BansifyTokens.onSurfaceVariant()
                 )
             }
             Column {
@@ -577,15 +574,15 @@ private fun FolderPastelBentoCard(
                     text = spec.folderKey,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
-                    color = contentColor,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = spec.subtitle,
-                    fontSize = 11.sp,
-                    color = contentColor.copy(alpha = 0.75f),
+                    fontSize = 12.sp,
+                    color = BansifyTokens.onSurfaceVariant(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
