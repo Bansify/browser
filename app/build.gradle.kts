@@ -59,6 +59,14 @@ android {
     }
     debug {
       // Default debug signing: no committed keystore required.
+      ndk {
+        abiFilters += listOf("x86_64")
+      }
+    }
+  }
+  packaging {
+    jniLibs {
+      useLegacyPackaging = true
     }
   }
   compileOptions {
@@ -132,7 +140,7 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
-  // implementation(libs.okhttp)
+  implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

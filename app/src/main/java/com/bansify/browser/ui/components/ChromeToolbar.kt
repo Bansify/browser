@@ -78,6 +78,7 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.ToolbarShortcut
+import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.SecureGreen
@@ -554,10 +555,19 @@ private fun HomeFlowerToolbarButton(
             .then(
                 when {
                     onClick != null && onLongClick != null -> Modifier.combinedClickable(
-                        onClick = onClick,
-                        onLongClick = onLongClick
+                        onClick = {
+                            BansifyFeedback.click()
+                            onClick()
+                        },
+                        onLongClick = {
+                            BansifyFeedback.selection()
+                            onLongClick()
+                        }
                     )
-                    onClick != null -> Modifier.clickable(onClick = onClick)
+                    onClick != null -> Modifier.clickable {
+                        BansifyFeedback.click()
+                        onClick()
+                    }
                     else -> Modifier
                 }
             )
@@ -591,7 +601,10 @@ private fun WebToolbarIconButton(
             .clip(CircleShape)
             .background(background)
             .border(1.dp, borderColor, CircleShape)
-            .clickable(onClick = onClick)
+            .clickable {
+                BansifyFeedback.click()
+                onClick()
+            }
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {

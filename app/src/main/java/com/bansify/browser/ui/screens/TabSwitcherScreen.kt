@@ -78,6 +78,8 @@ import androidx.compose.ui.unit.dp
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.ChromeTabCountBadge
 import com.bansify.browser.ui.components.IncognitoIcon
 import com.bansify.browser.ui.components.SiteAvatar
@@ -200,7 +202,10 @@ fun TabSwitcherScreen(
                                     if (!showingIncognito) MaterialTheme.colorScheme.surface
                                     else Color.Transparent
                                 )
-                                .clickable { showingIncognito = false }
+                                .clickable {
+                                    BansifyFeedback.selection()
+                                    showingIncognito = false
+                                }
                                 .testTag("tab_switcher_normal_segment")
                                 .padding(horizontal = 18.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
@@ -219,7 +224,10 @@ fun TabSwitcherScreen(
                                     if (showingIncognito) IncognitoBackground
                                     else Color.Transparent
                                 )
-                                .clickable { showingIncognito = true }
+                                .clickable {
+                                    BansifyFeedback.selection()
+                                    showingIncognito = true
+                                }
                                 .testTag("tab_switcher_incognito_segment")
                                 .padding(horizontal = 18.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -392,7 +400,9 @@ fun TabSwitcherScreen(
                     contentPadding = PaddingValues(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .stepScrollSound()
                 ) {
                     groupedMap.forEach { (groupName, groupTabs) ->
                         val groupColorHex = groupTabs.firstOrNull()?.groupColor ?: DEFAULT_GROUP_COLORS.first()

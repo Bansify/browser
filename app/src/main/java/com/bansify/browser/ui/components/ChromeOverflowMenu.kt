@@ -79,6 +79,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalExpressivePastelCards
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
@@ -201,6 +203,7 @@ fun ChromeOverflowMenu(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .stepScrollSound()
                         .verticalScroll(scrollState)
                         .padding(vertical = 8.dp)
                 ) {
@@ -589,7 +592,10 @@ private fun CompactMenuFlowerAction(
         modifier = Modifier
             .size(38.dp)
             .clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) {
+                BansifyFeedback.click()
+                onClick()
+            }
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
@@ -658,7 +664,10 @@ private fun UnifiedMenuRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(43.dp)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) {
+                BansifyFeedback.click()
+                onClick()
+            }
             .testTag(testTag)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
