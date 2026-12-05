@@ -16,19 +16,25 @@ object BansifyTokens {
 
     // Light
     val LightPrimary = Color(0xFF4B46C8)
+    val LightOnPrimary = Color(0xFFFFFFFF)
     val LightBackground = Color(0xFFF7F5FA)
+    val LightSurfaceContainerLow = Color(0xFFF1EFF7)
     val LightContainer = Color(0xFFECEAF3)
     val LightContainerHigh = Color(0xFFE4E1EC)
+    val LightContainerHighest = Color(0xFFDDD9E7)
     val LightOnSurface = Color(0xFF1C1B22)
     val LightOnSurfaceVariant = Color(0xFF53515E)
     val LightOutlineVariant = Color(0xFFD0CCD9)
 
     // Dark
     val DarkPrimary = Color(0xFFC2C0FF)
+    val DarkOnPrimary = Color(0xFF1D1779)
     val DarkPrimaryContainer = Color(0xFF4B46C8)
     val DarkBackground = Color(0xFF121118)
+    val DarkSurfaceContainerLow = Color(0xFF1B1A22)
     val DarkContainer = Color(0xFF201E28)
     val DarkContainerHigh = Color(0xFF2A2833)
+    val DarkContainerHighest = Color(0xFF35333E)
     val DarkOnSurface = Color(0xFFE6E3EE)
     val DarkOnSurfaceVariant = Color(0xFFC7C4D3)
     val DarkOutlineVariant = Color(0xFF464452)
@@ -61,6 +67,10 @@ object BansifyTokens {
     @Composable
     fun surfaceContainerHigh(): Color =
         if (LocalIsDarkBrowserTheme.current) DarkContainerHigh else LightContainerHigh
+
+    @Composable
+    fun surfaceContainerHighest(): Color =
+        if (LocalIsDarkBrowserTheme.current) DarkContainerHighest else LightContainerHighest
 
     @Composable
     fun onSurfaceVariant(): Color =

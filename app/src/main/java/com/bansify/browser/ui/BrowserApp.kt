@@ -556,6 +556,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     BansifyBrowserTheme(
         themeMode = settings.themeMode,
+        accentPalette = settings.accentPalette,
+        expressivePastelCards = settings.expressivePastelCards,
+        compactDensity = settings.compactDensity,
         isIncognito = useIncognitoTheme,
         useDynamicColor = settings.useDynamicColor
     ) {

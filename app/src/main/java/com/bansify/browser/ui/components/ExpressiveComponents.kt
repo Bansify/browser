@@ -1,15 +1,18 @@
 package com.bansify.browser.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,7 +34,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -136,16 +143,16 @@ fun ExpressiveGroupedCard(
 }
 
 /**
- * 36.dp rounded-square (12.dp radius) pastel icon badge matching SettingsHomeScreen.
+ * Circular 40.dp pastel icon badge matching Appearance & Site Settings rows (`w-10 h-10 rounded-full`).
  */
 @Composable
 fun ExpressivePastelIconBadge(
     icon: ImageVector,
     pastel: BansifyPastelPair,
     modifier: Modifier = Modifier,
-    size: Dp = 36.dp,
+    size: Dp = 40.dp,
     iconSize: Dp = 20.dp,
-    shape: Shape = BansifyTokens.BadgeShape
+    shape: Shape = CircleShape
 ) {
     Box(
         modifier = modifier
@@ -164,9 +171,82 @@ fun ExpressivePastelIconBadge(
 }
 
 /**
- * Unified Pill Top Header used on sub-screens (replaces the old big pastel hero card).
- * Matches SettingsHomeScreen:
- * [52.dp Circle Back] [52.dp Pill Title + optional baseline badgeText] [52.dp Circle HelpOutline]
+ * Custom pill switch matching the Bansify HTML toggle track (`w-12 h-7` / `48.dp x 28.dp` rounded-full).
+ */
+@Composable
+fun BansifyPillSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val uncheckedTrack = if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.LightContainerHighest
+    val uncheckedThumb = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+
+    val trackColor = if (checked) {
+        if (enabled) primary else primary.copy(alpha = 0.45f)
+    } else {
+        if (enabled) uncheckedTrack else uncheckedTrack.copy(alpha = 0.5f)
+    }
+    val thumbColor = if (checked) onPrimary else uncheckedThumb
+
+    Box(
+        modifier = modifier
+            .width(46.dp)
+            .height(26.dp)
+            .clip(BansifyTokens.FullShape)
+            .background(trackColor)
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(horizontal = 4.dp),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(thumbColor)
+        )
+    }
+}
+
+/**
+ * Builds the exact 12-lobe scallop path from the Bansify Orion sub-page HTML SVG:
+ * `M50 4 C56 4 59 11 65 13 ... Z`
+ */
+private fun buildScallop12Path(size: Size): Path {
+    val sx = size.width / 100f
+    val sy = size.height / 100f
+    return Path().apply {
+        moveTo(50f * sx, 4f * sy)
+        cubicTo(56f * sx, 4f * sy, 59f * sx, 11f * sy, 65f * sx, 13f * sy)
+        cubicTo(71f * sx, 15f * sy, 78f * sx, 11f * sy, 82f * sx, 16f * sy)
+        cubicTo(87f * sx, 20f * sy, 84f * sx, 27f * sy, 86f * sx, 33f * sy)
+        cubicTo(88f * sx, 39f * sy, 96f * sx, 42f * sy, 96f * sx, 48f * sy)
+        cubicTo(96f * sx, 54f * sy, 89f * sx, 58f * sy, 87f * sx, 64f * sy)
+        cubicTo(85f * sx, 70f * sy, 89f * sx, 77f * sy, 84f * sx, 82f * sy)
+        cubicTo(79f * sx, 87f * sy, 72f * sx, 84f * sy, 66f * sx, 86f * sy)
+        cubicTo(60f * sx, 88f * sy, 57f * sx, 96f * sy, 50f * sx, 96f * sy)
+        cubicTo(43f * sx, 96f * sy, 40f * sx, 88f * sy, 34f * sx, 86f * sy)
+        cubicTo(28f * sx, 84f * sy, 21f * sx, 87f * sy, 16f * sx, 82f * sy)
+        cubicTo(11f * sx, 77f * sy, 15f * sx, 70f * sy, 13f * sx, 64f * sy)
+        cubicTo(11f * sx, 58f * sy, 4f * sx, 54f * sy, 4f * sx, 48f * sy)
+        cubicTo(4f * sx, 42f * sy, 12f * sx, 39f * sy, 14f * sx, 33f * sy)
+        cubicTo(16f * sx, 27f * sy, 13f * sx, 20f * sy, 18f * sx, 16f * sy)
+        cubicTo(22f * sx, 11f * sy, 29f * sx, 15f * sy, 35f * sx, 13f * sy)
+        cubicTo(41f * sx, 11f * sy, 44f * sx, 4f * sy, 50f * sx, 4f * sy)
+        close()
+    }
+}
+
+/**
+ * Expressive Orion Sub-Page Header matching both Light and Dark HTML designs:
+ * - Light theme: vertical gradient from `pastel.container (62%)` -> `pastel.container (22%)` -> `LightBackground`,
+ *   with `60%` opacity top-right 12-lobe scallop, `pastel.container` 64.dp scallop badge, and `Color.White (82%)` pills.
+ * - Dark theme: vertical gradient from `DarkContainerHigh (#2A2833)` -> `DarkSurfaceContainerLow (#1B1A22)` -> `DarkBackground (#121118)`,
+ *   with `10%` opacity top-right 12-lobe scallop, `DarkContainerHighest (#35333E)` 64.dp scallop badge & pills, and `pastel.container` icon/badge tint.
  */
 @Composable
 fun ExpressivePastelHeroHeader(
@@ -180,14 +260,176 @@ fun ExpressivePastelHeroHeader(
     backButtonTestTag: String = "",
     onHelpClick: (() -> Unit)? = null
 ) {
-    ExpressiveTopHeader(
-        title = title,
-        onBack = onBack,
-        modifier = modifier,
-        backTestTag = backButtonTestTag,
-        badgeText = badgeText,
-        onHelpClick = onHelpClick
-    )
+    val isDark = LocalIsDarkBrowserTheme.current
+    val gradientColors = if (isDark) {
+        listOf(
+            BansifyTokens.DarkContainerHigh,
+            BansifyTokens.DarkSurfaceContainerLow,
+            BansifyTokens.DarkBackground
+        )
+    } else {
+        listOf(
+            pastel.container.copy(alpha = 0.62f),
+            pastel.container.copy(alpha = 0.22f),
+            BansifyTokens.LightBackground
+        )
+    }
+
+    val watermarkColor = if (isDark) {
+        pastel.container.copy(alpha = 0.10f)
+    } else {
+        pastel.container.copy(alpha = 0.60f)
+    }
+
+    val topPillBg = if (isDark) {
+        BansifyTokens.DarkContainerHighest
+    } else {
+        Color.White.copy(alpha = 0.82f)
+    }
+
+    val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val badgeTextColor = if (isDark) pastel.container else pastel.onContainer
+    val scallopBadgeFill = if (isDark) BansifyTokens.DarkContainerHighest else pastel.container
+    val scallopIconTint = if (isDark) pastel.container else pastel.onContainer
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .background(Brush.verticalGradient(gradientColors))
+            .statusBarsPadding()
+    ) {
+        // Decorative top-right 12-lobe scallop (-top-6 -right-10 w-52 h-52)
+        Canvas(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 40.dp, y = (-24).dp)
+                .size(208.dp)
+        ) {
+            drawPath(
+                path = buildScallop12Path(size),
+                color = watermarkColor
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Top bar: Back circle button on left, Status Pill (+ optional Help button) on right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(topPillBg)
+                        .clickable(onClick = onBack)
+                        .then(if (backButtonTestTag.isNotEmpty()) Modifier.testTag(backButtonTestTag) else Modifier),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_back),
+                        tint = onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (!badgeText.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(BansifyTokens.FullShape)
+                                .background(topPillBg)
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = badgeText,
+                                color = badgeTextColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.3.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (onHelpClick != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(topPillBg)
+                                .clickable(onClick = onHelpClick),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.HelpOutline,
+                                contentDescription = stringResource(R.string.cd_help_and_about),
+                                tint = onSurface,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 64.dp Scallop Hero Badge + Display Title + Subtitle
+            Column(
+                modifier = Modifier.padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier.size(64.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawPath(
+                            path = buildScallop12Path(size),
+                            color = scallopBadgeFill
+                        )
+                    }
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = scallopIconTint,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = title,
+                        color = onSurface,
+                        fontSize = 32.sp,
+                        lineHeight = 38.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = (-0.35).sp
+                    )
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            text = subtitle,
+                            color = onVariant,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**

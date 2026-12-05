@@ -25,6 +25,13 @@ enum class ThemeMode(val label: String) {
     DARK("Dark")
 }
 
+enum class AccentPalette(val displayName: String, val subtitle: String) {
+    INDIGO("Indigo", "Default"),
+    LAVENDER("Lavender", "Pastel"),
+    MINT("Mint", "Fresh"),
+    ROSE("Rose", "Warm")
+}
+
 enum class AddressBarPosition(val label: String, val description: String) {
     TOP("Top", "Show address bar at the top of the screen"),
     BOTTOM("Bottom", "Move address bar to the bottom for easier one-handed reach")
@@ -84,6 +91,9 @@ data class BrowserSettings(
     val searchEngine: SearchEngine = SearchEngine.GOOGLE,
     val addressBarPosition: AddressBarPosition = AddressBarPosition.TOP,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val accentPalette: AccentPalette = AccentPalette.INDIGO,
+    val expressivePastelCards: Boolean = true,
+    val compactDensity: Boolean = false,
     val useDynamicColor: Boolean = true,
     val homepageEnabled: Boolean = true,
     val useCustomHomepage: Boolean = false,

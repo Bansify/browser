@@ -21,6 +21,9 @@ class BrowserPreferences(private val context: Context) {
         val SEARCH_ENGINE = stringPreferencesKey("search_engine")
         val ADDRESS_BAR_POSITION = stringPreferencesKey("address_bar_position")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
+        val EXPRESSIVE_PASTEL_CARDS = booleanPreferencesKey("expressive_pastel_cards")
+        val COMPACT_DENSITY = booleanPreferencesKey("compact_density")
         val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         val HOMEPAGE_ENABLED = booleanPreferencesKey("homepage_enabled")
         val USE_CUSTOM_HOMEPAGE = booleanPreferencesKey("use_custom_homepage")
@@ -74,6 +77,11 @@ class BrowserPreferences(private val context: Context) {
         themeMode = prefs[Keys.THEME_MODE]
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM,
+        accentPalette = prefs[Keys.ACCENT_PALETTE]
+            ?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
+            ?: AccentPalette.INDIGO,
+        expressivePastelCards = prefs[Keys.EXPRESSIVE_PASTEL_CARDS] ?: true,
+        compactDensity = prefs[Keys.COMPACT_DENSITY] ?: false,
         useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
         homepageEnabled = prefs[Keys.HOMEPAGE_ENABLED] ?: true,
         useCustomHomepage = prefs[Keys.USE_CUSTOM_HOMEPAGE] ?: false,
@@ -138,6 +146,9 @@ class BrowserPreferences(private val context: Context) {
             prefs[Keys.SEARCH_ENGINE] = updated.searchEngine.name
             prefs[Keys.ADDRESS_BAR_POSITION] = updated.addressBarPosition.name
             prefs[Keys.THEME_MODE] = updated.themeMode.name
+            prefs[Keys.ACCENT_PALETTE] = updated.accentPalette.name
+            prefs[Keys.EXPRESSIVE_PASTEL_CARDS] = updated.expressivePastelCards
+            prefs[Keys.COMPACT_DENSITY] = updated.compactDensity
             prefs[Keys.USE_DYNAMIC_COLOR] = updated.useDynamicColor
             prefs[Keys.HOMEPAGE_ENABLED] = updated.homepageEnabled
             prefs[Keys.USE_CUSTOM_HOMEPAGE] = updated.useCustomHomepage

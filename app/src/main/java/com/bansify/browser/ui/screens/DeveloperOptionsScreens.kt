@@ -105,7 +105,10 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.UserAgentPreset
+import com.bansify.browser.ui.components.BansifyPastelPalette
+import com.bansify.browser.ui.components.BansifyPillSwitch
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
+import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
 import com.bansify.browser.ui.components.ExpressivePastelIconBadge
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.bansifyPastelPair
@@ -288,10 +291,14 @@ private fun DeveloperOptionsMainScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            ExpressiveTopHeader(
+            ExpressivePastelHeroHeader(
                 title = stringResource(R.string.dev_options_title),
+                subtitle = stringResource(R.string.dev_options_settings_subtitle),
+                icon = Icons.Outlined.Code,
+                pastel = BansifyPastelPalette.Cyan,
+                badgeText = stringResource(if (settings.developerOptionsEnabled) R.string.state_on else R.string.state_off),
                 onBack = onBack,
-                backTestTag = "dev_options_back",
+                backButtonTestTag = "dev_options_back",
                 onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) }
             )
         }
@@ -360,7 +367,7 @@ private fun DeveloperOptionsMainScreen(
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        Switch(
+                        BansifyPillSwitch(
                             checked = settings.developerOptionsEnabled,
                             onCheckedChange = { onSetMasterEnabled(it) }
                         )
@@ -511,8 +518,12 @@ private fun DevRemoteDebuggingScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            ExpressiveTopHeader(
+            ExpressivePastelHeroHeader(
                 title = stringResource(R.string.dev_row_remote_debugging_title),
+                subtitle = stringResource(R.string.dev_row_remote_debugging_desc),
+                icon = Icons.Outlined.BugReport,
+                pastel = BansifyPastelPalette.Purple,
+                badgeText = stringResource(if (settings.remoteDebuggingEnabled) R.string.state_on else R.string.state_off),
                 onBack = onBack,
                 onHelpClick = onHelpClick
             )
@@ -543,7 +554,7 @@ private fun DevRemoteDebuggingScreen(
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Switch(
+                    BansifyPillSwitch(
                         checked = settings.remoteDebuggingEnabled,
                         onCheckedChange = { onSetRemoteDebuggingEnabled(it) }
                     )
@@ -1392,8 +1403,11 @@ private fun DevUserAgentScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            ExpressiveTopHeader(
+            ExpressivePastelHeroHeader(
                 title = stringResource(R.string.dev_row_user_agent_title),
+                subtitle = stringResource(R.string.dev_row_user_agent_desc),
+                icon = Icons.Outlined.Public,
+                pastel = BansifyPastelPalette.Cyan,
                 onBack = onBack,
                 onHelpClick = onHelpClick
             )
