@@ -71,7 +71,10 @@ icon), GPL-3.0 licence, no trackers or ad libraries in the APK.
 
 **Still needed from the owner:** the request itself, because it needs a GitLab account.
 
-Open an issue here: `https://gitlab.com/IzzyOnDroid/repo/-/issues/new`
+Open an issue here: **`https://codeberg.org/IzzyOnDroid/repodata/issues`**
+
+The tracker moved from GitLab to Codeberg; the old GitLab project is archived and answers 404.
+Pick the **"App Inclusion Request"** template — requests filed without it are closed.
 
 Use this text:
 
@@ -86,7 +89,17 @@ Metadata: fastlane/metadata/android/en-US/ in the repository
 Anti-features: none known — no ads, no trackers, no analytics
 ```
 
-They usually reply within a few days. If they ask for a different APK naming or a specific
+Known constraints we already meet, and one we do not:
+
+- **APK must stay under 30 MB.** v1.0.198 is 24 MB, so the compressed packaging keeps us
+  inside the limit. Before that change the APK was 43 MB and would have been rejected.
+- **Metadata must include** short description, full description, icon and screenshots — all
+  present.
+- **No self-updater.** Our app can download and install its own updates, which their criteria
+  disallow. Either the updater becomes a link to the release page in a build we publish for
+  them, or the request is likely declined.
+- **LLM policy.** They label requests by how much the app was written with LLM assistance and
+  close the ones above their threshold. If they ask for a different APK naming or a specific
 metadata field, that is a small change on our side.
 
 ---
