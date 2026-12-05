@@ -242,11 +242,9 @@ private fun buildScallop12Path(size: Size): Path {
 }
 
 /**
- * Expressive Orion Sub-Page Header matching both Light and Dark HTML designs:
- * - Light theme: vertical gradient from `pastel.container (62%)` -> `pastel.container (22%)` -> `LightBackground`,
- *   with `60%` opacity top-right 12-lobe scallop, `pastel.container` 64.dp scallop badge, and `Color.White (82%)` pills.
- * - Dark theme: vertical gradient from `DarkContainerHigh (#2A2833)` -> `DarkSurfaceContainerLow (#1B1A22)` -> `DarkBackground (#121118)`,
- *   with `10%` opacity top-right 12-lobe scallop, `DarkContainerHighest (#35333E)` 64.dp scallop badge & pills, and `pastel.container` icon/badge tint.
+ * Expressive Orion Sub-Page Header matching both Light and Dark themes with a compact layout:
+ * - Row 1: Scallop Back button + Scallop Sub-Screen Icon Badge on the left; Status Pill (+ optional Scallop Help button) on the right.
+ * - Row 2: Title + Subtitle shifted directly below Row 1 (no separate middle row for the icon).
  */
 @Composable
 fun ExpressivePastelHeroHeader(
@@ -276,7 +274,7 @@ fun ExpressivePastelHeroHeader(
     }
 
     val watermarkColor = if (isDark) {
-        pastel.container.copy(alpha = 0.10f)
+        pastel.container.copy(alpha = 0.11f)
     } else {
         pastel.container.copy(alpha = 0.60f)
     }
@@ -284,7 +282,7 @@ fun ExpressivePastelHeroHeader(
     val topPillBg = if (isDark) {
         BansifyTokens.DarkContainerHighest
     } else {
-        Color.White.copy(alpha = 0.82f)
+        Color.White.copy(alpha = 0.85f)
     }
 
     val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
@@ -292,6 +290,8 @@ fun ExpressivePastelHeroHeader(
     val badgeTextColor = if (isDark) pastel.container else pastel.onContainer
     val scallopBadgeFill = if (isDark) BansifyTokens.DarkContainerHighest else pastel.container
     val scallopIconTint = if (isDark) pastel.container else pastel.onContainer
+    val backScallopFill = if (isDark) BansifyTokens.DarkContainerHighest else Color.White.copy(alpha = 0.88f)
+    val backScallopTint = if (isDark) pastel.container else pastel.onContainer
 
     Box(
         modifier = modifier
@@ -300,12 +300,12 @@ fun ExpressivePastelHeroHeader(
             .background(Brush.verticalGradient(gradientColors))
             .statusBarsPadding()
     ) {
-        // Decorative top-right 12-lobe scallop (-top-6 -right-10 w-52 h-52)
+        // Decorative top-right 12-lobe scallop (-top-6 -right-10)
         Canvas(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = 40.dp, y = (-24).dp)
-                .size(208.dp)
+                .offset(x = 36.dp, y = (-28).dp)
+                .size(180.dp)
         ) {
             drawPath(
                 path = buildScallop12Path(size),
@@ -316,30 +316,59 @@ fun ExpressivePastelHeroHeader(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Top bar: Back circle button on left, Status Pill (+ optional Help button) on right
+            // Row 1: [Scallop Back Button + Scallop Sub-Screen Icon Badge] on left, [Status Pill + Scallop Help Button] on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(topPillBg)
-                        .clickable(onClick = onBack)
-                        .then(if (backButtonTestTag.isNotEmpty()) Modifier.testTag(backButtonTestTag) else Modifier),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_back),
-                        tint = onSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    // Back button in the same 12-lobe scallop flower shape & style
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clickable(onClick = onBack)
+                            .then(if (backButtonTestTag.isNotEmpty()) Modifier.testTag(backButtonTestTag) else Modifier),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            drawPath(
+                                path = buildScallop12Path(size),
+                                color = backScallopFill
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back),
+                            tint = backScallopTint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    // Sub-screen Icon Badge shifted into the same top row right next to Back button
+                    Box(
+                        modifier = Modifier.size(46.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            drawPath(
+                                path = buildScallop12Path(size),
+                                color = scallopBadgeFill
+                            )
+                        }
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = scallopIconTint,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                 }
 
                 Row(
@@ -351,7 +380,7 @@ fun ExpressivePastelHeroHeader(
                             modifier = Modifier
                                 .clip(BansifyTokens.FullShape)
                                 .background(topPillBg)
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -369,12 +398,16 @@ fun ExpressivePastelHeroHeader(
                     if (onHelpClick != null) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(topPillBg)
+                                .size(42.dp)
                                 .clickable(onClick = onHelpClick),
                             contentAlignment = Alignment.Center
                         ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                drawPath(
+                                    path = buildScallop12Path(size),
+                                    color = backScallopFill
+                                )
+                            }
                             Icon(
                                 imageVector = Icons.Outlined.HelpOutline,
                                 contentDescription = stringResource(R.string.cd_help_and_about),
@@ -386,46 +419,23 @@ fun ExpressivePastelHeroHeader(
                 }
             }
 
-            // 64.dp Scallop Hero Badge + Display Title + Subtitle
-            Column(
-                modifier = Modifier.padding(top = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier.size(64.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawPath(
-                            path = buildScallop12Path(size),
-                            color = scallopBadgeFill
-                        )
-                    }
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = scallopIconTint,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // Row 2: Title + Subtitle shifted right up underneath Row 1
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    color = onSurface,
+                    fontSize = 28.sp,
+                    lineHeight = 34.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-0.35).sp
+                )
+                if (subtitle.isNotBlank()) {
                     Text(
-                        text = title,
-                        color = onSurface,
-                        fontSize = 32.sp,
-                        lineHeight = 38.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = (-0.35).sp
+                        text = subtitle,
+                        color = onVariant,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
                     )
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            text = subtitle,
-                            color = onVariant,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp
-                        )
-                    }
                 }
             }
         }
