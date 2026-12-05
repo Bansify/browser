@@ -26,6 +26,18 @@ browse.
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#accounts)).
 - **Material 3 Expressive** components with a Chrome-like colour system.
 
+## Install
+
+| Source | How |
+|---|---|
+| GitHub releases | download `BansifyBrowser-<version>-Release.apk` from [Releases](https://github.com/Bansify/browser/releases) |
+| Obtainium | [add this app](https://apps.obtainium.imranr.dev/redirect?r=https://github.com/Bansify/browser) — updates itself from the release feed |
+| Zapstore | listed as `Bansify Browser` (dev-signed, same key as the GitHub APK) |
+| JioStore | search "Bansify Browser" |
+
+Every source above ships the **same signing key**, so updates work whichever one you start
+with. An F-Droid build would be signed by F-Droid instead, which is why it is not listed yet.
+
 ## Quick start
 
 ```bash
