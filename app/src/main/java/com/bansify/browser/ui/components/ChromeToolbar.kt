@@ -238,20 +238,14 @@ fun ChromeToolbar(
                             testTag = "ntp_account_avatar"
                         ) { tint ->
                             if (accountState.isSignedIn) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(accountState.avatarColorHex)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = accountState.initialLetter,
-                                        color = Color.White,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                                BansifyAvatar(
+                                    avatarUrl = accountState.avatarUrl,
+                                    avatarUpdatedAt = accountState.avatarUpdatedAt,
+                                    initial = accountState.initialLetter,
+                                    background = Color(accountState.avatarColorHex),
+                                    size = 26.dp,
+                                    fontSize = 12.5.sp
+                                )
                             } else {
                                 Icon(
                                     imageVector = Icons.Outlined.AccountCircle,

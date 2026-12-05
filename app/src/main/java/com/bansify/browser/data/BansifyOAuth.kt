@@ -84,7 +84,11 @@ object BansifyOAuth {
     data class Profile(
         val userId: String,
         val displayName: String,
-        val email: String
+        val email: String,
+        /** Absolute URL of the account picture, empty when the user has none. */
+        val avatarUrl: String = "",
+        /** Changes whenever the picture changes; used to bust the image cache. */
+        val avatarUpdatedAt: String = ""
     )
 
     /** Exchanges the one-time code for tokens. Returns null on any failure. */
@@ -133,7 +137,9 @@ object BansifyOAuth {
         Profile(
             userId = json.optString("sub").ifBlank { json.optString("id") },
             displayName = json.optString("name").ifBlank { json.optString("email").substringBefore('@') },
-            email = json.optString("email")
+            email = json.optString("email"),
+            avatarUrl = json.optString("picture"),
+            avatarUpdatedAt = json.optString("updated_at")
         )
     }
 
