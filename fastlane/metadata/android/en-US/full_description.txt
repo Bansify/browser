@@ -1,0 +1,15 @@
+Bansify Browser is a fast, private Android browser built for everyday use.
+
+Ad blocking and tracker protection work out of the box, with a per-site allowlist when a page needs to load everything.
+
+Tabs, bookmarks and passwords can sync across your devices through your Bansify account. Passwords are encrypted on the device before they leave it, and browsing history is never synced at all.
+
+Other things it does:
+- Download manager with progress, cancel, retry and share
+- Per-site permission controls
+- Safe Browsing warnings
+- Desktop site mode, reader mode and page translation
+- Custom search engines
+- Light and dark themes
+
+Bansify Browser does not include trackers, advertising libraries or analytics.
