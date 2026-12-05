@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
@@ -60,11 +61,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.DeviceFormFactor
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.BansifyPastelPalette
@@ -75,6 +79,7 @@ import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.buildWaveRibbonPath
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.resolveDeviceFormFactor
 
 private data class SettingsRow(
     val title: String,
@@ -127,9 +132,27 @@ fun BansifySettingsHome(
 
     var query by remember { mutableStateOf("") }
 
+    val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val resolvedDevice = resolveDeviceFormFactor(settings.deviceFormFactor, context, config)
+    val deviceSummary = buildString {
+        if (settings.deviceFormFactor == DeviceFormFactor.AUTO) {
+            append("Auto (${resolvedDevice.displayName})")
+        } else {
+            append(settings.deviceFormFactor.displayName)
+        }
+        append(" • ")
+        if (settings.followDeviceDpi) {
+            append("Device DPI (${config.densityDpi})")
+        } else {
+            val activeDpi = if (settings.customDpi in 160..640) settings.customDpi else config.densityDpi
+            append("Custom $activeDpi DPI")
+        }
+    }
+
     val addressBarSub = if (settings.addressBarPosition == com.bansify.browser.data.AddressBarPosition.BOTTOM) "Bottom" else "Top"
 
-    val sections = remember(settings, addressBarSub, appVersion) {
+    val sections = remember(settings, addressBarSub, appVersion, deviceSummary) {
         listOf(
             SettingsSection(
                 label = "Account",
@@ -145,6 +168,7 @@ fun BansifySettingsHome(
                 pastel = BansifyPastelPalette.Purple,
                 artSeed = 1,
                 rows = listOf(
+                    SettingsRow("Device & display", deviceSummary, SettingsSubScreen.DEVICE_DISPLAY, Icons.Outlined.Devices, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan, "settings_device_display"),
                     SettingsRow("Search engine", settings.searchEngine.displayName, SettingsSubScreen.SEARCH_ENGINE, Icons.Outlined.Search, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_search_engine"),
                     SettingsRow("Address bar", addressBarSub, SettingsSubScreen.ADDRESS_BAR, Icons.Outlined.Link, BansifyTokens.CardMint, BansifyTokens.OnCardMint, "settings_address_bar"),
                     SettingsRow("Homepage", if (settings.homepageEnabled) "On" else "Off", SettingsSubScreen.HOMEPAGE, Icons.Outlined.Home, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_homepage"),
@@ -292,10 +316,10 @@ fun BansifySettingsHome(
                                 color = pillWaveColor
                             )
                             val headerFlower = buildPolarFlowerPath(
-                                cx = size.width - 28.dp.toPx(),
+                                cx = size.width - 23.dp.toPx(),
                                 cy = size.height * 0.5f,
-                                baseRadius = 22.dp.toPx(),
-                                amplitude = 4.dp.toPx(),
+                                baseRadius = 14.5.dp.toPx(),
+                                amplitude = 2.6.dp.toPx(),
                                 petals = 12,
                                 phaseRad = 0.2f
                             )

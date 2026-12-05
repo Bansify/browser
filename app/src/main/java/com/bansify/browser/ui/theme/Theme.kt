@@ -13,15 +13,62 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
+import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.util.DisplayMetrics
 import androidx.core.view.WindowCompat
 import com.bansify.browser.data.AccentPalette
+import com.bansify.browser.data.DeviceFormFactor
 import com.bansify.browser.data.ThemeMode
 
 val LocalIsDarkBrowserTheme = staticCompositionLocalOf { false }
 val LocalAccentPalette = staticCompositionLocalOf { AccentPalette.INDIGO }
 val LocalCompactDensity = staticCompositionLocalOf { false }
 val LocalExpressivePastelCards = staticCompositionLocalOf { true }
+val LocalDeviceFormFactor = staticCompositionLocalOf { DeviceFormFactor.PHONE }
+
+fun detectAutoDeviceFormFactor(context: Context, config: Configuration): DeviceFormFactor {
+    val uiModeType = config.uiMode and Configuration.UI_MODE_TYPE_MASK
+    val isTv = uiModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    if (isTv) return DeviceFormFactor.ANDROID_TV
+
+    val isDesktopPc = context.packageManager.hasSystemFeature(PackageManager.FEATURE_PC) ||
+        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            context.packageManager.hasSystemFeature("android.hardware.type.pc"))
+    if (isDesktopPc || config.screenWidthDp >= 960) return DeviceFormFactor.DESKTOP
+
+    if (config.smallestScreenWidthDp >= 600 || config.screenWidthDp >= 600) {
+        return DeviceFormFactor.TABLET
+    }
+    return DeviceFormFactor.PHONE
+}
+
+fun resolveDeviceFormFactor(
+    preferred: DeviceFormFactor,
+    context: Context,
+    config: Configuration
+): DeviceFormFactor {
+    return if (preferred == DeviceFormFactor.AUTO) {
+        detectAutoDeviceFormFactor(context, config)
+    } else {
+        preferred
+    }
+}
+
+fun readDeviceDefaultDpi(context: Context, config: Configuration): Int {
+    val stable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        DisplayMetrics.DENSITY_DEVICE_STABLE
+    } else {
+        context.resources.displayMetrics.densityDpi
+    }
+    return if (stable > 0) stable else config.densityDpi.coerceAtLeast(160)
+}
 
 private val ChromeLightColorScheme = lightColorScheme(
     primary = ChromeBluePrimary,
@@ -104,6 +151,9 @@ fun BansifyBrowserTheme(
     accentPalette: AccentPalette = AccentPalette.INDIGO,
     expressivePastelCards: Boolean = true,
     compactDensity: Boolean = false,
+    deviceFormFactor: DeviceFormFactor = DeviceFormFactor.PHONE,
+    followDeviceDpi: Boolean = true,
+    customDpi: Int = 0,
     useDynamicColor: Boolean = true,
     isIncognito: Boolean = false,
     content: @Composable () -> Unit
@@ -185,11 +235,23 @@ fun BansifyBrowserTheme(
         }
     }
 
+    val baseDensity = LocalDensity.current
+    val effectiveDensity = if (followDeviceDpi || customDpi !in 160..640) {
+        baseDensity
+    } else {
+        Density(
+            density = customDpi / 160f,
+            fontScale = baseDensity.fontScale
+        )
+    }
+
     CompositionLocalProvider(
         LocalIsDarkBrowserTheme provides useDark,
         LocalAccentPalette provides accentPalette,
         LocalCompactDensity provides compactDensity,
-        LocalExpressivePastelCards provides expressivePastelCards
+        LocalExpressivePastelCards provides expressivePastelCards,
+        LocalDeviceFormFactor provides deviceFormFactor,
+        LocalDensity provides effectiveDensity
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

@@ -108,8 +108,10 @@ import com.bansify.browser.ui.screens.ReadingListScreen
 import com.bansify.browser.ui.screens.RecentTabsScreen
 import com.bansify.browser.ui.screens.SettingsScreen
 import com.bansify.browser.ui.screens.TabSwitcherScreen
+import com.bansify.browser.data.DeviceFormFactor
 import com.bansify.browser.ui.theme.BansifyBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.resolveDeviceFormFactor
 import com.bansify.browser.viewmodel.BrowserViewModel
 import com.bansify.browser.viewmodel.PageError
 import java.util.Locale
@@ -551,14 +553,25 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val useIncognitoTheme = activeTab.isIncognito &&
         (overlay == BrowserOverlay.None || overlay is BrowserOverlay.Omnibox)
 
-    val isBottomAddressBar = settings.addressBarPosition == AddressBarPosition.BOTTOM && !activeTab.isNewTab
-    val isTabletLayout = LocalConfiguration.current.screenWidthDp >= 600
+    val currentConfig = LocalConfiguration.current
+    val resolvedFormFactor = resolveDeviceFormFactor(settings.deviceFormFactor, context, currentConfig)
+    val isBottomAddressBar = settings.addressBarPosition == AddressBarPosition.BOTTOM &&
+        !activeTab.isNewTab &&
+        resolvedFormFactor != DeviceFormFactor.DESKTOP
+    val isTabletLayout = when (resolvedFormFactor) {
+        DeviceFormFactor.TABLET, DeviceFormFactor.DESKTOP -> true
+        DeviceFormFactor.PHONE, DeviceFormFactor.ANDROID_TV -> false
+        DeviceFormFactor.AUTO -> currentConfig.screenWidthDp >= 600
+    }
 
     BansifyBrowserTheme(
         themeMode = settings.themeMode,
         accentPalette = settings.accentPalette,
         expressivePastelCards = settings.expressivePastelCards,
         compactDensity = settings.compactDensity,
+        deviceFormFactor = resolvedFormFactor,
+        followDeviceDpi = settings.followDeviceDpi,
+        customDpi = settings.customDpi,
         isIncognito = useIncognitoTheme,
         useDynamicColor = settings.useDynamicColor
     ) {
@@ -633,7 +646,19 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             )
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (resolvedFormFactor == DeviceFormFactor.ANDROID_TV) {
+                        Modifier
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(horizontal = 24.dp, vertical = 14.dp)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
             Scaffold(
                 contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                 containerColor = MaterialTheme.colorScheme.background,

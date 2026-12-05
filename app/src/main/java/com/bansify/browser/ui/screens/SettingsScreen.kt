@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
@@ -868,6 +869,7 @@ fun ExpressiveSettingsCardRow(
 
 private fun settingsIconFor(target: SettingsSubScreen): androidx.compose.ui.graphics.vector.ImageVector =
     when (target) {
+        SettingsSubScreen.DEVICE_DISPLAY -> Icons.Outlined.Devices
         SettingsSubScreen.SEARCH_ENGINE -> Icons.Outlined.Search
         SettingsSubScreen.ADDRESS_BAR -> Icons.Outlined.Language
         SettingsSubScreen.PRIVACY_SECURITY -> Icons.Outlined.Lock

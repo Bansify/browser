@@ -32,6 +32,14 @@ enum class AccentPalette(val displayName: String, val subtitle: String) {
     ROSE("Rose", "Warm")
 }
 
+enum class DeviceFormFactor(val displayName: String, val subtitle: String) {
+    AUTO("Auto", "Automatically detect Phone, Tablet, Desktop, or Android TV"),
+    PHONE("Phone", "Compact single-column mobile layout"),
+    TABLET("Tablet", "Wide layout with top tab strip"),
+    DESKTOP("Desktop", "Desktop workspace with top tab strip and top toolbar"),
+    ANDROID_TV("Android TV", "TV overscan-safe margins and remote-friendly targets")
+}
+
 enum class AddressBarPosition(val label: String, val description: String) {
     TOP("Top", "Show address bar at the top of the screen"),
     BOTTOM("Bottom", "Move address bar to the bottom for easier one-handed reach")
@@ -94,6 +102,9 @@ data class BrowserSettings(
     val accentPalette: AccentPalette = AccentPalette.INDIGO,
     val expressivePastelCards: Boolean = true,
     val compactDensity: Boolean = false,
+    val deviceFormFactor: DeviceFormFactor = DeviceFormFactor.AUTO,
+    val followDeviceDpi: Boolean = true,
+    val customDpi: Int = 0,
     val useDynamicColor: Boolean = true,
     val homepageEnabled: Boolean = true,
     val useCustomHomepage: Boolean = false,
@@ -229,6 +240,7 @@ enum class SettingsSubScreen(val title: String) {
     MAIN("Settings"),
     BANSIFY_ACCOUNT("Bansify Account & sync"),
     BANSIFY_SERVICES("Bansify services"),
+    DEVICE_DISPLAY("Device & display"),
     SEARCH_ENGINE("Search engine"),
     ADDRESS_BAR("Address bar"),
     PRIVACY_SECURITY("Privacy and security"),
