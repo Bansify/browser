@@ -68,9 +68,13 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.SecureGreen
 import com.bansify.browser.ui.theme.SecureGreenDark
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawBehind
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.BansifyPillSwitch
 import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
+import com.bansify.browser.ui.components.LocalExpressiveSurfacePastel
+import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 
 private val BansifyAvatarColors = listOf(
     0xFF1A73E8L,
@@ -100,40 +104,49 @@ fun BansifyAccountScreen(
 ) {
     BackHandler { onBack() }
 
+    val isDark = LocalIsDarkBrowserTheme.current
     val canvasBg = expressiveCanvasColor()
     var showEditProfileDialog by remember { mutableStateOf(false) }
     val syncingBadge = stringResource(R.string.account_badge_syncing)
     val notSyncingBadge = stringResource(R.string.account_badge_not_syncing)
 
-    Scaffold(
-        containerColor = canvasBg,
-        topBar = {
-            ExpressivePastelHeroHeader(
-                title = stringResource(
-                    if (accountState.isSignedIn) {
-                        R.string.account_sync_title
-                    } else {
-                        R.string.account_sign_in_title
+    CompositionLocalProvider(LocalExpressiveSurfacePastel provides BansifyPastelPalette.Blue) {
+        Scaffold(
+            containerColor = canvasBg,
+            topBar = {
+                ExpressivePastelHeroHeader(
+                    title = stringResource(
+                        if (accountState.isSignedIn) {
+                            R.string.account_sync_title
+                        } else {
+                            R.string.account_sign_in_title
+                        }
+                    ),
+                    subtitle = stringResource(R.string.account_sign_in_subtitle),
+                    icon = Icons.Outlined.Sync,
+                    pastel = BansifyPastelPalette.Blue,
+                    badgeText = if (accountState.isSignedIn) syncingBadge else notSyncingBadge,
+                    onBack = onBack,
+                    backButtonTestTag = "bansify_account_back",
+                    onHelpClick = onHelpClick
+                )
+            }
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(canvasBg)
+                    .drawBehind {
+                        drawAmbientSettingsCanvas(
+                            isDark = isDark,
+                            primaryPastel = BansifyPastelPalette.Blue,
+                            includeTopGradientWash = false
+                        )
                     }
-                ),
-                subtitle = stringResource(R.string.account_sign_in_subtitle),
-                icon = Icons.Outlined.Sync,
-                pastel = BansifyPastelPalette.Blue,
-                badgeText = if (accountState.isSignedIn) syncingBadge else notSyncingBadge,
-                onBack = onBack,
-                backButtonTestTag = "bansify_account_back",
-                onHelpClick = onHelpClick
-            )
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(canvasBg)
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
             if (!accountState.isSignedIn) {
                 item(key = "sign_in_card") {
                     BansifySignInCard(onSignIn = onSignIn)
@@ -426,6 +439,7 @@ fun BansifyAccountScreen(
             item { Spacer(modifier = Modifier.height(28.dp)) }
         }
     }
+    }
 
     if (showEditProfileDialog) {
         EditBansifyProfileDialog(
@@ -571,29 +585,38 @@ fun BansifyServicesScreen(
     onHelpClick: (() -> Unit)? = null
 ) {
     BackHandler { onBack() }
+    val isDark = LocalIsDarkBrowserTheme.current
     val canvasBg = expressiveCanvasColor()
 
-    Scaffold(
-        containerColor = canvasBg,
-        topBar = {
-            ExpressivePastelHeroHeader(
-                title = stringResource(R.string.bansify_services_title),
-                subtitle = "Cloud sync & search suggestions",
-                icon = Icons.Outlined.CloudDone,
-                pastel = BansifyPastelPalette.Cyan,
-                onBack = onBack,
-                onHelpClick = onHelpClick
-            )
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(canvasBg)
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
+    CompositionLocalProvider(LocalExpressiveSurfacePastel provides BansifyPastelPalette.Cyan) {
+        Scaffold(
+            containerColor = canvasBg,
+            topBar = {
+                ExpressivePastelHeroHeader(
+                    title = stringResource(R.string.bansify_services_title),
+                    subtitle = "Cloud sync & search suggestions",
+                    icon = Icons.Outlined.CloudDone,
+                    pastel = BansifyPastelPalette.Cyan,
+                    onBack = onBack,
+                    onHelpClick = onHelpClick
+                )
+            }
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(canvasBg)
+                    .drawBehind {
+                        drawAmbientSettingsCanvas(
+                            isDark = isDark,
+                            primaryPastel = BansifyPastelPalette.Cyan,
+                            includeTopGradientWash = false
+                        )
+                    }
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
             item {
                 ExpressiveSettingsSectionTitle(stringResource(R.string.services_cloud_search_section))
             }
@@ -628,6 +651,7 @@ fun BansifyServicesScreen(
                 )
             }
         }
+    }
     }
 }
 
