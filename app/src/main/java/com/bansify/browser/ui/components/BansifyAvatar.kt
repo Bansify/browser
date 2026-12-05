@@ -125,12 +125,17 @@ internal object AvatarCache {
         }
 
         val bitmap = withContext(Dispatchers.IO) { download(url, version) } ?: return null
-        withContext(Dispatchers.IO) { runCatching { file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
-        synchronized(memory) { memory[key] = bitmap }
-        return bitmap
+        withContext(Dispatchers.IO) {
+            runCatching {
+                file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+        }
+        val image = bitmap.asImageBitmap()
+        synchronized(memory) { memory[key] = image }
+        return image
     }
 
-    private fun download(url: String, version: String): ImageBitmap? = runCatching {
+    private fun download(url: String, version: String): Bitmap? = runCatching {
         val connection = (URL(withVersion(url, version)).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10_000
@@ -143,7 +148,7 @@ internal object AvatarCache {
             if (connection.contentLengthLong > MAX_BYTES) return null
             val bytes = connection.inputStream.use { it.readBytes() }
             if (bytes.isEmpty() || bytes.size > MAX_BYTES) return null
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         } finally {
             connection.disconnect()
         }
