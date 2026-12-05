@@ -1,6 +1,8 @@
 package com.bansify.browser.ui.screens.settings
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.Block
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -64,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.SettingsSubScreen
+import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import kotlin.math.PI
 import kotlin.math.cos
@@ -87,8 +92,9 @@ private data class SettingsSection(
 
 /**
  * Settings home, built to the Bansify design system: tonal charcoal/lavender canvas,
- * indigo-violet accents, pastel Bento badges, pill-shaped grouped rows, and distinct
- * fluid & flower background motifs across every list item in both light and dark themes.
+ * indigo-violet accents, pastel Bento badges, pill-shaped grouped rows, flower-shaped
+ * back/help buttons, enhanced fluid-art search bar, and distinct fluid & flower
+ * background motifs across every list item in both light and dark themes.
  */
 @Composable
 fun BansifySettingsHome(
@@ -104,6 +110,17 @@ fun BansifySettingsHome(
     val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
     val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
     val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
+
+    val flowerBackFill = if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.CardPurple.copy(alpha = 0.72f)
+    val flowerBackStroke = if (isDark) BansifyTokens.CardPurple.copy(alpha = 0.28f) else BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
+    val flowerBackIconTint = if (isDark) BansifyTokens.CardPurple else BansifyTokens.OnCardPurple
+
+    val flowerHelpFill = if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.CardBlue.copy(alpha = 0.78f)
+    val flowerHelpStroke = if (isDark) BansifyTokens.CardBlue.copy(alpha = 0.28f) else BansifyTokens.OnCardBlue.copy(alpha = 0.14f)
+    val flowerHelpIconTint = if (isDark) BansifyTokens.CardBlue else BansifyTokens.OnCardBlue
+
+    val searchBorderColor = if (isDark) BansifyTokens.CardPurple.copy(alpha = 0.22f) else BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
+    val headerPillBorder = if (isDark) BansifyTokens.CardPurple.copy(alpha = 0.18f) else BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
 
     var query by remember { mutableStateOf("") }
 
@@ -200,18 +217,27 @@ fun BansifySettingsHome(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // Back button in the same 12-lobe scallop flower shape & style as sub-screens
                 Box(
                     modifier = Modifier
                         .size(52.dp)
-                        .background(container, androidx.compose.foundation.shape.CircleShape)
                         .clickable(onClick = onBack)
                         .testTag("settings_back"),
                     contentAlignment = Alignment.Center
                 ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val flowerPath = buildScallop12Path(size)
+                        drawPath(path = flowerPath, color = flowerBackFill)
+                        drawPath(
+                            path = flowerPath,
+                            color = flowerBackStroke,
+                            style = Stroke(width = 1.2.dp.toPx())
+                        )
+                    }
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = onSurface,
+                        tint = flowerBackIconTint,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -222,36 +248,45 @@ fun BansifySettingsHome(
                         .height(52.dp)
                         .clip(BansifyTokens.FullShape)
                         .background(container, BansifyTokens.FullShape)
+                        .border(1.dp, headerPillBorder, BansifyTokens.FullShape)
                         .drawBehind {
                             val pillFlowerColor = if (isDark) {
-                                BansifyTokens.CardPurple.copy(alpha = 0.14f)
+                                BansifyTokens.CardPurple.copy(alpha = 0.16f)
                             } else {
-                                BansifyTokens.CardPurple.copy(alpha = 0.72f)
+                                BansifyTokens.CardPurple.copy(alpha = 0.78f)
                             }
                             val pillWaveColor = if (isDark) {
-                                BansifyTokens.CardBlue.copy(alpha = 0.10f)
+                                BansifyTokens.CardBlue.copy(alpha = 0.12f)
                             } else {
-                                BansifyTokens.CardBlue.copy(alpha = 0.55f)
+                                BansifyTokens.CardBlue.copy(alpha = 0.60f)
+                            }
+                            val pillOutlineColor = if (isDark) {
+                                BansifyTokens.CardPurple.copy(alpha = 0.25f)
+                            } else {
+                                BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
                             }
                             drawPath(
                                 path = buildWaveRibbonPath(
                                     width = size.width,
                                     height = size.height,
-                                    startXRatio = 0.45f,
-                                    crestRatio = 0.25f
+                                    startXRatio = 0.42f,
+                                    crestRatio = 0.30f
                                 ),
                                 color = pillWaveColor
                             )
+                            val headerFlower = buildPolarFlowerPath(
+                                cx = size.width - 28.dp.toPx(),
+                                cy = size.height * 0.5f,
+                                baseRadius = 22.dp.toPx(),
+                                amplitude = 4.dp.toPx(),
+                                petals = 12,
+                                phaseRad = 0.2f
+                            )
+                            drawPath(path = headerFlower, color = pillFlowerColor)
                             drawPath(
-                                path = buildPolarFlowerPath(
-                                    cx = size.width - 28.dp.toPx(),
-                                    cy = size.height * 0.5f,
-                                    baseRadius = 22.dp.toPx(),
-                                    amplitude = 4.dp.toPx(),
-                                    petals = 12,
-                                    phaseRad = 0.2f
-                                ),
-                                color = pillFlowerColor
+                                path = headerFlower,
+                                color = pillOutlineColor,
+                                style = Stroke(width = 1.dp.toPx())
                             )
                         }
                         .padding(horizontal = 22.dp),
@@ -277,18 +312,27 @@ fun BansifySettingsHome(
                     }
                 }
 
+                // Right-side Help button in the same 12-lobe scallop flower shape & style as sub-screens
                 Box(
                     modifier = Modifier
                         .size(52.dp)
-                        .background(container, androidx.compose.foundation.shape.CircleShape)
                         .clickable { onNavigate(SettingsSubScreen.ABOUT) }
                         .testTag("settings_help_button"),
                     contentAlignment = Alignment.Center
                 ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val flowerPath = buildScallop12Path(size)
+                        drawPath(path = flowerPath, color = flowerHelpFill)
+                        drawPath(
+                            path = flowerPath,
+                            color = flowerHelpStroke,
+                            style = Stroke(width = 1.2.dp.toPx())
+                        )
+                    }
                     Icon(
                         imageVector = Icons.Outlined.HelpOutline,
                         contentDescription = "Help and feedback",
-                        tint = onSurface,
+                        tint = flowerHelpIconTint,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -297,25 +341,75 @@ fun BansifySettingsHome(
 
         item(key = "search") {
             Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text("Search settings", color = onVariant, fontSize = 14.sp) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = onVariant) },
-                shape = BansifyTokens.FullShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = container,
-                    unfocusedContainerColor = container,
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedTextColor = onSurface,
-                    unfocusedTextColor = onSurface
-                ),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("settings_search_input")
-            )
+                    .clip(BansifyTokens.FullShape)
+                    .background(container, BansifyTokens.FullShape)
+                    .border(1.dp, searchBorderColor, BansifyTokens.FullShape)
+                    .drawBehind {
+                        drawSearchBarFluidArt(isDark = isDark)
+                    }
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text("Search settings", color = onVariant, fontSize = 14.sp) },
+                    leadingIcon = {
+                        Box(
+                            modifier = Modifier
+                                .padding(start = 6.dp)
+                                .size(34.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                drawPath(
+                                    path = buildScallop12Path(size),
+                                    color = if (isDark) {
+                                        BansifyTokens.CardPurple.copy(alpha = 0.18f)
+                                    } else {
+                                        BansifyTokens.CardPurple.copy(alpha = 0.85f)
+                                    }
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = null,
+                                tint = if (isDark) BansifyTokens.CardPurple else BansifyTokens.OnCardPurple,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Clear search",
+                                    tint = onVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    shape = BansifyTokens.FullShape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedBorderColor = accent.copy(alpha = 0.45f),
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = onSurface,
+                        unfocusedTextColor = onSurface,
+                        cursorColor = accent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_search_input")
+                )
+            }
         }
 
         if (visibleSections.isEmpty()) {
@@ -432,45 +526,163 @@ private fun SettingsRowCard(
 }
 
 /**
- * Draws a subtle ambient floral & fluid watermark across the main Settings canvas in both
- * light and dark themes so the background feels alive and cohesive with the card art.
+ * Draws fluid wave ribbons and a subtle floral bud inside the Search bar pill
+ * for both Light and Dark themes.
  */
-private fun DrawScope.drawAmbientCanvasBlossoms(isDark: Boolean) {
-    val topBlossomColor = if (isDark) {
-        BansifyTokens.CardPurple.copy(alpha = 0.045f)
+private fun DrawScope.drawSearchBarFluidArt(isDark: Boolean) {
+    val w = size.width
+    val h = size.height
+
+    val waveTint = if (isDark) {
+        BansifyTokens.CardCyan.copy(alpha = 0.09f)
     } else {
-        BansifyTokens.CardPurple.copy(alpha = 0.42f)
+        BansifyTokens.CardCyan.copy(alpha = 0.62f)
     }
-    val midFluidColor = if (isDark) {
-        BansifyTokens.CardBlue.copy(alpha = 0.04f)
+    val blossomTint = if (isDark) {
+        BansifyTokens.CardPurple.copy(alpha = 0.13f)
     } else {
-        BansifyTokens.CardBlue.copy(alpha = 0.36f)
+        BansifyTokens.CardPurple.copy(alpha = 0.72f)
     }
-    val bottomBlossomColor = if (isDark) {
-        BansifyTokens.CardRose.copy(alpha = 0.04f)
+    val blossomOutline = if (isDark) {
+        BansifyTokens.CardPurple.copy(alpha = 0.22f)
     } else {
-        BansifyTokens.CardRose.copy(alpha = 0.36f)
+        BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
     }
 
-    // Top-right soft 12-petal bloom
+    // Soft pastel glow fading into the right side of the search pill
+    drawRect(
+        brush = Brush.horizontalGradient(
+            colors = listOf(
+                Color.Transparent,
+                BansifyTokens.CardPurple.copy(alpha = if (isDark) 0.04f else 0.22f),
+                BansifyTokens.CardCyan.copy(alpha = if (isDark) 0.08f else 0.42f)
+            ),
+            startX = w * 0.35f,
+            endX = w
+        )
+    )
+
+    // Sweeping organic fluid wave ribbon along the bottom-right
     drawPath(
-        path = buildPolarFlowerPath(
-            cx = size.width * 0.92f,
-            cy = 110.dp.toPx(),
-            baseRadius = 96.dp.toPx(),
-            amplitude = 14.dp.toPx(),
-            petals = 12,
-            phaseRad = 0.15f
+        path = buildWaveRibbonPath(
+            width = w,
+            height = h,
+            startXRatio = 0.46f,
+            crestRatio = 0.36f
         ),
-        color = topBlossomColor
+        color = waveTint
+    )
+
+    // Soft 8-petal flower bloom tucked near the trailing edge
+    val flowerCx = w - 26.dp.toPx()
+    val flowerCy = h * 0.50f
+    val flowerPath = buildPolarFlowerPath(
+        cx = flowerCx,
+        cy = flowerCy,
+        baseRadius = 18.dp.toPx(),
+        amplitude = 4.2.dp.toPx(),
+        petals = 8,
+        phaseRad = 0.25f
+    )
+    drawPath(path = flowerPath, color = blossomTint)
+    drawPath(path = flowerPath, color = blossomOutline, style = Stroke(width = 1.dp.toPx()))
+
+    // Small companion fluid droplet
+    val droplet = buildOrganicFluidBlobPath(
+        cx = w - 70.dp.toPx(),
+        cy = h * 0.30f,
+        baseRadius = 8.dp.toPx(),
+        wobble1 = 2.dp.toPx(),
+        wobble2 = 1.2.dp.toPx(),
+        phaseRad = 0.7f
+    )
+    drawPath(path = droplet, color = waveTint)
+}
+
+/**
+ * Draws an expressive pastel top-wash gradient and ambient floral + fluid watermarks
+ * across the main Settings screen canvas in both Light and Dark themes so the background
+ * matches the cohesive expressive style of the sub-screens and list cards.
+ */
+private fun DrawScope.drawAmbientCanvasBlossoms(isDark: Boolean) {
+    // Top expressive header-to-canvas gradient wash (mirrors sub-screen hero headers)
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = if (isDark) {
+                listOf(
+                    BansifyTokens.DarkContainerHigh.copy(alpha = 0.92f),
+                    BansifyTokens.DarkSurfaceContainerLow.copy(alpha = 0.55f),
+                    Color.Transparent
+                )
+            } else {
+                listOf(
+                    BansifyTokens.CardPurple.copy(alpha = 0.52f),
+                    BansifyTokens.CardBlue.copy(alpha = 0.18f),
+                    Color.Transparent
+                )
+            },
+            startY = 0f,
+            endY = 230.dp.toPx()
+        )
+    )
+
+    val topBlossomColor = if (isDark) {
+        BansifyTokens.CardPurple.copy(alpha = 0.085f)
+    } else {
+        BansifyTokens.CardPurple.copy(alpha = 0.58f)
+    }
+    val topBlossomStroke = if (isDark) {
+        BansifyTokens.CardPurple.copy(alpha = 0.14f)
+    } else {
+        BansifyTokens.OnCardPurple.copy(alpha = 0.08f)
+    }
+    val midFluidColor = if (isDark) {
+        BansifyTokens.CardBlue.copy(alpha = 0.065f)
+    } else {
+        BansifyTokens.CardBlue.copy(alpha = 0.48f)
+    }
+    val midRightPetalColor = if (isDark) {
+        BansifyTokens.CardMint.copy(alpha = 0.055f)
+    } else {
+        BansifyTokens.CardMint.copy(alpha = 0.44f)
+    }
+    val bottomBlossomColor = if (isDark) {
+        BansifyTokens.CardRose.copy(alpha = 0.065f)
+    } else {
+        BansifyTokens.CardRose.copy(alpha = 0.46f)
+    }
+
+    // Top-right 12-petal bloom echoing the sub-screen hero watermark
+    val topFlower = buildPolarFlowerPath(
+        cx = size.width * 0.92f,
+        cy = 72.dp.toPx(),
+        baseRadius = 92.dp.toPx(),
+        amplitude = 14.dp.toPx(),
+        petals = 12,
+        phaseRad = 0.15f
+    )
+    drawPath(path = topFlower, color = topBlossomColor)
+    drawPath(path = topFlower, color = topBlossomStroke, style = Stroke(width = 1.2.dp.toPx()))
+
+    // Top-left gentle fluid curve accent
+    drawPath(
+        path = buildOrganicFluidBlobPath(
+            cx = size.width * 0.04f,
+            cy = 155.dp.toPx(),
+            baseRadius = 64.dp.toPx(),
+            wobble1 = 12.dp.toPx(),
+            wobble2 = 7.dp.toPx(),
+            phaseRad = 0.35f
+        ),
+        color = midFluidColor
     )
 
     // Mid-left organic fluid blob
     drawPath(
         path = buildOrganicFluidBlobPath(
             cx = size.width * 0.06f,
-            cy = size.height * 0.46f,
-            baseRadius = 110.dp.toPx(),
+            cy = size.height * 0.48f,
+            baseRadius = 112.dp.toPx(),
             wobble1 = 18.dp.toPx(),
             wobble2 = 11.dp.toPx(),
             phaseRad = 0.6f
@@ -478,12 +690,25 @@ private fun DrawScope.drawAmbientCanvasBlossoms(isDark: Boolean) {
         color = midFluidColor
     )
 
+    // Mid-right quatrefoil clover bloom
+    drawPath(
+        path = buildPolarFlowerPath(
+            cx = size.width * 0.95f,
+            cy = size.height * 0.56f,
+            baseRadius = 74.dp.toPx(),
+            amplitude = 20.dp.toPx(),
+            petals = 4,
+            phaseRad = (PI / 4.0).toFloat()
+        ),
+        color = midRightPetalColor
+    )
+
     // Lower-right 8-petal lotus bloom
     drawPath(
         path = buildPolarFlowerPath(
             cx = size.width * 0.88f,
-            cy = size.height * 0.82f,
-            baseRadius = 88.dp.toPx(),
+            cy = size.height * 0.84f,
+            baseRadius = 90.dp.toPx(),
             amplitude = 18.dp.toPx(),
             petals = 8,
             phaseRad = 0.4f

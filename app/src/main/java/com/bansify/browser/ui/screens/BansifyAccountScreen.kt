@@ -131,7 +131,7 @@ fun BansifyAccountScreen(
                 .fillMaxSize()
                 .background(canvasBg)
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             if (!accountState.isSignedIn) {
@@ -591,7 +591,7 @@ fun BansifyServicesScreen(
                 .fillMaxSize()
                 .background(canvasBg)
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             item {
