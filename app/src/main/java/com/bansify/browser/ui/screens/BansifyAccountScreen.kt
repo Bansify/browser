@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BansifyAccountState
+import com.bansify.browser.ui.components.BansifyAvatar
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.theme.BrandBlue
@@ -168,20 +169,14 @@ fun BansifyAccountScreen(
                                 .padding(20.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(accountState.avatarColorHex)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = accountState.initialLetter,
-                                        color = Color.White,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                                BansifyAvatar(
+                                    avatarUrl = accountState.avatarUrl,
+                                    avatarUpdatedAt = accountState.avatarUpdatedAt,
+                                    initial = accountState.initialLetter,
+                                    background = Color(accountState.avatarColorHex),
+                                    size = 56.dp,
+                                    fontSize = 24.sp
+                                )
                                 Spacer(modifier = Modifier.width(16.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(

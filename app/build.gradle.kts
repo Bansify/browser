@@ -114,7 +114,7 @@ dependencies {
   implementation(libs.mlkit.barcode.scanning)
   implementation(libs.mlkit.translate)
   implementation(libs.mlkit.language.id)
-  // implementation(libs.coil.compose)
+  implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
   // Uncomment to use Firestore:
