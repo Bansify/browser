@@ -9,7 +9,17 @@
 
 # --- App entry points -------------------------------------------------------
 -keep class com.bansify.browser.MainActivity { *; }
+-keep class com.bansify.browser.viewmodel.** { *; }
+-keep class * extends androidx.lifecycle.ViewModel {
+    <init>(...);
+}
+-keep class * extends androidx.lifecycle.AndroidViewModel {
+    <init>(...);
+}
 -keep class com.bansify.browser.updater.** { *; }
+-keep class com.bansify.browser.feedback.** { *; }
+-keep class com.bansify.browser.data.** { *; }
+-keep class com.bansify.browser.sync.** { *; }
 
 # --- WebView JavaScript bridge ---------------------------------------------
 # Anything annotated @JavascriptInterface is called by name from page JavaScript.
@@ -38,6 +48,12 @@
 # --- DataStore / SQLite -----------------------------------------------------
 -dontwarn androidx.datastore.**
 -dontwarn androidx.sqlite.**
+
+# --- Coil / OkHttp / Okio ---------------------------------------------------
+-dontwarn coil.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-keep class coil.** { *; }
 
 # --- ML Kit (translate, language id, barcode) -------------------------------
 # The AARs carry their own consumer rules; keep only the warnings quiet.

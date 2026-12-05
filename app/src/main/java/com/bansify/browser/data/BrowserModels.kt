@@ -150,7 +150,23 @@ data class BrowserSettings(
     /** Developer Mode state persisted in DataStore. */
     val developerModeUnlocked: Boolean = true,
     val developerOptionsEnabled: Boolean = true,
-    val remoteDebuggingEnabled: Boolean = false
+    val remoteDebuggingEnabled: Boolean = false,
+    /** Sound & Haptics engine controls persisted in DataStore. */
+    val soundEnabled: Boolean = true,
+    val soundVolume: Float = 0.7f,
+    val hapticEnabled: Boolean = true,
+    val hapticIntensity: Float = 0.8f,
+    val followSystemTouchSounds: Boolean = false,
+    val soundInIncognito: Boolean = false,
+    val soundClick: Boolean = true,
+    val soundScroll: Boolean = true,
+    val soundDialTick: Boolean = true,
+    val soundTabEvents: Boolean = true,
+    val soundBookmarkEvents: Boolean = true,
+    val soundDownloadEvents: Boolean = true,
+    val soundPullRefresh: Boolean = true,
+    val soundPageLoaded: Boolean = true,
+    val soundAccountUpdates: Boolean = true
 ) {
     /** Template to use for searches: the custom one when selected and valid, else the engine's. */
     val effectiveSearchTemplate: String
@@ -254,6 +270,7 @@ enum class SettingsSubScreen(val title: String) {
     HOMEPAGE("Homepage"),
     NOTIFICATIONS("Notifications"),
     APPEARANCE("Appearance"),
+    SOUND_VIBRATION("Sound & vibration"),
     TOOLBAR_SHORTCUT("Toolbar shortcut"),
     THEME("Theme"),
     ACCESSIBILITY("Accessibility"),

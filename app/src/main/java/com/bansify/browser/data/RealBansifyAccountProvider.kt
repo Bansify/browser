@@ -4,9 +4,11 @@ import android.content.Context
 import android.net.Uri
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -53,7 +55,9 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
     }
 
     override val accountState: Flow<BansifyAccountState> =
-        context.bansifyAccountDataStore.data.map { prefs ->
+        context.bansifyAccountDataStore.data
+            .catch { emit(emptyPreferences()) }
+            .map { prefs ->
             BansifyAccountState(
                 isSignedIn = prefs[Keys.IS_SIGNED_IN] ?: false,
                 userId = prefs[Keys.USER_ID] ?: "",

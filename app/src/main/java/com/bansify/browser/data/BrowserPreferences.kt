@@ -5,10 +5,13 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 private val Context.browserDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -67,6 +70,21 @@ class BrowserPreferences(private val context: Context) {
         val DEVELOPER_MODE_UNLOCKED = booleanPreferencesKey("developer_mode_unlocked")
         val DEVELOPER_OPTIONS_ENABLED = booleanPreferencesKey("developer_options_enabled")
         val REMOTE_DEBUGGING_ENABLED = booleanPreferencesKey("remote_debugging_enabled")
+        val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
+        val SOUND_VOLUME = floatPreferencesKey("sound_volume")
+        val HAPTIC_ENABLED = booleanPreferencesKey("haptic_enabled")
+        val HAPTIC_INTENSITY = floatPreferencesKey("haptic_intensity")
+        val FOLLOW_SYSTEM_TOUCH_SOUNDS = booleanPreferencesKey("follow_system_touch_sounds")
+        val SOUND_IN_INCOGNITO = booleanPreferencesKey("sound_in_incognito")
+        val SOUND_CLICK = booleanPreferencesKey("sound_click")
+        val SOUND_SCROLL = booleanPreferencesKey("sound_scroll")
+        val SOUND_DIAL_TICK = booleanPreferencesKey("sound_dial_tick")
+        val SOUND_TAB_EVENTS = booleanPreferencesKey("sound_tab_events")
+        val SOUND_BOOKMARK_EVENTS = booleanPreferencesKey("sound_bookmark_events")
+        val SOUND_DOWNLOAD_EVENTS = booleanPreferencesKey("sound_download_events")
+        val SOUND_PULL_REFRESH = booleanPreferencesKey("sound_pull_refresh")
+        val SOUND_PAGE_LOADED = booleanPreferencesKey("sound_page_loaded")
+        val SOUND_ACCOUNT_UPDATES = booleanPreferencesKey("sound_account_updates")
         val SHORTCUTS_SEEDED = booleanPreferencesKey("shortcuts_seeded")
     }
 
@@ -135,71 +153,107 @@ class BrowserPreferences(private val context: Context) {
         showFeedReadingList = prefs[Keys.SHOW_FEED_READING_LIST] ?: true,
         developerModeUnlocked = prefs[Keys.DEVELOPER_MODE_UNLOCKED] ?: true,
         developerOptionsEnabled = prefs[Keys.DEVELOPER_OPTIONS_ENABLED] ?: true,
-        remoteDebuggingEnabled = prefs[Keys.REMOTE_DEBUGGING_ENABLED] ?: false
+        remoteDebuggingEnabled = prefs[Keys.REMOTE_DEBUGGING_ENABLED] ?: false,
+        soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
+        soundVolume = (prefs[Keys.SOUND_VOLUME] ?: 0.7f).coerceIn(0f, 1f),
+        hapticEnabled = prefs[Keys.HAPTIC_ENABLED] ?: true,
+        hapticIntensity = (prefs[Keys.HAPTIC_INTENSITY] ?: 0.8f).coerceIn(0.15f, 1f),
+        followSystemTouchSounds = prefs[Keys.FOLLOW_SYSTEM_TOUCH_SOUNDS] ?: false,
+        soundInIncognito = prefs[Keys.SOUND_IN_INCOGNITO] ?: false,
+        soundClick = prefs[Keys.SOUND_CLICK] ?: true,
+        soundScroll = prefs[Keys.SOUND_SCROLL] ?: true,
+        soundDialTick = prefs[Keys.SOUND_DIAL_TICK] ?: true,
+        soundTabEvents = prefs[Keys.SOUND_TAB_EVENTS] ?: true,
+        soundBookmarkEvents = prefs[Keys.SOUND_BOOKMARK_EVENTS] ?: true,
+        soundDownloadEvents = prefs[Keys.SOUND_DOWNLOAD_EVENTS] ?: true,
+        soundPullRefresh = prefs[Keys.SOUND_PULL_REFRESH] ?: true,
+        soundPageLoaded = prefs[Keys.SOUND_PAGE_LOADED] ?: true,
+        soundAccountUpdates = prefs[Keys.SOUND_ACCOUNT_UPDATES] ?: true
     )
 
-    val settingsFlow: Flow<BrowserSettings> = context.browserDataStore.data.map(::readSettings)
+    val settingsFlow: Flow<BrowserSettings> = context.browserDataStore.data
+        .catch { emit(emptyPreferences()) }
+        .map(::readSettings)
 
-    val shortcutsSeededFlow: Flow<Boolean> = context.browserDataStore.data.map { prefs ->
-        prefs[Keys.SHORTCUTS_SEEDED] ?: false
-    }
+    val shortcutsSeededFlow: Flow<Boolean> = context.browserDataStore.data
+        .catch { emit(emptyPreferences()) }
+        .map { prefs -> prefs[Keys.SHORTCUTS_SEEDED] ?: false }
 
     suspend fun markShortcutsSeeded() {
-        context.browserDataStore.edit { it[Keys.SHORTCUTS_SEEDED] = true }
+        runCatching {
+            context.browserDataStore.edit { it[Keys.SHORTCUTS_SEEDED] = true }
+        }
     }
 
     suspend fun updateSettings(transform: (BrowserSettings) -> BrowserSettings) {
-        context.browserDataStore.edit { prefs ->
-            val updated = transform(readSettings(prefs))
-            prefs[Keys.SEARCH_ENGINE] = updated.searchEngine.name
-            prefs[Keys.ADDRESS_BAR_POSITION] = updated.addressBarPosition.name
-            prefs[Keys.THEME_MODE] = updated.themeMode.name
-            prefs[Keys.ACCENT_PALETTE] = updated.accentPalette.name
-            prefs[Keys.EXPRESSIVE_PASTEL_CARDS] = updated.expressivePastelCards
-            prefs[Keys.COMPACT_DENSITY] = updated.compactDensity
-            prefs[Keys.DEVICE_FORM_FACTOR] = updated.deviceFormFactor.name
-            prefs[Keys.FOLLOW_DEVICE_DPI] = updated.followDeviceDpi
-            prefs[Keys.CUSTOM_DPI] = updated.customDpi
-            prefs[Keys.USE_DYNAMIC_COLOR] = updated.useDynamicColor
-            prefs[Keys.HOMEPAGE_ENABLED] = updated.homepageEnabled
-            prefs[Keys.USE_CUSTOM_HOMEPAGE] = updated.useCustomHomepage
-            prefs[Keys.CUSTOM_HOMEPAGE_URL] = updated.customHomepageUrl
-            prefs[Keys.TOOLBAR_SHORTCUT] = updated.toolbarShortcut.name
-            prefs[Keys.OPEN_EXTERNAL_NEW_TAB] = updated.openExternalLinksInNewTab
-            prefs[Keys.AUTO_CLOSE_TABS_DAYS] = updated.autoCloseTabsDays
-            prefs[Keys.SAFE_BROWSING] = updated.safeBrowsingLevel.name
-            prefs[Keys.HTTPS_FIRST] = updated.httpsFirstEnabled
-            prefs[Keys.DO_NOT_TRACK] = updated.doNotTrackEnabled
-            prefs[Keys.THIRD_PARTY_COOKIES] = updated.thirdPartyCookiePolicy.name
-            prefs[Keys.LOCK_INCOGNITO_ON_LEAVE] = updated.lockIncognitoOnLeave
-            prefs[Keys.SAVE_FORM_DATA] = updated.saveFormDataEnabled
-            prefs[Keys.AUTOFILL_ADDRESSES] = updated.autofillAddressesEnabled
-            prefs[Keys.NOTIFICATIONS_ENABLED] = updated.notificationsEnabled
-            prefs[Keys.DOWNLOAD_NOTIFICATIONS] = updated.downloadNotificationsEnabled
-            prefs[Keys.PREFERRED_LANGUAGE] = updated.preferredLanguage
-            prefs[Keys.OFFER_TRANSLATE] = updated.offerTranslatePages
-            prefs[Keys.JAVASCRIPT_ENABLED] = updated.javascriptEnabled
-            prefs[Keys.COOKIES_ENABLED] = updated.cookiesEnabled
-            prefs[Keys.POPUPS_ALLOWED] = updated.popupsAllowed
-            prefs[Keys.LOAD_IMAGES] = updated.loadImagesEnabled
-            prefs[Keys.AD_BLOCK_ENABLED] = updated.adBlockEnabled
-            prefs[Keys.SITE_PERMISSION_PROMPTS] = updated.sitePermissionPromptsEnabled
-            prefs[Keys.CUSTOM_SEARCH_NAME] = updated.customSearchName
-            prefs[Keys.CUSTOM_SEARCH_TEMPLATE] = updated.customSearchTemplate
-            prefs[Keys.DEFAULT_DESKTOP_SITE] = updated.defaultDesktopSite
-            prefs[Keys.MEDIA_AUTOPLAY] = updated.mediaAutoplayEnabled
-            prefs[Keys.TEXT_ZOOM_PERCENT] = updated.textZoomPercent
-            prefs[Keys.FORCE_ENABLE_ZOOM] = updated.forceEnableZoom
-            prefs[Keys.SIMPLIFIED_VIEW] = updated.simplifiedViewEnabled
-            prefs[Keys.ASK_WHERE_TO_SAVE] = updated.askWhereToSaveDownloads
-            prefs[Keys.SHOW_RECENT_CARDS] = updated.showRecentCardsOnNtp
-            prefs[Keys.SHOW_FEED_RECENTLY_VISITED] = updated.showFeedRecentlyVisited
-            prefs[Keys.SHOW_FEED_BOOKMARKS] = updated.showFeedBookmarks
-            prefs[Keys.SHOW_FEED_DOWNLOADS] = updated.showFeedDownloads
-            prefs[Keys.SHOW_FEED_READING_LIST] = updated.showFeedReadingList
-            prefs[Keys.DEVELOPER_MODE_UNLOCKED] = updated.developerModeUnlocked
-            prefs[Keys.DEVELOPER_OPTIONS_ENABLED] = updated.developerOptionsEnabled
-            prefs[Keys.REMOTE_DEBUGGING_ENABLED] = updated.remoteDebuggingEnabled
+        runCatching {
+            context.browserDataStore.edit { prefs ->
+                val updated = transform(readSettings(prefs))
+                prefs[Keys.SEARCH_ENGINE] = updated.searchEngine.name
+                prefs[Keys.ADDRESS_BAR_POSITION] = updated.addressBarPosition.name
+                prefs[Keys.THEME_MODE] = updated.themeMode.name
+                prefs[Keys.ACCENT_PALETTE] = updated.accentPalette.name
+                prefs[Keys.EXPRESSIVE_PASTEL_CARDS] = updated.expressivePastelCards
+                prefs[Keys.COMPACT_DENSITY] = updated.compactDensity
+                prefs[Keys.DEVICE_FORM_FACTOR] = updated.deviceFormFactor.name
+                prefs[Keys.FOLLOW_DEVICE_DPI] = updated.followDeviceDpi
+                prefs[Keys.CUSTOM_DPI] = updated.customDpi
+                prefs[Keys.USE_DYNAMIC_COLOR] = updated.useDynamicColor
+                prefs[Keys.HOMEPAGE_ENABLED] = updated.homepageEnabled
+                prefs[Keys.USE_CUSTOM_HOMEPAGE] = updated.useCustomHomepage
+                prefs[Keys.CUSTOM_HOMEPAGE_URL] = updated.customHomepageUrl
+                prefs[Keys.TOOLBAR_SHORTCUT] = updated.toolbarShortcut.name
+                prefs[Keys.OPEN_EXTERNAL_NEW_TAB] = updated.openExternalLinksInNewTab
+                prefs[Keys.AUTO_CLOSE_TABS_DAYS] = updated.autoCloseTabsDays
+                prefs[Keys.SAFE_BROWSING] = updated.safeBrowsingLevel.name
+                prefs[Keys.HTTPS_FIRST] = updated.httpsFirstEnabled
+                prefs[Keys.DO_NOT_TRACK] = updated.doNotTrackEnabled
+                prefs[Keys.THIRD_PARTY_COOKIES] = updated.thirdPartyCookiePolicy.name
+                prefs[Keys.LOCK_INCOGNITO_ON_LEAVE] = updated.lockIncognitoOnLeave
+                prefs[Keys.SAVE_FORM_DATA] = updated.saveFormDataEnabled
+                prefs[Keys.AUTOFILL_ADDRESSES] = updated.autofillAddressesEnabled
+                prefs[Keys.NOTIFICATIONS_ENABLED] = updated.notificationsEnabled
+                prefs[Keys.DOWNLOAD_NOTIFICATIONS] = updated.downloadNotificationsEnabled
+                prefs[Keys.PREFERRED_LANGUAGE] = updated.preferredLanguage
+                prefs[Keys.OFFER_TRANSLATE] = updated.offerTranslatePages
+                prefs[Keys.JAVASCRIPT_ENABLED] = updated.javascriptEnabled
+                prefs[Keys.COOKIES_ENABLED] = updated.cookiesEnabled
+                prefs[Keys.POPUPS_ALLOWED] = updated.popupsAllowed
+                prefs[Keys.LOAD_IMAGES] = updated.loadImagesEnabled
+                prefs[Keys.AD_BLOCK_ENABLED] = updated.adBlockEnabled
+                prefs[Keys.SITE_PERMISSION_PROMPTS] = updated.sitePermissionPromptsEnabled
+                prefs[Keys.CUSTOM_SEARCH_NAME] = updated.customSearchName
+                prefs[Keys.CUSTOM_SEARCH_TEMPLATE] = updated.customSearchTemplate
+                prefs[Keys.DEFAULT_DESKTOP_SITE] = updated.defaultDesktopSite
+                prefs[Keys.MEDIA_AUTOPLAY] = updated.mediaAutoplayEnabled
+                prefs[Keys.TEXT_ZOOM_PERCENT] = updated.textZoomPercent
+                prefs[Keys.FORCE_ENABLE_ZOOM] = updated.forceEnableZoom
+                prefs[Keys.SIMPLIFIED_VIEW] = updated.simplifiedViewEnabled
+                prefs[Keys.ASK_WHERE_TO_SAVE] = updated.askWhereToSaveDownloads
+                prefs[Keys.SHOW_RECENT_CARDS] = updated.showRecentCardsOnNtp
+                prefs[Keys.SHOW_FEED_RECENTLY_VISITED] = updated.showFeedRecentlyVisited
+                prefs[Keys.SHOW_FEED_BOOKMARKS] = updated.showFeedBookmarks
+                prefs[Keys.SHOW_FEED_DOWNLOADS] = updated.showFeedDownloads
+                prefs[Keys.SHOW_FEED_READING_LIST] = updated.showFeedReadingList
+                prefs[Keys.DEVELOPER_MODE_UNLOCKED] = updated.developerModeUnlocked
+                prefs[Keys.DEVELOPER_OPTIONS_ENABLED] = updated.developerOptionsEnabled
+                prefs[Keys.REMOTE_DEBUGGING_ENABLED] = updated.remoteDebuggingEnabled
+                prefs[Keys.SOUND_ENABLED] = updated.soundEnabled
+                prefs[Keys.SOUND_VOLUME] = updated.soundVolume.coerceIn(0f, 1f)
+                prefs[Keys.HAPTIC_ENABLED] = updated.hapticEnabled
+                prefs[Keys.HAPTIC_INTENSITY] = updated.hapticIntensity.coerceIn(0.15f, 1f)
+                prefs[Keys.FOLLOW_SYSTEM_TOUCH_SOUNDS] = updated.followSystemTouchSounds
+                prefs[Keys.SOUND_IN_INCOGNITO] = updated.soundInIncognito
+                prefs[Keys.SOUND_CLICK] = updated.soundClick
+                prefs[Keys.SOUND_SCROLL] = updated.soundScroll
+                prefs[Keys.SOUND_DIAL_TICK] = updated.soundDialTick
+                prefs[Keys.SOUND_TAB_EVENTS] = updated.soundTabEvents
+                prefs[Keys.SOUND_BOOKMARK_EVENTS] = updated.soundBookmarkEvents
+                prefs[Keys.SOUND_DOWNLOAD_EVENTS] = updated.soundDownloadEvents
+                prefs[Keys.SOUND_PULL_REFRESH] = updated.soundPullRefresh
+                prefs[Keys.SOUND_PAGE_LOADED] = updated.soundPageLoaded
+                prefs[Keys.SOUND_ACCOUNT_UPDATES] = updated.soundAccountUpdates
+            }
         }
     }
 }

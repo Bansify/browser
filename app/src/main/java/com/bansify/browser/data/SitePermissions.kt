@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
@@ -44,13 +46,15 @@ class SitePermissionStore(private val context: Context) {
     }
 
     /** Hosts where the user turned ad blocking off. */
-    val adBlockAllowlist: Flow<Set<String>> = context.sitePermissionDataStore.data.map { prefs ->
-        prefs[ADS_ALLOWED].orEmpty()
-            .split(',')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .toSet()
-    }
+    val adBlockAllowlist: Flow<Set<String>> = context.sitePermissionDataStore.data
+        .catch { emit(emptyPreferences()) }
+        .map { prefs ->
+            prefs[ADS_ALLOWED].orEmpty()
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        }
 
     suspend fun allowAds(host: String) {
         if (host.isBlank()) return
@@ -73,9 +77,11 @@ class SitePermissionStore(private val context: Context) {
         context.sitePermissionDataStore.edit { prefs -> prefs.remove(ADS_ALLOWED) }
     }
 
-    val decisions: Flow<List<SitePermissionDecision>> = context.sitePermissionDataStore.data.map { prefs ->
-        decode(prefs[DECISIONS])
-    }
+    val decisions: Flow<List<SitePermissionDecision>> = context.sitePermissionDataStore.data
+        .catch { emit(emptyPreferences()) }
+        .map { prefs ->
+            decode(prefs[DECISIONS])
+        }
 
     suspend fun decisionFor(origin: String, permission: SitePermission): Boolean? {
         val raw = context.sitePermissionDataStore.data.first()[DECISIONS]

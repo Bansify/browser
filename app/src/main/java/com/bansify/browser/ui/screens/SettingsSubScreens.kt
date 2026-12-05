@@ -74,6 +74,7 @@ import androidx.compose.material.icons.outlined.ViewCompact
 import androidx.compose.material.icons.outlined.ViewDay
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -137,6 +138,8 @@ import com.bansify.browser.data.ToolbarShortcut
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.BansifyPillSwitch
@@ -149,6 +152,7 @@ import com.bansify.browser.ui.components.bansifyPastelPair
 import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.screens.settings.SoundVibrationSettingsSection
 import com.bansify.browser.ui.theme.LocalCompactDensity
 import com.bansify.browser.ui.theme.LocalExpressivePastelCards
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
@@ -242,6 +246,13 @@ fun SettingsSubScreenContent(
             icon = Icons.Outlined.Palette,
             pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
             badgeText = "${themeModeShortLabel(settings.themeMode)} • ${settings.accentPalette.displayName}"
+        )
+        SettingsSubScreen.SOUND_VIBRATION -> SubScreenHeroSpec(
+            title = "Sound & vibration",
+            subtitle = "Tactile audio cues, scroll ticks & waveform haptics",
+            icon = Icons.Outlined.VolumeUp,
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+            badgeText = "${if (settings.soundEnabled) "${(settings.soundVolume * 100).roundToInt()}% sound" else "Muted"} • ${if (settings.hapticEnabled) "${(settings.hapticIntensity * 100).roundToInt()}% haptics" else "No haptics"}"
         )
         SettingsSubScreen.THEME -> SubScreenHeroSpec(
             title = stringResource(R.string.theme_title),
@@ -387,6 +398,7 @@ fun SettingsSubScreenContent(
                             includeTopGradientWash = true
                         )
                     }
+                    .stepScrollSound()
                     .padding(innerPadding)
                     .statusBarsPadding()
                     .navigationBarsPadding(),
@@ -453,6 +465,15 @@ fun SettingsSubScreenContent(
                     SettingsSubScreen.DEVICE_DISPLAY -> {
                         item(key = "device_display_content") {
                             DeviceDisplaySettingsSection(
+                                settings = settings,
+                                onUpdateSettings = onUpdateSettings
+                            )
+                        }
+                    }
+
+                    SettingsSubScreen.SOUND_VIBRATION -> {
+                        item(key = "sound_vibration_content") {
+                            SoundVibrationSettingsSection(
                                 settings = settings,
                                 onUpdateSettings = onUpdateSettings
                             )
@@ -2299,11 +2320,20 @@ private fun ExpressiveRadioCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onSelect)
+                .clickable {
+                    BansifyFeedback.selection()
+                    onSelect()
+                }
                 .padding(horizontal = 16.dp, vertical = if (compact) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            RadioButton(selected = selected, onClick = onSelect)
+            RadioButton(
+                selected = selected,
+                onClick = {
+                    BansifyFeedback.selection()
+                    onSelect()
+                }
+            )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -2355,7 +2385,10 @@ private fun ExpressiveSwitchCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = enabled) { onCheckedChange(!checked) }
+                .clickable(enabled = enabled) {
+                    BansifyFeedback.selection()
+                    onCheckedChange(!checked)
+                }
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
                 .padding(horizontal = 16.dp, vertical = if (compact) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically

@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
+import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalExpressivePastelCards
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
@@ -729,7 +730,10 @@ fun BansifyPillSwitch(
             .height(26.dp)
             .clip(BansifyTokens.FullShape)
             .background(trackColor)
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .clickable(enabled = enabled) {
+                BansifyFeedback.selection()
+                onCheckedChange(!checked)
+            }
             .padding(horizontal = 4.dp),
         contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
     ) {
@@ -880,7 +884,10 @@ fun ExpressivePastelHeroHeader(
                     Box(
                         modifier = Modifier
                             .size(46.dp)
-                            .clickable(onClick = onBack)
+                            .clickable {
+                                BansifyFeedback.click()
+                                onBack()
+                            }
                             .then(if (backButtonTestTag.isNotEmpty()) Modifier.testTag(backButtonTestTag) else Modifier),
                         contentAlignment = Alignment.Center
                     ) {
@@ -953,7 +960,10 @@ fun ExpressivePastelHeroHeader(
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .clickable(onClick = onHelpClick),
+                                .clickable {
+                                    BansifyFeedback.click()
+                                    onHelpClick()
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1051,7 +1061,10 @@ fun ExpressiveTopHeader(
         Box(
             modifier = Modifier
                 .size(52.dp)
-                .clickable(onClick = onBack)
+                .clickable {
+                    BansifyFeedback.click()
+                    onBack()
+                }
                 .then(if (backTestTag.isNotEmpty()) Modifier.testTag(backTestTag) else Modifier),
             contentAlignment = Alignment.Center
         ) {

@@ -8,6 +8,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.bansify.browser.browser.WebViewPool
 import com.bansify.browser.data.BansifyOAuth
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.feedback.BansifySounds
 import com.bansify.browser.ui.BrowserApp
 import com.bansify.browser.viewmodel.BrowserViewModel
 
@@ -17,6 +19,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        BansifyFeedback.init(applicationContext)
         // Hand the saved WebView state to the pool before the first tab is composed, so a
         // rotation or a process restore keeps scroll position, form input and history.
         WebViewPool.pendingState = savedInstanceState?.getBundle("webview_pool_state")
@@ -28,7 +31,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        BansifySounds.isAppInForeground = true
+    }
+
     override fun onPause() {
+        BansifySounds.isAppInForeground = false
         // Keep the last visible page as the tab's preview, so the switcher still has a real
         // card after the process is killed in the background.
         WebViewPool.active?.captureThumbnail(viewModel.activeTab.value.id)

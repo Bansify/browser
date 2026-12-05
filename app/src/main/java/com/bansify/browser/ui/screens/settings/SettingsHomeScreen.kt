@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -70,6 +71,8 @@ import androidx.compose.ui.unit.sp
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.DeviceFormFactor
 import com.bansify.browser.data.SettingsSubScreen
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
@@ -151,8 +154,21 @@ fun BansifySettingsHome(
     }
 
     val addressBarSub = if (settings.addressBarPosition == com.bansify.browser.data.AddressBarPosition.BOTTOM) "Bottom" else "Top"
+    val soundVibrationSub = buildString {
+        if (settings.soundEnabled) {
+            append("Sounds ${(settings.soundVolume * 100).toInt()}%")
+        } else {
+            append("Sounds Off")
+        }
+        append(" • ")
+        if (settings.hapticEnabled) {
+            append("Vibration ${(settings.hapticIntensity * 100).toInt()}%")
+        } else {
+            append("Vibration Off")
+        }
+    }
 
-    val sections = remember(settings, addressBarSub, appVersion, deviceSummary) {
+    val sections = remember(settings, addressBarSub, appVersion, deviceSummary, soundVibrationSub) {
         listOf(
             SettingsSection(
                 label = "Account",
@@ -194,6 +210,7 @@ fun BansifySettingsHome(
                 artSeed = 3,
                 rows = listOf(
                     SettingsRow("Appearance", "Theme, accent and layout", SettingsSubScreen.APPEARANCE, Icons.Outlined.Palette, BansifyTokens.CardRose, BansifyTokens.OnCardRose, "settings_appearance"),
+                    SettingsRow("Sound & vibration", soundVibrationSub, SettingsSubScreen.SOUND_VIBRATION, Icons.Outlined.VolumeUp, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_sound_vibration"),
                     SettingsRow("Notifications", "Downloads and site alerts", SettingsSubScreen.NOTIFICATIONS, Icons.Outlined.Notifications, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_notifications"),
                     SettingsRow("Accessibility", "Text size and zoom", SettingsSubScreen.ACCESSIBILITY, Icons.Outlined.Accessibility, BansifyTokens.CardMint, BansifyTokens.OnCardMint, "settings_accessibility"),
                     SettingsRow("Languages", settings.preferredLanguage, SettingsSubScreen.LANGUAGES, Icons.Outlined.Language, BansifyTokens.CardBlue, BansifyTokens.OnCardBlue, "settings_languages"),
@@ -243,6 +260,7 @@ fun BansifySettingsHome(
                     includeTopGradientWash = true
                 )
             }
+            .stepScrollSound()
             .statusBarsPadding()
             .navigationBarsPadding(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -262,7 +280,10 @@ fun BansifySettingsHome(
                 Box(
                     modifier = Modifier
                         .size(52.dp)
-                        .clickable(onClick = onBack)
+                        .clickable {
+                            BansifyFeedback.click()
+                            onBack()
+                        }
                         .testTag("settings_back"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -357,7 +378,10 @@ fun BansifySettingsHome(
                 Box(
                     modifier = Modifier
                         .size(52.dp)
-                        .clickable { onNavigate(SettingsSubScreen.ABOUT) }
+                        .clickable {
+                            BansifyFeedback.click()
+                            onNavigate(SettingsSubScreen.ABOUT)
+                        }
                         .testTag("settings_help_button"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -530,7 +554,10 @@ private fun SettingsRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .clickable {
+                    BansifyFeedback.click()
+                    onClick()
+                }
                 .then(
                     if (row.testTag.isNotEmpty()) {
                         Modifier.testTag(row.testTag)

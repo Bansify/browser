@@ -43,6 +43,9 @@ import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.data.WebAppManifestInfo
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.feedback.SoundEvent
+import com.bansify.browser.feedback.attachWebViewStepScrollSound
 import java.io.File
 
 /**
@@ -58,7 +61,6 @@ class WebViewPool(
 
     init {
         active = this
-        setRemoteDebuggingEnabled(false)
     }
 
     fun adBlockerInstance(): AdBlocker = adBlocker
@@ -169,7 +171,7 @@ class WebViewPool(
 
     private val webViews = mutableMapOf<String, WebView>()
     private val defaultUserAgents = mutableMapOf<String, String>()
-    private var lastRemoteDebuggingState: Boolean? = null
+    private var lastRemoteDebuggingState: Boolean = false
 
     /** Hosts an incognito tab actually visited, so their cookies can be removed when it closes. */
     private val incognitoHosts = mutableSetOf<String>()
@@ -431,6 +433,7 @@ class WebViewPool(
     }
 
     fun reload(tabId: String) {
+        BansifyFeedback.event(SoundEvent.PULL_REFRESH)
         webViews[tabId]?.reload()
     }
 
@@ -666,6 +669,7 @@ class WebViewPool(
 
         defaultUserAgents[tab.id] = UserAgentUtils.normalize(webView.settings.userAgentString)
         applySettingsToWebView(webView, tab, settings)
+        webView.attachWebViewStepScrollSound()
 
         if (!tab.isIncognito) {
             webView.addJavascriptInterface(

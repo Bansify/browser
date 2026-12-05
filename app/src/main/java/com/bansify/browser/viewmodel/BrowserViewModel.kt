@@ -58,6 +58,8 @@ import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.TimeRange
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.data.WebAppManifestInfo
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.feedback.SoundEvent
 import android.util.Base64
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -331,6 +333,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     )
 
     init {
+        BansifyFeedback.init(application)
         watchDownloads()
         viewModelScope.launch {
             repository.ensureDefaultShortcuts()
@@ -349,12 +352,20 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         lastAccessedAt = it.lastAccessedAt
                     )
                 }
-                val withThumbs = restored.map { tab ->
-                    tab.copy(thumbnail = thumbnails.load(tab.id))
+                _tabs.value = restored
+                _activeTabId.value = restored.last().id
+                launch(Dispatchers.IO) {
+                    val thumbMap = restored.associate { tab ->
+                        tab.id to runCatching { thumbnails.load(tab.id) }.getOrNull()
+                    }
+                    _tabs.update { current ->
+                        current.map { tab ->
+                            val bmp = thumbMap[tab.id]
+                            if (bmp != null && tab.thumbnail == null) tab.copy(thumbnail = bmp) else tab
+                        }
+                    }
+                    runCatching { thumbnails.prune(restored.map { it.id }.toSet()) }
                 }
-                _tabs.value = withThumbs
-                _activeTabId.value = withThumbs.last().id
-                thumbnails.prune(withThumbs.map { it.id }.toSet())
             }
         }
     }
@@ -438,12 +449,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 remembered == true -> onResult(true)
                 remembered == false -> onResult(false)
                 !settings.value.sitePermissionPromptsEnabled -> onResult(false)
-                else -> _pendingPermission.value = PendingSitePermission(
-                    tabId = tabId,
-                    origin = origin,
-                    permission = permission,
-                    onResult = onResult
-                )
+                else -> {
+                    BansifyFeedback.event(SoundEvent.PROMPT)
+                    _pendingPermission.value = PendingSitePermission(
+                        tabId = tabId,
+                        origin = origin,
+                        permission = permission,
+                        onResult = onResult
+                    )
+                }
             }
         }
     }
@@ -475,6 +489,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         threatType: Int,
         response: SafeBrowsingResponse
     ) {
+        BansifyFeedback.event(SoundEvent.PROMPT)
         _safeBrowsingWarning.value = SafeBrowsingWarning(tabId, url, threatType, response)
     }
 
@@ -578,6 +593,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _overlay.value = BrowserOverlay.None
         _findInPage.value = FindInPageState()
         _readingModeContent.value = null
+        BansifyFeedback.event(SoundEvent.TAB_OPEN, isIncognito = isIncognito)
         if (resolved != BrowserTab.NEW_TAB_URL) {
             _loadUrlCommands.tryEmit(newTab.id to resolved)
         }
@@ -775,12 +791,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 onAction = { createNewTab(url = target.url, isIncognito = false) }
             )
         }
+        BansifyFeedback.event(SoundEvent.TAB_CLOSE, isIncognito = target.isIncognito)
         persistNormalTabs()
     }
 
     fun closeAllTabs(incognitoOnly: Boolean) {
         val currentList = _tabs.value
         val toClose = currentList.filter { it.isIncognito == incognitoOnly }
+        if (toClose.isNotEmpty()) {
+            BansifyFeedback.event(SoundEvent.TAB_CLOSE, isIncognito = incognitoOnly)
+        }
         toClose.forEach { tab ->
             if (!tab.isIncognito && !tab.isNewTab) {
                 _recentlyClosedTabs.update { list ->
@@ -1098,6 +1118,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 canGoForward = canGoForward
             )
         }
+        if (tab != null) {
+            BansifyFeedback.event(SoundEvent.PAGE_LOADED, isIncognito = tab.isIncognito)
+        }
         if (tab != null && !tab.isIncognito) {
             viewModelScope.launch {
                 repository.recordHistory(title, url)
@@ -1156,6 +1179,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
             if (managerId >= 0) {
+                BansifyFeedback.event(SoundEvent.DOWNLOAD_START)
                 // Immediately seed progress so the toolbar download chip appears within <1s
                 _downloadProgress.update { it + (rowId to 0.02f) }
                 showSnackbar(
@@ -1164,6 +1188,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     onAction = { openOverlay(BrowserOverlay.Downloads) }
                 )
             } else {
+                BansifyFeedback.event(SoundEvent.DOWNLOAD_END)
                 triggerDownloadSavedChip()
                 showSnackbar(
                     message = getString(R.string.snackbar_saved_fmt, fileName),
@@ -1229,6 +1254,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                                 DownloadManager.STATUS_SUCCESSFUL -> {
                                     if (finishedStatuses[row.id] != "Completed") {
                                         finishedStatuses[row.id] = "Completed"
+                                        BansifyFeedback.event(SoundEvent.DOWNLOAD_END)
                                         triggerDownloadSavedChip()
                                         viewModelScope.launch {
                                             repository.updateDownloadStatus(
@@ -1244,6 +1270,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                                 DownloadManager.STATUS_FAILED -> {
                                     if (finishedStatuses[row.id] != "Failed") {
                                         finishedStatuses[row.id] = "Failed"
+                                        BansifyFeedback.event(SoundEvent.DOWNLOAD_FAIL)
                                         viewModelScope.launch {
                                             repository.updateDownloadStatus(row.id, "Failed", done, row.localPath)
                                             showSnackbar(getString(R.string.snackbar_download_failed_fmt, row.fileName))
@@ -1442,10 +1469,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val existing = repository.getBookmarkByUrl(tab.url)
             if (existing != null) {
                 repository.deleteBookmark(existing.id)
+                BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
                 showSnackbar(getString(R.string.snackbar_bookmark_removed))
             } else {
                 val id = repository.addBookmark(tab.title, tab.url)
                 val inserted = BookmarkEntity(id = id, title = tab.title, url = tab.url)
+                BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
                 showSnackbar(
                     message = getString(R.string.snackbar_bookmarked),
                     actionLabel = getString(R.string.edit),
@@ -1463,6 +1492,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             if (id == 0L) {
                 repository.addBookmark(title, url, folder)
+                BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
                 showSnackbar(getString(R.string.snackbar_bookmark_added))
             } else {
                 repository.updateBookmark(BookmarkEntity(id = id, title = title, url = url, folder = folder))
@@ -1475,6 +1505,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun deleteBookmark(id: Long) {
         viewModelScope.launch {
             repository.deleteBookmark(id)
+            BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
             showSnackbar(getString(R.string.snackbar_bookmark_deleted))
         }
     }
@@ -1616,8 +1647,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 closeTab(authTab, allowUndo = false)
             }
             result
-                .onSuccess { showSnackbar(getString(R.string.snackbar_signed_in_account)) }
+                .onSuccess {
+                    BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
+                    showSnackbar(getString(R.string.snackbar_signed_in_account))
+                }
                 .onFailure { error ->
+                    BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
                     // A snackbar was too easy to miss and collapsed every failure into one
                     // string. Show the class name as well, because some exceptions carry no
                     // message at all, plus the app version so the report is actionable.
@@ -1633,6 +1668,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun signInBansifyAccount(displayName: String, email: String, avatarColorHex: Long = 0xFF1A73E8L) {
         viewModelScope.launch {
             accountProvider.signIn(displayName, email, avatarColorHex)
+            BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
             showSnackbar(getString(R.string.snackbar_signed_in_account))
         }
     }
@@ -1665,14 +1701,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 val provider = accountProvider as? RealBansifyAccountProvider
                 val token = provider?.accessToken()
                 if (token.isNullOrBlank()) {
+                    BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
                     showSnackbar(getString(R.string.snackbar_sync_failed))
                 } else {
                     val summary = syncEngine.sync(token, deviceName = "Bansify Browser").getOrNull()
                     if (summary == null) {
+                        BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
                         showSnackbar(getString(R.string.snackbar_sync_failed))
                     } else {
                         // Record the timestamp only after a successful round-trip.
                         provider.performSync()
+                        BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
                         val activeCount = accountState.value.activeSyncCategoriesCount
                         showSnackbar(getString(R.string.snackbar_sync_complete_fmt, activeCount))
                     }
@@ -1866,6 +1905,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     )
                 )
             }
+            BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
             showSnackbar(
                 message = getString(R.string.snackbar_added_to_reading_list),
                 actionLabel = getString(R.string.action_view),
@@ -1906,6 +1946,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun deleteReadingListItem(id: Long) {
         viewModelScope.launch {
             repository.deleteReadingListItem(id)
+            BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
             showSnackbar(getString(R.string.snackbar_removed_from_reading_list))
         }
     }
@@ -2237,6 +2278,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     _updateState.value = if (release == null) {
                         UpdateState.UpToDate(current)
                     } else {
+                        BansifyFeedback.event(SoundEvent.UPDATE_AVAILABLE)
                         UpdateState.Available(release, UpdateInstaller.isInstalledFromPlay(getApplication()))
                     }
                 }
@@ -2264,6 +2306,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     return@onSuccess
                 }
                 updatePrefs.rememberPendingApk(apk.absolutePath, available.release.versionName)
+                BansifyFeedback.event(SoundEvent.UPDATE_READY)
                 _updateState.value = UpdateState.ReadyToInstall(available.release.versionName, apk.absolutePath)
             }.onFailure {
                 _updateState.value = UpdateState.Failed("The download did not finish")

@@ -109,6 +109,7 @@ import com.bansify.browser.ui.screens.RecentTabsScreen
 import com.bansify.browser.ui.screens.SettingsScreen
 import com.bansify.browser.ui.screens.TabSwitcherScreen
 import com.bansify.browser.data.DeviceFormFactor
+import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.theme.BansifyBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.resolveDeviceFormFactor
@@ -127,6 +128,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val accountState by viewModel.accountState.collectAsStateWithLifecycle()
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
+    BansifyFeedback.updateState(settings, activeTab.isIncognito)
     val pageError by viewModel.pageError.collectAsStateWithLifecycle()
     val pendingPermission by viewModel.pendingPermission.collectAsStateWithLifecycle()
     val safeBrowsingWarning by viewModel.safeBrowsingWarning.collectAsStateWithLifecycle()

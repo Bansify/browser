@@ -74,6 +74,8 @@ import com.bansify.browser.data.HistoryEntity
 import com.bansify.browser.data.ReadingListEntity
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.ThirdPartyCookiePolicy
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
@@ -149,6 +151,7 @@ fun ChromeHomeScreen(
                     )
                 }
             }
+            .stepScrollSound()
             .testTag("ntp_feed_lazy_column"),
         contentPadding = PaddingValues(bottom = 32.dp),
     ) {
@@ -627,7 +630,10 @@ private fun FeedItemRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .clickable {
+                    BansifyFeedback.click()
+                    onClick()
+                }
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -782,7 +788,10 @@ private fun SearchPill(
             .height(56.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(surface)
-            .clickable(onClick = onSearchClick)
+            .clickable {
+                BansifyFeedback.click()
+                onSearchClick()
+            }
             .testTag("ntp_search_bar")
             .padding(start = 10.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -817,7 +826,10 @@ private fun SearchPill(
                 .size(38.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable(onClick = onVoiceSearchClick)
+                .clickable {
+                    BansifyFeedback.click()
+                    onVoiceSearchClick()
+                }
                 .testTag("ntp_mic_button"),
             contentAlignment = Alignment.Center
         ) {
@@ -846,7 +858,10 @@ private fun ExpressiveBentoQuickTile(
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .clickable {
+                BansifyFeedback.click()
+                onClick()
+            }
             .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
     ) {
         Column(
