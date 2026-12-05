@@ -3,6 +3,11 @@
     <string name="app_name">Bansify Browser</string>
     <string name="brand_short_name">Bansify</string>
     <string name="brand_wordmark">Bansify</string>
+    <string name="home_tagline_india">Made In India ❤️ Made For India</string>
+    <string name="home_card_ads_blocked">Ads blocked</string>
+    <string name="home_card_data_saved">Data saved</string>
+    <string name="home_card_qr_scanner">QR scanner</string>
+    <string name="home_card_scan_badge">Scan</string>
     <string name="search_or_type_url">Search or type web address</string>
     <string name="url_placeholder_example">https://example.com</string>
 

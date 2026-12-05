@@ -3,7 +3,12 @@ package com.bansify.browser.browser
 import android.content.Context
 import android.webkit.WebResourceResponse
 import com.bansify.browser.R
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.ByteArrayInputStream
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -24,12 +29,59 @@ class AdBlocker(private val context: Context) {
 
     companion object {
         private val blocked = AtomicLong(0)
+        private val savedBytes = AtomicLong(0)
+
+        private val _blockedCountFlow = MutableStateFlow(0L)
+        val blockedCountFlow: StateFlow<Long> = _blockedCountFlow.asStateFlow()
+
+        private val _bytesSavedFlow = MutableStateFlow(0L)
+        val bytesSavedFlow: StateFlow<Long> = _bytesSavedFlow.asStateFlow()
 
         /** Requests blocked since the app started, across every tab. */
         fun blockedCount(): Long = blocked.get()
 
+        /** Estimated network bytes saved by blocking ads & trackers. */
+        fun bytesSaved(): Long = savedBytes.get()
+
         fun resetBlockedCount() {
             blocked.set(0)
+            savedBytes.set(0)
+            _blockedCountFlow.value = 0L
+            _bytesSavedFlow.value = 0L
+        }
+
+        fun formatSavedData(bytes: Long): String {
+            if (bytes <= 0L) return "0 KB"
+            val kb = bytes / 1024.0
+            if (kb < 1024.0) {
+                return "${kb.toLong().coerceAtLeast(1L)} KB"
+            }
+            val mb = kb / 1024.0
+            if (mb < 1024.0) {
+                return if (mb >= 100.0) {
+                    String.format(Locale.US, "%.0f MB", mb)
+                } else {
+                    String.format(Locale.US, "%.1f MB", mb)
+                }
+            }
+            val gb = mb / 1024.0
+            return String.format(Locale.US, "%.2f GB", gb)
+        }
+
+        private fun estimateBlockedResourceBytes(url: String): Long {
+            val lower = url.lowercase(Locale.US)
+            return when {
+                lower.contains(".mp4") || lower.contains(".webm") || lower.contains(".m3u8") ||
+                    lower.contains("vast") || lower.contains("video") -> 220L * 1024L
+                lower.contains(".jpg") || lower.contains(".jpeg") || lower.contains(".png") ||
+                    lower.contains(".webp") || lower.contains(".gif") -> 68L * 1024L
+                lower.contains(".js") || lower.contains("gpt") || lower.contains("gtag") ||
+                    lower.contains("analytics") || lower.contains("fbevents") ||
+                    lower.contains("pagead") -> 52L * 1024L
+                lower.contains(".html") || lower.contains("banner") || lower.contains("frame") ||
+                    lower.contains("creative") -> 42L * 1024L
+                else -> 18L * 1024L
+            }
         }
     }
 
@@ -64,7 +116,13 @@ class AdBlocker(private val context: Context) {
         if (isForMainFrame) return false
         val host = runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: return false
         val blockedNow = isBlockedHost(host)
-        if (blockedNow) blocked.incrementAndGet()
+        if (blockedNow) {
+            val newCount = blocked.incrementAndGet()
+            val addedBytes = estimateBlockedResourceBytes(url)
+            val newBytes = savedBytes.addAndGet(addedBytes)
+            _blockedCountFlow.update { newCount }
+            _bytesSavedFlow.update { newBytes }
+        }
         return blockedNow
     }
 

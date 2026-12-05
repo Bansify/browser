@@ -56,6 +56,7 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -66,8 +67,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -84,24 +83,12 @@ import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalExpressivePastelCards
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
-private data class ExpressiveMenuRowModel(
-    val icon: ImageVector? = null,
-    val isIncognitoIcon: Boolean = false,
-    val label: String,
-    val pastel: BansifyPastelPair,
-    val testTag: String,
-    val enabled: Boolean = true,
-    val showChevron: Boolean = false,
-    val toggleChecked: Boolean? = null,
-    val onClick: () -> Unit
-)
-
 /**
- * Bansify Expressive Floating 3-Dot Overflow Menu:
- * - Tonal Bansify canvas with ambient floral/fluid top wash matching Settings.
- * - Top bar of 5 12-petal scallop flower quick actions (Back, Forward, Bookmark, Download, Reload/Stop).
- * - Grouped M3 Expressive segmented card stacks with pastel icon badges and BansifyPillSwitch
- *   for Desktop site, preserving every browser feature, enabled state, and testTag.
+ * Bansify Sleek Unified 3-Dot Overflow Menu:
+ * - Compact 248.dp width (matching Chrome's slim horizontal footprint).
+ * - Single unified card with zero per-row Canvas overhead for instant, lag-free opening & scrolling.
+ * - Top bar of 5 neatly sized 38.dp 12-petal scallop flower quick actions.
+ * - Clean pastel icon badges, subtle hairline dividers, and compact pill switch for Desktop site.
  */
 @Composable
 fun ChromeOverflowMenu(
@@ -147,13 +134,17 @@ fun ChromeOverflowMenu(
     val isDark = LocalIsDarkBrowserTheme.current
     val expressivePastel = LocalExpressivePastelCards.current
 
-    val menuCanvas = if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
+    val menuSurface = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
     val menuBorder = if (isDark) {
-        BansifyPastelPalette.Purple.container.copy(alpha = 0.20f)
+        BansifyPastelPalette.Purple.container.copy(alpha = 0.18f)
     } else {
         BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.10f)
     }
-    val topBarSurface = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val dividerColor = if (isDark) {
+        Color.White.copy(alpha = 0.08f)
+    } else {
+        Color.Black.copy(alpha = 0.07f)
+    }
     val scrollState = rememberScrollState()
 
     LaunchedEffect(expanded) {
@@ -168,316 +159,15 @@ fun ChromeOverflowMenu(
         TransformOrigin(1f, 0f)
     }
 
-    // Labels resolved upfront so each dynamic group builds exact segmented card shapes
-    val newTabLabel = stringResource(R.string.new_tab)
-    val newIncognitoLabel = stringResource(R.string.new_incognito_tab)
-    val addTabGroupLabel = stringResource(R.string.menu_add_tab_to_group)
-    val scanQrLabel = stringResource(R.string.menu_scan_qr_code)
-
-    val historyLabel = stringResource(R.string.history)
-    val deleteDataLabel = stringResource(R.string.delete_browsing_data)
-    val siteSettingsLabel = stringResource(R.string.site_settings_title)
-
-    val downloadsLabel = stringResource(R.string.downloads)
-    val bookmarksLabel = stringResource(R.string.bookmarks)
-    val readingListLabel = stringResource(R.string.reading_list_title)
-    val recentTabsLabel = stringResource(R.string.recent_tabs)
-
-    val shareLabel = stringResource(R.string.share)
-    val findInPageLabel = stringResource(R.string.find_in_page)
-    val printLabel = stringResource(R.string.menu_print)
-    val allowAdsLabel = stringResource(R.string.menu_allow_ads_on_this_site)
-    val translateLabel = stringResource(R.string.translate)
-    val readingModeLabel = stringResource(R.string.reading_mode_title)
-    val addToReadingListLabel = stringResource(R.string.menu_add_to_reading_list)
-    val addToHomeScreenLabel = stringResource(R.string.add_to_home_screen)
-    val desktopSiteLabel = stringResource(R.string.desktop_site)
-
-    val settingsLabel = stringResource(R.string.settings)
-    val helpAndFeedbackLabel = stringResource(R.string.help_and_feedback)
-
-    val groupTabs = listOf(
-        ExpressiveMenuRowModel(
-            icon = Icons.Outlined.AddBox,
-            label = newTabLabel,
-            pastel = BansifyPastelPalette.Blue,
-            testTag = "menu_new_tab",
-            onClick = {
-                onDismiss()
-                onNewTab()
-            }
-        ),
-        ExpressiveMenuRowModel(
-            isIncognitoIcon = true,
-            label = newIncognitoLabel,
-            pastel = BansifyPastelPalette.Purple,
-            testTag = "menu_new_incognito_tab",
-            onClick = {
-                onDismiss()
-                onNewIncognitoTab()
-            }
-        ),
-        ExpressiveMenuRowModel(
-            icon = Icons.Outlined.DashboardCustomize,
-            label = addTabGroupLabel,
-            pastel = BansifyPastelPalette.Cyan,
-            testTag = "menu_add_tab_group",
-            onClick = {
-                onDismiss()
-                onAddTabToNewGroup()
-            }
-        ),
-        ExpressiveMenuRowModel(
-            icon = Icons.Outlined.QrCodeScanner,
-            label = scanQrLabel,
-            pastel = BansifyPastelPalette.Mint,
-            testTag = "menu_scan_qr",
-            onClick = {
-                onDismiss()
-                onScanQrCode()
-            }
-        )
-    )
-
-    val groupActivity = buildList {
-        add(
-            ExpressiveMenuRowModel(
-                icon = Icons.Outlined.History,
-                label = historyLabel,
-                pastel = BansifyPastelPalette.Mint,
-                testTag = "menu_history",
-                onClick = {
-                    onDismiss()
-                    onHistory()
-                }
-            )
-        )
-        add(
-            ExpressiveMenuRowModel(
-                icon = Icons.Outlined.DeleteOutline,
-                label = deleteDataLabel,
-                pastel = BansifyPastelPalette.Rose,
-                testTag = "menu_delete_browsing_data",
-                onClick = {
-                    onDismiss()
-                    onDeleteBrowsingData()
-                }
-            )
-        )
-        if (isWebPage) {
-            add(
-                ExpressiveMenuRowModel(
-                    icon = Icons.Outlined.Tune,
-                    label = siteSettingsLabel,
-                    pastel = BansifyPastelPalette.Cyan,
-                    testTag = "menu_site_controls",
-                    onClick = {
-                        onDismiss()
-                        onSiteControls()
-                    }
-                )
-            )
-        }
-    }
-
-    val groupLibrary = listOf(
-        ExpressiveMenuRowModel(
-            icon = Icons.Outlined.DownloadDone,
-            label = downloadsLabel,
-            pastel = BansifyPastelPalette.Blue,
-            testTag = "menu_downloads",
-            onClick = {
-                onDismiss()
-                onDownloads()
-            }
-        ),
-        ExpressiveMenuRowModel(
-            icon = Icons.Default.Star,
-            label = bookmarksLabel,
-            pastel = BansifyPastelPalette.Peach,
-            testTag = "menu_bookmarks",
-            onClick = {
-                onDismiss()
-                onBookmarks()
-            }
-        ),
-        ExpressiveMenuRowModel(
-            icon = Icons.Outlined.ChromeReaderMode,
-            label = readingListLabel,
-            pastel = BansifyPastelPalette.Purple,
-            testTag = "menu_reading_list",
-            onClick = {
-                onDismiss()
-                onReadingList()
-            }
-        ),
-        ExpressiveMenuRowModel(
-            icon = Icons.Outlined.Devices,
-            label = recentTabsLabel,
-            pastel = BansifyPastelPalette.Cyan,
-            testTag = "menu_recent_tabs",
-            onClick = {
-                onDismiss()
-                onRecentTabs()
-            }
-        )
-    )
-
-    val groupPageActions = buildList {
-        add(
-            ExpressiveMenuRowModel(
-                icon = Icons.Outlined.Share,
-                label = shareLabel,
-                pastel = BansifyPastelPalette.Blue,
-                testTag = "menu_share",
-                enabled = isWebPage,
-                onClick = {
-                    onDismiss()
-                    onShare()
-                }
-            )
-        )
-        add(
-            ExpressiveMenuRowModel(
-                icon = Icons.Outlined.FindInPage,
-                label = findInPageLabel,
-                pastel = BansifyPastelPalette.Cyan,
-                testTag = "menu_find_in_page",
-                enabled = isWebPage,
-                onClick = {
-                    onDismiss()
-                    onFindInPage()
-                }
-            )
-        )
-        add(
-            ExpressiveMenuRowModel(
-                icon = Icons.Outlined.Print,
-                label = printLabel,
-                pastel = BansifyPastelPalette.Purple,
-                testTag = "menu_print",
-                enabled = isWebPage,
-                onClick = {
-                    onDismiss()
-                    onPrint()
-                }
-            )
-        )
-        if (showAllowAds) {
-            add(
-                ExpressiveMenuRowModel(
-                    icon = Icons.Outlined.Shield,
-                    label = allowAdsLabel,
-                    pastel = BansifyPastelPalette.Rose,
-                    testTag = "menu_allow_ads",
-                    onClick = {
-                        onDismiss()
-                        onAllowAdsOnThisSite()
-                    }
-                )
-            )
-        }
-        add(
-            ExpressiveMenuRowModel(
-                icon = Icons.Outlined.Translate,
-                label = translateLabel,
-                pastel = BansifyPastelPalette.Mint,
-                testTag = "menu_translate",
-                enabled = isWebPage,
-                onClick = {
-                    onDismiss()
-                    onTranslate()
-                }
-            )
-        )
-        add(
-            ExpressiveMenuRowModel(
-                icon = Icons.Outlined.ChromeReaderMode,
-                label = readingModeLabel,
-                pastel = BansifyPastelPalette.Peach,
-                testTag = "menu_reading_mode",
-                enabled = isWebPage,
-                onClick = {
-                    onDismiss()
-                    onReadingMode()
-                }
-            )
-        )
-        add(
-            ExpressiveMenuRowModel(
-                icon = Icons.Outlined.AddBox,
-                label = addToReadingListLabel,
-                pastel = BansifyPastelPalette.Blue,
-                testTag = "menu_add_to_reading_list",
-                enabled = isWebPage,
-                onClick = {
-                    onDismiss()
-                    onAddToReadingList()
-                }
-            )
-        )
-        add(
-            ExpressiveMenuRowModel(
-                icon = Icons.Outlined.AddToHomeScreen,
-                label = addToHomeScreenLabel,
-                pastel = BansifyPastelPalette.Purple,
-                testTag = "menu_add_to_home_screen",
-                enabled = isWebPage,
-                onClick = {
-                    onDismiss()
-                    onAddToHomeScreen()
-                }
-            )
-        )
-        add(
-            ExpressiveMenuRowModel(
-                icon = Icons.Outlined.DesktopWindows,
-                label = desktopSiteLabel,
-                pastel = BansifyPastelPalette.Cyan,
-                testTag = "menu_desktop_site",
-                toggleChecked = activeTab.isDesktopSite,
-                onClick = {
-                    onDismiss()
-                    onToggleDesktopSite()
-                }
-            )
-        )
-    }
-
-    val groupApp = listOf(
-        ExpressiveMenuRowModel(
-            icon = Icons.Outlined.Settings,
-            label = settingsLabel,
-            pastel = BansifyPastelPalette.Purple,
-            testTag = "menu_settings",
-            showChevron = true,
-            onClick = {
-                onDismiss()
-                onSettings()
-            }
-        ),
-        ExpressiveMenuRowModel(
-            icon = Icons.Outlined.HelpOutline,
-            label = helpAndFeedbackLabel,
-            pastel = BansifyPastelPalette.Mint,
-            testTag = "menu_help_about",
-            showChevron = true,
-            onClick = {
-                onDismiss()
-                onHelpAndFeedback()
-            }
-        )
-    )
-
     AnimatedVisibility(
         visible = expanded,
-        enter = fadeIn(tween(140)) + scaleIn(tween(160), initialScale = 0.92f, transformOrigin = transformOrigin),
-        exit = fadeOut(tween(100)) + scaleOut(tween(115), targetScale = 0.94f, transformOrigin = transformOrigin)
+        enter = fadeIn(tween(115)) + scaleIn(tween(135), initialScale = 0.94f, transformOrigin = transformOrigin),
+        exit = fadeOut(tween(90)) + scaleOut(tween(100), targetScale = 0.95f, transformOrigin = transformOrigin)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (isDark) 0.34f else 0.16f))
+                .background(Color.Black.copy(alpha = if (isDark) 0.28f else 0.14f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -486,19 +176,19 @@ fun ChromeOverflowMenu(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(
-                    top = if (isBottomPlacement) 24.dp else 8.dp,
-                    end = 10.dp,
-                    bottom = if (isBottomPlacement) 8.dp else 24.dp
+                    top = if (isBottomPlacement) 24.dp else 6.dp,
+                    end = 8.dp,
+                    bottom = if (isBottomPlacement) 6.dp else 24.dp
                 ),
             contentAlignment = if (isBottomPlacement) Alignment.BottomEnd else Alignment.TopEnd
         ) {
-            val menuShape = RoundedCornerShape(28.dp)
+            val menuShape = RoundedCornerShape(24.dp)
             Surface(
                 shape = menuShape,
-                color = menuCanvas,
-                shadowElevation = 20.dp,
+                color = menuSurface,
+                shadowElevation = 16.dp,
                 modifier = Modifier
-                    .width(296.dp)
+                    .width(248.dp)
                     .border(1.dp, menuBorder, menuShape)
                     .clip(menuShape)
                     .clickable(
@@ -511,192 +201,357 @@ fun ChromeOverflowMenu(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .drawBehind {
-                            // Subtle top gradient wash + calm floral/fluid watermarks matching Settings
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colors = if (isDark) {
-                                        listOf(
-                                            BansifyTokens.DarkContainerHigh.copy(alpha = 0.85f),
-                                            BansifyTokens.DarkSurfaceContainerLow.copy(alpha = 0.35f),
-                                            Color.Transparent
-                                        )
-                                    } else {
-                                        listOf(
-                                            BansifyPastelPalette.Purple.container.copy(alpha = 0.44f),
-                                            BansifyPastelPalette.Blue.container.copy(alpha = 0.16f),
-                                            Color.Transparent
-                                        )
-                                    },
-                                    startY = 0f,
-                                    endY = 148.dp.toPx()
-                                )
-                            )
-                            val bloomColor = if (isDark) {
-                                BansifyPastelPalette.Purple.container.copy(alpha = 0.065f)
-                            } else {
-                                BansifyPastelPalette.Purple.container.copy(alpha = 0.42f)
-                            }
-                            val fluidColor = if (isDark) {
-                                BansifyPastelPalette.Cyan.container.copy(alpha = 0.05f)
-                            } else {
-                                BansifyPastelPalette.Cyan.container.copy(alpha = 0.32f)
-                            }
-                            drawPath(
-                                path = buildPolarFlowerPath(
-                                    cx = size.width * 0.94f,
-                                    cy = 34.dp.toPx(),
-                                    baseRadius = 64.dp.toPx(),
-                                    amplitude = 10.dp.toPx(),
-                                    petals = 12,
-                                    phaseRad = 0.2f
-                                ),
-                                color = bloomColor
-                            )
-                            drawPath(
-                                path = buildOrganicFluidBlobPath(
-                                    cx = size.width * 0.04f,
-                                    cy = size.height * 0.52f,
-                                    baseRadius = 72.dp.toPx(),
-                                    wobble1 = 14.dp.toPx(),
-                                    wobble2 = 8.dp.toPx(),
-                                    phaseRad = 0.8f
-                                ),
-                                color = fluidColor
-                            )
-                        }
                         .verticalScroll(scrollState)
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(vertical = 8.dp)
                 ) {
-                    // Top Quick Actions Bar — 5 12-petal scallop flower buttons
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = topBarSurface,
+                    // Compact Top Quick Actions Row (5 neat 38.dp 12-petal flower icons)
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(
-                                width = 1.dp,
-                                color = if (isDark) {
-                                    BansifyPastelPalette.Purple.container.copy(alpha = 0.14f)
-                                } else {
-                                    BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.08f)
-                                },
-                                shape = RoundedCornerShape(22.dp)
-                            )
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            MenuFlowerAction(
-                                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.cd_back),
-                                enabled = activeTab.canGoBack || isWebPage,
-                                pastel = BansifyPastelPalette.Blue,
-                                highlighted = false,
-                                testTag = "menu_back",
-                                onClick = {
-                                    onDismiss()
-                                    onBack()
-                                }
-                            )
+                        CompactMenuFlowerAction(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back),
+                            enabled = activeTab.canGoBack || isWebPage,
+                            pastel = BansifyPastelPalette.Blue,
+                            highlighted = false,
+                            testTag = "menu_back",
+                            onClick = {
+                                onDismiss()
+                                onBack()
+                            }
+                        )
 
-                            MenuFlowerAction(
-                                icon = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = stringResource(R.string.cd_forward),
-                                enabled = activeTab.canGoForward,
-                                pastel = BansifyPastelPalette.Cyan,
-                                highlighted = false,
-                                testTag = "menu_forward",
-                                onClick = {
-                                    onDismiss()
-                                    onForward()
-                                }
-                            )
+                        CompactMenuFlowerAction(
+                            icon = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = stringResource(R.string.cd_forward),
+                            enabled = activeTab.canGoForward,
+                            pastel = BansifyPastelPalette.Cyan,
+                            highlighted = false,
+                            testTag = "menu_forward",
+                            onClick = {
+                                onDismiss()
+                                onForward()
+                            }
+                        )
 
-                            MenuFlowerAction(
-                                icon = if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder,
-                                contentDescription = stringResource(R.string.cd_bookmark),
-                                enabled = isWebPage,
-                                pastel = BansifyPastelPalette.Rose,
-                                highlighted = isBookmarked && isWebPage,
-                                testTag = "menu_bookmark_star",
-                                onClick = {
-                                    onDismiss()
-                                    onToggleBookmark()
-                                }
-                            )
+                        CompactMenuFlowerAction(
+                            icon = if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder,
+                            contentDescription = stringResource(R.string.cd_bookmark),
+                            enabled = isWebPage,
+                            pastel = BansifyPastelPalette.Rose,
+                            highlighted = isBookmarked && isWebPage,
+                            testTag = "menu_bookmark_star",
+                            onClick = {
+                                onDismiss()
+                                onToggleBookmark()
+                            }
+                        )
 
-                            MenuFlowerAction(
-                                icon = Icons.Outlined.Download,
-                                contentDescription = stringResource(R.string.cd_download_page),
-                                enabled = isWebPage,
-                                pastel = BansifyPastelPalette.Mint,
-                                highlighted = false,
-                                testTag = "menu_download_page",
-                                onClick = {
-                                    onDismiss()
-                                    onDownloadPage()
-                                }
-                            )
+                        CompactMenuFlowerAction(
+                            icon = Icons.Outlined.Download,
+                            contentDescription = stringResource(R.string.cd_download_page),
+                            enabled = isWebPage,
+                            pastel = BansifyPastelPalette.Mint,
+                            highlighted = false,
+                            testTag = "menu_download_page",
+                            onClick = {
+                                onDismiss()
+                                onDownloadPage()
+                            }
+                        )
 
-                            MenuFlowerAction(
-                                icon = if (activeTab.isLoading) Icons.Default.Close else Icons.Default.Refresh,
-                                contentDescription = stringResource(if (activeTab.isLoading) R.string.cd_stop else R.string.cd_reload),
-                                enabled = isWebPage,
-                                pastel = BansifyPastelPalette.Purple,
-                                highlighted = activeTab.isLoading,
-                                testTag = "menu_reload",
-                                onClick = {
-                                    onDismiss()
-                                    onReloadOrStop()
-                                }
-                            )
-                        }
+                        CompactMenuFlowerAction(
+                            icon = if (activeTab.isLoading) Icons.Default.Close else Icons.Default.Refresh,
+                            contentDescription = stringResource(if (activeTab.isLoading) R.string.cd_stop else R.string.cd_reload),
+                            enabled = isWebPage,
+                            pastel = BansifyPastelPalette.Purple,
+                            highlighted = activeTab.isLoading,
+                            testTag = "menu_reload",
+                            onClick = {
+                                onDismiss()
+                                onReloadOrStop()
+                            }
+                        )
                     }
 
-                    // Group 1: Tabs & QR
-                    ExpressiveMenuSectionCardStack(
-                        items = groupTabs,
-                        groupPastel = BansifyPastelPalette.Blue,
-                        artSeed = 11,
-                        expressivePastel = expressivePastel
+                    MenuHairlineDivider(dividerColor)
+
+                    // Tabs & QR
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.AddBox,
+                        label = stringResource(R.string.new_tab),
+                        pastel = BansifyPastelPalette.Blue,
+                        expressivePastel = expressivePastel,
+                        testTag = "menu_new_tab",
+                        onClick = {
+                            onDismiss()
+                            onNewTab()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        isIncognitoIcon = true,
+                        label = stringResource(R.string.new_incognito_tab),
+                        pastel = BansifyPastelPalette.Purple,
+                        expressivePastel = expressivePastel,
+                        testTag = "menu_new_incognito_tab",
+                        onClick = {
+                            onDismiss()
+                            onNewIncognitoTab()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.DashboardCustomize,
+                        label = stringResource(R.string.menu_add_tab_to_group),
+                        pastel = BansifyPastelPalette.Cyan,
+                        expressivePastel = expressivePastel,
+                        testTag = "menu_add_tab_group",
+                        onClick = {
+                            onDismiss()
+                            onAddTabToNewGroup()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.QrCodeScanner,
+                        label = stringResource(R.string.menu_scan_qr_code),
+                        pastel = BansifyPastelPalette.Mint,
+                        expressivePastel = expressivePastel,
+                        testTag = "menu_scan_qr",
+                        onClick = {
+                            onDismiss()
+                            onScanQrCode()
+                        }
                     )
 
-                    // Group 2: History, Delete Data, Site Controls
-                    ExpressiveMenuSectionCardStack(
-                        items = groupActivity,
-                        groupPastel = BansifyPastelPalette.Mint,
-                        artSeed = 22,
-                        expressivePastel = expressivePastel
+                    MenuHairlineDivider(dividerColor)
+
+                    // History, Data & Site Settings
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.History,
+                        label = stringResource(R.string.history),
+                        pastel = BansifyPastelPalette.Mint,
+                        expressivePastel = expressivePastel,
+                        testTag = "menu_history",
+                        onClick = {
+                            onDismiss()
+                            onHistory()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.DeleteOutline,
+                        label = stringResource(R.string.delete_browsing_data),
+                        pastel = BansifyPastelPalette.Rose,
+                        expressivePastel = expressivePastel,
+                        testTag = "menu_delete_browsing_data",
+                        onClick = {
+                            onDismiss()
+                            onDeleteBrowsingData()
+                        }
+                    )
+                    if (isWebPage) {
+                        UnifiedMenuRow(
+                            icon = Icons.Outlined.Tune,
+                            label = stringResource(R.string.site_settings_title),
+                            pastel = BansifyPastelPalette.Cyan,
+                            expressivePastel = expressivePastel,
+                            testTag = "menu_site_controls",
+                            onClick = {
+                                onDismiss()
+                                onSiteControls()
+                            }
+                        )
+                    }
+
+                    MenuHairlineDivider(dividerColor)
+
+                    // Library
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.DownloadDone,
+                        label = stringResource(R.string.downloads),
+                        pastel = BansifyPastelPalette.Blue,
+                        expressivePastel = expressivePastel,
+                        testTag = "menu_downloads",
+                        onClick = {
+                            onDismiss()
+                            onDownloads()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Default.Star,
+                        label = stringResource(R.string.bookmarks),
+                        pastel = BansifyPastelPalette.Peach,
+                        expressivePastel = expressivePastel,
+                        testTag = "menu_bookmarks",
+                        onClick = {
+                            onDismiss()
+                            onBookmarks()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.ChromeReaderMode,
+                        label = stringResource(R.string.reading_list_title),
+                        pastel = BansifyPastelPalette.Purple,
+                        expressivePastel = expressivePastel,
+                        testTag = "menu_reading_list",
+                        onClick = {
+                            onDismiss()
+                            onReadingList()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.Devices,
+                        label = stringResource(R.string.recent_tabs),
+                        pastel = BansifyPastelPalette.Cyan,
+                        expressivePastel = expressivePastel,
+                        testTag = "menu_recent_tabs",
+                        onClick = {
+                            onDismiss()
+                            onRecentTabs()
+                        }
                     )
 
-                    // Group 3: Downloads, Bookmarks, Reading list, Recent tabs
-                    ExpressiveMenuSectionCardStack(
-                        items = groupLibrary,
-                        groupPastel = BansifyPastelPalette.Peach,
-                        artSeed = 33,
-                        expressivePastel = expressivePastel
+                    MenuHairlineDivider(dividerColor)
+
+                    // Page Actions
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.Share,
+                        label = stringResource(R.string.share),
+                        pastel = BansifyPastelPalette.Blue,
+                        expressivePastel = expressivePastel,
+                        enabled = isWebPage,
+                        testTag = "menu_share",
+                        onClick = {
+                            onDismiss()
+                            onShare()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.FindInPage,
+                        label = stringResource(R.string.find_in_page),
+                        pastel = BansifyPastelPalette.Cyan,
+                        expressivePastel = expressivePastel,
+                        enabled = isWebPage,
+                        testTag = "menu_find_in_page",
+                        onClick = {
+                            onDismiss()
+                            onFindInPage()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.Print,
+                        label = stringResource(R.string.menu_print),
+                        pastel = BansifyPastelPalette.Purple,
+                        expressivePastel = expressivePastel,
+                        enabled = isWebPage,
+                        testTag = "menu_print",
+                        onClick = {
+                            onDismiss()
+                            onPrint()
+                        }
+                    )
+                    if (showAllowAds) {
+                        UnifiedMenuRow(
+                            icon = Icons.Outlined.Shield,
+                            label = stringResource(R.string.menu_allow_ads_on_this_site),
+                            pastel = BansifyPastelPalette.Rose,
+                            expressivePastel = expressivePastel,
+                            testTag = "menu_allow_ads",
+                            onClick = {
+                                onDismiss()
+                                onAllowAdsOnThisSite()
+                            }
+                        )
+                    }
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.Translate,
+                        label = stringResource(R.string.translate),
+                        pastel = BansifyPastelPalette.Mint,
+                        expressivePastel = expressivePastel,
+                        enabled = isWebPage,
+                        testTag = "menu_translate",
+                        onClick = {
+                            onDismiss()
+                            onTranslate()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.ChromeReaderMode,
+                        label = stringResource(R.string.reading_mode_title),
+                        pastel = BansifyPastelPalette.Peach,
+                        expressivePastel = expressivePastel,
+                        enabled = isWebPage,
+                        testTag = "menu_reading_mode",
+                        onClick = {
+                            onDismiss()
+                            onReadingMode()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.AddBox,
+                        label = stringResource(R.string.menu_add_to_reading_list),
+                        pastel = BansifyPastelPalette.Blue,
+                        expressivePastel = expressivePastel,
+                        enabled = isWebPage,
+                        testTag = "menu_add_to_reading_list",
+                        onClick = {
+                            onDismiss()
+                            onAddToReadingList()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.AddToHomeScreen,
+                        label = stringResource(R.string.add_to_home_screen),
+                        pastel = BansifyPastelPalette.Purple,
+                        expressivePastel = expressivePastel,
+                        enabled = isWebPage,
+                        testTag = "menu_add_to_home_screen",
+                        onClick = {
+                            onDismiss()
+                            onAddToHomeScreen()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.DesktopWindows,
+                        label = stringResource(R.string.desktop_site),
+                        pastel = BansifyPastelPalette.Cyan,
+                        expressivePastel = expressivePastel,
+                        toggleChecked = activeTab.isDesktopSite,
+                        testTag = "menu_desktop_site",
+                        onClick = {
+                            onDismiss()
+                            onToggleDesktopSite()
+                        }
                     )
 
-                    // Group 4: Page & Browser Actions + Desktop site switch
-                    ExpressiveMenuSectionCardStack(
-                        items = groupPageActions,
-                        groupPastel = BansifyPastelPalette.Cyan,
-                        artSeed = 44,
-                        expressivePastel = expressivePastel
-                    )
+                    MenuHairlineDivider(dividerColor)
 
-                    // Group 5: Settings & Help
-                    ExpressiveMenuSectionCardStack(
-                        items = groupApp,
-                        groupPastel = BansifyPastelPalette.Purple,
-                        artSeed = 55,
-                        expressivePastel = expressivePastel
+                    // App Settings & Help
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.Settings,
+                        label = stringResource(R.string.settings),
+                        pastel = BansifyPastelPalette.Purple,
+                        expressivePastel = expressivePastel,
+                        showChevron = true,
+                        testTag = "menu_settings",
+                        onClick = {
+                            onDismiss()
+                            onSettings()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.HelpOutline,
+                        label = stringResource(R.string.help_and_feedback),
+                        pastel = BansifyPastelPalette.Mint,
+                        expressivePastel = expressivePastel,
+                        showChevron = true,
+                        testTag = "menu_help_about",
+                        onClick = {
+                            onDismiss()
+                            onHelpAndFeedback()
+                        }
                     )
                 }
             }
@@ -705,7 +560,7 @@ fun ChromeOverflowMenu(
 }
 
 @Composable
-private fun MenuFlowerAction(
+private fun CompactMenuFlowerAction(
     icon: ImageVector,
     contentDescription: String,
     enabled: Boolean,
@@ -716,24 +571,23 @@ private fun MenuFlowerAction(
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val fill = when {
-        !enabled -> if (isDark) BansifyTokens.DarkContainerHighest.copy(alpha = 0.42f) else BansifyTokens.LightContainerHighest.copy(alpha = 0.55f)
+        !enabled -> if (isDark) BansifyTokens.DarkContainerHighest.copy(alpha = 0.40f) else BansifyTokens.LightContainerHighest.copy(alpha = 0.55f)
         highlighted -> if (isDark) pastel.container.copy(alpha = 0.30f) else pastel.container
-        else -> if (isDark) BansifyTokens.DarkContainerHighest else pastel.container.copy(alpha = 0.68f)
+        else -> if (isDark) BansifyTokens.DarkContainerHighest else pastel.container.copy(alpha = 0.72f)
     }
     val stroke = when {
         !enabled -> Color.Transparent
-        highlighted -> if (isDark) pastel.container.copy(alpha = 0.65f) else pastel.onContainer.copy(alpha = 0.34f)
-        else -> if (isDark) pastel.container.copy(alpha = 0.24f) else pastel.onContainer.copy(alpha = 0.14f)
+        highlighted -> if (isDark) pastel.container.copy(alpha = 0.65f) else pastel.onContainer.copy(alpha = 0.32f)
+        else -> if (isDark) pastel.container.copy(alpha = 0.22f) else pastel.onContainer.copy(alpha = 0.14f)
     }
     val iconTint = when {
         !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
-        highlighted -> if (isDark) pastel.container else pastel.onContainer
         else -> if (isDark) pastel.container else pastel.onContainer
     }
 
     Box(
         modifier = Modifier
-            .size(46.dp)
+            .size(38.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, onClick = onClick)
             .testTag(testTag),
@@ -743,122 +597,162 @@ private fun MenuFlowerAction(
             val path = buildScallop12Path(size)
             drawPath(path = path, color = fill)
             if (stroke != Color.Transparent) {
-                drawPath(path = path, color = stroke, style = Stroke(width = 1.1.dp.toPx()))
+                drawPath(path = path, color = stroke, style = Stroke(width = 1.dp.toPx()))
             }
         }
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = iconTint,
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier.size(17.dp)
         )
     }
 }
 
 @Composable
-private fun ExpressiveMenuSectionCardStack(
-    items: List<ExpressiveMenuRowModel>,
-    groupPastel: BansifyPastelPair,
-    artSeed: Int,
-    expressivePastel: Boolean
+private fun MenuHairlineDivider(color: Color) {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+        thickness = 0.6.dp,
+        color = color
+    )
+}
+
+@Composable
+private fun UnifiedMenuRow(
+    icon: ImageVector? = null,
+    isIncognitoIcon: Boolean = false,
+    label: String,
+    pastel: BansifyPastelPair,
+    expressivePastel: Boolean,
+    testTag: String,
+    enabled: Boolean = true,
+    showChevron: Boolean = false,
+    toggleChecked: Boolean? = null,
+    onClick: () -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
     val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+    val badgeBg = when {
+        !enabled -> if (isDark) {
+            BansifyTokens.DarkContainerHighest.copy(alpha = 0.40f)
+        } else {
+            BansifyTokens.LightContainerHighest.copy(alpha = 0.55f)
+        }
+        expressivePastel -> if (isDark) {
+            pastel.container.copy(alpha = 0.18f)
+        } else {
+            pastel.container
+        }
+        else -> if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.LightContainerHighest
+    }
+    val badgeFg = when {
+        !enabled -> onVariant.copy(alpha = 0.34f)
+        expressivePastel -> if (isDark) pastel.container else pastel.onContainer
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(43.dp)
+            .clickable(enabled = enabled, onClick = onClick)
+            .testTag(testTag)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        items.forEachIndexed { index, item ->
-            val badgeBg = when {
-                !item.enabled -> if (isDark) {
-                    BansifyTokens.DarkContainerHighest.copy(alpha = 0.45f)
-                } else {
-                    BansifyTokens.LightContainerHighest.copy(alpha = 0.55f)
-                }
-                expressivePastel -> if (isDark) {
-                    item.pastel.container.copy(alpha = 0.20f)
-                } else {
-                    item.pastel.container
-                }
-                else -> if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.LightContainerHighest
-            }
-            val badgeFg = when {
-                !item.enabled -> onVariant.copy(alpha = 0.34f)
-                expressivePastel -> if (isDark) item.pastel.container else item.pastel.onContainer
-                else -> MaterialTheme.colorScheme.primary
-            }
-
-            ExpressiveGroupedCard(
-                index = index,
-                totalCount = items.size,
-                pastel = groupPastel,
-                artSeed = artSeed,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clickable(enabled = item.enabled, onClick = item.onClick)
-                        .testTag(item.testTag)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(badgeBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (item.isIncognitoIcon) {
-                            IncognitoIcon(
-                                size = 18.dp,
-                                tint = badgeFg
-                            )
-                        } else if (item.icon != null) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = null,
-                                tint = badgeFg,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Text(
-                        text = item.label,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = if (item.enabled) onSurface else onSurface.copy(alpha = 0.38f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    if (item.toggleChecked != null) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        BansifyPillSwitch(
-                            checked = item.toggleChecked,
-                            onCheckedChange = { item.onClick() }
-                        )
-                    } else if (item.showChevron) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Outlined.ChevronRight,
-                            contentDescription = null,
-                            tint = onVariant.copy(alpha = 0.72f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(badgeBg),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isIncognitoIcon) {
+                IncognitoIcon(
+                    size = 16.dp,
+                    tint = badgeFg
+                )
+            } else if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = badgeFg,
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
+
+        Spacer(modifier = Modifier.width(11.dp))
+
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            color = if (enabled) onSurface else onSurface.copy(alpha = 0.38f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+
+        if (toggleChecked != null) {
+            Spacer(modifier = Modifier.width(6.dp))
+            CompactMenuPillSwitch(
+                checked = toggleChecked,
+                onCheckedChange = { onClick() }
+            )
+        } else if (showChevron) {
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = onVariant.copy(alpha = 0.65f),
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactMenuPillSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val trackColor = if (checked) {
+        MaterialTheme.colorScheme.primary
+    } else if (isDark) {
+        BansifyTokens.DarkContainerHighest
+    } else {
+        BansifyTokens.LightContainerHighest
+    }
+    val thumbColor = if (checked) {
+        MaterialTheme.colorScheme.onPrimary
+    } else if (isDark) {
+        BansifyTokens.DarkOnSurfaceVariant
+    } else {
+        BansifyTokens.LightOnSurfaceVariant
+    }
+
+    Box(
+        modifier = Modifier
+            .width(38.dp)
+            .height(22.dp)
+            .clip(BansifyTokens.FullShape)
+            .background(trackColor)
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 3.dp),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .size(16.dp)
+                .clip(CircleShape)
+                .background(thumbColor)
+        )
     }
 }
