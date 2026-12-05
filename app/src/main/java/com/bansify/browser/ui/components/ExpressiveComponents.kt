@@ -216,7 +216,7 @@ fun BansifyPillSwitch(
  * Builds the exact 12-lobe scallop path from the Bansify Orion sub-page HTML SVG:
  * `M50 4 C56 4 59 11 65 13 ... Z`
  */
-private fun buildScallop12Path(size: Size): Path {
+fun buildScallop12Path(size: Size): Path {
     val sx = size.width / 100f
     val sy = size.height / 100f
     return Path().apply {
@@ -300,24 +300,25 @@ fun ExpressivePastelHeroHeader(
             .background(Brush.verticalGradient(gradientColors))
             .statusBarsPadding()
     ) {
-        // Decorative top-right 12-lobe scallop (-top-6 -right-10)
-        Canvas(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 36.dp, y = (-28).dp)
-                .size(180.dp)
-        ) {
+        // Decorative top-right 12-lobe scallop drawn within matchParentSize so it never inflates Box height
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val flowerDim = 168.dp.toPx()
+            val tx = size.width - flowerDim + 36.dp.toPx()
+            val ty = (-32).dp.toPx()
+            drawContext.canvas.save()
+            drawContext.canvas.translate(tx, ty)
             drawPath(
-                path = buildScallop12Path(size),
+                path = buildScallop12Path(Size(flowerDim, flowerDim)),
                 color = watermarkColor
             )
+            drawContext.canvas.restore()
         }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Row 1: [Scallop Back Button + Scallop Sub-Screen Icon Badge] on left, [Status Pill + Scallop Help Button] on right
             Row(

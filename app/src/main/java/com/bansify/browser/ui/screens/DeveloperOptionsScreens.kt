@@ -308,7 +308,7 @@ private fun DeveloperOptionsMainScreen(
                 .fillMaxSize()
                 .background(canvasBg)
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             // Persistent warning banner
@@ -534,7 +534,7 @@ private fun DevRemoteDebuggingScreen(
                 .fillMaxSize()
                 .background(canvasBg)
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ExpressiveGroupedCard(index = 0, totalCount = 1) {
@@ -1418,7 +1418,7 @@ private fun DevUserAgentScreen(
                 .fillMaxSize()
                 .background(canvasBg)
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             item(key = "ua_scope_notice") {
