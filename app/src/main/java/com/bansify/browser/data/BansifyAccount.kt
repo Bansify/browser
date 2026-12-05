@@ -23,6 +23,9 @@ data class BansifyAccountState(
     val displayName: String = "",
     val email: String = "",
     val avatarColorHex: Long = 0xFF1A73E8L,
+    /** Account picture URL; the letter avatar is the fallback while it is empty or loading. */
+    val avatarUrl: String = "",
+    val avatarUpdatedAt: String = "",
     val syncEverything: Boolean = true,
     val syncBookmarks: Boolean = true,
     val syncHistory: Boolean = true,

@@ -30,6 +30,8 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         val DISPLAY_NAME = stringPreferencesKey("display_name")
         val EMAIL = stringPreferencesKey("email")
         val AVATAR_COLOR = longPreferencesKey("avatar_color")
+        val AVATAR_URL = stringPreferencesKey("avatar_url")
+        val AVATAR_UPDATED = stringPreferencesKey("avatar_updated_at")
         val ACCESS_CIPHER = stringPreferencesKey("access_token_cipher")
         val ACCESS_IV = stringPreferencesKey("access_token_iv")
         val REFRESH_CIPHER = stringPreferencesKey("refresh_token_cipher")
@@ -58,6 +60,8 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
                 displayName = prefs[Keys.DISPLAY_NAME] ?: "",
                 email = prefs[Keys.EMAIL] ?: "",
                 avatarColorHex = prefs[Keys.AVATAR_COLOR] ?: 0xFF1A73E8L,
+                avatarUrl = prefs[Keys.AVATAR_URL] ?: "",
+                avatarUpdatedAt = prefs[Keys.AVATAR_UPDATED] ?: "",
                 syncEverything = prefs[Keys.SYNC_EVERYTHING] ?: true,
                 syncBookmarks = prefs[Keys.SYNC_BOOKMARKS] ?: true,
                 // History is never synced: privacy and storage cost. Kept for the UI, always false.
@@ -175,6 +179,8 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             p[Keys.IS_SIGNED_IN] = true
             p[Keys.USER_ID] = profile.userId
             p[Keys.DISPLAY_NAME] = profile.displayName
+            p[Keys.AVATAR_URL] = profile.avatarUrl
+            p[Keys.AVATAR_UPDATED] = profile.avatarUpdatedAt
             p[Keys.EMAIL] = profile.email
             p[Keys.ACCESS_CIPHER] = access.cipherBase64
             p[Keys.ACCESS_IV] = access.ivBase64
