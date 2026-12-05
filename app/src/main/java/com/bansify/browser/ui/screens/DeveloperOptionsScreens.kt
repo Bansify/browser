@@ -21,9 +21,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -294,18 +298,7 @@ private fun DeveloperOptionsMainScreen(
     val isDarkDevMain = LocalIsDarkBrowserTheme.current
     Scaffold(
         containerColor = canvasBg,
-        topBar = {
-            ExpressivePastelHeroHeader(
-                title = stringResource(R.string.dev_options_title),
-                subtitle = stringResource(R.string.dev_options_settings_subtitle),
-                icon = Icons.Outlined.Code,
-                pastel = BansifyPastelPalette.Cyan,
-                badgeText = stringResource(if (settings.developerOptionsEnabled) R.string.state_on else R.string.state_off),
-                onBack = onBack,
-                backButtonTestTag = "dev_options_back",
-                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) }
-            )
-        }
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
@@ -315,13 +308,28 @@ private fun DeveloperOptionsMainScreen(
                     drawAmbientSettingsCanvas(
                         isDark = isDarkDevMain,
                         primaryPastel = BansifyPastelPalette.Cyan,
-                        includeTopGradientWash = false
+                        includeTopGradientWash = true
                     )
                 }
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
+                .padding(innerPadding)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            item(key = "dev_header") {
+                ExpressivePastelHeroHeader(
+                    title = stringResource(R.string.dev_options_title),
+                    subtitle = stringResource(R.string.dev_options_settings_subtitle),
+                    icon = Icons.Outlined.Code,
+                    pastel = BansifyPastelPalette.Cyan,
+                    badgeText = stringResource(if (settings.developerOptionsEnabled) R.string.state_on else R.string.state_off),
+                    onBack = onBack,
+                    backButtonTestTag = "dev_options_back",
+                    onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) },
+                    inScrollableList = true
+                )
+            }
             // Persistent warning banner
             item(key = "dev_warning_banner") {
                 Surface(
@@ -529,17 +537,7 @@ private fun DevRemoteDebuggingScreen(
     val canvasBg = expressiveCanvasColor()
     Scaffold(
         containerColor = canvasBg,
-        topBar = {
-            ExpressivePastelHeroHeader(
-                title = stringResource(R.string.dev_row_remote_debugging_title),
-                subtitle = stringResource(R.string.dev_row_remote_debugging_desc),
-                icon = Icons.Outlined.BugReport,
-                pastel = BansifyPastelPalette.Purple,
-                badgeText = stringResource(if (settings.remoteDebuggingEnabled) R.string.state_on else R.string.state_off),
-                onBack = onBack,
-                onHelpClick = onHelpClick
-            )
-        }
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -549,13 +547,26 @@ private fun DevRemoteDebuggingScreen(
                     drawAmbientSettingsCanvas(
                         isDark = isDarkRemoteDebug,
                         primaryPastel = BansifyPastelPalette.Purple,
-                        includeTopGradientWash = false
+                        includeTopGradientWash = true
                     )
                 }
+                .verticalScroll(rememberScrollState())
                 .padding(innerPadding)
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            ExpressivePastelHeroHeader(
+                title = stringResource(R.string.dev_row_remote_debugging_title),
+                subtitle = stringResource(R.string.dev_row_remote_debugging_desc),
+                icon = Icons.Outlined.BugReport,
+                pastel = BansifyPastelPalette.Purple,
+                badgeText = stringResource(if (settings.remoteDebuggingEnabled) R.string.state_on else R.string.state_off),
+                onBack = onBack,
+                onHelpClick = onHelpClick,
+                inScrollableList = true
+            )
             ExpressiveGroupedCard(index = 0, totalCount = 1) {
                 Row(
                     modifier = Modifier
@@ -1422,16 +1433,7 @@ private fun DevUserAgentScreen(
     val isDarkUa = LocalIsDarkBrowserTheme.current
     Scaffold(
         containerColor = canvasBg,
-        topBar = {
-            ExpressivePastelHeroHeader(
-                title = stringResource(R.string.dev_row_user_agent_title),
-                subtitle = stringResource(R.string.dev_row_user_agent_desc),
-                icon = Icons.Outlined.Public,
-                pastel = BansifyPastelPalette.Cyan,
-                onBack = onBack,
-                onHelpClick = onHelpClick
-            )
-        }
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
@@ -1441,13 +1443,26 @@ private fun DevUserAgentScreen(
                     drawAmbientSettingsCanvas(
                         isDark = isDarkUa,
                         primaryPastel = BansifyPastelPalette.Cyan,
-                        includeTopGradientWash = false
+                        includeTopGradientWash = true
                     )
                 }
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
+                .padding(innerPadding)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            item(key = "ua_header") {
+                ExpressivePastelHeroHeader(
+                    title = stringResource(R.string.dev_row_user_agent_title),
+                    subtitle = stringResource(R.string.dev_row_user_agent_desc),
+                    icon = Icons.Outlined.Public,
+                    pastel = BansifyPastelPalette.Cyan,
+                    onBack = onBack,
+                    onHelpClick = onHelpClick,
+                    inScrollableList = true
+                )
+            }
             item(key = "ua_scope_notice") {
                 Text(
                     text = stringResource(R.string.dev_ua_active_tab_notice),

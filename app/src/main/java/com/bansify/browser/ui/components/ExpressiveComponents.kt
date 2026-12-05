@@ -279,22 +279,23 @@ fun DrawScope.drawSpanningGroupArtwork(
 
     when {
         safeTotal == 1 -> {
-            // Standalone card: one graceful diagonal fluid wave + one soft corner bloom peek
-            val ribbon = buildSpanningFluidRibbon(
+            // Standalone card: soft curved fluid wave hugging one side + gentle corner bloom on the other
+            val sideWave = buildSoftEdgeFluidWave(
                 width = w,
-                topY = groupHeight * 0.18f,
-                bottomY = groupHeight * 1.05f,
-                flip = flip
+                startY = -groupHeight * 0.12f,
+                endY = groupHeight * 1.12f,
+                depthRatio = 0.34f,
+                fromLeft = !flip
             )
-            drawPath(path = ribbon, color = secondaryFill)
+            drawPath(path = sideWave, color = secondaryFill)
 
-            val cx = fx(0.92f)
-            val cy = groupHeight * 0.62f
+            val cx = fx(0.91f)
+            val cy = groupHeight * 0.58f
             val bloom = buildPolarFlowerPath(
                 cx = cx,
                 cy = cy,
-                baseRadius = 46.dp.toPx(),
-                amplitude = 7.dp.toPx(),
+                baseRadius = 42.dp.toPx(),
+                amplitude = 6.5.dp.toPx(),
                 petals = if (variant == 0) 12 else 8,
                 phaseRad = 0.2f
             )
@@ -303,53 +304,53 @@ fun DrawScope.drawSpanningGroupArtwork(
         }
 
         safeTotal == 2 -> {
-            // 2-card group: ONE large sweeping fluid ribbon across the left/bottom of both cards
-            // + ONE large sculptural bloom straddling the exact seam between Card 0 and Card 1
-            val ribbon = buildSpanningFluidRibbon(
+            // 2-card group: smooth organic fluid curve flowing smoothly across BOTH cards on one side
+            // + ONE large sculptural bloom straddling the seam between Card 0 and Card 1 on the other side
+            val fluidWave = buildSoftEdgeFluidWave(
                 width = w,
-                topY = groupHeight * 0.06f,
-                bottomY = groupHeight * 0.96f,
-                flip = !flip
+                startY = groupHeight * 0.04f,
+                endY = groupHeight * 1.02f,
+                depthRatio = 0.38f,
+                fromLeft = !flip
             )
-            drawPath(path = ribbon, color = secondaryFill)
+            drawPath(path = fluidWave, color = secondaryFill)
+            drawPath(path = fluidWave, color = secondaryStroke, style = Stroke(width = 0.9.dp.toPx()))
 
-            val bloomCx = fx(0.88f)
+            val bloomCx = fx(0.89f)
             val bloomCy = groupHeight * 0.50f
             val bloom = buildPolarFlowerPath(
                 cx = bloomCx,
                 cy = bloomCy,
-                baseRadius = 70.dp.toPx(),
-                amplitude = 11.dp.toPx(),
+                baseRadius = 66.dp.toPx(),
+                amplitude = 10.dp.toPx(),
                 petals = if (variant == 1) 8 else 12,
                 phaseRad = 0.15f
             )
             drawPath(path = bloom, color = primaryFill)
             drawPath(path = bloom, color = primaryStroke, style = Stroke(width = 1.1.dp.toPx()))
-            drawCircle(color = pistilFill, radius = 15.dp.toPx(), center = Offset(bloomCx, bloomCy))
-
-            // Counter-balance soft organic blob peeking from opposite bottom edge
-            val counterBlob = buildOrganicFluidBlobPath(
-                cx = fx(0.08f),
-                cy = groupHeight * 0.94f,
-                baseRadius = 48.dp.toPx(),
-                wobble1 = 9.dp.toPx(),
-                wobble2 = 5.dp.toPx(),
-                phaseRad = 0.6f
-            )
-            drawPath(path = counterBlob, color = secondaryFill)
+            drawCircle(color = pistilFill, radius = 14.dp.toPx(), center = Offset(bloomCx, bloomCy))
         }
 
         safeTotal <= 4 -> {
-            // 3-4 card group: Left-upper organic sculpture spanning Cards 0-1, sweeping center S-ribbon,
-            // and Right-lower giant flower spanning Cards 2-3 (mirrored on odd sections)
-            val topCx = fx(0.10f)
+            // 3-4 card group: Smooth organic fluid blob + curved wave across Cards 0-1 on one side,
+            // and ONE large bloom + hugging fluid arc across Cards 2-3 on the opposite side
+            val topFluidWave = buildSoftEdgeFluidWave(
+                width = w,
+                startY = -groupHeight * 0.04f,
+                endY = groupHeight * 0.54f,
+                depthRatio = 0.40f,
+                fromLeft = !flip
+            )
+            drawPath(path = topFluidWave, color = secondaryFill)
+
+            val topCx = fx(0.09f)
             val topCy = groupHeight * 0.24f
             val topShape = if (variant == 2) {
                 buildPolarFlowerPath(
                     cx = topCx,
                     cy = topCy,
-                    baseRadius = 72.dp.toPx(),
-                    amplitude = 18.dp.toPx(),
+                    baseRadius = 64.dp.toPx(),
+                    amplitude = 16.dp.toPx(),
                     petals = 4,
                     phaseRad = (PI / 4.0).toFloat()
                 )
@@ -357,32 +358,32 @@ fun DrawScope.drawSpanningGroupArtwork(
                 buildOrganicFluidBlobPath(
                     cx = topCx,
                     cy = topCy,
-                    baseRadius = 76.dp.toPx(),
-                    wobble1 = 15.dp.toPx(),
-                    wobble2 = 9.dp.toPx(),
+                    baseRadius = 66.dp.toPx(),
+                    wobble1 = 13.dp.toPx(),
+                    wobble2 = 8.dp.toPx(),
                     phaseRad = 0.45f
                 )
             }
             drawPath(path = topShape, color = secondaryFill)
             drawPath(path = topShape, color = secondaryStroke, style = Stroke(width = 1.dp.toPx()))
 
-            // Wide diagonal fluid wave gliding gently across the middle cards
-            val midRibbon = buildSpanningFluidRibbon(
+            // Smooth opposite-side fluid arc + large bloom straddling the lower 2 cards
+            val botFluidWave = buildSoftEdgeFluidWave(
                 width = w,
-                topY = groupHeight * 0.30f,
-                bottomY = groupHeight * 0.78f,
-                flip = flip
+                startY = groupHeight * 0.46f,
+                endY = groupHeight * 1.04f,
+                depthRatio = 0.36f,
+                fromLeft = flip
             )
-            drawPath(path = midRibbon, color = secondaryFill.copy(alpha = secondaryFill.alpha * 0.75f))
+            drawPath(path = botFluidWave, color = secondaryFill.copy(alpha = secondaryFill.alpha * 0.8f))
 
-            // Large bottom-opposite bloom straddling the lower 2 cards
             val botCx = fx(0.89f)
             val botCy = groupHeight * 0.76f
             val botBloom = buildPolarFlowerPath(
                 cx = botCx,
                 cy = botCy,
-                baseRadius = 82.dp.toPx(),
-                amplitude = 13.dp.toPx(),
+                baseRadius = 78.dp.toPx(),
+                amplitude = 12.dp.toPx(),
                 petals = if (variant == 1) 8 else 12,
                 phaseRad = 0.25f
             )
@@ -390,77 +391,83 @@ fun DrawScope.drawSpanningGroupArtwork(
             drawPath(path = botBloom, color = primaryStroke, style = Stroke(width = 1.1.dp.toPx()))
             drawCircle(
                 color = pistilFill,
-                radius = 18.dp.toPx(),
+                radius = 16.dp.toPx(),
                 center = Offset(botCx, botCy),
                 style = Stroke(width = 1.5.dp.toPx())
             )
         }
 
         else -> {
-            // 5-8 card group: Spacious editorial rhythm — Top-Right giant bloom (Cards 0-1),
-            // Mid-Left giant organic fluid + clover (Cards 2-4), Bottom-Right sweeping lotus + wave (last 2-3 cards)
+            // 5-8 card group: Balanced left & right organic fluid curves + spanning flowers across pairs of cards
+            val topRightWave = buildSoftEdgeFluidWave(
+                width = w,
+                startY = -groupHeight * 0.02f,
+                endY = groupHeight * 0.34f,
+                depthRatio = 0.36f,
+                fromLeft = flip
+            )
+            drawPath(path = topRightWave, color = secondaryFill.copy(alpha = secondaryFill.alpha * 0.78f))
+
             val topCx = fx(0.90f)
-            val topCy = groupHeight * 0.15f
+            val topCy = groupHeight * 0.16f
             val topBloom = buildPolarFlowerPath(
                 cx = topCx,
                 cy = topCy,
-                baseRadius = 82.dp.toPx(),
-                amplitude = 12.dp.toPx(),
+                baseRadius = 76.dp.toPx(),
+                amplitude = 11.dp.toPx(),
                 petals = 12,
                 phaseRad = 0.1f
             )
             drawPath(path = topBloom, color = primaryFill)
             drawPath(path = topBloom, color = primaryStroke, style = Stroke(width = 1.1.dp.toPx()))
-            drawCircle(color = pistilFill, radius = 16.dp.toPx(), center = Offset(topCx, topCy))
+            drawCircle(color = pistilFill, radius = 15.dp.toPx(), center = Offset(topCx, topCy))
 
-            // Wide sweeping fluid ribbon across Cards 1-3
-            val upperWave = buildSpanningFluidRibbon(
+            // Mid-opposite smooth fluid wave + organic clover spanning Cards 2-4
+            val midWave = buildSoftEdgeFluidWave(
                 width = w,
-                topY = groupHeight * 0.22f,
-                bottomY = groupHeight * 0.56f,
-                flip = !flip
+                startY = groupHeight * 0.30f,
+                endY = groupHeight * 0.70f,
+                depthRatio = 0.42f,
+                fromLeft = !flip
             )
-            drawPath(path = upperWave, color = secondaryFill.copy(alpha = secondaryFill.alpha * 0.72f))
+            drawPath(path = midWave, color = secondaryFill)
 
-            // Opposite mid-side giant 4-leaf clover / fluid sculpture spanning Cards 2-4
-            val midCx = fx(0.07f)
-            val midCy = groupHeight * 0.48f
+            val midCx = fx(0.08f)
+            val midCy = groupHeight * 0.49f
             val midClover = buildPolarFlowerPath(
                 cx = midCx,
                 cy = midCy,
-                baseRadius = 78.dp.toPx(),
-                amplitude = 20.dp.toPx(),
+                baseRadius = 70.dp.toPx(),
+                amplitude = 17.dp.toPx(),
                 petals = 4,
                 phaseRad = (PI / 4.0).toFloat()
             )
             drawPath(path = midClover, color = secondaryFill)
             drawPath(path = midClover, color = secondaryStroke, style = Stroke(width = 1.1.dp.toPx()))
 
-            // Lower sweeping lotus bloom spanning the final 2-3 cards on the opposite side
-            val lowCx = fx(0.87f)
-            val lowCy = groupHeight * 0.80f
+            // Lower sweeping lotus bloom + smooth fluid curve spanning the final 2-3 cards
+            val lowWave = buildSoftEdgeFluidWave(
+                width = w,
+                startY = groupHeight * 0.64f,
+                endY = groupHeight * 1.04f,
+                depthRatio = 0.35f,
+                fromLeft = flip
+            )
+            drawPath(path = lowWave, color = secondaryFill.copy(alpha = secondaryFill.alpha * 0.75f))
+
+            val lowCx = fx(0.88f)
+            val lowCy = groupHeight * 0.81f
             val lowLotus = buildPolarFlowerPath(
                 cx = lowCx,
                 cy = lowCy,
-                baseRadius = 88.dp.toPx(),
-                amplitude = 18.dp.toPx(),
+                baseRadius = 82.dp.toPx(),
+                amplitude = 16.dp.toPx(),
                 petals = 8,
                 phaseRad = (PI / 8.0).toFloat()
             )
             drawPath(path = lowLotus, color = primaryFill)
             drawPath(path = lowLotus, color = primaryStroke, style = Stroke(width = 1.1.dp.toPx()))
-            drawCircle(color = pistilFill, radius = 17.dp.toPx(), center = Offset(lowCx, lowCy))
-
-            // Soft bottom-left organic counter-curve anchoring the last card
-            val footBlob = buildOrganicFluidBlobPath(
-                cx = fx(0.16f),
-                cy = groupHeight * 0.97f,
-                baseRadius = 60.dp.toPx(),
-                wobble1 = 11.dp.toPx(),
-                wobble2 = 7.dp.toPx(),
-                phaseRad = 1.1f
-            )
-            drawPath(path = footBlob, color = secondaryFill)
+            drawCircle(color = pistilFill, radius = 16.dp.toPx(), center = Offset(lowCx, lowCy))
         }
     }
 
@@ -632,31 +639,34 @@ fun buildWaveRibbonPath(
     }
 }
 
-private fun buildSpanningFluidRibbon(
+/**
+ * Soft organic fluid wave hugging the left or right edge across 2+ cards with curved S-contours
+ * (no harsh straight-edged diagonal rectangles).
+ */
+private fun buildSoftEdgeFluidWave(
     width: Float,
-    topY: Float,
-    bottomY: Float,
-    flip: Boolean
+    startY: Float,
+    endY: Float,
+    depthRatio: Float,
+    fromLeft: Boolean
 ): Path {
-    val span = (bottomY - topY).coerceAtLeast(1f)
-    val bandThickness = span * 0.34f
-    val x0 = if (flip) width * 1.06f else -width * 0.06f
-    val x1 = if (flip) width * 0.72f else width * 0.28f
-    val x2 = if (flip) width * 0.34f else width * 0.66f
-    val x3 = if (flip) -width * 0.06f else width * 1.06f
+    val span = (endY - startY).coerceAtLeast(1f)
+    val midY = startY + span * 0.52f
+    val edgeX = if (fromLeft) 0f else width
+    val reachPrimary = if (fromLeft) width * depthRatio else width * (1f - depthRatio)
+    val reachSecondary = if (fromLeft) width * (depthRatio * 0.62f) else width * (1f - depthRatio * 0.62f)
 
     return Path().apply {
-        moveTo(x0, topY + span * 0.18f)
+        moveTo(edgeX, startY)
         cubicTo(
-            x1, topY - span * 0.08f,
-            x2, bottomY - span * 0.14f,
-            x3, bottomY - span * 0.32f
+            reachSecondary, startY + span * 0.14f,
+            reachPrimary, startY + span * 0.34f,
+            reachPrimary * 0.92f + edgeX * 0.08f, midY
         )
-        lineTo(x3, bottomY - span * 0.32f + bandThickness)
         cubicTo(
-            x2, bottomY - span * 0.14f + bandThickness,
-            x1, topY - span * 0.08f + bandThickness,
-            x0, topY + span * 0.18f + bandThickness
+            reachPrimary * 0.78f + edgeX * 0.22f, startY + span * 0.72f,
+            reachSecondary, startY + span * 0.88f,
+            edgeX, endY
         )
         close()
     }
@@ -776,7 +786,8 @@ fun ExpressivePastelHeroHeader(
     modifier: Modifier = Modifier,
     badgeText: String? = null,
     backButtonTestTag: String = "",
-    onHelpClick: (() -> Unit)? = null
+    onHelpClick: (() -> Unit)? = null,
+    inScrollableList: Boolean = false
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val gradientColors = if (isDark) {
@@ -817,29 +828,43 @@ fun ExpressivePastelHeroHeader(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clipToBounds()
-            .background(Brush.verticalGradient(gradientColors))
-            .statusBarsPadding()
-    ) {
-        // Decorative top-right 12-lobe scallop drawn within matchParentSize so it never inflates Box height
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val flowerDim = 168.dp.toPx()
-            val tx = size.width - flowerDim + 36.dp.toPx()
-            val ty = (-32).dp.toPx()
-            drawContext.canvas.save()
-            drawContext.canvas.translate(tx, ty)
-            drawPath(
-                path = buildScallop12Path(Size(flowerDim, flowerDim)),
-                color = watermarkColor
+            .then(
+                if (inScrollableList) {
+                    Modifier
+                } else {
+                    Modifier
+                        .clipToBounds()
+                        .background(Brush.verticalGradient(gradientColors))
+                        .statusBarsPadding()
+                }
             )
-            drawContext.canvas.restore()
+    ) {
+        if (!inScrollableList) {
+            // Standalone topBar mode draws its own watermark; scrollable mode uses the seamless full-page canvas
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val flowerDim = 168.dp.toPx()
+                val tx = size.width - flowerDim + 36.dp.toPx()
+                val ty = (-32).dp.toPx()
+                drawContext.canvas.save()
+                drawContext.canvas.translate(tx, ty)
+                drawPath(
+                    path = buildScallop12Path(Size(flowerDim, flowerDim)),
+                    color = watermarkColor
+                )
+                drawContext.canvas.restore()
+            }
         }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(
+                    start = if (inScrollableList) 0.dp else 16.dp,
+                    end = if (inScrollableList) 0.dp else 16.dp,
+                    top = if (inScrollableList) 2.dp else 8.dp,
+                    bottom = 8.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Row 1: [Scallop Back Button + Scallop Sub-Screen Icon Badge] on left, [Status Pill + Scallop Help Button] on right
             Row(
@@ -988,6 +1013,7 @@ fun ExpressiveTopHeader(
     backTestTag: String = "",
     badgeText: String? = null,
     onHelpClick: (() -> Unit)? = null,
+    inScrollableList: Boolean = false,
     actions: (@Composable RowScope.() -> Unit)? = null
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
@@ -1010,8 +1036,15 @@ fun ExpressiveTopHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .then(
+                if (inScrollableList) {
+                    Modifier.padding(bottom = 8.dp)
+                } else {
+                    Modifier
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                }
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1046,15 +1079,15 @@ fun ExpressiveTopHeader(
                     val pillWave = if (isDark) companion.container.copy(alpha = 0.10f) else companion.container.copy(alpha = 0.55f)
                     val pillBloom = if (isDark) pastel.container.copy(alpha = 0.14f) else pastel.container.copy(alpha = 0.72f)
                     drawPath(
-                        path = buildWaveRibbonPath(size.width, size.height, startXRatio = 0.44f, crestRatio = 0.30f),
+                        path = buildWaveRibbonPath(size.width, size.height, startXRatio = 0.46f, crestRatio = 0.28f),
                         color = pillWave
                     )
                     drawPath(
                         path = buildPolarFlowerPath(
-                            cx = size.width - 26.dp.toPx(),
+                            cx = size.width - 23.dp.toPx(),
                             cy = size.height * 0.50f,
-                            baseRadius = 21.dp.toPx(),
-                            amplitude = 4.dp.toPx(),
+                            baseRadius = 14.5.dp.toPx(),
+                            amplitude = 2.6.dp.toPx(),
                             petals = 12,
                             phaseRad = 0.2f
                         ),

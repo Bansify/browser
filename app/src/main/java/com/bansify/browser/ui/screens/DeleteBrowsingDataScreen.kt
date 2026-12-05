@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,72 +90,77 @@ fun DeleteBrowsingDataScreen(
     CompositionLocalProvider(LocalExpressiveSurfacePastel provides BansifyPastelPalette.Rose) {
         Scaffold(
             containerColor = canvasBg,
-            topBar = {
-                ExpressivePastelHeroHeader(
-                    title = stringResource(R.string.delete_browsing_data),
-                    subtitle = stringResource(R.string.delete_data_cookies_summary),
-                    icon = Icons.Outlined.DeleteOutline,
-                    pastel = BansifyPastelPalette.Rose,
-                    onBack = onBack,
-                    badgeText = timeRangeLabel(timeRange)
-                )
-            },
-        bottomBar = {
-            Surface(
-                tonalElevation = 2.dp,
-                color = canvasBg,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.CenterEnd
+            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                Surface(
+                    tonalElevation = 2.dp,
+                    color = canvasBg,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Button(
-                        onClick = {
-                            onConfirmClear(
-                                timeRange,
-                                clearHistory,
-                                clearCookies,
-                                clearCache,
-                                clearSiteData,
-                                closeOpenTabs
-                            )
-                        },
-                        enabled = clearHistory || clearCookies || clearCache || clearSiteData || closeOpenTabs,
-                        shape = RoundedCornerShape(50),
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("confirm_delete_browsing_data")
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.CenterEnd
                     ) {
-                        Text(
-                            text = stringResource(R.string.delete_data_confirm_button),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Button(
+                            onClick = {
+                                onConfirmClear(
+                                    timeRange,
+                                    clearHistory,
+                                    clearCookies,
+                                    clearCache,
+                                    clearSiteData,
+                                    closeOpenTabs
+                                )
+                            },
+                            enabled = clearHistory || clearCookies || clearCache || clearSiteData || closeOpenTabs,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("confirm_delete_browsing_data")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.delete_data_confirm_button),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 }
             }
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(canvasBg)
-                .drawBehind {
-                    drawAmbientSettingsCanvas(
-                        isDark = isDark,
-                        primaryPastel = BansifyPastelPalette.Rose,
-                        includeTopGradientWash = false
-                    )
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(canvasBg)
+                    .drawBehind {
+                        drawAmbientSettingsCanvas(
+                            isDark = isDark,
+                            primaryPastel = BansifyPastelPalette.Rose,
+                            includeTopGradientWash = true
+                        )
+                    }
+                    .padding(innerPadding)
+                    .statusBarsPadding(),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                item(key = "delete_header") {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        ExpressivePastelHeroHeader(
+                            title = stringResource(R.string.delete_browsing_data),
+                            subtitle = stringResource(R.string.delete_data_cookies_summary),
+                            icon = Icons.Outlined.DeleteOutline,
+                            pastel = BansifyPastelPalette.Rose,
+                            onBack = onBack,
+                            badgeText = timeRangeLabel(timeRange),
+                            inScrollableList = true
+                        )
+                    }
                 }
-                .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
 
             // Basic / Advanced Expressive Pill Toggle
             item(key = "mode_selector") {

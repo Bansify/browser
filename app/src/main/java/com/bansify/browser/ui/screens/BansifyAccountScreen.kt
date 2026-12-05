@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -113,24 +115,7 @@ fun BansifyAccountScreen(
     CompositionLocalProvider(LocalExpressiveSurfacePastel provides BansifyPastelPalette.Blue) {
         Scaffold(
             containerColor = canvasBg,
-            topBar = {
-                ExpressivePastelHeroHeader(
-                    title = stringResource(
-                        if (accountState.isSignedIn) {
-                            R.string.account_sync_title
-                        } else {
-                            R.string.account_sign_in_title
-                        }
-                    ),
-                    subtitle = stringResource(R.string.account_sign_in_subtitle),
-                    icon = Icons.Outlined.Sync,
-                    pastel = BansifyPastelPalette.Blue,
-                    badgeText = if (accountState.isSignedIn) syncingBadge else notSyncingBadge,
-                    onBack = onBack,
-                    backButtonTestTag = "bansify_account_back",
-                    onHelpClick = onHelpClick
-                )
-            }
+            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
         ) { innerPadding ->
             LazyColumn(
                 modifier = Modifier
@@ -140,13 +125,34 @@ fun BansifyAccountScreen(
                         drawAmbientSettingsCanvas(
                             isDark = isDark,
                             primaryPastel = BansifyPastelPalette.Blue,
-                            includeTopGradientWash = false
+                            includeTopGradientWash = true
                         )
                     }
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
+                    .padding(innerPadding)
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                item(key = "account_header") {
+                    ExpressivePastelHeroHeader(
+                        title = stringResource(
+                            if (accountState.isSignedIn) {
+                                R.string.account_sync_title
+                            } else {
+                                R.string.account_sign_in_title
+                            }
+                        ),
+                        subtitle = stringResource(R.string.account_sign_in_subtitle),
+                        icon = Icons.Outlined.Sync,
+                        pastel = BansifyPastelPalette.Blue,
+                        badgeText = if (accountState.isSignedIn) syncingBadge else notSyncingBadge,
+                        onBack = onBack,
+                        backButtonTestTag = "bansify_account_back",
+                        onHelpClick = onHelpClick,
+                        inScrollableList = true
+                    )
+                }
             if (!accountState.isSignedIn) {
                 item(key = "sign_in_card") {
                     BansifySignInCard(onSignIn = onSignIn)
@@ -591,16 +597,7 @@ fun BansifyServicesScreen(
     CompositionLocalProvider(LocalExpressiveSurfacePastel provides BansifyPastelPalette.Cyan) {
         Scaffold(
             containerColor = canvasBg,
-            topBar = {
-                ExpressivePastelHeroHeader(
-                    title = stringResource(R.string.bansify_services_title),
-                    subtitle = "Cloud sync & search suggestions",
-                    icon = Icons.Outlined.CloudDone,
-                    pastel = BansifyPastelPalette.Cyan,
-                    onBack = onBack,
-                    onHelpClick = onHelpClick
-                )
-            }
+            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
         ) { innerPadding ->
             LazyColumn(
                 modifier = Modifier
@@ -610,13 +607,26 @@ fun BansifyServicesScreen(
                         drawAmbientSettingsCanvas(
                             isDark = isDark,
                             primaryPastel = BansifyPastelPalette.Cyan,
-                            includeTopGradientWash = false
+                            includeTopGradientWash = true
                         )
                     }
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
+                    .padding(innerPadding)
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                item(key = "services_header") {
+                    ExpressivePastelHeroHeader(
+                        title = stringResource(R.string.bansify_services_title),
+                        subtitle = "Cloud sync & search suggestions",
+                        icon = Icons.Outlined.CloudDone,
+                        pastel = BansifyPastelPalette.Cyan,
+                        onBack = onBack,
+                        onHelpClick = onHelpClick,
+                        inScrollableList = true
+                    )
+                }
             item {
                 ExpressiveSettingsSectionTitle(stringResource(R.string.services_cloud_search_section))
             }

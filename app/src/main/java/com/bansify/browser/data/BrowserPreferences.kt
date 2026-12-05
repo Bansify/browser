@@ -24,6 +24,9 @@ class BrowserPreferences(private val context: Context) {
         val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
         val EXPRESSIVE_PASTEL_CARDS = booleanPreferencesKey("expressive_pastel_cards")
         val COMPACT_DENSITY = booleanPreferencesKey("compact_density")
+        val DEVICE_FORM_FACTOR = stringPreferencesKey("device_form_factor")
+        val FOLLOW_DEVICE_DPI = booleanPreferencesKey("follow_device_dpi")
+        val CUSTOM_DPI = intPreferencesKey("custom_dpi")
         val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         val HOMEPAGE_ENABLED = booleanPreferencesKey("homepage_enabled")
         val USE_CUSTOM_HOMEPAGE = booleanPreferencesKey("use_custom_homepage")
@@ -82,6 +85,11 @@ class BrowserPreferences(private val context: Context) {
             ?: AccentPalette.INDIGO,
         expressivePastelCards = prefs[Keys.EXPRESSIVE_PASTEL_CARDS] ?: true,
         compactDensity = prefs[Keys.COMPACT_DENSITY] ?: false,
+        deviceFormFactor = prefs[Keys.DEVICE_FORM_FACTOR]
+            ?.let { runCatching { DeviceFormFactor.valueOf(it) }.getOrNull() }
+            ?: DeviceFormFactor.AUTO,
+        followDeviceDpi = prefs[Keys.FOLLOW_DEVICE_DPI] ?: true,
+        customDpi = prefs[Keys.CUSTOM_DPI] ?: 0,
         useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
         homepageEnabled = prefs[Keys.HOMEPAGE_ENABLED] ?: true,
         useCustomHomepage = prefs[Keys.USE_CUSTOM_HOMEPAGE] ?: false,
@@ -149,6 +157,9 @@ class BrowserPreferences(private val context: Context) {
             prefs[Keys.ACCENT_PALETTE] = updated.accentPalette.name
             prefs[Keys.EXPRESSIVE_PASTEL_CARDS] = updated.expressivePastelCards
             prefs[Keys.COMPACT_DENSITY] = updated.compactDensity
+            prefs[Keys.DEVICE_FORM_FACTOR] = updated.deviceFormFactor.name
+            prefs[Keys.FOLLOW_DEVICE_DPI] = updated.followDeviceDpi
+            prefs[Keys.CUSTOM_DPI] = updated.customDpi
             prefs[Keys.USE_DYNAMIC_COLOR] = updated.useDynamicColor
             prefs[Keys.HOMEPAGE_ENABLED] = updated.homepageEnabled
             prefs[Keys.USE_CUSTOM_HOMEPAGE] = updated.useCustomHomepage
