@@ -130,13 +130,20 @@ import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.ThemeMode
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.ToolbarShortcut
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
 import com.bansify.browser.ui.components.BansifyPastelPair
+import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.BansifyPillSwitch
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
 import com.bansify.browser.ui.components.ExpressivePastelIconBadge
 import com.bansify.browser.ui.components.ExpressiveTopHeader
+import com.bansify.browser.ui.components.LocalExpressiveSurfacePastel
 import com.bansify.browser.ui.components.bansifyPastelPair
+import com.bansify.browser.ui.components.buildScallop12Path
+import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalCompactDensity
 import com.bansify.browser.ui.theme.LocalExpressivePastelCards
@@ -344,65 +351,81 @@ fun SettingsSubScreenContent(
     val defaultWebViewLabel = stringResource(R.string.about_default_webview)
     val webViewEngineDisplay = webViewPkg?.let { "${it.packageName} (${it.versionName})" } ?: defaultWebViewLabel
 
-    Scaffold(
-        containerColor = pageCanvas,
-        topBar = {
-            if (subScreen == SettingsSubScreen.ABOUT) {
-                ExpressiveTopHeader(
-                    title = stringResource(R.string.about_bansify_title),
-                    badgeText = "v${BuildConfig.VERSION_NAME}",
-                    onBack = onBack,
-                    actions = {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .background(tokens.surfaceContainer())
-                                .clickable {
-                                    val summary = buildString {
-                                        appendLine("Bansify Browser ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                                        appendLine("Package: ${BuildConfig.APPLICATION_ID}")
-                                        appendLine("WebView: $webViewEngineDisplay")
-                                        appendLine("OS: Android ${Build.VERSION.RELEASE}; ${Build.MODEL}")
+    val activePastel = heroSpec?.pastel ?: BansifyPastelPalette.Peach
+
+    CompositionLocalProvider(LocalExpressiveSurfacePastel provides activePastel) {
+        Scaffold(
+            containerColor = pageCanvas,
+            topBar = {
+                if (subScreen == SettingsSubScreen.ABOUT) {
+                    val copyFill = if (isDarkTokens) tokens.DarkContainerHighest else tokens.CardBlue.copy(alpha = 0.78f)
+                    val copyStroke = if (isDarkTokens) tokens.CardBlue.copy(alpha = 0.28f) else tokens.OnCardBlue.copy(alpha = 0.14f)
+                    val copyTint = if (isDarkTokens) tokens.CardBlue else tokens.OnCardBlue
+                    ExpressiveTopHeader(
+                        title = stringResource(R.string.about_bansify_title),
+                        badgeText = "v${BuildConfig.VERSION_NAME}",
+                        onBack = onBack,
+                        actions = {
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clickable {
+                                        val summary = buildString {
+                                            appendLine("Bansify Browser ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                                            appendLine("Package: ${BuildConfig.APPLICATION_ID}")
+                                            appendLine("WebView: $webViewEngineDisplay")
+                                            appendLine("OS: Android ${Build.VERSION.RELEASE}; ${Build.MODEL}")
+                                        }
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("About Bansify", summary))
+                                        Toast.makeText(context, "Build info copied", Toast.LENGTH_SHORT).show()
                                     }
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    cm?.setPrimaryClip(ClipData.newPlainText("About Bansify", summary))
-                                    Toast.makeText(context, "Build info copied", Toast.LENGTH_SHORT).show()
+                                    .testTag("about_copy_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val flowerPath = buildScallop12Path(size)
+                                    drawPath(path = flowerPath, color = copyFill)
+                                    drawPath(path = flowerPath, color = copyStroke, style = Stroke(width = 1.2.dp.toPx()))
                                 }
-                                .testTag("about_copy_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ContentCopy,
-                                contentDescription = "Copy build info",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
+                                Icon(
+                                    imageVector = Icons.Outlined.ContentCopy,
+                                    contentDescription = "Copy build info",
+                                    tint = copyTint,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
-                    }
-                )
-            } else if (heroSpec != null) {
-                ExpressivePastelHeroHeader(
-                    title = heroSpec.title,
-                    subtitle = heroSpec.subtitle,
-                    icon = heroSpec.icon,
-                    pastel = heroSpec.pastel,
-                    badgeText = heroSpec.badgeText,
-                    onBack = onBack,
-                    onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) }
-                )
+                    )
+                } else if (heroSpec != null) {
+                    ExpressivePastelHeroHeader(
+                        title = heroSpec.title,
+                        subtitle = heroSpec.subtitle,
+                        icon = heroSpec.icon,
+                        pastel = heroSpec.pastel,
+                        badgeText = heroSpec.badgeText,
+                        onBack = onBack,
+                        onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) }
+                    )
+                }
             }
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(pageCanvas)
-                .padding(innerPadding)
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(pageCanvas)
+                    .drawBehind {
+                        drawAmbientSettingsCanvas(
+                            isDark = isDarkTokens,
+                            primaryPastel = activePastel,
+                            includeTopGradientWash = subScreen == SettingsSubScreen.ABOUT
+                        )
+                    }
+                    .padding(innerPadding)
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
             when (subScreen) {
                 SettingsSubScreen.SEARCH_ENGINE -> {
                     val engines = SearchEngine.entries
@@ -1932,6 +1955,7 @@ fun SettingsSubScreenContent(
 
             item { Spacer(modifier = Modifier.height(28.dp)) }
         }
+    }
     }
 }
 

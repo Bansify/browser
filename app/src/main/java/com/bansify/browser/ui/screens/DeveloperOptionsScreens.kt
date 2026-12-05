@@ -105,6 +105,7 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.UserAgentPreset
+import androidx.compose.ui.draw.drawBehind
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.BansifyPillSwitch
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
@@ -112,8 +113,10 @@ import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
 import com.bansify.browser.ui.components.ExpressivePastelIconBadge
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.bansifyPastelPair
+import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -288,6 +291,7 @@ private fun DeveloperOptionsMainScreen(
         )
     )
 
+    val isDarkDevMain = LocalIsDarkBrowserTheme.current
     Scaffold(
         containerColor = canvasBg,
         topBar = {
@@ -307,6 +311,13 @@ private fun DeveloperOptionsMainScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(canvasBg)
+                .drawBehind {
+                    drawAmbientSettingsCanvas(
+                        isDark = isDarkDevMain,
+                        primaryPastel = BansifyPastelPalette.Cyan,
+                        includeTopGradientWash = false
+                    )
+                }
                 .padding(innerPadding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -514,6 +525,7 @@ private fun DevRemoteDebuggingScreen(
     onHelpClick: () -> Unit,
     onSetRemoteDebuggingEnabled: (Boolean) -> Unit
 ) {
+    val isDarkRemoteDebug = LocalIsDarkBrowserTheme.current
     val canvasBg = expressiveCanvasColor()
     Scaffold(
         containerColor = canvasBg,
@@ -533,6 +545,13 @@ private fun DevRemoteDebuggingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(canvasBg)
+                .drawBehind {
+                    drawAmbientSettingsCanvas(
+                        isDark = isDarkRemoteDebug,
+                        primaryPastel = BansifyPastelPalette.Purple,
+                        includeTopGradientWash = false
+                    )
+                }
                 .padding(innerPadding)
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1400,6 +1419,7 @@ private fun DevUserAgentScreen(
         UserAgentPreset.CUSTOM to stringResource(R.string.dev_ua_preset_custom)
     )
 
+    val isDarkUa = LocalIsDarkBrowserTheme.current
     Scaffold(
         containerColor = canvasBg,
         topBar = {
@@ -1417,6 +1437,13 @@ private fun DevUserAgentScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(canvasBg)
+                .drawBehind {
+                    drawAmbientSettingsCanvas(
+                        isDark = isDarkUa,
+                        primaryPastel = BansifyPastelPalette.Cyan,
+                        includeTopGradientWash = false
+                    )
+                }
                 .padding(innerPadding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)

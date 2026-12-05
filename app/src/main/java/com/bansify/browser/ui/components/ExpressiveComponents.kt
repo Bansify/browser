@@ -2,6 +2,7 @@ package com.bansify.browser.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,16 +31,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -52,8 +57,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.LocalExpressivePastelCards
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 data class BansifyPastelPair(
     val container: Color,
@@ -79,6 +88,12 @@ object BansifyPastelPalette : List<BansifyPastelPair> by listOf(
     val Rose: BansifyPastelPair = get(5)
 }
 
+/**
+ * Ambient pastel theme provided by each Settings sub-screen so its grouped cards and
+ * scrolling canvas automatically inherit cohesive floral & fluid artwork colors.
+ */
+val LocalExpressiveSurfacePastel = compositionLocalOf { BansifyPastelPalette.Purple }
+
 fun bansifyPastelPair(index: Int): BansifyPastelPair {
     val safeIndex = abs(index) % BansifyPastelPalette.size
     return BansifyPastelPalette[safeIndex]
@@ -86,6 +101,12 @@ fun bansifyPastelPair(index: Int): BansifyPastelPair {
 
 fun bansifyPastelPairForKey(key: String): BansifyPastelPair {
     return bansifyPastelPair(key.hashCode())
+}
+
+fun companionPastelPair(primary: BansifyPastelPair): BansifyPastelPair {
+    val idx = BansifyPastelPalette.indexOfFirst { it.container == primary.container }
+    val nextIdx = if (idx >= 0) (idx + 2) % BansifyPastelPalette.size else 1
+    return BansifyPastelPalette[nextIdx]
 }
 
 /**
@@ -126,20 +147,519 @@ fun expressiveCardColor(): Color {
     }
 }
 
+/**
+ * Shared grouped card container used across BOTH Main Settings and ALL Settings Sub-Screens.
+ * Renders a unified, large, multi-card spanning fluid & floral composition across the entire
+ * card stack (spanning seamlessly across 2-3+ cards on both left and right sides) instead of
+ * isolated mini-stamps on every row.
+ */
 @Composable
 fun ExpressiveGroupedCard(
     index: Int,
     totalCount: Int,
     modifier: Modifier = Modifier,
     containerColor: Color = expressiveCardColor(),
+    pastel: BansifyPastelPair = LocalExpressiveSurfacePastel.current,
+    artSeed: Int = totalCount,
+    showSpanningArt: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val expressiveEnabled = LocalExpressivePastelCards.current
+    val cardShape = expressiveCardShape(index, totalCount)
+
     Surface(
-        shape = expressiveCardShape(index, totalCount),
+        shape = cardShape,
         color = containerColor,
-        modifier = modifier,
-        content = content
+        modifier = modifier.clip(cardShape)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (showSpanningArt && expressiveEnabled) {
+                        Modifier.drawBehind {
+                            drawSpanningGroupArtwork(
+                                rowIndex = index,
+                                totalRows = totalCount,
+                                primaryPastel = pastel,
+                                secondaryPastel = companionPastelPair(pastel),
+                                artSeed = artSeed,
+                                isDark = isDark
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            content()
+        }
+    }
+}
+
+/**
+ * Draws ONE large, balanced, sculptural floral & fluid composition in the virtual coordinate
+ * space of the ENTIRE card group (`0..width` x `0..groupHeight`), translated by `-rowOffsetY`
+ * for each row so shapes flow continuously out of one card and pick up seamlessly inside
+ * the next 2-3 cards across left, center-diagonal, and right regions.
+ */
+fun DrawScope.drawSpanningGroupArtwork(
+    rowIndex: Int,
+    totalRows: Int,
+    primaryPastel: BansifyPastelPair,
+    secondaryPastel: BansifyPastelPair,
+    artSeed: Int,
+    isDark: Boolean,
+    rowGapDp: Dp = 2.dp
+) {
+    val safeTotal = totalRows.coerceAtLeast(1)
+    val safeIndex = rowIndex.coerceIn(0, safeTotal - 1)
+    val gapPx = rowGapDp.toPx()
+    val rowPitch = size.height + gapPx
+    val groupHeight = safeTotal * size.height + (safeTotal - 1) * gapPx
+    val offsetY = safeIndex * rowPitch
+    val w = size.width
+    val flip = (abs(artSeed) % 2 == 1)
+
+    fun fx(ratio: Float): Float = if (flip) w * (1f - ratio) else w * ratio
+
+    // Refined, low-contrast translucent palette so large spanning art feels like silky etched glass
+    val primaryFill = if (isDark) {
+        primaryPastel.container.copy(alpha = 0.095f)
+    } else {
+        primaryPastel.container.copy(alpha = 0.68f)
+    }
+    val secondaryFill = if (isDark) {
+        secondaryPastel.container.copy(alpha = 0.072f)
+    } else {
+        secondaryPastel.container.copy(alpha = 0.52f)
+    }
+    val softWashStart = if (isDark) {
+        primaryPastel.container.copy(alpha = 0.045f)
+    } else {
+        primaryPastel.container.copy(alpha = 0.30f)
+    }
+    val softWashEnd = if (isDark) {
+        secondaryPastel.container.copy(alpha = 0.040f)
+    } else {
+        secondaryPastel.container.copy(alpha = 0.24f)
+    }
+    val primaryStroke = if (isDark) {
+        primaryPastel.container.copy(alpha = 0.16f)
+    } else {
+        primaryPastel.onContainer.copy(alpha = 0.085f)
+    }
+    val secondaryStroke = if (isDark) {
+        secondaryPastel.container.copy(alpha = 0.13f)
+    } else {
+        secondaryPastel.onContainer.copy(alpha = 0.075f)
+    }
+    val pistilFill = if (isDark) {
+        primaryPastel.container.copy(alpha = 0.14f)
+    } else {
+        primaryPastel.onContainer.copy(alpha = 0.07f)
+    }
+
+    drawContext.canvas.save()
+    drawContext.canvas.translate(0f, -offsetY)
+
+    // Subtle full-group diagonal ambient wash so the card stack feels unified
+    drawRect(
+        brush = Brush.linearGradient(
+            colors = listOf(softWashStart, Color.Transparent, softWashEnd),
+            start = Offset(fx(0f), 0f),
+            end = Offset(fx(1f), groupHeight)
+        ),
+        topLeft = Offset.Zero,
+        size = Size(w, groupHeight)
     )
+
+    val variant = abs(artSeed) % 3
+
+    when {
+        safeTotal == 1 -> {
+            // Standalone card: one graceful diagonal fluid wave + one soft corner bloom peek
+            val ribbon = buildSpanningFluidRibbon(
+                width = w,
+                topY = groupHeight * 0.18f,
+                bottomY = groupHeight * 1.05f,
+                flip = flip
+            )
+            drawPath(path = ribbon, color = secondaryFill)
+
+            val cx = fx(0.92f)
+            val cy = groupHeight * 0.62f
+            val bloom = buildPolarFlowerPath(
+                cx = cx,
+                cy = cy,
+                baseRadius = 46.dp.toPx(),
+                amplitude = 7.dp.toPx(),
+                petals = if (variant == 0) 12 else 8,
+                phaseRad = 0.2f
+            )
+            drawPath(path = bloom, color = primaryFill)
+            drawPath(path = bloom, color = primaryStroke, style = Stroke(width = 1.dp.toPx()))
+        }
+
+        safeTotal == 2 -> {
+            // 2-card group: ONE large sweeping fluid ribbon across the left/bottom of both cards
+            // + ONE large sculptural bloom straddling the exact seam between Card 0 and Card 1
+            val ribbon = buildSpanningFluidRibbon(
+                width = w,
+                topY = groupHeight * 0.06f,
+                bottomY = groupHeight * 0.96f,
+                flip = !flip
+            )
+            drawPath(path = ribbon, color = secondaryFill)
+
+            val bloomCx = fx(0.88f)
+            val bloomCy = groupHeight * 0.50f
+            val bloom = buildPolarFlowerPath(
+                cx = bloomCx,
+                cy = bloomCy,
+                baseRadius = 70.dp.toPx(),
+                amplitude = 11.dp.toPx(),
+                petals = if (variant == 1) 8 else 12,
+                phaseRad = 0.15f
+            )
+            drawPath(path = bloom, color = primaryFill)
+            drawPath(path = bloom, color = primaryStroke, style = Stroke(width = 1.1.dp.toPx()))
+            drawCircle(color = pistilFill, radius = 15.dp.toPx(), center = Offset(bloomCx, bloomCy))
+
+            // Counter-balance soft organic blob peeking from opposite bottom edge
+            val counterBlob = buildOrganicFluidBlobPath(
+                cx = fx(0.08f),
+                cy = groupHeight * 0.94f,
+                baseRadius = 48.dp.toPx(),
+                wobble1 = 9.dp.toPx(),
+                wobble2 = 5.dp.toPx(),
+                phaseRad = 0.6f
+            )
+            drawPath(path = counterBlob, color = secondaryFill)
+        }
+
+        safeTotal <= 4 -> {
+            // 3-4 card group: Left-upper organic sculpture spanning Cards 0-1, sweeping center S-ribbon,
+            // and Right-lower giant flower spanning Cards 2-3 (mirrored on odd sections)
+            val topCx = fx(0.10f)
+            val topCy = groupHeight * 0.24f
+            val topShape = if (variant == 2) {
+                buildPolarFlowerPath(
+                    cx = topCx,
+                    cy = topCy,
+                    baseRadius = 72.dp.toPx(),
+                    amplitude = 18.dp.toPx(),
+                    petals = 4,
+                    phaseRad = (PI / 4.0).toFloat()
+                )
+            } else {
+                buildOrganicFluidBlobPath(
+                    cx = topCx,
+                    cy = topCy,
+                    baseRadius = 76.dp.toPx(),
+                    wobble1 = 15.dp.toPx(),
+                    wobble2 = 9.dp.toPx(),
+                    phaseRad = 0.45f
+                )
+            }
+            drawPath(path = topShape, color = secondaryFill)
+            drawPath(path = topShape, color = secondaryStroke, style = Stroke(width = 1.dp.toPx()))
+
+            // Wide diagonal fluid wave gliding gently across the middle cards
+            val midRibbon = buildSpanningFluidRibbon(
+                width = w,
+                topY = groupHeight * 0.30f,
+                bottomY = groupHeight * 0.78f,
+                flip = flip
+            )
+            drawPath(path = midRibbon, color = secondaryFill.copy(alpha = secondaryFill.alpha * 0.75f))
+
+            // Large bottom-opposite bloom straddling the lower 2 cards
+            val botCx = fx(0.89f)
+            val botCy = groupHeight * 0.76f
+            val botBloom = buildPolarFlowerPath(
+                cx = botCx,
+                cy = botCy,
+                baseRadius = 82.dp.toPx(),
+                amplitude = 13.dp.toPx(),
+                petals = if (variant == 1) 8 else 12,
+                phaseRad = 0.25f
+            )
+            drawPath(path = botBloom, color = primaryFill)
+            drawPath(path = botBloom, color = primaryStroke, style = Stroke(width = 1.1.dp.toPx()))
+            drawCircle(
+                color = pistilFill,
+                radius = 18.dp.toPx(),
+                center = Offset(botCx, botCy),
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+        }
+
+        else -> {
+            // 5-8 card group: Spacious editorial rhythm — Top-Right giant bloom (Cards 0-1),
+            // Mid-Left giant organic fluid + clover (Cards 2-4), Bottom-Right sweeping lotus + wave (last 2-3 cards)
+            val topCx = fx(0.90f)
+            val topCy = groupHeight * 0.15f
+            val topBloom = buildPolarFlowerPath(
+                cx = topCx,
+                cy = topCy,
+                baseRadius = 82.dp.toPx(),
+                amplitude = 12.dp.toPx(),
+                petals = 12,
+                phaseRad = 0.1f
+            )
+            drawPath(path = topBloom, color = primaryFill)
+            drawPath(path = topBloom, color = primaryStroke, style = Stroke(width = 1.1.dp.toPx()))
+            drawCircle(color = pistilFill, radius = 16.dp.toPx(), center = Offset(topCx, topCy))
+
+            // Wide sweeping fluid ribbon across Cards 1-3
+            val upperWave = buildSpanningFluidRibbon(
+                width = w,
+                topY = groupHeight * 0.22f,
+                bottomY = groupHeight * 0.56f,
+                flip = !flip
+            )
+            drawPath(path = upperWave, color = secondaryFill.copy(alpha = secondaryFill.alpha * 0.72f))
+
+            // Opposite mid-side giant 4-leaf clover / fluid sculpture spanning Cards 2-4
+            val midCx = fx(0.07f)
+            val midCy = groupHeight * 0.48f
+            val midClover = buildPolarFlowerPath(
+                cx = midCx,
+                cy = midCy,
+                baseRadius = 78.dp.toPx(),
+                amplitude = 20.dp.toPx(),
+                petals = 4,
+                phaseRad = (PI / 4.0).toFloat()
+            )
+            drawPath(path = midClover, color = secondaryFill)
+            drawPath(path = midClover, color = secondaryStroke, style = Stroke(width = 1.1.dp.toPx()))
+
+            // Lower sweeping lotus bloom spanning the final 2-3 cards on the opposite side
+            val lowCx = fx(0.87f)
+            val lowCy = groupHeight * 0.80f
+            val lowLotus = buildPolarFlowerPath(
+                cx = lowCx,
+                cy = lowCy,
+                baseRadius = 88.dp.toPx(),
+                amplitude = 18.dp.toPx(),
+                petals = 8,
+                phaseRad = (PI / 8.0).toFloat()
+            )
+            drawPath(path = lowLotus, color = primaryFill)
+            drawPath(path = lowLotus, color = primaryStroke, style = Stroke(width = 1.1.dp.toPx()))
+            drawCircle(color = pistilFill, radius = 17.dp.toPx(), center = Offset(lowCx, lowCy))
+
+            // Soft bottom-left organic counter-curve anchoring the last card
+            val footBlob = buildOrganicFluidBlobPath(
+                cx = fx(0.16f),
+                cy = groupHeight * 0.97f,
+                baseRadius = 60.dp.toPx(),
+                wobble1 = 11.dp.toPx(),
+                wobble2 = 7.dp.toPx(),
+                phaseRad = 1.1f
+            )
+            drawPath(path = footBlob, color = secondaryFill)
+        }
+    }
+
+    drawContext.canvas.restore()
+}
+
+/**
+ * Draws the shared ambient pastel canvas atmosphere (top gradient wash + large calm floral &
+ * fluid canvas watermarks on both left and right sides) used by BOTH Main Settings and ALL
+ * Settings Sub-Screens for a 100% cohesive look in Light and Dark themes.
+ */
+fun DrawScope.drawAmbientSettingsCanvas(
+    isDark: Boolean,
+    primaryPastel: BansifyPastelPair = BansifyPastelPalette.Purple,
+    includeTopGradientWash: Boolean = true
+) {
+    val companion = companionPastelPair(primaryPastel)
+
+    if (includeTopGradientWash) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = if (isDark) {
+                    listOf(
+                        BansifyTokens.DarkContainerHigh.copy(alpha = 0.88f),
+                        BansifyTokens.DarkSurfaceContainerLow.copy(alpha = 0.45f),
+                        Color.Transparent
+                    )
+                } else {
+                    listOf(
+                        primaryPastel.container.copy(alpha = 0.48f),
+                        companion.container.copy(alpha = 0.16f),
+                        Color.Transparent
+                    )
+                },
+                startY = 0f,
+                endY = 210.dp.toPx()
+            )
+        )
+    }
+
+    val topBlossomColor = if (isDark) {
+        primaryPastel.container.copy(alpha = 0.06f)
+    } else {
+        primaryPastel.container.copy(alpha = 0.45f)
+    }
+    val midFluidColor = if (isDark) {
+        companion.container.copy(alpha = 0.05f)
+    } else {
+        companion.container.copy(alpha = 0.36f)
+    }
+    val bottomBlossomColor = if (isDark) {
+        primaryPastel.container.copy(alpha = 0.05f)
+    } else {
+        primaryPastel.container.copy(alpha = 0.36f)
+    }
+
+    if (includeTopGradientWash) {
+        drawPath(
+            path = buildPolarFlowerPath(
+                cx = size.width * 0.93f,
+                cy = 70.dp.toPx(),
+                baseRadius = 92.dp.toPx(),
+                amplitude = 14.dp.toPx(),
+                petals = 12,
+                phaseRad = 0.15f
+            ),
+            color = topBlossomColor
+        )
+    }
+
+    // Large calm mid-left organic fluid bloom
+    drawPath(
+        path = buildOrganicFluidBlobPath(
+            cx = size.width * 0.04f,
+            cy = size.height * 0.44f,
+            baseRadius = 116.dp.toPx(),
+            wobble1 = 20.dp.toPx(),
+            wobble2 = 12.dp.toPx(),
+            phaseRad = 0.6f
+        ),
+        color = midFluidColor
+    )
+
+    // Large calm bottom-right 8-petal lotus
+    drawPath(
+        path = buildPolarFlowerPath(
+            cx = size.width * 0.90f,
+            cy = size.height * 0.84f,
+            baseRadius = 98.dp.toPx(),
+            amplitude = 19.dp.toPx(),
+            petals = 8,
+            phaseRad = 0.35f
+        ),
+        color = bottomBlossomColor
+    )
+}
+
+fun buildPolarFlowerPath(
+    cx: Float,
+    cy: Float,
+    baseRadius: Float,
+    amplitude: Float,
+    petals: Int,
+    phaseRad: Float
+): Path {
+    val path = Path()
+    val steps = 144
+    for (i in 0 until steps) {
+        val theta = (i.toDouble() / steps) * 2.0 * PI
+        val r = baseRadius + amplitude * cos(petals * theta + phaseRad).toFloat()
+        val x = cx + r * cos(theta).toFloat()
+        val y = cy + r * sin(theta).toFloat()
+        if (i == 0) {
+            path.moveTo(x, y)
+        } else {
+            path.lineTo(x, y)
+        }
+    }
+    path.close()
+    return path
+}
+
+fun buildOrganicFluidBlobPath(
+    cx: Float,
+    cy: Float,
+    baseRadius: Float,
+    wobble1: Float,
+    wobble2: Float,
+    phaseRad: Float
+): Path {
+    val path = Path()
+    val steps = 120
+    for (i in 0 until steps) {
+        val theta = (i.toDouble() / steps) * 2.0 * PI
+        val r = baseRadius +
+            wobble1 * sin(3.0 * theta + phaseRad).toFloat() +
+            wobble2 * cos(5.0 * theta - phaseRad).toFloat()
+        val x = cx + r * cos(theta).toFloat()
+        val y = cy + r * sin(theta).toFloat()
+        if (i == 0) {
+            path.moveTo(x, y)
+        } else {
+            path.lineTo(x, y)
+        }
+    }
+    path.close()
+    return path
+}
+
+fun buildWaveRibbonPath(
+    width: Float,
+    height: Float,
+    startXRatio: Float,
+    crestRatio: Float
+): Path {
+    val startX = width * startXRatio
+    return Path().apply {
+        moveTo(startX, height)
+        cubicTo(
+            startX + (width - startX) * 0.28f,
+            height * (1f - crestRatio),
+            startX + (width - startX) * 0.65f,
+            height * (1f - crestRatio * 0.25f),
+            width,
+            height * 0.18f
+        )
+        lineTo(width, height)
+        close()
+    }
+}
+
+private fun buildSpanningFluidRibbon(
+    width: Float,
+    topY: Float,
+    bottomY: Float,
+    flip: Boolean
+): Path {
+    val span = (bottomY - topY).coerceAtLeast(1f)
+    val bandThickness = span * 0.34f
+    val x0 = if (flip) width * 1.06f else -width * 0.06f
+    val x1 = if (flip) width * 0.72f else width * 0.28f
+    val x2 = if (flip) width * 0.34f else width * 0.66f
+    val x3 = if (flip) -width * 0.06f else width * 1.06f
+
+    return Path().apply {
+        moveTo(x0, topY + span * 0.18f)
+        cubicTo(
+            x1, topY - span * 0.08f,
+            x2, bottomY - span * 0.14f,
+            x3, bottomY - span * 0.32f
+        )
+        lineTo(x3, bottomY - span * 0.32f + bandThickness)
+        cubicTo(
+            x2, bottomY - span * 0.14f + bandThickness,
+            x1, topY - span * 0.08f + bandThickness,
+            x0, topY + span * 0.18f + bandThickness
+        )
+        close()
+    }
 }
 
 /**
@@ -171,7 +691,7 @@ fun ExpressivePastelIconBadge(
 }
 
 /**
- * Custom pill switch matching the Bansify HTML toggle track (`w-12 h-7` / `48.dp x 28.dp` rounded-full).
+ * Custom pill switch matching the Bansify HTML toggle track (`46.dp x 26.dp` rounded-full).
  */
 @Composable
 fun BansifyPillSwitch(
@@ -242,9 +762,9 @@ fun buildScallop12Path(size: Size): Path {
 }
 
 /**
- * Expressive Orion Sub-Page Header matching both Light and Dark themes with a compact layout:
- * - Row 1: Scallop Back button + Scallop Sub-Screen Icon Badge on the left; Status Pill (+ optional Scallop Help button) on the right.
- * - Row 2: Title + Subtitle shifted directly below Row 1 (no separate middle row for the icon).
+ * Expressive Orion Sub-Page Header matching Main Settings in both Light and Dark themes:
+ * - Row 1: Scallop Back button + Scallop Sub-Screen Icon Badge on the left; Status Pill + Scallop Help button on the right (all with matching crisp petal strokes).
+ * - Row 2: Title + Subtitle directly below Row 1 with compact vertical spacing.
  */
 @Composable
 fun ExpressivePastelHeroHeader(
@@ -267,7 +787,7 @@ fun ExpressivePastelHeroHeader(
         )
     } else {
         listOf(
-            pastel.container.copy(alpha = 0.62f),
+            pastel.container.copy(alpha = 0.60f),
             pastel.container.copy(alpha = 0.22f),
             BansifyTokens.LightBackground
         )
@@ -276,13 +796,13 @@ fun ExpressivePastelHeroHeader(
     val watermarkColor = if (isDark) {
         pastel.container.copy(alpha = 0.11f)
     } else {
-        pastel.container.copy(alpha = 0.60f)
+        pastel.container.copy(alpha = 0.58f)
     }
 
     val topPillBg = if (isDark) {
         BansifyTokens.DarkContainerHighest
     } else {
-        Color.White.copy(alpha = 0.85f)
+        Color.White.copy(alpha = 0.86f)
     }
 
     val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
@@ -290,8 +810,9 @@ fun ExpressivePastelHeroHeader(
     val badgeTextColor = if (isDark) pastel.container else pastel.onContainer
     val scallopBadgeFill = if (isDark) BansifyTokens.DarkContainerHighest else pastel.container
     val scallopIconTint = if (isDark) pastel.container else pastel.onContainer
-    val backScallopFill = if (isDark) BansifyTokens.DarkContainerHighest else Color.White.copy(alpha = 0.88f)
+    val backScallopFill = if (isDark) BansifyTokens.DarkContainerHighest else Color.White.copy(alpha = 0.90f)
     val backScallopTint = if (isDark) pastel.container else pastel.onContainer
+    val petalStrokeColor = if (isDark) pastel.container.copy(alpha = 0.26f) else pastel.onContainer.copy(alpha = 0.14f)
 
     Box(
         modifier = modifier
@@ -339,9 +860,12 @@ fun ExpressivePastelHeroHeader(
                         contentAlignment = Alignment.Center
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
+                            val flowerPath = buildScallop12Path(size)
+                            drawPath(path = flowerPath, color = backScallopFill)
                             drawPath(
-                                path = buildScallop12Path(size),
-                                color = backScallopFill
+                                path = flowerPath,
+                                color = petalStrokeColor,
+                                style = Stroke(width = 1.2.dp.toPx())
                             )
                         }
                         Icon(
@@ -352,15 +876,18 @@ fun ExpressivePastelHeroHeader(
                         )
                     }
 
-                    // Sub-screen Icon Badge shifted into the same top row right next to Back button
+                    // Sub-screen Icon Badge on the same top row right next to Back button
                     Box(
                         modifier = Modifier.size(46.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
+                            val flowerPath = buildScallop12Path(size)
+                            drawPath(path = flowerPath, color = scallopBadgeFill)
                             drawPath(
-                                path = buildScallop12Path(size),
-                                color = scallopBadgeFill
+                                path = flowerPath,
+                                color = petalStrokeColor,
+                                style = Stroke(width = 1.2.dp.toPx())
                             )
                         }
                         Icon(
@@ -381,6 +908,7 @@ fun ExpressivePastelHeroHeader(
                             modifier = Modifier
                                 .clip(BansifyTokens.FullShape)
                                 .background(topPillBg)
+                                .border(1.dp, petalStrokeColor, BansifyTokens.FullShape)
                                 .padding(horizontal = 12.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -399,34 +927,37 @@ fun ExpressivePastelHeroHeader(
                     if (onHelpClick != null) {
                         Box(
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(44.dp)
                                 .clickable(onClick = onHelpClick),
                             contentAlignment = Alignment.Center
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
+                                val flowerPath = buildScallop12Path(size)
+                                drawPath(path = flowerPath, color = backScallopFill)
                                 drawPath(
-                                    path = buildScallop12Path(size),
-                                    color = backScallopFill
+                                    path = flowerPath,
+                                    color = petalStrokeColor,
+                                    style = Stroke(width = 1.2.dp.toPx())
                                 )
                             }
                             Icon(
                                 imageVector = Icons.Outlined.HelpOutline,
                                 contentDescription = stringResource(R.string.cd_help_and_about),
-                                tint = onSurface,
-                                modifier = Modifier.size(19.dp)
+                                tint = backScallopTint,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                 }
             }
 
-            // Row 2: Title + Subtitle shifted right up underneath Row 1
+            // Row 2: Title + Subtitle directly underneath Row 1
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
                     color = onSurface,
-                    fontSize = 28.sp,
-                    lineHeight = 34.sp,
+                    fontSize = 27.sp,
+                    lineHeight = 33.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = (-0.35).sp
                 )
@@ -445,9 +976,9 @@ fun ExpressivePastelHeroHeader(
 
 /**
  * Standard Bansify Pill Top Header matching SettingsHomeScreen:
- * - Left: 52.dp circular container back button
- * - Middle: 52.dp full-rounded pill container with title + optional baseline-aligned badgeText
- * - Right: custom actions OR 52.dp circular Help & feedback button (Icons.Outlined.HelpOutline)
+ * - Left: 52.dp 12-petal flower Back button
+ * - Middle: 52.dp full-rounded pill container with title + optional baseline-aligned badgeText + subtle fluid/flower art
+ * - Right: custom actions OR 52.dp 12-petal flower Help & feedback button
  */
 @Composable
 fun ExpressiveTopHeader(
@@ -460,9 +991,21 @@ fun ExpressiveTopHeader(
     actions: (@Composable RowScope.() -> Unit)? = null
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
+    val pastel = LocalExpressiveSurfacePastel.current
+    val companion = companionPastelPair(pastel)
     val container = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
     val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
     val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+
+    val flowerBackFill = if (isDark) BansifyTokens.DarkContainerHighest else pastel.container.copy(alpha = 0.78f)
+    val flowerBackStroke = if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.14f)
+    val flowerBackTint = if (isDark) pastel.container else pastel.onContainer
+
+    val flowerHelpFill = if (isDark) BansifyTokens.DarkContainerHighest else companion.container.copy(alpha = 0.78f)
+    val flowerHelpStroke = if (isDark) companion.container.copy(alpha = 0.28f) else companion.onContainer.copy(alpha = 0.14f)
+    val flowerHelpTint = if (isDark) companion.container else companion.onContainer
+
+    val pillBorder = if (isDark) pastel.container.copy(alpha = 0.18f) else pastel.onContainer.copy(alpha = 0.10f)
 
     Row(
         modifier = modifier
@@ -475,16 +1018,19 @@ fun ExpressiveTopHeader(
         Box(
             modifier = Modifier
                 .size(52.dp)
-                .clip(CircleShape)
-                .background(container)
                 .clickable(onClick = onBack)
                 .then(if (backTestTag.isNotEmpty()) Modifier.testTag(backTestTag) else Modifier),
             contentAlignment = Alignment.Center
         ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val flowerPath = buildScallop12Path(size)
+                drawPath(path = flowerPath, color = flowerBackFill)
+                drawPath(path = flowerPath, color = flowerBackStroke, style = Stroke(width = 1.2.dp.toPx()))
+            }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = stringResource(R.string.cd_back),
-                tint = onSurface,
+                tint = flowerBackTint,
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -495,6 +1041,26 @@ fun ExpressiveTopHeader(
                 .height(52.dp)
                 .clip(BansifyTokens.FullShape)
                 .background(container)
+                .border(1.dp, pillBorder, BansifyTokens.FullShape)
+                .drawBehind {
+                    val pillWave = if (isDark) companion.container.copy(alpha = 0.10f) else companion.container.copy(alpha = 0.55f)
+                    val pillBloom = if (isDark) pastel.container.copy(alpha = 0.14f) else pastel.container.copy(alpha = 0.72f)
+                    drawPath(
+                        path = buildWaveRibbonPath(size.width, size.height, startXRatio = 0.44f, crestRatio = 0.30f),
+                        color = pillWave
+                    )
+                    drawPath(
+                        path = buildPolarFlowerPath(
+                            cx = size.width - 26.dp.toPx(),
+                            cy = size.height * 0.50f,
+                            baseRadius = 21.dp.toPx(),
+                            amplitude = 4.dp.toPx(),
+                            petals = 12,
+                            phaseRad = 0.2f
+                        ),
+                        color = pillBloom
+                    )
+                }
                 .padding(horizontal = 20.dp),
             contentAlignment = Alignment.CenterStart
         ) {
@@ -536,15 +1102,18 @@ fun ExpressiveTopHeader(
             Box(
                 modifier = Modifier
                     .size(52.dp)
-                    .clip(CircleShape)
-                    .background(container)
                     .clickable(onClick = onHelpClick),
                 contentAlignment = Alignment.Center
             ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val flowerPath = buildScallop12Path(size)
+                    drawPath(path = flowerPath, color = flowerHelpFill)
+                    drawPath(path = flowerPath, color = flowerHelpStroke, style = Stroke(width = 1.2.dp.toPx()))
+                }
                 Icon(
                     imageVector = Icons.Outlined.HelpOutline,
                     contentDescription = stringResource(R.string.cd_help_and_about),
-                    tint = onSurface,
+                    tint = flowerHelpTint,
                     modifier = Modifier.size(22.dp)
                 )
             }

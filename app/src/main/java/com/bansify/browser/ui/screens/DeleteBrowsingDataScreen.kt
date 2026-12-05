@@ -46,11 +46,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.TimeRange
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawBehind
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
+import com.bansify.browser.ui.components.LocalExpressiveSurfacePastel
+import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,6 +74,7 @@ fun DeleteBrowsingDataScreen(
 ) {
     BackHandler { onBack() }
 
+    val isDark = LocalIsDarkBrowserTheme.current
     val canvasBg = expressiveCanvasColor()
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Basic, 1 = Advanced
     var timeRange by remember { mutableStateOf(TimeRange.LAST_24_HOURS) }
@@ -80,18 +86,19 @@ fun DeleteBrowsingDataScreen(
     var clearSiteData by remember { mutableStateOf(false) }
     var closeOpenTabs by remember { mutableStateOf(false) }
 
-    Scaffold(
-        containerColor = canvasBg,
-        topBar = {
-            ExpressivePastelHeroHeader(
-                title = stringResource(R.string.delete_browsing_data),
-                subtitle = stringResource(R.string.delete_data_cookies_summary),
-                icon = Icons.Outlined.DeleteOutline,
-                pastel = BansifyPastelPalette[5],
-                onBack = onBack,
-                badgeText = timeRangeLabel(timeRange)
-            )
-        },
+    CompositionLocalProvider(LocalExpressiveSurfacePastel provides BansifyPastelPalette.Rose) {
+        Scaffold(
+            containerColor = canvasBg,
+            topBar = {
+                ExpressivePastelHeroHeader(
+                    title = stringResource(R.string.delete_browsing_data),
+                    subtitle = stringResource(R.string.delete_data_cookies_summary),
+                    icon = Icons.Outlined.DeleteOutline,
+                    pastel = BansifyPastelPalette.Rose,
+                    onBack = onBack,
+                    badgeText = timeRangeLabel(timeRange)
+                )
+            },
         bottomBar = {
             Surface(
                 tonalElevation = 2.dp,
@@ -137,6 +144,13 @@ fun DeleteBrowsingDataScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(canvasBg)
+                .drawBehind {
+                    drawAmbientSettingsCanvas(
+                        isDark = isDark,
+                        primaryPastel = BansifyPastelPalette.Rose,
+                        includeTopGradientWash = false
+                    )
+                }
                 .padding(innerPadding),
             contentPadding = PaddingValues(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -321,6 +335,7 @@ fun DeleteBrowsingDataScreen(
                 }
             }
         }
+    }
     }
 }
 

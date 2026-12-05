@@ -769,13 +769,19 @@ fun SettingsScreen(
 
 @Composable
 fun ExpressiveSettingsSectionTitle(title: String) {
+    val isDark = com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme.current
+    val accent = if (isDark) {
+        com.bansify.browser.ui.screens.settings.BansifyTokens.DarkPrimary
+    } else {
+        com.bansify.browser.ui.screens.settings.BansifyTokens.LightPrimary
+    }
     Text(
-        text = title,
-        color = MaterialTheme.colorScheme.primary,
-        fontSize = 14.sp,
+        text = title.uppercase(),
+        color = accent,
+        fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.1.sp,
-        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(start = 2.dp, top = 12.dp, bottom = 8.dp)
     )
 }
 
