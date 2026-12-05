@@ -1,16 +1,45 @@
-# Bansify Browser
+<p align="center">
+  <img src="docs/assets/hero.png" alt="Bansify Browser" width="100%">
+</p>
 
-A fast, privacy-respecting web browser for Android phones, tablets and TVs, built with
-Kotlin and Jetpack Compose. Chrome-style toolbar and omnibox, tab switcher, reading mode,
-bookmarks, history, downloads and a local settings surface — with no account required to
-browse.
+<p align="center">
+  <b>A privacy-first Android browser with ad blocking, real tab previews and encrypted sync.</b><br>
+  No trackers. No analytics. No account needed to browse.
+</p>
 
-<p align="left">
+<p align="center">
+  <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-4B46C8">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%2024%2B-3DDC84">
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.4-7F52FF">
   <img alt="Compose" src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4">
-  <img alt="Package" src="https://img.shields.io/badge/package-com.bansify.browser-0494F4">
+  <img alt="Release" src="https://img.shields.io/github/v/release/Bansify/browser?color=4B46C8">
 </p>
+
+<h3 align="center">Download for Android</h3>
+
+<p align="center">
+  <a href="https://github.com/Bansify/browser/releases/latest">
+    <img src="https://img.shields.io/badge/GitHub-Download-1F2226?style=for-the-badge&logo=github&logoColor=white" height="42">
+  </a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=https://github.com/Bansify/browser">
+    <img src="https://img.shields.io/badge/Obtainium-Add%20app-4B46C8?style=for-the-badge&logo=android&logoColor=white" height="42">
+  </a>
+  <a href="https://browser.bansify.com">
+    <img src="https://img.shields.io/badge/Website-browser.bansify.com-0C5166?style=for-the-badge&logo=googlechrome&logoColor=white" height="42">
+  </a>
+</p>
+
+<p align="center">
+  <sub>IzzyOnDroid and Zapstore listings are being prepared. Every source ships the same
+  signing key, so switching between them never needs an uninstall.</sub>
+</p>
+
+## About
+
+Bansify Browser is a Kotlin and Jetpack Compose browser for Android phones, tablets and TVs.
+It blocks ads and trackers from a host list, keeps a real preview of every open tab, and syncs
+bookmarks, open tabs and encrypted passwords through a Bansify account — while never syncing
+browsing history.
 
 ## Features
 
