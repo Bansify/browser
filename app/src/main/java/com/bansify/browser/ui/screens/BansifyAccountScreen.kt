@@ -68,7 +68,9 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.SecureGreen
 import com.bansify.browser.ui.theme.SecureGreenDark
 
-import com.bansify.browser.ui.components.ExpressiveTopHeader
+import com.bansify.browser.ui.components.BansifyPastelPalette
+import com.bansify.browser.ui.components.BansifyPillSwitch
+import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
 
 private val BansifyAvatarColors = listOf(
     0xFF1A73E8L,
@@ -106,7 +108,7 @@ fun BansifyAccountScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            ExpressiveTopHeader(
+            ExpressivePastelHeroHeader(
                 title = stringResource(
                     if (accountState.isSignedIn) {
                         R.string.account_sync_title
@@ -114,8 +116,12 @@ fun BansifyAccountScreen(
                         R.string.account_sign_in_title
                     }
                 ),
+                subtitle = stringResource(R.string.account_sign_in_subtitle),
+                icon = Icons.Outlined.Sync,
+                pastel = BansifyPastelPalette.Blue,
+                badgeText = if (accountState.isSignedIn) syncingBadge else notSyncingBadge,
                 onBack = onBack,
-                backTestTag = "bansify_account_back",
+                backButtonTestTag = "bansify_account_back",
                 onHelpClick = onHelpClick
             )
         }
@@ -547,7 +553,7 @@ private fun SyncSwitchRow(
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Switch(
+            BansifyPillSwitch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 enabled = enabled
@@ -570,8 +576,11 @@ fun BansifyServicesScreen(
     Scaffold(
         containerColor = canvasBg,
         topBar = {
-            ExpressiveTopHeader(
+            ExpressivePastelHeroHeader(
                 title = stringResource(R.string.bansify_services_title),
+                subtitle = "Cloud sync & search suggestions",
+                icon = Icons.Outlined.CloudDone,
+                pastel = BansifyPastelPalette.Cyan,
                 onBack = onBack,
                 onHelpClick = onHelpClick
             )
@@ -653,7 +662,7 @@ private fun BansifyServiceSwitchCard(
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            BansifyPillSwitch(checked = checked, onCheckedChange = onCheckedChange)
         }
     }
 }

@@ -769,14 +769,12 @@ fun SettingsScreen(
 
 @Composable
 fun ExpressiveSettingsSectionTitle(title: String) {
-    val isDark = com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme.current
-    val accent = if (isDark) com.bansify.browser.ui.screens.settings.BansifyTokens.DarkPrimary else com.bansify.browser.ui.screens.settings.BansifyTokens.LightPrimary
     Text(
-        text = title.uppercase(),
-        color = accent,
-        fontSize = 12.sp,
+        text = title,
+        color = MaterialTheme.colorScheme.primary,
+        fontSize = 14.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.sp,
+        letterSpacing = 0.1.sp,
         modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)
     )
 }
@@ -793,8 +791,20 @@ fun ExpressiveSettingsCardRow(
     onClick: () -> Unit
 ) {
     val isDark = com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme.current
+    val compact = com.bansify.browser.ui.theme.LocalCompactDensity.current
+    val expressivePastel = com.bansify.browser.ui.theme.LocalExpressivePastelCards.current
     val onSurface = if (isDark) com.bansify.browser.ui.screens.settings.BansifyTokens.DarkOnSurface else com.bansify.browser.ui.screens.settings.BansifyTokens.LightOnSurface
     val onVariant = if (isDark) com.bansify.browser.ui.screens.settings.BansifyTokens.DarkOnSurfaceVariant else com.bansify.browser.ui.screens.settings.BansifyTokens.LightOnSurfaceVariant
+    val badgeBg = if (expressivePastel) {
+        pastel.container
+    } else {
+        if (isDark) com.bansify.browser.ui.screens.settings.BansifyTokens.DarkContainerHighest else com.bansify.browser.ui.screens.settings.BansifyTokens.LightContainerHighest
+    }
+    val badgeFg = if (expressivePastel) {
+        pastel.onContainer
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
 
     ExpressiveGroupedCard(
         index = index,
@@ -806,21 +816,21 @@ fun ExpressiveSettingsCardRow(
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
                 .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = if (compact) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (icon != null) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .background(pastel.container, com.bansify.browser.ui.screens.settings.BansifyTokens.BadgeShape),
+                        .size(40.dp)
+                        .background(badgeBg, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = pastel.onContainer,
+                        tint = badgeFg,
                         modifier = Modifier.size(20.dp)
                     )
                 }

@@ -12,12 +12,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.bansify.browser.data.AccentPalette
 import com.bansify.browser.data.ThemeMode
 
 val LocalIsDarkBrowserTheme = staticCompositionLocalOf { false }
+val LocalAccentPalette = staticCompositionLocalOf { AccentPalette.INDIGO }
+val LocalCompactDensity = staticCompositionLocalOf { false }
+val LocalExpressivePastelCards = staticCompositionLocalOf { true }
 
 private val ChromeLightColorScheme = lightColorScheme(
     primary = ChromeBluePrimary,
@@ -97,11 +101,13 @@ private val ChromeIncognitoColorScheme = darkColorScheme(
 @Composable
 fun BansifyBrowserTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    accentPalette: AccentPalette = AccentPalette.INDIGO,
+    expressivePastelCards: Boolean = true,
+    compactDensity: Boolean = false,
     useDynamicColor: Boolean = true,
     isIncognito: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val useDark = when {
         isIncognito -> true
@@ -110,10 +116,58 @@ fun BansifyBrowserTheme(
         else -> systemDark
     }
 
-    val colorScheme = when {
+    val baseScheme = when {
         isIncognito -> ChromeIncognitoColorScheme
         useDark -> ChromeDarkColorScheme
         else -> ChromeLightColorScheme
+    }
+
+    val colorScheme = if (isIncognito) {
+        baseScheme
+    } else if (useDark) {
+        when (accentPalette) {
+            AccentPalette.INDIGO -> baseScheme
+            AccentPalette.LAVENDER -> baseScheme.copy(
+                primary = Color(0xFFD9B8FF),
+                onPrimary = Color(0xFF3E106E),
+                primaryContainer = Color(0xFF56238A),
+                onPrimaryContainer = Color(0xFFF3E5FF)
+            )
+            AccentPalette.MINT -> baseScheme.copy(
+                primary = Color(0xFF8CE5B1),
+                onPrimary = Color(0xFF063D1B),
+                primaryContainer = Color(0xFF115C2D),
+                onPrimaryContainer = Color(0xFFCDEFD8)
+            )
+            AccentPalette.ROSE -> baseScheme.copy(
+                primary = Color(0xFFFFB1D0),
+                onPrimary = Color(0xFF5C1034),
+                primaryContainer = Color(0xFF741945),
+                onPrimaryContainer = Color(0xFFF6D4E3)
+            )
+        }
+    } else {
+        when (accentPalette) {
+            AccentPalette.INDIGO -> baseScheme
+            AccentPalette.LAVENDER -> baseScheme.copy(
+                primary = Color(0xFF6B3FA0),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFE8D5FC),
+                onPrimaryContainer = Color(0xFF4B1C80)
+            )
+            AccentPalette.MINT -> baseScheme.copy(
+                primary = Color(0xFF1A7F42),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFCDEFD8),
+                onPrimaryContainer = Color(0xFF115C2D)
+            )
+            AccentPalette.ROSE -> baseScheme.copy(
+                primary = Color(0xFF9C2760),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFF6D4E3),
+                onPrimaryContainer = Color(0xFF741945)
+            )
+        }
     }
 
     val view = LocalView.current
@@ -131,7 +185,12 @@ fun BansifyBrowserTheme(
         }
     }
 
-    CompositionLocalProvider(LocalIsDarkBrowserTheme provides useDark) {
+    CompositionLocalProvider(
+        LocalIsDarkBrowserTheme provides useDark,
+        LocalAccentPalette provides accentPalette,
+        LocalCompactDensity provides compactDensity,
+        LocalExpressivePastelCards provides expressivePastelCards
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
