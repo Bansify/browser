@@ -81,17 +81,23 @@ object UpdateChecker {
         )
     }
 
-    internal fun isNewerVersion(current: String, candidate: String): Boolean {
-        if (current == candidate) return false
-        val currentParts = current.split('.', '-').mapNotNull { it.toIntOrNull() }
-        val candidateParts = candidate.split('.', '-').mapNotNull { it.toIntOrNull() }
-        val maxLen = maxOf(currentParts.size, candidateParts.size)
+    /**
+     * Compares two dotted version names: 1 when [left] is newer, -1 when it is older, 0 when
+     * they match. Missing segments count as 0, so "1.0" equals "1.0.0".
+     */
+    internal fun compareVersions(left: String, right: String): Int {
+        val leftParts = left.split('.', '-').mapNotNull { it.toIntOrNull() }
+        val rightParts = right.split('.', '-').mapNotNull { it.toIntOrNull() }
+        val maxLen = maxOf(leftParts.size, rightParts.size)
         for (i in 0 until maxLen) {
-            val c = currentParts.getOrElse(i) { 0 }
-            val r = candidateParts.getOrElse(i) { 0 }
-            if (r > c) return true
-            if (r < c) return false
+            val l = leftParts.getOrElse(i) { 0 }
+            val r = rightParts.getOrElse(i) { 0 }
+            if (l > r) return 1
+            if (l < r) return -1
         }
-        return false
+        return 0
     }
+
+    internal fun isNewerVersion(current: String, candidate: String): Boolean =
+        compareVersions(candidate, current) > 0
 }

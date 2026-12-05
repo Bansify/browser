@@ -77,6 +77,18 @@ pipeline and the store listing are not wired yet — see [docs/RELEASING.md](doc
 
 ## License
 
-No license file is present in this repository yet. Until the owner adds one, the code is
-all rights reserved: do not redistribute or reuse it. See
-[docs/FAQ.md](docs/FAQ.md#can-i-reuse-this-code).
+Bansify Browser is free software under the **GNU General Public License, version 3**
+(`GPL-3.0-only`). See [LICENSE](LICENSE) for the full text.
+
+What that means in practice:
+
+- you may use, study, modify and redistribute this code
+- if you distribute a modified version, it must stay under the GPL and you must make the
+  source available
+- **no closed or paid fork is permitted** — a distributed fork must ship its source too
+
+### Trademark
+
+The **Bansify** name, the Bansify Browser logo and the app icon are **not** covered by the
+GPL and remain the property of the owner. A fork may exist under the GPL, but it must use a
+different name and a different icon. Do not publish a derivative under the Bansify name.
