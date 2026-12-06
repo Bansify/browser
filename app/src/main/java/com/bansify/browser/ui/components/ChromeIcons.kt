@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -155,10 +156,11 @@ fun SiteAvatar(
     size: Dp = 36.dp,
     modifier: Modifier = Modifier
 ) {
-    var cachedFavicon by remember(url, favicon) {
-        androidx.compose.runtime.mutableStateOf(favicon ?: com.bansify.browser.browser.FaviconCache.get(url))
+    val cacheRevision by com.bansify.browser.browser.FaviconCache.revision.collectAsState()
+    var cachedFavicon by remember(url, favicon, cacheRevision) {
+        mutableStateOf(favicon ?: com.bansify.browser.browser.FaviconCache.get(url))
     }
-    androidx.compose.runtime.LaunchedEffect(url, favicon) {
+    LaunchedEffect(url, favicon) {
         if (favicon != null) {
             com.bansify.browser.browser.FaviconCache.put(url, favicon)
             cachedFavicon = favicon
@@ -166,7 +168,7 @@ fun SiteAvatar(
             val existing = com.bansify.browser.browser.FaviconCache.get(url)
             if (existing != null) {
                 cachedFavicon = existing
-            } else if (url.startsWith("http://") || url.startsWith("https://")) {
+            } else if (url.isNotBlank() && !url.startsWith("bansify://") && !url.startsWith("about:")) {
                 val fetched = com.bansify.browser.browser.FaviconCache.loadOrFetch(url)
                 if (fetched != null) {
                     cachedFavicon = fetched
@@ -181,7 +183,7 @@ fun SiteAvatar(
     }
     val containerColor = remember(bitmap, accentColor, pastel) {
         when {
-            bitmap != null -> pastel.container.copy(alpha = 0.25f)
+            bitmap != null -> Color.White.copy(alpha = 0.92f)
             accentColor != null -> Color(accentColor).copy(alpha = 0.24f)
             else -> pastel.container
         }

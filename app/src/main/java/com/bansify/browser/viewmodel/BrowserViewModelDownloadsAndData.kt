@@ -285,6 +285,10 @@ fun BrowserViewModel.navigateSettingsBack() {
             SettingsSubScreen.TOOLBAR_SHORTCUT -> {
                 _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.APPEARANCE)
             }
+            SettingsSubScreen.FEEDBACK,
+            SettingsSubScreen.BUG_REPORT -> {
+                _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.HELP_SUPPORT)
+            }
             SettingsSubScreen.DEV_REMOTE_DEBUGGING,
             SettingsSubScreen.DEV_JS_CONSOLE,
             SettingsSubScreen.DEV_PAGE_SOURCE,

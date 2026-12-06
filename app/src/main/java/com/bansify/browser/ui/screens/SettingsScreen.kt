@@ -116,7 +116,7 @@ fun SettingsScreen(
                 onSignOut = onSignOutBansify,
                 onUpdateSync = onUpdateBansifySync,
                 onSyncNow = onSyncNow,
-                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) }
+                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.HELP_SUPPORT) }
             )
         }
 
@@ -125,7 +125,35 @@ fun SettingsScreen(
                 accountState = accountState,
                 onBack = onBack,
                 onUpdateSync = onUpdateBansifySync,
-                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) }
+                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.HELP_SUPPORT) }
+            )
+        }
+
+        SettingsSubScreen.HELP_SUPPORT -> {
+            com.bansify.browser.ui.screens.support.HelpSupportScreen(
+                settings = settings,
+                adBlockedCount = adBlockedCount,
+                onBack = onBack,
+                onNavigateSubScreen = onNavigateSubScreen,
+                onShowSnackbar = onShowSnackbar
+            )
+        }
+
+        SettingsSubScreen.FEEDBACK -> {
+            com.bansify.browser.ui.screens.support.FeedbackRatingScreen(
+                settings = settings,
+                onBack = onBack,
+                onShowSnackbar = onShowSnackbar
+            )
+        }
+
+        SettingsSubScreen.BUG_REPORT -> {
+            com.bansify.browser.ui.screens.support.BugReportContributionScreen(
+                settings = settings,
+                activeTabUrl = activeTab.url,
+                adBlockedCount = adBlockedCount,
+                onBack = onBack,
+                onShowSnackbar = onShowSnackbar
             )
         }
 
@@ -164,7 +192,7 @@ fun SettingsScreen(
             BansifySettingsHome(
                 settings = settings,
                 appVersion = com.bansify.browser.BuildConfig.VERSION_NAME,
-                preferenceCount = 18,
+                preferenceCount = 21,
                 onBack = onBack,
                 onNavigate = onNavigateSubScreen,
                 onReplayOnboarding = {

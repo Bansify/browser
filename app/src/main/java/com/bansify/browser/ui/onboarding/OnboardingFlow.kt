@@ -35,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -50,12 +51,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,7 +118,6 @@ fun OnboardingFlow(
     val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
     val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
     val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
-    val onAccent = if (isDark) BansifyTokens.DarkOnPrimary else BansifyTokens.LightOnPrimary
 
     var step by rememberSaveable { mutableIntStateOf(0) }
     var defaultBrowserHeld by remember { mutableStateOf(isAlreadyDefaultBrowser(context)) }
@@ -156,6 +158,9 @@ fun OnboardingFlow(
     }
 
     val stepIndicatorText = stringResource(R.string.onboarding_step_indicator_fmt, step + 1, TOTAL_STEPS)
+    val stepChipBg = if (isDark) BansifyTokens.DarkContainerHighest else Color.White.copy(alpha = 0.92f)
+    val stepChipBorder = if (isDark) activePastel.container.copy(alpha = 0.28f) else activePastel.onContainer.copy(alpha = 0.16f)
+    val backTint = if (isDark) activePastel.container else activePastel.onContainer
 
     CompositionLocalProvider(LocalExpressiveSurfacePastel provides activePastel) {
         Column(
@@ -171,23 +176,17 @@ fun OnboardingFlow(
                 }
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = BansifyTokens.PageMargin, vertical = 12.dp)
+                .padding(horizontal = BansifyTokens.PageMargin, vertical = 8.dp)
                 .testTag("onboarding_flow_root")
         ) {
-            OnboardingExpressiveTopBar(
-                step = step,
-                stepIndicatorText = stepIndicatorText,
+            OnboardingExpressiveBrandCard(
                 pastel = activePastel,
                 isDark = isDark,
                 container = container,
-                onSurface = onSurface,
-                onVariant = onVariant,
-                onBack = {
-                    step = if (step == 2 && defaultBrowserHeld) 0 else (step - 1).coerceAtLeast(0)
-                }
+                onSurface = onSurface
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             Column(
                 modifier = Modifier
@@ -215,52 +214,101 @@ fun OnboardingFlow(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
-            // Expressive Scallop & Pill Step Indicator Bar, announced for TalkBack
-            Row(
+            // Balanced Progress Dock: Back scallop (step > 0) • Expressive dots • Step X of 4 pill
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentDescription = stepIndicatorText }
-                    .testTag("onboarding_page_indicator"),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                    .height(40.dp)
             ) {
-                repeat(TOTAL_STEPS) { index ->
-                    val isCurrent = index == step
-                    val isCompleted = index < step
-                    if (isCurrent) {
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .width(32.dp)
-                                .height(10.dp)
-                                .clip(BansifyTokens.FullShape)
-                                .background(accent)
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isCompleted) {
-                                        activePastel.container
-                                    } else {
-                                        onVariant.copy(alpha = 0.28f)
-                                    }
-                                )
-                                .clickable(enabled = index < step) {
-                                    BansifyFeedback.selection()
-                                    step = index
-                                }
+                if (step > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(40.dp)
+                            .clickable {
+                                BansifyFeedback.click()
+                                step = if (step == 2 && defaultBrowserHeld) 0 else (step - 1).coerceAtLeast(0)
+                            }
+                            .testTag("onboarding_back_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val path = buildScallop12Path(size)
+                            drawPath(path = path, color = stepChipBg)
+                            drawPath(path = path, color = stepChipBorder, style = Stroke(width = 1.1.dp.toPx()))
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back),
+                            tint = backTint,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
+
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .semantics { contentDescription = stepIndicatorText }
+                        .testTag("onboarding_page_indicator"),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(TOTAL_STEPS) { index ->
+                        val isCurrent = index == step
+                        val isCompleted = index < step
+                        if (isCurrent) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .width(30.dp)
+                                    .height(9.dp)
+                                    .clip(BansifyTokens.FullShape)
+                                    .background(accent)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isCompleted) {
+                                            activePastel.container
+                                        } else {
+                                            onVariant.copy(alpha = 0.28f)
+                                        }
+                                    )
+                                    .clickable(enabled = index < step) {
+                                        BansifyFeedback.selection()
+                                        step = index
+                                    }
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .clip(BansifyTokens.FullShape)
+                        .background(stepChipBg)
+                        .border(1.dp, stepChipBorder, BansifyTokens.FullShape)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = stepIndicatorText,
+                        color = onSurface,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
 
             // Expressive Primary Pill CTA with subtle fluid wave & scallop flower emblem
             val primaryBg = if (isDark) BansifyTokens.DarkPrimaryContainer else BansifyTokens.LightPrimary
@@ -270,7 +318,7 @@ fun OnboardingFlow(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .height(50.dp)
                     .clip(BansifyTokens.FullShape)
                     .background(primaryBg, BansifyTokens.FullShape)
                     .border(1.dp, primaryBorder, BansifyTokens.FullShape)

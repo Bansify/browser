@@ -93,11 +93,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     )
 
     internal val _onboardingOverride = MutableStateFlow<Boolean?>(null)
+    internal val _isSettingsLoaded = MutableStateFlow(preferences.isOnboardingCompletedFast() != null)
+    val isSettingsLoaded: StateFlow<Boolean> = _isSettingsLoaded.asStateFlow()
 
     val settings: StateFlow<BrowserSettings> = combine(
         repository.settings,
         _onboardingOverride
     ) { stored, overrideCompleted ->
+        _isSettingsLoaded.value = true
         if (overrideCompleted != null) {
             stored.copy(onboardingCompleted = overrideCompleted)
         } else {
@@ -106,7 +109,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = BrowserSettings()
+        initialValue = BrowserSettings(
+            onboardingCompleted = preferences.isOnboardingCompletedFast() ?: false
+        )
     )
 
     val bookmarks: StateFlow<List<BookmarkEntity>> = repository.bookmarks.stateIn(

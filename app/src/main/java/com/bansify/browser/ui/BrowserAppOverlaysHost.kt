@@ -130,7 +130,7 @@ internal fun BrowserAppOverflowMenuHost(
             viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.MAIN))
         },
         onHelpAndFeedback = {
-            viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.ABOUT))
+            viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.HELP_SUPPORT))
         }
     )
 }
