@@ -1,0 +1,11 @@
+# Deploy target for the browser worker.
+# Cloudflare Workers Builds is not connected yet, so this is deployed with:
+#   cd server && npx wrangler deploy
+name = "browser"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "browser"
+database_id = "9fdaa39c-e02b-4987-95b8-4be8d68b2e32"
