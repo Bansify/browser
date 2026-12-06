@@ -847,5 +847,6 @@
     <string name="onboarding_account_headline">Sync bookmarks, tabs and passwords across your devices.</string>
     <string name="onboarding_continue_with_account">Continue with Bansify account</string>
     <string name="onboarding_step_indicator_cd">Onboarding step %1$d of %2$d</string>
+    <string name="downloads_title">Downloads</string>
 </resources>
 
