@@ -13,7 +13,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -139,7 +143,8 @@ fun ChromeTabCountBadge(
 }
 
 /**
- * Renders a live WebView favicon bitmap if present, or a crisp Bansify Expressive pastel monogram badge.
+ * Renders a live WebView or cached website favicon bitmap if present, or a crisp Bansify
+ * Expressive pastel monogram badge while loading / offline.
  */
 @Composable
 fun SiteAvatar(
@@ -150,14 +155,34 @@ fun SiteAvatar(
     size: Dp = 36.dp,
     modifier: Modifier = Modifier
 ) {
-    val bitmap = remember(favicon) { favicon?.asImageBitmap() }
-    val pastel = remember(url) {
+    var cachedFavicon by remember(url, favicon) {
+        androidx.compose.runtime.mutableStateOf(favicon ?: com.bansify.browser.browser.FaviconCache.get(url))
+    }
+    androidx.compose.runtime.LaunchedEffect(url, favicon) {
+        if (favicon != null) {
+            com.bansify.browser.browser.FaviconCache.put(url, favicon)
+            cachedFavicon = favicon
+        } else {
+            val existing = com.bansify.browser.browser.FaviconCache.get(url)
+            if (existing != null) {
+                cachedFavicon = existing
+            } else if (url.startsWith("http://") || url.startsWith("https://")) {
+                val fetched = com.bansify.browser.browser.FaviconCache.loadOrFetch(url)
+                if (fetched != null) {
+                    cachedFavicon = fetched
+                }
+            }
+        }
+    }
+
+    val bitmap = remember(cachedFavicon) { cachedFavicon?.asImageBitmap() }
+    val pastel = remember(url, title) {
         bansifyPastelPairForKey(url.ifBlank { title })
     }
     val containerColor = remember(bitmap, accentColor, pastel) {
         when {
-            bitmap != null -> Color.Transparent
-            accentColor != null -> Color(accentColor).copy(alpha = 0.22f)
+            bitmap != null -> pastel.container.copy(alpha = 0.25f)
+            accentColor != null -> Color(accentColor).copy(alpha = 0.24f)
             else -> pastel.container
         }
     }
@@ -172,7 +197,7 @@ fun SiteAvatar(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (bitmap != null) MaterialTheme.colorScheme.surfaceContainerHigh else containerColor),
+            .background(containerColor),
         contentAlignment = Alignment.Center
     ) {
         if (bitmap != null) {
@@ -180,15 +205,15 @@ fun SiteAvatar(
                 bitmap = bitmap,
                 contentDescription = null,
                 modifier = Modifier
-                    .size(size * 0.62f)
-                    .clip(RoundedCornerShape(4.dp)),
-                contentScale = ContentScale.Fit
+                    .size(size * 0.78f)
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop
             )
         } else {
             Text(
                 text = letter,
                 color = fgColor,
-                fontSize = (size.value * 0.41f).sp,
+                fontSize = (size.value * 0.42f).sp,
                 fontWeight = FontWeight.Bold
             )
         }

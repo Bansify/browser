@@ -39,6 +39,7 @@ import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.feedback.attachWebViewStepScrollSound
+import kotlinx.coroutines.launch
 
 /**
  * Builds the WebView a window.open() call will load into. It is registered in the pool
@@ -339,6 +340,9 @@ private fun WebViewPool.buildBansifyWebChromeClient(tab: BrowserTab): WebChromeC
         }
 
         override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
+            if (icon != null) {
+                FaviconCache.put(view?.url ?: tab.url, icon)
+            }
             callbacks.onFaviconReceived(tab.id, icon)
         }
 

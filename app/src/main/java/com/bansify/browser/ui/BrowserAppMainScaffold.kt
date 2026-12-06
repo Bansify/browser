@@ -134,9 +134,19 @@ internal fun BrowserAppMainScaffold(
         TabletTabStrip(
             tabs = tabs,
             activeTab = activeTab,
-            onSelectTab = { tabId -> viewModel.selectTab(tabId) },
+            onSelectTab = { tabId ->
+                if (!activeTab.isNewTab && tabId != activeTab.id) {
+                    webViewPool.captureThumbnail(activeTab.id)
+                }
+                viewModel.selectTab(tabId)
+            },
             onCloseTab = { tabId -> viewModel.closeTab(tabId) },
-            onNewTabClick = { viewModel.createNewTab(isIncognito = activeTab.isIncognito) },
+            onNewTabClick = {
+                if (!activeTab.isNewTab) {
+                    webViewPool.captureThumbnail(activeTab.id)
+                }
+                viewModel.createNewTab(isIncognito = activeTab.isIncognito)
+            },
             onReorderTab = { fromTabId, toTabId -> viewModel.reorderTab(fromTabId, toTabId) },
             onOpenTabGroupsGrid = {
                 if (!activeTab.isNewTab) {
