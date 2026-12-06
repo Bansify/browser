@@ -30,6 +30,7 @@ import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.ui.components.BansifyPastelPair
@@ -97,7 +98,8 @@ fun SettingsScreen(
     onClearDevErrors: () -> Unit = {},
     onApplyUserAgent: (UserAgentPreset, String) -> Unit = { _, _ -> },
     onClearWebViewCache: () -> Unit = {},
-    onShowSnackbar: (String) -> Unit = {}
+    onShowSnackbar: (String) -> Unit = {},
+    onOpenService: (ServiceId) -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -125,6 +127,7 @@ fun SettingsScreen(
                 accountState = accountState,
                 onBack = onBack,
                 onUpdateSync = onUpdateBansifySync,
+                onOpenService = onOpenService,
                 onHelpClick = { onNavigateSubScreen(SettingsSubScreen.HELP_SUPPORT) }
             )
         }

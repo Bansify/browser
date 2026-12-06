@@ -1,0 +1,400 @@
+package com.bansify.browser.ui.screens
+
+import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Build
+import android.os.Environment
+import android.os.Message
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.SslErrorHandler
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.core.net.toUri
+import com.bansify.browser.browser.UserAgentUtils
+import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.SafeBrowsingLevel
+import com.bansify.browser.feedback.attachWebViewStepScrollSound
+import java.net.URI
+import kotlin.math.abs
+
+/**
+ * Result of classifying a navigation URL inside a Bansify Service container.
+ */
+sealed interface ServiceNavAction {
+    /** Host belongs to `bansify.com` / `*.bansify.com` (or internal web scheme) — keep inside container. */
+    data object AllowInContainer : ServiceNavAction
+
+    /** Any non-Bansify http(s) host — open in a real browser tab and close the container. */
+    data class OpenInBrowserTab(val url: String) : ServiceNavAction
+
+    /** External intent schemes such as `mailto:` and `tel:` — hand off to Android. */
+    data class OpenExternalScheme(val uriString: String) : ServiceNavAction
+}
+
+/**
+ * Pure URL routing classifier for the chrome-less Bansify Services container:
+ * - `*.bansify.com` and `bansify.com` stay inside the container.
+ * - Any other http(s) host opens in a real browser tab so the user is never trapped.
+ * - `mailto:`, `tel:`, and other non-web schemes delegate to the Android system handler.
+ */
+fun classifyServiceNavigation(rawUrl: String): ServiceNavAction {
+    val trimmed = rawUrl.trim()
+    if (trimmed.isEmpty()) return ServiceNavAction.AllowInContainer
+
+    val scheme = trimmed.substringBefore(':', "").lowercase()
+    if (scheme == "about" || scheme == "data" || scheme == "blob" || scheme == "javascript") {
+        return ServiceNavAction.AllowInContainer
+    }
+    if (scheme == "mailto" || scheme == "tel") {
+        return ServiceNavAction.OpenExternalScheme(trimmed)
+    }
+    if (scheme != "http" && scheme != "https") {
+        return ServiceNavAction.OpenExternalScheme(trimmed)
+    }
+
+    val host = extractHostLowercase(trimmed)
+    return if (isBansifyServiceHost(host)) {
+        ServiceNavAction.AllowInContainer
+    } else {
+        ServiceNavAction.OpenInBrowserTab(trimmed)
+    }
+}
+
+/**
+ * Returns true strictly for `bansify.com` and its subdomains (`*.bansify.com`).
+ */
+fun isBansifyServiceHost(host: String?): Boolean {
+    val clean = host?.trim()?.lowercase().orEmpty()
+    if (clean.isEmpty()) return false
+    return clean == "bansify.com" || clean.endsWith(".bansify.com")
+}
+
+/**
+ * Removes the `embed=1` query parameter when promoting a service page into a regular browser tab
+ * so the site restores its normal browser navigation chrome.
+ */
+fun stripServiceEmbedParam(url: String): String {
+    val trimmed = url.trim()
+    if (!trimmed.contains("embed=1")) return trimmed
+    return trimmed
+        .replace("?embed=1&", "?")
+        .replace("&embed=1", "")
+        .replace("?embed=1", "")
+}
+
+private fun extractHostLowercase(url: String): String {
+    val fromJavaUri = runCatching { URI(url).host }.getOrNull()
+    if (!fromJavaUri.isNullOrBlank()) return fromJavaUri.lowercase()
+    val afterScheme = url.substringAfter("://", "")
+    val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+    val hostPort = authority.substringAfterLast('@')
+    return hostPort.substringBefore(':').trim().lowercase()
+}
+
+/**
+ * Lightweight WebView subclass that supports natural pull-to-refresh only when scrolled to the
+ * very top (`scrollY == 0` and cannot scroll up further), feeding progress directly into Compose's
+ * accent-colored indicator without adding external view dependencies.
+ */
+internal class ServicePullRefreshWebView(context: Context) : WebView(context) {
+    var onPullFractionChange: (Float) -> Unit = {}
+    var onPullRefreshTriggered: () -> Unit = {}
+    var pullEnabled: Boolean = true
+
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val refreshThresholdPx = 96f * resources.displayMetrics.density
+    private var startX = 0f
+    private var startY = 0f
+    private var pulling = false
+    private var currentFraction = 0f
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!pullEnabled) {
+            resetPull()
+            return super.onTouchEvent(event)
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                startX = event.x
+                startY = event.y
+                pulling = false
+                currentFraction = 0f
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val dy = event.y - startY
+                val dx = event.x - startX
+                val atTop = scrollY == 0 && !canScrollVertically(-1)
+                if (!pulling && atTop && dy > touchSlop && dy > abs(dx) * 1.4f) {
+                    pulling = true
+                }
+                if (pulling) {
+                    if (dy <= 0f) {
+                        resetPull()
+                    } else {
+                        val dampened = (dy * 0.55f / refreshThresholdPx).coerceIn(0f, 1.35f)
+                        currentFraction = dampened
+                        onPullFractionChange(dampened)
+                        return true
+                    }
+                }
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (pulling) {
+                    val shouldRefresh = event.actionMasked == MotionEvent.ACTION_UP && currentFraction >= 1f
+                    resetPull()
+                    if (shouldRefresh) {
+                        onPullRefreshTriggered()
+                    }
+                    return true
+                }
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    private fun resetPull() {
+        if (pulling || currentFraction != 0f) {
+            pulling = false
+            currentFraction = 0f
+            onPullFractionChange(0f)
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+internal fun configureServiceWebView(
+    webView: ServicePullRefreshWebView,
+    context: Context,
+    settings: BrowserSettings,
+    canvasBgArgb: Int,
+    onUrlChanged: (String) -> Unit,
+    onLoadingStateChange: (isLoading: Boolean, progress: Int) -> Unit,
+    onMainFrameError: () -> Unit,
+    onOpenInRealTab: (String) -> Unit,
+    onFileChooserRequested: ((ValueCallback<Array<Uri>>, Array<String>) -> Unit)?
+) {
+    webView.layoutParams = ViewGroup.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT
+    )
+    webView.isFocusable = true
+    webView.isFocusableInTouchMode = true
+    webView.setBackgroundColor(canvasBgArgb)
+
+    val ws = webView.settings
+    ws.javaScriptEnabled = settings.javascriptEnabled
+    ws.domStorageEnabled = true
+    ws.databaseEnabled = true
+    ws.loadsImagesAutomatically = settings.loadImagesEnabled
+    ws.javaScriptCanOpenWindowsAutomatically = settings.popupsAllowed
+    ws.mediaPlaybackRequiresUserGesture = !settings.mediaAutoplayEnabled
+    ws.textZoom = settings.textZoomPercent.coerceIn(50, 200)
+    ws.builtInZoomControls = true
+    ws.displayZoomControls = false
+    ws.setSupportZoom(true)
+    ws.allowFileAccess = false
+    ws.allowContentAccess = true
+    ws.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+    ws.cacheMode = WebSettings.LOAD_DEFAULT
+    ws.setSupportMultipleWindows(true)
+    ws.useWideViewPort = false
+    ws.loadWithOverviewMode = false
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        ws.safeBrowsingEnabled = settings.safeBrowsingLevel != SafeBrowsingLevel.NONE
+    }
+
+    // Normalised UA (no `; wv`, no `Version/4.0`) so Bansify services & auth never treat it as an embedded WebView.
+    ws.userAgentString = UserAgentUtils.normalize(ws.userAgentString)
+
+    // Share *.bansify.com cookies with accounts.bansify.com; acceptCookie respects the user's cookie setting.
+    val cookieManager = CookieManager.getInstance()
+    cookieManager.setAcceptCookie(settings.cookiesEnabled)
+    cookieManager.setAcceptThirdPartyCookies(webView, true)
+
+    webView.attachWebViewStepScrollSound()
+
+    webView.webViewClient = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(
+            view: WebView?,
+            request: WebResourceRequest?
+        ): Boolean {
+            val uri = request?.url ?: return false
+            val url = uri.toString()
+            if (request.isForMainFrame.not() && (uri.scheme == "http" || uri.scheme == "https")) {
+                return false
+            }
+            return when (val action = classifyServiceNavigation(url)) {
+                ServiceNavAction.AllowInContainer -> false
+                is ServiceNavAction.OpenInBrowserTab -> {
+                    onOpenInRealTab(action.url)
+                    true
+                }
+                is ServiceNavAction.OpenExternalScheme -> {
+                    launchExternalScheme(context, action.uriString)
+                    true
+                }
+            }
+        }
+
+        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            val actualUrl = url ?: return
+            if (actualUrl == "about:blank") return
+            onUrlChanged(actualUrl)
+            onLoadingStateChange(true, 15)
+        }
+
+        override fun onPageFinished(view: WebView?, url: String?) {
+            val actualUrl = url ?: return
+            if (actualUrl == "about:blank") return
+            onUrlChanged(actualUrl)
+            runCatching { CookieManager.getInstance().flush() }
+            onLoadingStateChange(false, 100)
+        }
+
+        override fun onReceivedError(
+            view: WebView?,
+            request: WebResourceRequest?,
+            error: WebResourceError?
+        ) {
+            if (request?.isForMainFrame != true) return
+            onMainFrameError()
+        }
+
+        override fun onReceivedSslError(
+            view: WebView?,
+            handler: SslErrorHandler?,
+            error: SslError?
+        ) {
+            handler?.cancel()
+            onMainFrameError()
+        }
+    }
+
+    webView.webChromeClient = object : WebChromeClient() {
+        override fun onProgressChanged(view: WebView?, newProgress: Int) {
+            onLoadingStateChange(newProgress < 100, newProgress)
+        }
+
+        override fun onCreateWindow(
+            view: WebView?,
+            isDialog: Boolean,
+            isUserGesture: Boolean,
+            resultMsg: Message?
+        ): Boolean {
+            if (resultMsg == null) return false
+            val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+            val popupProbe = WebView(context)
+            var dispatched = false
+
+            fun dispatchAndDispose(targetUrl: String) {
+                if (dispatched) return
+                val trimmed = targetUrl.trim()
+                if (trimmed.isEmpty() || trimmed == "about:blank") return
+                dispatched = true
+                when (val action = classifyServiceNavigation(trimmed)) {
+                    is ServiceNavAction.OpenExternalScheme -> launchExternalScheme(context, action.uriString)
+                    else -> onOpenInRealTab(stripServiceEmbedParam(trimmed))
+                }
+                popupProbe.post { destroyServiceWebView(popupProbe) }
+            }
+
+            popupProbe.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    probeView: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val target = request?.url?.toString().orEmpty()
+                    if (target.isNotBlank()) {
+                        dispatchAndDispose(target)
+                        return true
+                    }
+                    return false
+                }
+
+                override fun onPageStarted(probeView: WebView?, url: String?, favicon: Bitmap?) {
+                    if (!url.isNullOrBlank() && url != "about:blank") {
+                        dispatchAndDispose(url)
+                    }
+                }
+            }
+            transport.webView = popupProbe
+            resultMsg.sendToTarget()
+            return true
+        }
+
+        override fun onShowFileChooser(
+            webView: WebView?,
+            filePathCallback: ValueCallback<Array<Uri>>?,
+            fileChooserParams: FileChooserParams?
+        ): Boolean {
+            if (filePathCallback == null || onFileChooserRequested == null) return false
+            val acceptTypes = fileChooserParams?.acceptTypes ?: arrayOf("*/*")
+            onFileChooserRequested(filePathCallback, acceptTypes)
+            return true
+        }
+    }
+
+    webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+        if (!url.startsWith("http://", ignoreCase = true) &&
+            !url.startsWith("https://", ignoreCase = true)
+        ) return@setDownloadListener
+        val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+        val resolvedMime = mimeType.ifBlank { "application/octet-stream" }
+        runCatching {
+            val request = DownloadManager.Request(url.toUri()).apply {
+                setMimeType(resolvedMime)
+                val cookies = CookieManager.getInstance().getCookie(url)
+                if (!cookies.isNullOrBlank()) addRequestHeader("cookie", cookies)
+                addRequestHeader("User-Agent", userAgent)
+                setTitle(fileName)
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+            }
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            dm.enqueue(request)
+        }
+    }
+}
+
+internal fun destroyServiceWebView(webView: WebView) {
+    runCatching {
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.stopLoading()
+        webView.loadUrl("about:blank")
+        webView.onPause()
+        webView.clearHistory()
+        webView.removeAllViews()
+        webView.destroy()
+    }
+}
+
+private fun launchExternalScheme(context: Context, rawUri: String) {
+    runCatching {
+        val uri = rawUri.toUri()
+        val intent = if (uri.scheme.equals("intent", ignoreCase = true)) {
+            Intent.parseUri(rawUri, Intent.URI_INTENT_SCHEME)
+        } else {
+            Intent(Intent.ACTION_VIEW, uri)
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }
+}

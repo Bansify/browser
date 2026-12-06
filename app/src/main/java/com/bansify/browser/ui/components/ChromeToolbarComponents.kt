@@ -1,21 +1,15 @@
 package com.bansify.browser.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -48,103 +42,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.ToolbarShortcut
-import com.bansify.browser.feedback.BansifyFeedback
-import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.SecureGreen
 import com.bansify.browser.ui.theme.SecureGreenDark
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun HomeFlowerToolbarButton(
-    pastel: BansifyPastelPair,
-    onClick: (() -> Unit)?,
-    onLongClick: (() -> Unit)? = null,
-    testTag: String,
-    size: Dp = 44.dp,
-    content: @Composable (tint: Color) -> Unit
-) {
-    val isDark = LocalIsDarkBrowserTheme.current
-    val fill = if (isDark) BansifyTokens.DarkContainerHighest else pastel.container.copy(alpha = 0.80f)
-    val stroke = if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.14f)
-    val tint = if (isDark) pastel.container else pastel.onContainer
-
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .then(
-                when {
-                    onClick != null && onLongClick != null -> Modifier.combinedClickable(
-                        onClick = {
-                            BansifyFeedback.click()
-                            onClick()
-                        },
-                        onLongClick = {
-                            BansifyFeedback.selection()
-                            onLongClick()
-                        }
-                    )
-                    onClick != null -> Modifier.clickable {
-                        BansifyFeedback.click()
-                        onClick()
-                    }
-                    else -> Modifier
-                }
-            )
-            .testTag(testTag),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val flowerPath = buildScallop12Path(this.size)
-            drawPath(path = flowerPath, color = fill)
-            drawPath(
-                path = flowerPath,
-                color = stroke,
-                style = Stroke(width = 1.15.dp.toPx())
-            )
-        }
-        content(tint)
-    }
-}
-
-@Composable
-internal fun WebToolbarIconButton(
-    background: Color,
-    borderColor: Color,
-    onClick: () -> Unit,
-    testTag: String,
-    content: @Composable () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .background(background)
-            .border(1.dp, borderColor, CircleShape)
-            .clickable {
-                BansifyFeedback.click()
-                onClick()
-            }
-            .testTag(testTag),
-        contentAlignment = Alignment.Center
-    ) {
-        content()
-    }
-}
 
 @Composable
 internal fun TabQuickDropdownMenu(
@@ -393,64 +303,54 @@ internal fun FindInPageBar(
 internal fun ToolbarShortcutButton(
     shortcut: ToolbarShortcut,
     isBookmarked: Boolean,
-    isDark: Boolean,
-    webButtonBg: Color,
-    webButtonBorder: Color,
+    isIncognito: Boolean,
     onNewTabClick: () -> Unit,
     onShareClick: () -> Unit,
     onToggleBookmarkClick: () -> Unit
 ) {
     when (shortcut) {
         ToolbarShortcut.NEW_TAB -> {
-            WebToolbarIconButton(
-                background = webButtonBg,
-                borderColor = webButtonBorder,
+            HomeFlowerToolbarButton(
+                pastel = if (isIncognito) BansifyPastelPalette.Purple else BansifyPastelPalette.Mint,
                 onClick = onNewTabClick,
-                testTag = "toolbar_shortcut_new_tab"
-            ) {
+                testTag = "toolbar_shortcut_new_tab",
+                size = 38.dp
+            ) { tint ->
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = stringResource(R.string.new_tab),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp)
+                    tint = tint,
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }
         ToolbarShortcut.SHARE -> {
-            WebToolbarIconButton(
-                background = webButtonBg,
-                borderColor = webButtonBorder,
+            HomeFlowerToolbarButton(
+                pastel = if (isIncognito) BansifyPastelPalette.Purple else BansifyPastelPalette.Blue,
                 onClick = onShareClick,
-                testTag = "toolbar_shortcut_share"
-            ) {
+                testTag = "toolbar_shortcut_share",
+                size = 38.dp
+            ) { tint ->
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = stringResource(R.string.share),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(18.dp)
+                    tint = tint,
+                    modifier = Modifier.size(17.dp)
                 )
             }
         }
         ToolbarShortcut.BOOKMARK -> {
-            WebToolbarIconButton(
-                background = if (isBookmarked) {
-                    if (isDark) BansifyPastelPalette.Rose.container.copy(alpha = 0.22f) else BansifyPastelPalette.Rose.container
-                } else {
-                    webButtonBg
-                },
-                borderColor = webButtonBorder,
+            HomeFlowerToolbarButton(
+                pastel = if (isBookmarked) BansifyPastelPalette.Rose else BansifyPastelPalette.Peach,
                 onClick = onToggleBookmarkClick,
-                testTag = "toolbar_shortcut_bookmark"
-            ) {
+                testTag = "toolbar_shortcut_bookmark",
+                size = 38.dp
+            ) { tint ->
                 Icon(
                     imageVector = if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder,
                     contentDescription = stringResource(R.string.cd_bookmark),
-                    tint = if (isBookmarked) {
-                        if (isDark) BansifyPastelPalette.Rose.container else BansifyPastelPalette.Rose.onContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    modifier = Modifier.size(19.dp)
+                    tint = tint,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

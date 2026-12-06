@@ -217,13 +217,15 @@ fun OmniboxOverlay(
 
     Surface(
         color = expressiveCanvasColor(),
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
+        modifier = Modifier.fillMaxSize()
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+        ) {
             // Top Rounded Pill Omnibox Bar
             Surface(
                 shape = RoundedCornerShape(26.dp),

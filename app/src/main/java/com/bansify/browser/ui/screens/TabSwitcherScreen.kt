@@ -115,21 +115,37 @@ fun TabSwitcherScreen(
     val activeBorderColor = if (showingIncognito) IncognitoPrimary else MaterialTheme.colorScheme.primary
     val canvasPastel = if (showingIncognito) BansifyPastelPalette.Purple else BansifyPastelPalette.Cyan
 
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) {
+        androidx.compose.runtime.DisposableEffect(isDark, showingIncognito) {
+            val window = (view.context as? android.app.Activity)?.window
+            val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+            controller?.isAppearanceLightStatusBars = !(isDark || showingIncognito)
+            controller?.isAppearanceLightNavigationBars = !(isDark || showingIncognito)
+            onDispose {
+                controller?.isAppearanceLightStatusBars = !isDark
+                controller?.isAppearanceLightNavigationBars = !isDark
+            }
+        }
+    }
+
     Surface(
         color = bgColor,
-        modifier = Modifier
-            .fillMaxSize()
-            .drawBehind {
-                drawAmbientSettingsCanvas(
-                    isDark = isDark || showingIncognito,
-                    primaryPastel = canvasPastel,
-                    includeTopGradientWash = true
-                )
-            }
-            .statusBarsPadding()
-            .navigationBarsPadding()
+        modifier = Modifier.fillMaxSize()
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawAmbientSettingsCanvas(
+                        isDark = isDark || showingIncognito,
+                        primaryPastel = canvasPastel,
+                        includeTopGradientWash = true
+                    )
+                }
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
             TabSwitcherTopBar(
                 isDark = isDark,
                 showingIncognito = showingIncognito,

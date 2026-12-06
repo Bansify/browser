@@ -107,23 +107,11 @@ fun DownloadsScreen(
                 title = stringResource(R.string.downloads),
                 onBack = onClose,
                 actions = {
-                    Surface(
-                        shape = CircleShape,
-                        color = BansifyTokens.surfaceContainer(),
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onOpenDownloadsSettings)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = stringResource(R.string.cd_download_settings),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        icon = Icons.Outlined.Settings,
+                        contentDescription = stringResource(R.string.cd_download_settings),
+                        onClick = onOpenDownloadsSettings
+                    )
                 }
             )
         }

@@ -178,12 +178,21 @@ fun SiteAvatar(
     }
 
     val bitmap = remember(cachedFavicon) { cachedFavicon?.asImageBitmap() }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            modifier = modifier.size(size),
+            contentScale = ContentScale.Fit
+        )
+        return
+    }
+
     val pastel = remember(url, title) {
         bansifyPastelPairForKey(url.ifBlank { title })
     }
-    val containerColor = remember(bitmap, accentColor, pastel) {
+    val containerColor = remember(accentColor, pastel) {
         when {
-            bitmap != null -> Color.White.copy(alpha = 0.92f)
             accentColor != null -> Color(accentColor).copy(alpha = 0.24f)
             else -> pastel.container
         }
@@ -202,22 +211,11 @@ fun SiteAvatar(
             .background(containerColor),
         contentAlignment = Alignment.Center
     ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(size * 0.78f)
-                    .clip(CircleShape),
-                contentScale = ContentScale.Crop
-            )
-        } else {
-            Text(
-                text = letter,
-                color = fgColor,
-                fontSize = (size.value * 0.42f).sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        Text(
+            text = letter,
+            color = fgColor,
+            fontSize = (size.value * 0.42f).sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }

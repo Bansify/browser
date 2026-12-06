@@ -303,32 +303,10 @@ fun DrawScope.drawAmbientSettingsCanvas(
 ) {
     val companion = companionPastelPair(primaryPastel)
 
-    if (includeTopGradientWash) {
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = if (isDark) {
-                    listOf(
-                        BansifyTokens.DarkContainerHigh.copy(alpha = 0.88f),
-                        BansifyTokens.DarkSurfaceContainerLow.copy(alpha = 0.45f),
-                        Color.Transparent
-                    )
-                } else {
-                    listOf(
-                        primaryPastel.container.copy(alpha = 0.48f),
-                        companion.container.copy(alpha = 0.16f),
-                        Color.Transparent
-                    )
-                },
-                startY = 0f,
-                endY = 210.dp.toPx()
-            )
-        )
-    }
-
     val topBlossomColor = if (isDark) {
-        primaryPastel.container.copy(alpha = 0.06f)
+        primaryPastel.container.copy(alpha = 0.045f)
     } else {
-        primaryPastel.container.copy(alpha = 0.45f)
+        primaryPastel.container.copy(alpha = 0.28f)
     }
     val midFluidColor = if (isDark) {
         companion.container.copy(alpha = 0.05f)
@@ -342,12 +320,14 @@ fun DrawScope.drawAmbientSettingsCanvas(
     }
 
     if (includeTopGradientWash) {
+        // Placed well below the status bar and top header pill so the top of the screen
+        // remains a single continuous uniform canvas surface with zero seam.
         drawPath(
             path = buildPolarFlowerPath(
-                cx = size.width * 0.93f,
-                cy = 70.dp.toPx(),
-                baseRadius = 92.dp.toPx(),
-                amplitude = 14.dp.toPx(),
+                cx = size.width * 0.92f,
+                cy = 210.dp.toPx(),
+                baseRadius = 88.dp.toPx(),
+                amplitude = 13.dp.toPx(),
                 petals = 12,
                 phaseRad = 0.15f
             ),
@@ -359,7 +339,7 @@ fun DrawScope.drawAmbientSettingsCanvas(
     drawPath(
         path = buildOrganicFluidBlobPath(
             cx = size.width * 0.04f,
-            cy = size.height * 0.44f,
+            cy = size.height * 0.48f,
             baseRadius = 116.dp.toPx(),
             wobble1 = 20.dp.toPx(),
             wobble2 = 12.dp.toPx(),

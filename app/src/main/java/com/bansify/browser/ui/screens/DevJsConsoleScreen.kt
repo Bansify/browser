@@ -109,29 +109,24 @@ internal fun DevJsConsoleScreen(
                 title = stringResource(R.string.dev_row_js_console_title),
                 onBack = onBack,
                 actions = {
-                    IconButton(
+                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        icon = Icons.Outlined.ContentCopy,
+                        contentDescription = stringResource(R.string.dev_action_copy_all),
                         onClick = { copyAll() },
                         enabled = filteredEntries.isNotEmpty(),
                         modifier = Modifier.testTag("dev_console_copy_all")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = stringResource(R.string.dev_action_copy_all)
-                        )
-                    }
-                    IconButton(
+                    )
+                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        icon = Icons.Outlined.DeleteOutline,
+                        contentDescription = stringResource(R.string.dev_action_clear),
                         onClick = {
                             onClearConsole()
                             onShowSnackbar(clearedMsg)
                         },
                         enabled = consoleEntries.isNotEmpty(),
-                        modifier = Modifier.testTag("dev_console_clear")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = stringResource(R.string.dev_action_clear)
-                        )
-                    }
+                        modifier = Modifier.testTag("dev_console_clear"),
+                        pastel = com.bansify.browser.ui.components.BansifyPastelPalette.Rose
+                    )
                 }
             )
         }

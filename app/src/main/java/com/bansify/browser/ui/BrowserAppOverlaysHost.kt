@@ -17,7 +17,9 @@ import com.bansify.browser.data.ClosedTab
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.data.HistoryEntity
+import android.webkit.ValueCallback
 import com.bansify.browser.data.ReadingListEntity
+import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SitePermissionDecision
@@ -29,6 +31,7 @@ import com.bansify.browser.ui.screens.HistoryScreen
 import com.bansify.browser.ui.screens.OmniboxOverlay
 import com.bansify.browser.ui.screens.ReadingListScreen
 import com.bansify.browser.ui.screens.RecentTabsScreen
+import com.bansify.browser.ui.screens.ServiceScreen
 import com.bansify.browser.ui.screens.SettingsScreen
 import com.bansify.browser.ui.screens.TabSwitcherScreen
 import com.bansify.browser.updater.UpdateState
@@ -85,6 +88,7 @@ internal fun BrowserAppOverflowMenuHost(
         onBookmarks = { viewModel.openOverlay(BrowserOverlay.Bookmarks) },
         onReadingList = { viewModel.openOverlay(BrowserOverlay.ReadingList) },
         onRecentTabs = { viewModel.openOverlay(BrowserOverlay.RecentTabs) },
+        onOpenMail = { viewModel.openOverlay(BrowserOverlay.Service(ServiceId.MAIL)) },
         onShare = {
             if (!activeTab.isNewTab) shareBrowserText(context, activeTab.title, activeTab.url)
         },
@@ -162,7 +166,8 @@ internal fun BrowserAppOverlaysHost(
     consoleEntries: List<DeveloperModeTools.ConsoleEntry>,
     devErrorEntries: List<DeveloperModeTools.DevErrorEntry>,
     onLaunchVoiceSearch: () -> Unit,
-    onAddCurrentPageToReadingList: () -> Unit
+    onAddCurrentPageToReadingList: () -> Unit,
+    onFileChooserRequested: ((ValueCallback<Array<Uri>>, Array<String>) -> Unit)? = null
 ) {
     val context = LocalContext.current
 
@@ -406,7 +411,21 @@ internal fun BrowserAppOverlaysHost(
                     }
                 },
                 onClearWebViewCache = { webViewPool.clearAllCaches() },
-                onShowSnackbar = { msg -> viewModel.showSnackbar(msg) }
+                onShowSnackbar = { msg -> viewModel.showSnackbar(msg) },
+                onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) }
+            )
+        }
+
+        is BrowserOverlay.Service -> {
+            ServiceScreen(
+                serviceId = currentOverlay.id,
+                settings = settings,
+                onClose = { viewModel.closeOverlay() },
+                onOpenInRealTab = { url ->
+                    viewModel.createNewTab(url = url, isIncognito = false)
+                    viewModel.closeOverlay()
+                },
+                onFileChooserRequested = onFileChooserRequested
             )
         }
     }

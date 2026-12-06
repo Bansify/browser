@@ -1,14 +1,17 @@
 package com.bansify.browser.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,17 +32,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
-import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.components.BansifyPastelPair
@@ -56,17 +63,19 @@ import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.bansifyPastelPair
 import com.bansify.browser.ui.components.bansifyPastelPairForKey
 import com.bansify.browser.ui.components.buildPolarFlowerPath
-import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.buildWaveRibbonPath
 import com.bansify.browser.ui.components.companionPastelPair
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.IncognitoBackground
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import kotlin.math.abs
+import kotlin.math.sign
+import kotlinx.coroutines.launch
 
 /**
- * Chrome Android Tab Switcher Grid Card layout (`[Circular Favicon] [Single-line Title] [×]` header
- * + tall portrait inner live webpage screenshot) combined with Bansify's colorful Material 3
- * Expressive pastel card frames and floral/fluid watermarks.
+ * Chrome Android Tab Switcher Grid Card layout (`[Favicon] [Single-line Title] [×]` header
+ * + tall portrait inner live webpage screenshot) with horizontal swipe-to-close gesture,
+ * true top-aligned aspect-ratio webpage previews, and a miniature New Tab page preview.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -127,6 +136,10 @@ internal fun TabGridCard(
         else -> BorderStroke(1.dp, cardPastel.onContainer.copy(alpha = 0.14f))
     }
 
+    val scope = rememberCoroutineScope()
+    val offsetX = remember(tab.id) { Animatable(0f) }
+    var cardWidthPx by remember { mutableFloatStateOf(500f) }
+
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = expressiveCardBg),
@@ -135,6 +148,53 @@ internal fun TabGridCard(
         modifier = Modifier
             .fillMaxWidth()
             .height(238.dp)
+            .onSizeChanged { size ->
+                if (size.width > 0) {
+                    cardWidthPx = size.width.toFloat()
+                }
+            }
+            .graphicsLayer {
+                translationX = offsetX.value
+                val progress = (offsetX.value / cardWidthPx.coerceAtLeast(1f)).coerceIn(-1.2f, 1.2f)
+                rotationZ = progress * 7f
+                alpha = (1f - abs(progress) * 0.82f).coerceIn(0.12f, 1f)
+            }
+            .pointerInput(tab.id) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        val dismissThreshold = cardWidthPx * 0.38f
+                        if (abs(offsetX.value) >= dismissThreshold) {
+                            val target = sign(offsetX.value) * cardWidthPx * 1.2f
+                            scope.launch {
+                                BansifyFeedback.click()
+                                offsetX.animateTo(target, animationSpec = tween(durationMillis = 150))
+                                onClose()
+                            }
+                        } else {
+                            scope.launch {
+                                offsetX.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            offsetX.animateTo(0f, animationSpec = spring())
+                        }
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        scope.launch {
+                            offsetX.snapTo(offsetX.value + dragAmount)
+                        }
+                    }
+                )
+            }
             .clip(RoundedCornerShape(22.dp))
             .combinedClickable(
                 onClick = {
@@ -176,7 +236,6 @@ internal fun TabGridCard(
                     )
                 }
         ) {
-            // Exact Chrome Screenshot Header Bar: [Circular Favicon] [Single-line Title] [Close X]
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -190,23 +249,33 @@ internal fun TabGridCard(
                         .testTag("tab_card_group_btn_${tab.id}"),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (tab.isIncognito && tab.isNewTab) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(cardPastel.container.copy(alpha = 0.22f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            IncognitoIcon(size = 15.dp, tint = headerTextColor)
+                    when {
+                        tab.isIncognito && tab.isNewTab -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(cardPastel.container.copy(alpha = 0.22f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                IncognitoIcon(size = 15.dp, tint = headerTextColor)
+                            }
                         }
-                    } else {
-                        SiteAvatar(
-                            title = tab.title,
-                            url = tab.url,
-                            favicon = tab.favicon,
-                            size = 24.dp
-                        )
+                        tab.isNewTab -> {
+                            NewTabHeaderBadge(
+                                pastel = cardPastel,
+                                isDark = isDark,
+                                size = 24.dp
+                            )
+                        }
+                        else -> {
+                            SiteAvatar(
+                                title = tab.title,
+                                url = tab.url,
+                                favicon = tab.favicon,
+                                size = 24.dp
+                            )
+                        }
                     }
                 }
 
@@ -301,125 +370,32 @@ internal fun TabGridCard(
                     .clip(RoundedCornerShape(16.dp))
                     .background(innerPreviewBg)
                     .border(1.dp, innerBorderColor, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.TopCenter
             ) {
                 val thumb = remember(tab.thumbnail) { tab.thumbnail?.asImageBitmap() }
-                if (thumb != null && !tab.isNewTab) {
-                    Image(
-                        bitmap = thumb,
-                        contentDescription = tab.title.ifBlank { defaultTabTitle },
-                        contentScale = ContentScale.Crop,
-                        alignment = Alignment.TopCenter,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    ExpressiveTabFallbackPreview(
-                        tab = tab,
-                        pastel = cardPastel,
-                        companion = companionPastel,
-                        isDark = isDark,
-                        defaultTitle = defaultTabTitle
-                    )
+                when {
+                    tab.isNewTab -> {
+                        NewTabPageCardPreview(
+                            isIncognito = tab.isIncognito,
+                            isDark = isDark
+                        )
+                    }
+                    thumb != null -> {
+                        Image(
+                            bitmap = thumb,
+                            contentDescription = tab.title.ifBlank { defaultTabTitle },
+                            contentScale = ContentScale.FillWidth,
+                            alignment = Alignment.TopCenter,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    else -> {
+                        NeutralPagePreviewPlaceholder(
+                            pastel = cardPastel,
+                            isDark = isDark
+                        )
+                    }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExpressiveTabFallbackPreview(
-    tab: BrowserTab,
-    pastel: BansifyPastelPair,
-    companion: BansifyPastelPair,
-    isDark: Boolean,
-    defaultTitle: String
-) {
-    val flowerFill = if (isDark) pastel.container.copy(alpha = 0.16f) else pastel.container.copy(alpha = 0.72f)
-    val flowerStroke = if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.14f)
-    val pillBg = if (isDark) BansifyTokens.DarkContainerHigh else pastel.container.copy(alpha = 0.48f)
-    val pillText = if (isDark) pastel.container else pastel.onContainer
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .drawBehind {
-                val washTop = if (isDark) pastel.container.copy(alpha = 0.10f) else pastel.container.copy(alpha = 0.36f)
-                val washBot = if (isDark) companion.container.copy(alpha = 0.06f) else companion.container.copy(alpha = 0.22f)
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(washTop, Color.Transparent, washBot))
-                )
-                drawPath(
-                    path = buildPolarFlowerPath(
-                        cx = size.width * 0.85f,
-                        cy = size.height * 0.18f,
-                        baseRadius = 38.dp.toPx(),
-                        amplitude = 6.dp.toPx(),
-                        petals = 12,
-                        phaseRad = 0.2f
-                    ),
-                    color = if (isDark) pastel.container.copy(alpha = 0.08f) else pastel.container.copy(alpha = 0.35f)
-                )
-                drawPath(
-                    path = buildPolarFlowerPath(
-                        cx = size.width * 0.15f,
-                        cy = size.height * 0.84f,
-                        baseRadius = 34.dp.toPx(),
-                        amplitude = 7.dp.toPx(),
-                        petals = 8,
-                        phaseRad = 0.4f
-                    ),
-                    color = if (isDark) companion.container.copy(alpha = 0.07f) else companion.container.copy(alpha = 0.30f)
-                )
-            }
-            .padding(12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Box(
-                modifier = Modifier.size(56.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val path = buildScallop12Path(size)
-                    drawPath(path = path, color = flowerFill)
-                    drawPath(path = path, color = flowerStroke, style = Stroke(width = 1.2.dp.toPx()))
-                }
-                if (tab.isIncognito) {
-                    IncognitoIcon(size = 26.dp, tint = pillText)
-                } else {
-                    SiteAvatar(
-                        title = tab.title,
-                        url = tab.url,
-                        favicon = tab.favicon,
-                        size = 34.dp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Box(
-                modifier = Modifier
-                    .clip(BansifyTokens.FullShape)
-                    .background(pillBg)
-                    .border(1.dp, flowerStroke, BansifyTokens.FullShape)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = when {
-                        tab.isIncognito && tab.isNewTab -> stringResource(R.string.incognito_badge)
-                        tab.isNewTab -> stringResource(R.string.brand_short_name)
-                        else -> UrlUtils.extractShortDomain(tab.url).ifBlank { defaultTitle }
-                    },
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = pillText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }

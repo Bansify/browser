@@ -178,18 +178,12 @@ internal fun DevDeviceWebViewInfoScreen(
                 title = stringResource(R.string.dev_row_device_info_title),
                 onBack = onBack,
                 actions = {
-                    TextButton(
+                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        icon = Icons.Outlined.ContentCopy,
+                        contentDescription = stringResource(R.string.dev_info_copy_all_action),
                         onClick = { copyAllAsText() },
                         modifier = Modifier.testTag("dev_info_copy_all_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = stringResource(R.string.dev_info_copy_all_action),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.dev_info_copy_all_action))
-                    }
+                    )
                 }
             )
         }

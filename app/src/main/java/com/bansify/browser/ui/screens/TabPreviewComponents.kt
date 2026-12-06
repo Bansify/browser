@@ -1,0 +1,495 @@
+package com.bansify.browser.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.bansify.browser.R
+import com.bansify.browser.ui.components.BansifyPastelPair
+import com.bansify.browser.ui.components.IncognitoIcon
+import com.bansify.browser.ui.components.buildScallop12Path
+import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.IncognitoBackground
+import com.bansify.browser.ui.theme.IncognitoSurface
+
+/**
+ * Miniature 12-petal Bansify header badge for New Tab cards in the Tab Switcher header row,
+ * avoiding a generic letter "N" avatar on blank tabs.
+ */
+@Composable
+internal fun NewTabHeaderBadge(
+    pastel: BansifyPastelPair,
+    isDark: Boolean,
+    size: Dp = 24.dp
+) {
+    val fill = if (isDark) pastel.container.copy(alpha = 0.24f) else pastel.container
+    val stroke = if (isDark) pastel.container.copy(alpha = 0.45f) else pastel.onContainer.copy(alpha = 0.22f)
+    val iconTint = if (isDark) pastel.container else pastel.onContainer
+
+    Box(
+        modifier = Modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val path = buildScallop12Path(this.size)
+            drawPath(path = path, color = fill)
+            drawPath(path = path, color = stroke, style = Stroke(width = 1.dp.toPx()))
+        }
+        Icon(
+            imageVector = Icons.Default.Home,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(size * 0.56f)
+        )
+    }
+}
+
+/**
+ * Authentic miniature visual preview of the Bansify New Tab Page (or Incognito New Tab Page)
+ * rendered inside a Tab Switcher card when `tab.isNewTab` is true.
+ */
+@Composable
+internal fun NewTabPageCardPreview(
+    isIncognito: Boolean,
+    isDark: Boolean
+) {
+    if (isIncognito) {
+        IncognitoNewTabCardPreview()
+        return
+    }
+
+    val canvasBg = if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
+    val surfaceBg = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val surfaceHigh = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh
+    val titleColor = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val subColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val searchBadgeBg = if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.CardPurple
+    val searchBadgeIcon = if (isDark) BansifyTokens.CardPurple else BansifyTokens.OnCardPurple
+
+    val bentoColors = listOf(
+        BansifyTokens.CardPurple to BansifyTokens.OnCardPurple,
+        BansifyTokens.CardMint to BansifyTokens.OnCardMint,
+        BansifyTokens.CardBlue to BansifyTokens.OnCardBlue,
+        BansifyTokens.CardPeach to BansifyTokens.OnCardPeach,
+        BansifyTokens.CardCyan to BansifyTokens.OnCardCyan,
+        BansifyTokens.CardRose to BansifyTokens.OnCardRose
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(canvasBg)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Miniature top bar: avatar dot on left, pill + flower dots on right
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(BansifyTokens.CardPurple.copy(alpha = if (isDark) 0.35f else 0.85f))
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .width(22.dp)
+                    .height(10.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(BansifyTokens.CardMint.copy(alpha = if (isDark) 0.30f else 0.85f))
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(BansifyTokens.CardBlue.copy(alpha = if (isDark) 0.32f else 0.85f))
+            )
+        }
+
+        Spacer(modifier = Modifier.height(7.dp))
+
+        // Wordmark header matching ChromeHomeScreen
+        Text(
+            text = stringResource(R.string.app_name),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = titleColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Miniature SearchPill with search badge and mic button
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(22.dp)
+                .clip(BansifyTokens.FullShape)
+                .background(surfaceBg)
+                .border(
+                    width = 0.8.dp,
+                    color = subColor.copy(alpha = 0.16f),
+                    shape = BansifyTokens.FullShape
+                )
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(searchBadgeBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = searchBadgeIcon,
+                    modifier = Modifier.size(9.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(5.dp))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(4.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(subColor.copy(alpha = 0.25f))
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isDark) BansifyTokens.CardPurple.copy(alpha = 0.24f)
+                        else BansifyTokens.CardPurple
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Mic,
+                    contentDescription = null,
+                    tint = searchBadgeIcon,
+                    modifier = Modifier.size(8.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(7.dp))
+
+        // Miniature 2x3 pastel quick-access bento grid
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            for (row in 0 until 2) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    for (col in 0 until 3) {
+                        val (bg, fg) = bentoColors[row * 3 + col]
+                        val tileBg = if (isDark) bg.copy(alpha = 0.20f) else bg
+                        val tileFg = if (isDark) bg else fg
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(26.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(tileBg)
+                                .padding(horizontal = 4.dp, vertical = 3.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(tileFg.copy(alpha = 0.75f))
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.75f)
+                                    .height(3.dp)
+                                    .clip(BansifyTokens.FullShape)
+                                    .background(tileFg.copy(alpha = 0.65f))
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(7.dp))
+
+        // Miniature Privacy Shield + Most Visited preview strip at bottom
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(22.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(surfaceHigh)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(BansifyTokens.CardMint.copy(alpha = if (isDark) 0.45f else 0.95f))
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.65f)
+                        .height(3.dp)
+                        .clip(BansifyTokens.FullShape)
+                        .background(titleColor.copy(alpha = 0.55f))
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.42f)
+                        .height(2.5.dp)
+                        .clip(BansifyTokens.FullShape)
+                        .background(subColor.copy(alpha = 0.40f))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun IncognitoNewTabCardPreview() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(IncognitoBackground)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(18.dp)
+                .clip(BansifyTokens.FullShape)
+                .background(IncognitoSurface)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = null,
+                tint = BansifyTokens.CardPurple.copy(alpha = 0.85f),
+                modifier = Modifier.size(10.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(3.5.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(Color.White.copy(alpha = 0.28f))
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(IncognitoSurface),
+                contentAlignment = Alignment.Center
+            ) {
+                IncognitoIcon(size = 20.dp, tint = BansifyTokens.CardPurple)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.incognito_badge),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.86f),
+                maxLines = 1
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(IncognitoSurface)
+                .padding(horizontal = 7.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.82f)
+                    .height(3.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(Color.White.copy(alpha = 0.35f))
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.58f)
+                    .height(3.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(Color.White.copy(alpha = 0.22f))
+            )
+        }
+    }
+}
+
+/**
+ * Neutral webpage skeleton placeholder shown only when a non-new-tab webpage has not yet
+ * painted a live bitmap thumbnail. Never displays a letter monogram or the app name.
+ */
+@Composable
+internal fun NeutralPagePreviewPlaceholder(
+    pastel: BansifyPastelPair,
+    isDark: Boolean
+) {
+    val pageBg = if (isDark) BansifyTokens.DarkBackground else Color.White
+    val blockPrimary = if (isDark) {
+        pastel.container.copy(alpha = 0.16f)
+    } else {
+        pastel.container.copy(alpha = 0.55f)
+    }
+    val blockNeutral = if (isDark) {
+        BansifyTokens.DarkContainerHigh
+    } else {
+        BansifyTokens.LightContainerHigh
+    }
+    val lineTone = if (isDark) {
+        BansifyTokens.DarkOnSurfaceVariant.copy(alpha = 0.26f)
+    } else {
+        BansifyTokens.LightOnSurfaceVariant.copy(alpha = 0.20f)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(pageBg)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        // Top navigation bar skeleton
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(blockPrimary)
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(6.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(blockNeutral)
+            )
+        }
+
+        // Hero banner skeleton
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(blockPrimary)
+        )
+
+        // Paragraph lines skeleton
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.88f)
+                    .height(5.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(lineTone)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.72f)
+                    .height(5.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(lineTone)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.54f)
+                    .height(5.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(lineTone)
+            )
+        }
+
+        // Secondary content card skeleton
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(blockNeutral)
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(blockNeutral)
+            )
+        }
+    }
+}

@@ -164,4 +164,16 @@
     <string name="update_switch_popup_sub">లేకపోతే అప్‌డేట్ ఈ స్క్రీన్‌లో వేచి ఉంటుంది</string>
     <string name="translate_disabled_in_settings">భాషా సెట్టింగ్‌లలో పేజీ అనువాదం ఆఫ్ చేయబడింది.</string>
     <string name="translate_model_unavailable_notice">ఆన్-డివైస్ భాషా మోడల్‌ను ఇప్పుడే డౌన్‌లోడ్ చేయడం సాధ్యం కాలేదు. మీ కనెక్షన్‌ను తనిఖీ చేసి మళ్ళీ ప్రయత్నించండి.</string>
+
+    <!-- Bansify Services Hub -->
+    <string name="service_mail">మెయిల్</string>
+    <string name="service_mail_subtitle">బ్రౌజర్‌లోనే మీ Bansify ఇన్‌బాక్స్‌ను తెరవండి</string>
+    <string name="service_apps_section">Bansify యాప్‌లు</string>
+    <string name="service_open_action">తెరువు</string>
+    <string name="service_open_in_tab">ట్యాబ్‌లో తెరువు</string>
+    <string name="service_reload">రీలోడ్ చేయి</string>
+    <string name="service_cant_reach_fmt">%1$s ను చేరుకోలేకపోయాము</string>
+    <string name="service_error_body">మీ ఇంటర్నెట్ కనెక్షన్‌ను తనిఖీ చేసి మళ్ళీ ప్రయత్నించండి.</string>
+    <string name="service_retry">మళ్ళీ ప్రయత్నించు</string>
+    <string name="cd_service_refresh">రిఫ్రెష్ చేయి</string>
 </resources>

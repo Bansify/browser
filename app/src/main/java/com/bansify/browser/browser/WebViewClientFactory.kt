@@ -65,7 +65,7 @@ internal fun WebViewPool.createPopupWebView(
 
 @SuppressLint("SetJavaScriptEnabled")
 internal fun WebViewPool.createWebView(tab: BrowserTab, settings: BrowserSettings): WebView {
-    val webView = WebView(context).apply {
+    val webView = PullAwareWebView(context).apply {
         layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT

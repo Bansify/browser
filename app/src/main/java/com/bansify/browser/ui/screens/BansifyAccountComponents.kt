@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.BansifyAccountState
+import com.bansify.browser.data.ServiceId
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.BansifyPillSwitch
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
@@ -201,6 +202,7 @@ fun BansifyServicesScreen(
     accountState: BansifyAccountState,
     onBack: () -> Unit,
     onUpdateSync: ((BansifyAccountState) -> BansifyAccountState) -> Unit,
+    onOpenService: (ServiceId) -> Unit = {},
     onHelpClick: (() -> Unit)? = null
 ) {
     BackHandler { onBack() }
@@ -232,13 +234,26 @@ fun BansifyServicesScreen(
                 item(key = "services_header") {
                     ExpressivePastelHeroHeader(
                         title = stringResource(R.string.bansify_services_title),
-                        subtitle = "Cloud sync & search suggestions",
+                        subtitle = "Bansify apps, cloud sync & search",
                         icon = Icons.Outlined.CloudDone,
                         pastel = BansifyPastelPalette.Cyan,
                         onBack = onBack,
                         onHelpClick = onHelpClick,
                         inScrollableList = true
                     )
+                }
+                item(key = "services_apps_section") {
+                    ExpressiveSettingsSectionTitle(stringResource(R.string.service_apps_section))
+                }
+                ServiceId.entries.forEach { service ->
+                    item(key = "service_card_${service.name}") {
+                        BansifyServiceHubCard(
+                            service = service,
+                            isDark = isDark,
+                            onClick = { onOpenService(service) }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                 }
                 item {
                     ExpressiveSettingsSectionTitle(stringResource(R.string.services_cloud_search_section))

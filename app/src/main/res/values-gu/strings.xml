@@ -164,4 +164,16 @@
     <string name="update_switch_popup_sub">નહીંતર અપડેટ આ સ્ક્રીનમાં રાહ જોશે</string>
     <string name="translate_disabled_in_settings">ભાષા સેટિંગ્સમાં પેજ અનુવાદ બંધ છે.</string>
     <string name="translate_model_unavailable_notice">ઑન-ડિવાઇસ ભાષા મોડેલ હમણાં ડાઉનલોડ થઈ શક્યું નથી. તમારું કનેક્શન તપાસો અને ફરી પ્રયાસ કરો.</string>
+
+    <!-- Bansify Services Hub -->
+    <string name="service_mail">મેઇલ</string>
+    <string name="service_mail_subtitle">બ્રાઉઝરની અંદર જ તમારું Bansify ઇનબોક્સ ખોલો</string>
+    <string name="service_apps_section">Bansify એપ્સ</string>
+    <string name="service_open_action">ખોલો</string>
+    <string name="service_open_in_tab">ટૅબમાં ખોલો</string>
+    <string name="service_reload">રીલોડ કરો</string>
+    <string name="service_cant_reach_fmt">%1$s સુધી પહોંચી શકાયું નથી</string>
+    <string name="service_error_body">તમારું ઇન્ટરનેટ કનેક્શન તપાસો અને ફરી પ્રયાસ કરો.</string>
+    <string name="service_retry">ફરી પ્રયાસ કરો</string>
+    <string name="cd_service_refresh">રીફ્રેશ કરો</string>
 </resources>

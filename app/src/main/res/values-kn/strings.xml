@@ -164,4 +164,16 @@
     <string name="update_switch_popup_sub">ಇಲ್ಲದಿದ್ದರೆ ಅಪ್‌ಡೇಟ್ ಈ ಪರದೆಯಲ್ಲಿ ಕಾಯುತ್ತದೆ</string>
     <string name="translate_disabled_in_settings">ಭಾಷಾ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಪುಟ ಅನುವಾದವನ್ನು ಆಫ್ ಮಾಡಲಾಗಿದೆ.</string>
     <string name="translate_model_unavailable_notice">ಆನ್-ಡಿವೈಸ್ ಭಾಷಾ ಮಾದರಿಯನ್ನು ಈಗ ಡೌನ್‌ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</string>
+
+    <!-- Bansify Services Hub -->
+    <string name="service_mail">ಮೇಲ್</string>
+    <string name="service_mail_subtitle">ಬ್ರೌಸರ್ ಒಳಗೆಯೇ ನಿಮ್ಮ Bansify ಇನ್‌ಬಾಕ್ಸ್ ತೆರೆಯಿರಿ</string>
+    <string name="service_apps_section">Bansify ಆ್ಯಪ್‌ಗಳು</string>
+    <string name="service_open_action">ತೆರೆಯಿರಿ</string>
+    <string name="service_open_in_tab">ಟ್ಯಾಬ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ</string>
+    <string name="service_reload">ಮರುಲೋಡ್ ಮಾಡಿ</string>
+    <string name="service_cant_reach_fmt">%1$s ತಲುಪಲು ಸಾಧ್ಯವಾಗುತ್ತಿಲ್ಲ</string>
+    <string name="service_error_body">ನಿಮ್ಮ ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</string>
+    <string name="service_retry">ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ</string>
+    <string name="cd_service_refresh">ರಿಫ್ರೆಶ್ ಮಾಡಿ</string>
 </resources>

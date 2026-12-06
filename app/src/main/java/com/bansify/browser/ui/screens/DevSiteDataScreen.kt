@@ -220,15 +220,12 @@ internal fun DevSiteDataScreen(
                 title = stringResource(R.string.dev_row_site_data_title),
                 onBack = onBack,
                 actions = {
-                    IconButton(
+                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        icon = Icons.Outlined.Refresh,
+                        contentDescription = stringResource(R.string.cd_reload),
                         onClick = { refreshSiteData() },
                         enabled = !activeTab.isNewTab
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = stringResource(R.string.cd_reload)
-                        )
-                    }
+                    )
                 }
             )
         }

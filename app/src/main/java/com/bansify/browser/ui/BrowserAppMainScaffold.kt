@@ -157,9 +157,15 @@ internal fun BrowserAppMainScaffold(
         )
     }
 
+    val scaffoldBg = if (activeTab.isIncognito) {
+        com.bansify.browser.ui.theme.IncognitoBackground
+    } else {
+        com.bansify.browser.ui.components.expressiveCanvasColor()
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = scaffoldBg,
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -197,7 +203,7 @@ internal fun BrowserAppMainScaffold(
                 .padding(innerPadding)
                 .then(
                     if (isBottomAddressBar) {
-                        if (!isTabletLayout) Modifier.statusBarsPadding() else Modifier
+                        if (!isTabletLayout && !activeTab.isNewTab) Modifier.statusBarsPadding() else Modifier
                     } else {
                         Modifier.navigationBarsPadding()
                     }
@@ -259,32 +265,15 @@ internal fun BrowserAppMainScaffold(
                         onOpenHistory = { viewModel.openOverlay(BrowserOverlay.History) },
                         onOpenDownloads = { viewModel.openOverlay(BrowserOverlay.Downloads) },
                         onOpenReadingList = { viewModel.openOverlay(BrowserOverlay.ReadingList) },
-                        onOpenReadingListItem = { item -> viewModel.openReadingListItemOffline(item) }
+                        onOpenReadingListItem = { item -> viewModel.openReadingListItemOffline(item) },
+                        onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) }
                     )
                 } else {
-                    AndroidView(
-                        factory = { ctx ->
-                            FrameLayout(ctx).apply {
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                            }
-                        },
-                        update = { container ->
-                            val targetWebView = webViewPool.getOrCreateWebView(activeTab, settings)
-                            if (container.childCount != 1 || container.getChildAt(0) !== targetWebView) {
-                                container.removeAllViews()
-                                (targetWebView.parent as? ViewGroup)?.removeView(targetWebView)
-                                container.addView(
-                                    targetWebView,
-                                    FrameLayout.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.MATCH_PARENT
-                                    )
-                                )
-                            }
-                        },
+                    PullRefreshWebViewHost(
+                        activeTab = activeTab,
+                        settings = settings,
+                        webViewPool = webViewPool,
+                        onRefresh = { webViewPool.reload(activeTab.id) },
                         modifier = Modifier.fillMaxSize()
                     )
                 }

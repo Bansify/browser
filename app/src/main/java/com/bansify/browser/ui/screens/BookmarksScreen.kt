@@ -157,33 +157,12 @@ fun BookmarksScreen(
                 title = stringResource(R.string.bookmarks),
                 onBack = onClose,
                 actions = {
-                    val purplePair = BansifyPastelPalette.Purple
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = purplePair.containerColor(),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onAddBookmark)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CreateNewFolder,
-                                contentDescription = null,
-                                tint = purplePair.contentColor(),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.bookmark_add_title),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = purplePair.contentColor()
-                            )
-                        }
-                    }
+                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        icon = Icons.Outlined.CreateNewFolder,
+                        contentDescription = stringResource(R.string.bookmark_add_title),
+                        onClick = onAddBookmark,
+                        pastel = BansifyPastelPalette.Purple
+                    )
                 }
             )
         },

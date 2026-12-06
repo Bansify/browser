@@ -124,7 +124,9 @@ internal fun DevPageSourceScreen(
                 title = stringResource(R.string.dev_row_page_source_title),
                 onBack = onBack,
                 actions = {
-                    IconButton(
+                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        icon = Icons.Outlined.ContentCopy,
+                        contentDescription = stringResource(R.string.dev_action_copy_all),
                         onClick = {
                             val text = truncatedSource?.content.orEmpty()
                             if (text.isNotEmpty()) {
@@ -134,12 +136,7 @@ internal fun DevPageSourceScreen(
                         },
                         enabled = !truncatedSource?.content.isNullOrEmpty(),
                         modifier = Modifier.testTag("dev_page_source_copy_all")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = stringResource(R.string.dev_action_copy_all)
-                        )
-                    }
+                    )
                 }
             )
         }

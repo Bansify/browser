@@ -23,20 +23,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +46,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
+import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.components.BansifyPastelPair
@@ -121,7 +113,29 @@ internal fun SearchPill(
     onSearchClick: () -> Unit,
     onVoiceSearchClick: () -> Unit,
 ) {
-    val surface = MaterialTheme.colorScheme.surfaceContainer
+    val isDark = LocalIsDarkBrowserTheme.current
+    val surface = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val pillBorder = if (isDark) {
+        BansifyTokens.CardPurple.copy(alpha = 0.24f)
+    } else {
+        BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
+    }
+    val searchBadgeBg = if (isDark) {
+        BansifyTokens.DarkContainerHighest
+    } else {
+        BansifyTokens.CardPurple
+    }
+    val searchBadgeTint = if (isDark) {
+        BansifyTokens.CardPurple
+    } else {
+        BansifyTokens.OnCardPurple
+    }
+    val micBadgeBg = if (isDark) {
+        BansifyTokens.DarkContainerHigh
+    } else {
+        BansifyTokens.LightContainerHigh
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -129,6 +143,7 @@ internal fun SearchPill(
             .height(56.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(surface)
+            .border(1.dp, pillBorder, RoundedCornerShape(28.dp))
             .clickable {
                 BansifyFeedback.click()
                 onSearchClick()
@@ -141,13 +156,13 @@ internal fun SearchPill(
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary),
+                .background(searchBadgeBg),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Filled.Search,
                 contentDescription = null,
-                tint = Color.White,
+                tint = searchBadgeTint,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -166,7 +181,7 @@ internal fun SearchPill(
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(micBadgeBg)
                 .clickable {
                     BansifyFeedback.click()
                     onVoiceSearchClick()
@@ -295,6 +310,7 @@ internal fun ExpressiveBentoQuickTile(
 internal fun ShortcutBentoCard(
     shortcuts: List<ShortcutEntity>,
     onOpenUrl: (String) -> Unit,
+    onOpenService: (ServiceId) -> Unit = {},
     onAddClick: () -> Unit,
     onEditShortcut: (ShortcutEntity) -> Unit
 ) {
@@ -344,8 +360,11 @@ internal fun ShortcutBentoCard(
             }
         }
 
-        val visibleShortcuts = shortcuts.take(9)
-        val totalSlots = visibleShortcuts.size + 1
+        val serviceEntries = ServiceId.entries
+        val maxUserShortcuts = (9 - serviceEntries.size).coerceAtLeast(0)
+        val visibleShortcuts = shortcuts.take(maxUserShortcuts)
+        val totalTiles = serviceEntries.size + visibleShortcuts.size
+        val totalSlots = totalTiles + 1
         val rowsCount = (totalSlots + 4) / 5
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -356,18 +375,20 @@ internal fun ShortcutBentoCard(
                 ) {
                     for (colIdx in 0 until 5) {
                         val itemIndex = rowIdx * 5 + colIdx
-                        if (itemIndex < visibleShortcuts.size) {
-                            val shortcut = visibleShortcuts[itemIndex]
-                            val pastel = bansifyPastelPair(itemIndex)
+                        if (itemIndex < serviceEntries.size) {
+                            val service = serviceEntries[itemIndex]
+                            val pastel = service.pastel()
                             val tileBorder = if (isDark) pastel.container.copy(alpha = 0.25f) else pastel.onContainer.copy(alpha = 0.14f)
+                            val iconTint = if (isDark) pastel.container else pastel.onContainer
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .combinedClickable(
-                                        onClick = { onOpenUrl(shortcut.url) },
-                                        onLongClick = { onEditShortcut(shortcut) }
-                                    )
+                                    .clickable {
+                                        BansifyFeedback.click()
+                                        onOpenService(service)
+                                    }
+                                    .testTag("ntp_service_${service.name.lowercase()}_tile")
                                     .padding(vertical = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
@@ -381,11 +402,47 @@ internal fun ShortcutBentoCard(
                                         .border(1.dp, tileBorder, RoundedCornerShape(16.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
+                                    Icon(
+                                        imageVector = service.icon(),
+                                        contentDescription = stringResource(service.labelRes()),
+                                        tint = iconTint,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(service.labelRes()),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        } else if (itemIndex < totalTiles) {
+                            val shortcutIndex = itemIndex - serviceEntries.size
+                            val shortcut = visibleShortcuts[shortcutIndex]
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .combinedClickable(
+                                        onClick = { onOpenUrl(shortcut.url) },
+                                        onLongClick = { onEditShortcut(shortcut) }
+                                    )
+                                    .padding(vertical = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(50.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     SiteAvatar(
                                         title = shortcut.title.ifBlank { shortcut.url.hostLabel() },
                                         url = shortcut.url,
                                         accentColor = shortcut.accentColor,
-                                        size = 34.dp
+                                        size = 44.dp
                                     )
                                 }
                                 Spacer(Modifier.height(6.dp))
@@ -399,7 +456,7 @@ internal fun ShortcutBentoCard(
                                     textAlign = TextAlign.Center
                                 )
                             }
-                        } else if (itemIndex == visibleShortcuts.size) {
+                        } else if (itemIndex == totalTiles) {
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -438,63 +495,6 @@ internal fun ShortcutBentoCard(
             }
         }
     }
-}
-
-@Composable
-internal fun AddOrEditShortcutDialog(
-    initialTitle: String,
-    initialUrl: String,
-    isEditing: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (title: String, url: String) -> Unit,
-    onDelete: (() -> Unit)?
-) {
-    var title by remember(initialTitle) { mutableStateOf(initialTitle) }
-    var url by remember(initialUrl) { mutableStateOf(initialUrl) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (isEditing) stringResource(R.string.edit) else "Add shortcut") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.field_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.homepage_url_label)) },
-                    placeholder = { Text(stringResource(R.string.placeholder_example_https_url)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (isEditing && onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Icon(imageVector = Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(text = stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val cleanUrl = url.trim().let {
-                        if (it.isNotEmpty() && !it.startsWith("http://") && !it.startsWith("https://")) "https://$it" else it
-                    }
-                    val cleanTitle = title.trim().ifBlank { cleanUrl.hostLabel() }
-                    if (cleanUrl.isNotBlank()) onSave(cleanTitle, cleanUrl)
-                },
-                enabled = url.isNotBlank()
-            ) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
-    )
 }
 
 internal fun String.hostLabel(): String =
