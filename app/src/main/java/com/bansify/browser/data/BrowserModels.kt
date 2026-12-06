@@ -292,6 +292,11 @@ enum class SettingsSubScreen(val title: String) {
     DEV_ERROR_LOG("Error log")
 }
 
+enum class ServiceId(val title: String, val url: String) {
+    MAIL("Mail", "https://mail.bansify.com/?embed=1")
+    // DRIVE and NOTES are added when their embed mode is deployed.
+}
+
 sealed interface BrowserOverlay {
     data object None : BrowserOverlay
     data class TabSwitcher(val showIncognito: Boolean = false) : BrowserOverlay
@@ -303,6 +308,7 @@ sealed interface BrowserOverlay {
     data object RecentTabs : BrowserOverlay
     data object DeleteBrowsingData : BrowserOverlay
     data class Settings(val subScreen: SettingsSubScreen = SettingsSubScreen.MAIN) : BrowserOverlay
+    data class Service(val id: ServiceId) : BrowserOverlay
 }
 
 sealed interface JsDialogState {

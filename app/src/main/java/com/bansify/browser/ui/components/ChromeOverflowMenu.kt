@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Settings
@@ -98,6 +99,7 @@ fun ChromeOverflowMenu(
     onBookmarks: () -> Unit,
     onReadingList: () -> Unit = {},
     onRecentTabs: () -> Unit,
+    onOpenMail: () -> Unit = {},
     onShare: () -> Unit,
     onFindInPage: () -> Unit,
     onPrint: () -> Unit = {},
@@ -397,6 +399,18 @@ fun ChromeOverflowMenu(
                         onClick = {
                             onDismiss()
                             onRecentTabs()
+                        }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.MailOutline,
+                        label = stringResource(R.string.service_mail),
+                        pastel = BansifyPastelPalette.Blue,
+                        expressivePastel = expressivePastel,
+                        showChevron = true,
+                        testTag = "menu_bansify_mail",
+                        onClick = {
+                            onDismiss()
+                            onOpenMail()
                         }
                     )
 

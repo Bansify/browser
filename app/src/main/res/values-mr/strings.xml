@@ -820,4 +820,21 @@
     <string name="update_switch_popup_sub">अन्यथा अपडेट या स्क्रीनवर प्रतीक्षा करेल</string>
     <string name="translate_disabled_in_settings">भाषा सेटिंग्जमध्ये पेज भाषांतर बंद आहे.</string>
     <string name="translate_model_unavailable_notice">ऑन-डिव्हाइस भाषा मॉडेल आत्ता डाउनलोड होऊ शकले नाही. तुमचे कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.</string>
+
+    <!-- Bansify Services Hub -->
+    <string name="service_mail">मेल</string>
+    <string name="service_mail_subtitle">ब्राउझरमध्ये तुमचा Bansify इनबॉक्स उघडा</string>
+    <string name="service_apps_section">Bansify अ‍ॅप्स</string>
+    <string name="service_open_action">उघडा</string>
+    <string name="service_open_in_tab">टॅबमध्ये उघडा</string>
+    <string name="service_reload">रीलोड करा</string>
+    <string name="service_cant_reach_fmt">%1$s पर्यंत पोहोचता आले नाही</string>
+    <string name="service_error_body">तुमचे इंटरनेट कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.</string>
+    <string name="service_retry">पुन्हा प्रयत्न करा</string>
+    <string name="cd_service_refresh">रीफ्रेश करा</string>
+
+    <!-- Sync categories after the trim: bookmarks, tabs, shortcuts, settings, passwords -->
+    <string name="account_sync_passwords_title">ऑटोफिल आणि पासवर्ड</string>
+    <string name="account_sync_passwords_subtitle">जतन केलेले पासवर्ड आणि ऑटोफिल नोंदी, या डिव्हाइसवर एन्क्रिप्टेड</string>
+    <string name="account_manage_account_button">तुमचे Bansify खाते व्यवस्थापित करा</string>
 </resources>

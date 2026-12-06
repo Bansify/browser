@@ -848,5 +848,17 @@
     <string name="account_sync_passwords_title">Autofill &amp; passwords</string>
     <string name="account_sync_passwords_subtitle">Saved passwords and autofill entries, encrypted on this device</string>
     <string name="account_manage_account_button">Manage your Bansify account</string>
+
+    <!-- Bansify Services Hub -->
+    <string name="service_mail">Mail</string>
+    <string name="service_mail_subtitle">Open your Bansify inbox inside the browser</string>
+    <string name="service_apps_section">Bansify apps</string>
+    <string name="service_open_action">Open</string>
+    <string name="service_open_in_tab">Open in tab</string>
+    <string name="service_reload">Reload</string>
+    <string name="service_cant_reach_fmt">Can\'t reach %1$s</string>
+    <string name="service_error_body">Check your internet connection and try again.</string>
+    <string name="service_retry">Retry</string>
+    <string name="cd_service_refresh">Refresh</string>
 </resources>
 

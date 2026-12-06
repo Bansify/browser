@@ -187,6 +187,12 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         }
     }
 
+    fun handleFileChooser(filePathCallback: ValueCallback<Array<Uri>>, acceptTypes: Array<String>) {
+        pendingFileChooserCallback?.onReceiveValue(null)
+        pendingFileChooserCallback = filePathCallback
+        fileChooserLauncher.launch(acceptTypes.firstOrNull { it.isNotBlank() } ?: "*/*")
+    }
+
     val webViewPool = rememberBrowserWebViewPool(
         context = context,
         viewModel = viewModel,
@@ -199,12 +205,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             customFullscreenCallback?.onCustomViewHidden()
             customFullscreenCallback = null
         },
-        onFileChooserRequested = { filePathCallback, acceptTypes ->
-            pendingFileChooserCallback?.onReceiveValue(null)
-            pendingFileChooserCallback = filePathCallback
-            val mime = acceptTypes.firstOrNull { it.isNotBlank() } ?: "*/*"
-            fileChooserLauncher.launch(mime)
-        }
+        onFileChooserRequested = ::handleFileChooser
     )
 
     DisposableEffect(Unit) {
@@ -460,7 +461,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 consoleEntries = consoleEntries,
                 devErrorEntries = devErrorEntries,
                 onLaunchVoiceSearch = { launchVoiceSearch() },
-                onAddCurrentPageToReadingList = { addCurrentPageToReadingList() }
+                onAddCurrentPageToReadingList = { addCurrentPageToReadingList() },
+                onFileChooserRequested = ::handleFileChooser
             )
 
             BrowserAppDialogsAndSheetsHost(

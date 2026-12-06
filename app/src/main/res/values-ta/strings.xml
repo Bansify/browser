@@ -164,4 +164,16 @@
     <string name="update_switch_popup_sub">இல்லையெனில் புதுப்பிப்பு இந்தத் திரையில் காத்திருக்கும்</string>
     <string name="translate_disabled_in_settings">மொழி அமைப்புகளில் பக்க மொழிபெயர்ப்பு முடக்கப்பட்டுள்ளது.</string>
     <string name="translate_model_unavailable_notice">மொழி மாதிரியை இப்போது பதிவிறக்க முடியவில்லை. உங்கள் இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.</string>
+
+    <!-- Bansify Services Hub -->
+    <string name="service_mail">மெயில்</string>
+    <string name="service_mail_subtitle">உலாவிக்குள்ளேயே உங்கள் Bansify இன்பாக்ஸைத் திறக்கவும்</string>
+    <string name="service_apps_section">Bansify செயலிகள்</string>
+    <string name="service_open_action">திற</string>
+    <string name="service_open_in_tab">தாவலில் திற</string>
+    <string name="service_reload">மீண்டும் ஏற்று</string>
+    <string name="service_cant_reach_fmt">%1$s-ஐ அணுக முடியவில்லை</string>
+    <string name="service_error_body">உங்கள் இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.</string>
+    <string name="service_retry">மீண்டும் முயற்சி</string>
+    <string name="cd_service_refresh">புதுப்பி</string>
 </resources>

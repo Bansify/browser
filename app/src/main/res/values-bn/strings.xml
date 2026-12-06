@@ -164,4 +164,16 @@
     <string name="update_switch_popup_sub">অন্যথায় আপডেট এই স্ক্রিনে অপেক্ষা করবে</string>
     <string name="translate_disabled_in_settings">ভাষা সেটিংসে পেজ অনুবাদ বন্ধ করা আছে।</string>
     <string name="translate_model_unavailable_notice">অন-ডিভাইস ভাষা মডেলটি এখন ডাউনলোড করা যায়নি। আপনার সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।</string>
+
+    <!-- Bansify Services Hub -->
+    <string name="service_mail">মেইল</string>
+    <string name="service_mail_subtitle">ব্রাউজারের ভেতরেই আপনার Bansify ইনবক্স খুলুন</string>
+    <string name="service_apps_section">Bansify অ্যাপস</string>
+    <string name="service_open_action">খুলুন</string>
+    <string name="service_open_in_tab">ট্যাবে খুলুন</string>
+    <string name="service_reload">রিলোড করুন</string>
+    <string name="service_cant_reach_fmt">%1$s-এ পৌঁছানো যাচ্ছে না</string>
+    <string name="service_error_body">আপনার ইন্টারনেট সংযোগ পরীক্ষা করুন এবং আবার চেষ্টা করুন।</string>
+    <string name="service_retry">আবার চেষ্টা করুন</string>
+    <string name="cd_service_refresh">রিফ্রেশ করুন</string>
 </resources>

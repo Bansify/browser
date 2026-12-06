@@ -97,36 +97,17 @@ fun ReadingListScreen(
                 title = stringResource(R.string.reading_list_title),
                 onBack = onClose,
                 backTestTag = "reading_list_close_button",
-                actions = {
-                    if (canSaveCurrentPage) {
-                        val bluePair = BansifyPastelPalette.Blue
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = bluePair.containerColor(),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable(onClick = onSaveCurrentPage)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = null,
-                                    tint = bluePair.contentColor(),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.menu_add_to_reading_list),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = bluePair.contentColor()
-                                )
-                            }
-                        }
+                actions = if (canSaveCurrentPage) {
+                    {
+                        com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                            icon = Icons.Default.Add,
+                            contentDescription = stringResource(R.string.menu_add_to_reading_list),
+                            onClick = onSaveCurrentPage,
+                            pastel = BansifyPastelPalette.Blue
+                        )
                     }
+                } else {
+                    null
                 }
             )
         },

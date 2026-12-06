@@ -91,29 +91,24 @@ internal fun DevErrorLogScreen(
                 title = stringResource(R.string.dev_row_error_log_title),
                 onBack = onBack,
                 actions = {
-                    IconButton(
+                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        icon = Icons.Outlined.ContentCopy,
+                        contentDescription = stringResource(R.string.dev_action_copy_all),
                         onClick = { copyAll() },
                         enabled = entries.isNotEmpty(),
                         modifier = Modifier.testTag("dev_error_log_copy_all")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = stringResource(R.string.dev_action_copy_all)
-                        )
-                    }
-                    IconButton(
+                    )
+                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        icon = Icons.Outlined.DeleteOutline,
+                        contentDescription = stringResource(R.string.dev_action_clear),
                         onClick = {
                             onClearErrors()
                             onShowSnackbar(clearedMsg)
                         },
                         enabled = entries.isNotEmpty(),
-                        modifier = Modifier.testTag("dev_error_log_clear")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = stringResource(R.string.dev_action_clear)
-                        )
-                    }
+                        modifier = Modifier.testTag("dev_error_log_clear"),
+                        pastel = BansifyPastelPalette.Rose
+                    )
                 }
             )
         }

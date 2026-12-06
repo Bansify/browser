@@ -87,33 +87,12 @@ fun HistoryScreen(
                 title = stringResource(R.string.history),
                 onBack = onClose,
                 actions = {
-                    val rosePair = BansifyPastelPalette.Rose
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = rosePair.containerColor(),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onOpenDeleteBrowsingData)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = null,
-                                tint = rosePair.contentColor(),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.delete_browsing_data),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = rosePair.contentColor()
-                            )
-                        }
-                    }
+                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        icon = Icons.Outlined.DeleteOutline,
+                        contentDescription = stringResource(R.string.delete_browsing_data),
+                        onClick = onOpenDeleteBrowsingData,
+                        pastel = BansifyPastelPalette.Rose
+                    )
                 }
             )
         }

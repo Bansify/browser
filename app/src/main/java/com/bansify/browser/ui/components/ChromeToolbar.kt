@@ -18,18 +18,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -112,8 +107,8 @@ fun ChromeToolbar(
 
     val toolbarBg = when {
         inScrollableHome -> Color.Transparent
-        activeTab.isNewTab -> MaterialTheme.colorScheme.background
-        else -> if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
+        activeTab.isIncognito -> com.bansify.browser.ui.theme.IncognitoBackground
+        else -> expressiveCanvasColor()
     }
 
     val insetModifier = when {
@@ -122,17 +117,23 @@ fun ChromeToolbar(
         else -> Modifier.statusBarsPadding()
     }
 
-    val webButtonBg = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val webButtonBorder = if (isDark) {
-        BansifyPastelPalette.Purple.container.copy(alpha = 0.16f)
-    } else {
-        BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.09f)
-    }
     val urlPillBg = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainer
-    val urlPillBorder = if (isDark) {
-        BansifyPastelPalette.Blue.container.copy(alpha = 0.18f)
-    } else {
-        BansifyPastelPalette.Blue.onContainer.copy(alpha = 0.11f)
+    val urlPillBorderBrush = remember(isDark, activeTab.isIncognito) {
+        val alpha = if (isDark) 0.28f else 0.18f
+        if (activeTab.isIncognito) {
+            Brush.horizontalGradient(
+                listOf(
+                    BansifyPastelPalette.Purple.container.copy(alpha = alpha),
+                    BansifyPastelPalette.Blue.container.copy(alpha = alpha)
+                )
+            )
+        } else {
+            val startColor = if (isDark) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Purple.onContainer
+            val endColor = if (isDark) BansifyPastelPalette.Cyan.container else BansifyPastelPalette.Cyan.onContainer
+            Brush.horizontalGradient(
+                listOf(startColor.copy(alpha = alpha), endColor.copy(alpha = alpha))
+            )
+        }
     }
 
     Surface(
@@ -275,7 +276,7 @@ fun ChromeToolbar(
                     }
                 }
             } else {
-                // Webpage Native Header: Clean spacious URL bar (no Mic / no QR) + polished Bansify controls
+                // Webpage Native Header: Same compact 56.dp height with Bansify expressive flower controls
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -285,17 +286,17 @@ fun ChromeToolbar(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (settings.homepageEnabled) {
-                        WebToolbarIconButton(
-                            background = webButtonBg,
-                            borderColor = webButtonBorder,
+                        HomeFlowerToolbarButton(
+                            pastel = BansifyPastelPalette.Purple,
                             onClick = onHomeClick,
-                            testTag = "toolbar_home_button"
-                        ) {
+                            testTag = "toolbar_home_button",
+                            size = 38.dp
+                        ) { tint ->
                             Icon(
                                 imageVector = Icons.Outlined.Home,
                                 contentDescription = stringResource(R.string.cd_home),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(19.dp)
+                                tint = tint,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -308,25 +309,14 @@ fun ChromeToolbar(
                             .trimEnd('/')
                     }
 
-                    val securityBadgeBg = when {
-                        activeTab.isIncognito -> if (isDark) BansifyPastelPalette.Purple.container.copy(alpha = 0.20f) else BansifyPastelPalette.Purple.container
-                        !activeTab.isSecure -> MaterialTheme.colorScheme.errorContainer
-                        else -> if (isDark) BansifyPastelPalette.Mint.container.copy(alpha = 0.18f) else BansifyPastelPalette.Mint.container
-                    }
-                    val securityBadgeTint = when {
-                        activeTab.isIncognito -> if (isDark) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Purple.onContainer
-                        !activeTab.isSecure -> MaterialTheme.colorScheme.error
-                        else -> if (isDark) BansifyPastelPalette.Mint.container else BansifyPastelPalette.Mint.onContainer
-                    }
-
-                    // Spacious Pill URL Bar without Mic or QR buttons so URL gets maximum room
+                    // Spacious Pill URL Bar framed in Bansify pastel border + scallop security badge
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .height(42.dp)
                             .clip(RoundedCornerShape(21.dp))
                             .background(urlPillBg)
-                            .border(1.dp, urlPillBorder, RoundedCornerShape(21.dp))
+                            .border(1.1.dp, urlPillBorderBrush, RoundedCornerShape(21.dp))
                             .combinedClickable(
                                 onClick = onOmniboxClick,
                                 onLongClick = onPageInfoClick
@@ -335,35 +325,12 @@ fun ChromeToolbar(
                             .padding(start = 7.dp, end = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(securityBadgeBg)
-                                .clickable(onClick = onPageInfoClick),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (activeTab.isIncognito) {
-                                IncognitoIcon(
-                                    size = 15.dp,
-                                    tint = securityBadgeTint
-                                )
-                            } else if (!activeTab.isSecure) {
-                                Icon(
-                                    imageVector = Icons.Outlined.WarningAmber,
-                                    contentDescription = stringResource(R.string.cd_page_info),
-                                    tint = securityBadgeTint,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.Lock,
-                                    contentDescription = stringResource(R.string.cd_page_info),
-                                    tint = securityBadgeTint,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
+                        ScallopSecurityBadge(
+                            isIncognito = activeTab.isIncognito,
+                            isSecure = activeTab.isSecure,
+                            isDark = isDark,
+                            onClick = onPageInfoClick
+                        )
 
                         Spacer(modifier = Modifier.width(8.dp))
 
@@ -388,40 +355,31 @@ fun ChromeToolbar(
                         )
                     }
 
-                    // Toolbar Shortcut icon (Default: '+' New Tab)
+                    // Toolbar Shortcut icon (Default: '+' New Tab) in Bansify flower style
                     if (settings.toolbarShortcut != ToolbarShortcut.NONE) {
                         ToolbarShortcutButton(
                             shortcut = settings.toolbarShortcut,
                             isBookmarked = isBookmarked,
-                            isDark = isDark,
-                            webButtonBg = webButtonBg,
-                            webButtonBorder = webButtonBorder,
+                            isIncognito = activeTab.isIncognito,
                             onNewTabClick = onNewTabClick,
                             onShareClick = onShareClick,
                             onToggleBookmarkClick = onToggleBookmarkClick
                         )
                     }
 
-
-                    // Tab Switcher Counter Box
+                    // Tab Switcher Counter in Bansify flower style
                     if (!isTabletTabStripVisible) {
                         Box {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(webButtonBg)
-                                    .border(1.dp, webButtonBorder, CircleShape)
-                                    .combinedClickable(
-                                        onClick = onTabSwitcherClick,
-                                        onLongClick = { tabQuickMenuExpanded = true }
-                                    )
-                                    .testTag("tab_switcher_button"),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            HomeFlowerToolbarButton(
+                                pastel = if (activeTab.isIncognito) BansifyPastelPalette.Blue else BansifyPastelPalette.Cyan,
+                                onClick = onTabSwitcherClick,
+                                onLongClick = { tabQuickMenuExpanded = true },
+                                testTag = "tab_switcher_button",
+                                size = 38.dp
+                            ) { tint ->
                                 ChromeTabCountBadge(
                                     count = tabCount,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = tint
                                 )
                             }
 
@@ -435,19 +393,19 @@ fun ChromeToolbar(
                         }
                     }
 
-                    // 3-Dot Overflow Menu Trigger
+                    // 3-Dot Overflow Menu Trigger in Bansify flower style
                     Box {
-                        WebToolbarIconButton(
-                            background = webButtonBg,
-                            borderColor = webButtonBorder,
+                        HomeFlowerToolbarButton(
+                            pastel = if (activeTab.isIncognito) BansifyPastelPalette.Purple else BansifyPastelPalette.Peach,
                             onClick = { onOverflowMenuChange(true) },
-                            testTag = "overflow_menu_button"
-                        ) {
+                            testTag = "overflow_menu_button",
+                            size = 38.dp
+                        ) { tint ->
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
                                 contentDescription = stringResource(R.string.cd_more_options),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(19.dp)
+                                tint = tint,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                         overflowMenuContent()

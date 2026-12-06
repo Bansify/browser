@@ -42,7 +42,16 @@ import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.data.HistoryEntity
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import com.bansify.browser.data.ReadingListEntity
+import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.feedback.stepScrollSound
@@ -88,12 +97,13 @@ fun ChromeHomeScreen(
     onOpenDownloads: () -> Unit = {},
     onOpenReadingList: () -> Unit = {},
     onOpenReadingListItem: (ReadingListEntity) -> Unit = { onOpenUrl(it.url) },
+    onOpenService: (ServiceId) -> Unit = {},
 ) {
     val dark = LocalIsDarkBrowserTheme.current
-    val background = if (isIncognito) {
-        if (dark) Color(0xFF15131D) else Color(0xFFEEEAF6)
-    } else {
-        if (dark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
+    val background = when {
+        isIncognito -> com.bansify.browser.ui.theme.IncognitoBackground
+        dark -> BansifyTokens.DarkBackground
+        else -> BansifyTokens.LightBackground
     }
 
     var expandHistoryFeed by remember { mutableStateOf(false) }
@@ -128,7 +138,17 @@ fun ChromeHomeScreen(
         }
 
         item(key = "ntp_header") {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (topHeaderBar == null) {
+                            Modifier.padding(top = 8.dp)
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
                 Spacer(Modifier.height(if (topHeaderBar != null) 14.dp else if (isIncognito) 24.dp else 28.dp))
                 Wordmark(isIncognito = isIncognito)
                 Spacer(Modifier.height(18.dp))
@@ -235,6 +255,7 @@ fun ChromeHomeScreen(
                 ShortcutBentoCard(
                     shortcuts = shortcuts,
                     onOpenUrl = onOpenUrl,
+                    onOpenService = onOpenService,
                     onAddClick = { showAddShortcutDialog = true },
                     onEditShortcut = { editingShortcut = it }
                 )
@@ -354,5 +375,67 @@ internal fun IncognitoCard(
             Switch(checked = blockThirdParty, onCheckedChange = onToggle)
         }
     }
+}
+
+@Composable
+internal fun AddOrEditShortcutDialog(
+    initialTitle: String,
+    initialUrl: String,
+    isEditing: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (title: String, url: String) -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    var title by remember(initialTitle) { mutableStateOf(initialTitle) }
+    var url by remember(initialUrl) { mutableStateOf(initialUrl) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isEditing) stringResource(R.string.edit) else "Add shortcut") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(stringResource(R.string.field_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text(stringResource(R.string.homepage_url_label)) },
+                    placeholder = { Text(stringResource(R.string.placeholder_example_https_url)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (isEditing && onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(text = stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cleanUrl = url.trim().let {
+                        if (it.isNotEmpty() && !it.startsWith("http://") && !it.startsWith("https://")) "https://$it" else it
+                    }
+                    val cleanTitle = title.trim().ifBlank { cleanUrl.hostLabel() }
+                    if (cleanUrl.isNotBlank()) onSave(cleanTitle, cleanUrl)
+                },
+                enabled = url.isNotBlank()
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
 }
 

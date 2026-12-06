@@ -331,14 +331,14 @@ class WebViewPool(
         val wv = webViews[tabId] ?: return
         if (wv.width <= 0 || wv.height <= 0) return
         try {
-            val scale = 0.42f
-            val targetW = (wv.width * scale).toInt().coerceIn(220, 520)
-            val targetH = (wv.height * scale).toInt().coerceIn(280, 720)
+            val scale = (440f / wv.width.toFloat()).coerceIn(0.24f, 0.55f)
+            val targetW = (wv.width * scale).toInt().coerceAtLeast(1)
+            val targetH = (wv.height * scale).toInt()
+                .coerceAtLeast(1)
+                .coerceAtMost((targetW * 1.5f).toInt().coerceAtLeast(1))
             val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            val sx = targetW.toFloat() / wv.width.toFloat()
-            val sy = targetH.toFloat() / wv.height.toFloat()
-            canvas.scale(sx, sy)
+            canvas.scale(scale, scale)
             canvas.translate(-wv.scrollX.toFloat(), -wv.scrollY.toFloat())
             wv.draw(canvas)
             callbacks.onThumbnailCaptured(tabId, bitmap)
