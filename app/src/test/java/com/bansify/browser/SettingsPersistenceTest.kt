@@ -36,7 +36,7 @@ class SettingsPersistenceTest {
             searchEngine = SearchEngine.DUCKDUCKGO,
             addressBarPosition = AddressBarPosition.BOTTOM,
             themeMode = ThemeMode.DARK,
-            accentPalette = AccentPalette.EMERALD,
+            accentPalette = AccentPalette.MINT,
             expressivePastelCards = false,
             compactDensity = true,
             deviceFormFactor = DeviceFormFactor.TABLET,
