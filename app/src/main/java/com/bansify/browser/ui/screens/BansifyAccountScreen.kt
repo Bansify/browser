@@ -1,5 +1,7 @@
 package com.bansify.browser.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -251,6 +255,28 @@ fun BansifyAccountScreen(
                                         Text(stringResource(R.string.account_sign_out))
                                     }
                                 }
+
+                                // The browser session exists because of the account, so the
+                                // account site is always signed in already.
+                                Spacer(modifier = Modifier.height(10.dp))
+                                val context = LocalContext.current
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse("https://accounts.bansify.com")
+                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("bansify_manage_account_button")
+                                ) {
+                                    Text(stringResource(R.string.account_manage_account_button))
+                                }
                             }
                         }
                     }
@@ -264,7 +290,7 @@ fun BansifyAccountScreen(
                     item(key = "sync_master") {
                         SyncSwitchRow(
                             index = 0,
-                            totalCount = 7,
+                            totalCount = 6,
                             title = stringResource(R.string.account_sync_everything_title),
                             subtitle = stringResource(
                                 if (accountState.syncEverything) {
@@ -291,7 +317,7 @@ fun BansifyAccountScreen(
                         val active = accountState.effectiveBookmarksSync
                         SyncSwitchRow(
                             index = 1,
-                            totalCount = 7,
+                            totalCount = 6,
                             title = stringResource(R.string.bookmarks),
                             subtitle = stringResource(R.string.account_sync_bookmarks_subtitle_fmt, bookmarksCount),
                             statusBadge = if (active) syncingBadge else notSyncingBadge,
@@ -304,28 +330,11 @@ fun BansifyAccountScreen(
                         )
                     }
 
-                    item(key = "sync_history") {
-                        val active = accountState.effectiveHistorySync
-                        SyncSwitchRow(
-                            index = 2,
-                            totalCount = 7,
-                            title = stringResource(R.string.history),
-                            subtitle = stringResource(R.string.account_sync_history_subtitle_fmt, historyCount),
-                            statusBadge = if (active) syncingBadge else notSyncingBadge,
-                            isActive = active,
-                            checked = active,
-                            enabled = !accountState.syncEverything,
-                            onCheckedChange = { enabled ->
-                                onUpdateSync { it.copy(syncHistory = enabled) }
-                            }
-                        )
-                    }
-
                     item(key = "sync_tabs") {
                         val active = accountState.effectiveTabsSync
                         SyncSwitchRow(
-                            index = 3,
-                            totalCount = 7,
+                            index = 2,
+                            totalCount = 6,
                             title = stringResource(R.string.account_sync_open_tabs_title),
                             subtitle = stringResource(R.string.account_sync_open_tabs_subtitle_fmt, openTabsCount),
                             statusBadge = if (active) syncingBadge else notSyncingBadge,
@@ -341,8 +350,8 @@ fun BansifyAccountScreen(
                     item(key = "sync_shortcuts") {
                         val active = accountState.effectiveShortcutsSync
                         SyncSwitchRow(
-                            index = 4,
-                            totalCount = 7,
+                            index = 3,
+                            totalCount = 6,
                             title = stringResource(R.string.account_sync_shortcuts_title),
                             subtitle = stringResource(R.string.account_sync_shortcuts_subtitle_fmt, shortcutsCount),
                             statusBadge = if (active) syncingBadge else notSyncingBadge,
@@ -358,8 +367,8 @@ fun BansifyAccountScreen(
                     item(key = "sync_settings") {
                         val active = accountState.effectiveSettingsSync
                         SyncSwitchRow(
-                            index = 5,
-                            totalCount = 7,
+                            index = 4,
+                            totalCount = 6,
                             title = stringResource(R.string.account_sync_settings_title),
                             subtitle = stringResource(R.string.account_sync_settings_subtitle),
                             statusBadge = if (active) syncingBadge else notSyncingBadge,
@@ -372,43 +381,22 @@ fun BansifyAccountScreen(
                         )
                     }
 
-                    item(key = "sync_downloads") {
-                        val active = accountState.effectiveDownloadsSync
+                    item(key = "sync_passwords") {
+                        val active = accountState.effectivePasswordsSync
                         SyncSwitchRow(
-                            index = 6,
-                            totalCount = 7,
-                            title = stringResource(R.string.account_sync_downloads_title),
-                            subtitle = stringResource(R.string.account_sync_downloads_subtitle_fmt, downloadsCount),
+                            index = 5,
+                            totalCount = 6,
+                            title = stringResource(R.string.account_sync_passwords_title),
+                            subtitle = stringResource(R.string.account_sync_passwords_subtitle),
                             statusBadge = if (active) syncingBadge else notSyncingBadge,
                             isActive = active,
                             checked = active,
                             enabled = !accountState.syncEverything,
                             onCheckedChange = { enabled ->
-                                onUpdateSync { it.copy(syncDownloadsList = enabled) }
+                                onUpdateSync { it.copy(syncPasswords = enabled) }
                             }
                         )
                     }
-
-                    // Developer / Architecture note card
-                    item(key = "sync_arch_note") {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        ExpressiveGroupedCard(index = 0, totalCount = 1) {
-                            Column(modifier = Modifier.padding(18.dp)) {
-                                Text(
-                                    text = stringResource(R.string.account_demo_arch_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = stringResource(R.string.account_demo_arch_body),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
 
                 item { Spacer(modifier = Modifier.height(28.dp)) }
             }
