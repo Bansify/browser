@@ -1,0 +1,167 @@
+<resources>
+    <!-- Core & Brand -->
+    <string name="app_name">Bansify ব্রাউজার</string>
+    <string name="brand_short_name">Bansify</string>
+    <string name="brand_wordmark">Bansify</string>
+    <string name="search_or_type_url">খুঁজুন বা ওয়েব ঠিকানা লিখুন</string>
+    <string name="url_placeholder_example">https://example.com</string>
+    <string name="placeholder_example_https_url">https://example.com</string>
+
+    <!-- Common Actions & Labels -->
+    <string name="ok">ঠিক আছে</string>
+    <string name="cancel">বাতিল</string>
+    <string name="save">সেভ করুন</string>
+    <string name="add">যোগ করুন</string>
+    <string name="edit">সম্পাদনা</string>
+    <string name="delete">মুছে ফেলুন</string>
+    <string name="remove">সরান</string>
+    <string name="done">সম্পন্ন</string>
+    <string name="try_again">আবার চেষ্টা করুন</string>
+    <string name="undo">পূর্বাবস্থায় ফেরান</string>
+    <string name="allow">অনুমতি দিন</string>
+    <string name="block">ব্লক করুন</string>
+    <string name="clear_all">সব পরিষ্কার করুন</string>
+    <string name="see_all">সব দেখুন</string>
+    <string name="filter_all">সব</string>
+    <string name="state_on">চালু</string>
+    <string name="state_off">বন্ধ</string>
+    <string name="action_share">শেয়ার করুন</string>
+    <string name="action_delete">মুছে ফেলুন</string>
+    <string name="action_view">দেখুন</string>
+    <string name="action_view_tabs">ট্যাব দেখুন</string>
+    <string name="share_via">এর মাধ্যমে শেয়ার করুন</string>
+    <string name="copy_link">লিঙ্ক কপি করুন</string>
+    <string name="close_tab">ট্যাব বন্ধ করুন</string>
+    <string name="open_in_new_tab">নতুন ট্যাবে খুলুন</string>
+    <string name="open_in_incognito_tab">ছদ্মবেশী ট্যাবে খুলুন</string>
+    <string name="field_name">নাম</string>
+    <string name="field_url">URL</string>
+    <string name="field_folder">ফোল্ডার</string>
+
+    <!-- Primary Menu & Navigation -->
+    <string name="new_tab">নতুন ট্যাব</string>
+    <string name="new_incognito_tab">নতুন ছদ্মবেশী ট্যাব</string>
+    <string name="history">ইতিহাস</string>
+    <string name="delete_browsing_data">ব্রাউজিং ডেটা মুছুন</string>
+    <string name="downloads">ডাউনলোড</string>
+    <string name="bookmarks">বুকমার্ক</string>
+    <string name="recent_tabs">সাম্প্রতিক ট্যাব</string>
+    <string name="share">শেয়ার করুন…</string>
+    <string name="find_in_page">পৃষ্ঠায় খুঁজুন</string>
+    <string name="translate">অনুবাদ করুন…</string>
+    <string name="add_to_home_screen">হোম স্ক্রিনে যোগ করুন</string>
+    <string name="desktop_site">ডেস্কটপ সাইট</string>
+    <string name="settings">সেটিংস</string>
+    <string name="help_and_about">সহায়তা ও Bansify সম্পর্কে</string>
+    <string name="help_and_feedback">সহায়তা ও মতামত</string>
+    <string name="tabs">ট্যাব</string>
+    <string name="menu_scan_qr_code">QR কোড স্ক্যান করুন</string>
+    <string name="menu_print">প্রিন্ট করুন…</string>
+    <string name="menu_allow_ads_on_this_site">এই সাইটে বিজ্ঞাপনের অনুমতি দিন</string>
+
+    <!-- Accessibility Content Descriptions -->
+    <string name="cd_home">হোম</string>
+    <string name="cd_tabs">ট্যাব পরিবর্তন বা বন্ধ করুন</string>
+    <string name="cd_more_options">আরও বিকল্প</string>
+    <string name="cd_back">পিছনে যান</string>
+    <string name="cd_forward">সামনে যান</string>
+    <string name="cd_reload">পৃষ্ঠা রিলোড করুন</string>
+    <string name="cd_stop">লোড করা থামান</string>
+    <string name="cd_bookmark">এই পৃষ্ঠাটি বুকমার্ক করুন</string>
+    <string name="cd_download_page">পৃষ্ঠা সেভ করুন</string>
+    <string name="cd_page_info">সাইটের তথ্য দেখুন</string>
+    <string name="cd_close">বন্ধ করুন</string>
+    <string name="cd_close_tab">ট্যাব বন্ধ করুন</string>
+    <string name="cd_clear">টেক্সট মুছুন</string>
+    <string name="cd_search">খুঁজুন</string>
+    <string name="cd_incognito">ছদ্মবেশী মোড</string>
+    <string name="cd_voice_search">ভয়েস সার্চ</string>
+    <string name="cd_scan_qr">QR কোড স্ক্যান করুন</string>
+    <string name="cd_bansify_account">Bansify অ্যাকাউন্ট</string>
+    <string name="cd_help_and_about">সহায়তা ও Bansify সম্পর্কে</string>
+
+    <!-- Home & Settings & Privacy -->
+    <string name="home_continue_browsing">ব্রাউজিং চালিয়ে যান</string>
+    <string name="home_most_visited">সবচেয়ে বেশি দেখা</string>
+    <string name="home_saved_bookmarks">সেভ করা বুকমার্ক</string>
+    <string name="incognito_label">ছদ্মবেশী</string>
+    <string name="incognito_title">আপনি ছদ্মবেশী মোডে আছেন</string>
+    <string name="settings_search_placeholder">সেটিংস খুঁজুন…</string>
+    <string name="settings_section_you_and_bansify">আপনি এবং Bansify</string>
+    <string name="settings_section_basics">প্রাথমিক</string>
+    <string name="settings_section_advanced">উন্নত</string>
+    <string name="search_engine_title">সার্চ ইঞ্জিন</string>
+    <string name="address_bar_title">অ্যাড্রেস বার</string>
+    <string name="default_browser_title">ডিফল্ট ব্রাউজার</string>
+    <string name="privacy_security_title">গোপনীয়তা এবং নিরাপত্তা</string>
+    <string name="safety_check_title">নিরাপত্তা যাচাই</string>
+    <string name="blocking_permissions_title">ব্লকিং এবং অনুমতি</string>
+    <string name="blocking_ads_title">বিজ্ঞাপন এবং ট্র্যাকার ব্লক করুন</string>
+    <string name="notifications_title">নোটিফিকেশন</string>
+    <string name="autofill_passwords_title">পাসওয়ার্ড এবং অটোফিল</string>
+    <string name="theme_title">থিম</string>
+    <string name="appearance_title">চেহারা</string>
+    <string name="site_settings_title">সাইট সেটিংস</string>
+    <string name="languages_title">ভাষা</string>
+    <string name="downloads_title">ডাউনলোড</string>
+    <string name="about_bansify_title">Bansify সম্পর্কে</string>
+
+    <!-- Onboarding Flow -->
+    <string name="onboarding_skip">এড়িয়ে যান</string>
+    <string name="onboarding_continue">চালিয়ে যান</string>
+    <string name="onboarding_welcome_headline">দ্রুত, ব্যক্তিগত এবং সম্পূর্ণ আপনার।</string>
+    <string name="onboarding_welcome_body">Bansify ডিফল্টভাবে বিজ্ঞাপন ও ট্র্যাকার ব্লক করে, সংযোগ নিরাপদ রাখে এবং আপনি যা চান কেবল তাই সিঙ্ক করে।</string>
+    <string name="onboarding_get_started">শুরু করুন</string>
+    <string name="onboarding_default_headline">Bansify-কে আপনার ডিফল্ট ব্রাউজার করুন।</string>
+    <string name="onboarding_default_body">বিল্ট-ইন অ্যাড ও ট্র্যাকার ব্লকিং সহ অন্যান্য অ্যাপের লিঙ্ক সরাসরি Bansify-তে খুলুন।</string>
+    <string name="onboarding_set_as_default">ডিফল্ট হিসেবে সেট করুন</string>
+    <string name="onboarding_not_now">এখন নয়</string>
+    <string name="onboarding_privacy_headline">গোপনীয়তা ডিফল্টভাবেই চালু আছে।</string>
+    <string name="onboarding_privacy_body">আপনি যেকোনো সময় সেটিংস → গোপনীয়তা এবং নিরাপত্তা থেকে এগুলো পরিবর্তন করতে পারবেন।</string>
+    <string name="onboarding_privacy_ads_title">বিজ্ঞাপন এবং ট্র্যাকার ব্লক করুন</string>
+    <string name="onboarding_privacy_ads_sub">বিল্ট-ইন হোস্ট ব্লকার পেজ না ভেঙে থার্ড-পার্টি বিজ্ঞাপন ও ট্র্যাকার থামায়।</string>
+    <string name="onboarding_privacy_https_title">সংযোগ HTTPS-এ আপগ্রেড করুন</string>
+    <string name="onboarding_privacy_https_sub">সাইট সমর্থন করলে সবসময় এনক্রিপ্টেড সংযোগ অগ্রাধিকার দিন।</string>
+    <string name="onboarding_privacy_dnt_title">\"ট্র্যাক করবেন না\" অনুরোধ পাঠান</string>
+    <string name="onboarding_privacy_dnt_sub">ওয়েবসাইটগুলোকে আপনার ব্রাউজিং কার্যকলাপ ট্র্যাক না করার অনুরোধ করুন।</string>
+    <string name="onboarding_account_headline">আপনার সব ডিভাইসে বুকমার্ক, ট্যাব এবং পাসওয়ার্ড সিঙ্ক করুন।</string>
+    <string name="onboarding_account_body">বিনামূল্যে Bansify অ্যাকাউন্ট দিয়ে সাইন ইন করুন, অথবা সম্পূর্ণ অফলাইনে ডিভাইসেই রাখুন।</string>
+    <string name="onboarding_account_history_note">আপনার গোপনীয়তা রক্ষার জন্য ব্রাউজিং ইতিহাস কখনোই সিঙ্ক করা হয় না।</string>
+    <string name="onboarding_continue_with_account">Bansify অ্যাকাউন্ট দিয়ে চালিয়ে যান</string>
+    <string name="onboarding_skip_for_now">আপাতত এড়িয়ে যান</string>
+    <string name="onboarding_step_indicator_cd">অনবোর্ডিং ধাপ %1$d / %2$d</string>
+    <string name="settings_show_onboarding_again">অনবোর্ডিং আবার দেখান</string>
+    <string name="settings_show_onboarding_again_sub">স্বাগতম, ডিফল্ট ব্রাউজার, গোপনীয়তা এবং অ্যাকাউন্ট সেটআপ পুনরায় চালান</string>
+
+    <!-- Update & Dialogs -->
+    <string name="dpi_input_label_fmt">DPI (%1$d–%2$d)</string>
+    <string name="dpi_apply_button">প্রয়োগ করুন</string>
+    <string name="dpi_reset_to_device_fmt">ডিভাইস DPI-তে রিসেট করুন (%1$d DPI)</string>
+    <string name="dpi_extreme_confirm_title_fmt">চরম DPI (%1$d DPI) প্রয়োগ করবেন?</string>
+    <string name="dpi_extreme_apply_anyway">তবুও প্রয়োগ করুন</string>
+    <string name="dialog_signin_failed_title">Bansify সাইন-ইন ব্যর্থ হয়েছে</string>
+    <string name="dialog_close_button">বন্ধ করুন</string>
+    <string name="update_title_available_fmt">আপডেট উপলব্ধ: v%1$s</string>
+    <string name="update_title_ready">আপডেট ইনস্টল করার জন্য প্রস্তুত</string>
+    <string name="update_title_downloading_fmt">ডাউনলোড হচ্ছে… %1$d%%</string>
+    <string name="update_title_checking">আপডেট খোঁজা হচ্ছে…</string>
+    <string name="update_title_up_to_date">আপনার ব্রাউজার আপ টু ডেট আছে</string>
+    <string name="update_title_failed">আপডেট যাচাই ব্যর্থ হয়েছে</string>
+    <string name="update_title_default">আপডেট খুঁজুন</string>
+    <string name="update_sub_play_store">Play Store থেকে আপডেট করুন</string>
+    <string name="update_sub_ready">ডাউনলোড ও যাচাই সম্পন্ন। এখনই ইনস্টল করুন।</string>
+    <string name="update_sub_default">সর্বশেষ রিলিজের সাথে যাচাই করুন</string>
+    <string name="update_sub_release_page">সর্বশেষ বিল্ড ডাউনলোড করতে রিলিজ পেজ খুলুন</string>
+    <string name="update_action_install">আপডেট ইনস্টল করুন</string>
+    <string name="update_action_open_play">Play Store খুলুন</string>
+    <string name="update_action_open_release_page">রিলিজ পেজ খুলুন</string>
+    <string name="update_action_downloading">ডাউনলোড হচ্ছে…</string>
+    <string name="update_action_download">আপডেট ডাউনলোড করুন</string>
+    <string name="update_action_check_now">এখনই যাচাই করুন</string>
+    <string name="update_switch_auto_title">অটো আপডেট</string>
+    <string name="update_switch_auto_sub">Bansify খোলার সময় নতুন বিল্ডের জন্য যাচাই করুন</string>
+    <string name="update_switch_popup_title">নতুন আপডেট পাওয়া গেলে পপআপ দেখান</string>
+    <string name="update_switch_popup_sub">অন্যথায় আপডেট এই স্ক্রিনে অপেক্ষা করবে</string>
+    <string name="translate_disabled_in_settings">ভাষা সেটিংসে পেজ অনুবাদ বন্ধ করা আছে।</string>
+    <string name="translate_model_unavailable_notice">অন-ডিভাইস ভাষা মডেলটি এখন ডাউনলোড করা যায়নি। আপনার সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।</string>
+</resources>

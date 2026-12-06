@@ -14,9 +14,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bansify.browser.BuildConfig
+import com.bansify.browser.R
 import com.bansify.browser.updater.UpdateState
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
@@ -24,7 +27,8 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
  * "Check for updates" block for Settings -> About.
  *
  * The wording follows the install source: a Play-installed app must update through Play, a
- * sideloaded APK downloads from the release feed. Both share the same two switches.
+ * sideloaded APK downloads from the release feed (or opens the release page when built with
+ * `-PselfUpdateEnabled=false` for FOSS stores). Both share the same two switches.
  */
 @Composable
 fun BansifyUpdateCard(
@@ -45,20 +49,22 @@ fun BansifyUpdateCard(
     val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
 
     val fromPlay = (state as? UpdateState.Available)?.fromPlay == true
+    val selfUpdateEnabled = BuildConfig.SELF_UPDATE_ENABLED
     val title = when (state) {
-        is UpdateState.Available -> "Update available: v${state.release.versionName}"
-        is UpdateState.ReadyToInstall -> "Update ready to install"
-        is UpdateState.Downloading -> "Downloading… ${(state.progress * 100).toInt()}%"
-        is UpdateState.Checking -> "Checking for updates…"
-        is UpdateState.UpToDate -> "You are up to date"
-        is UpdateState.Failed -> "Update check failed"
-        else -> "Check for updates"
+        is UpdateState.Available -> stringResource(R.string.update_title_available_fmt, state.release.versionName)
+        is UpdateState.ReadyToInstall -> stringResource(R.string.update_title_ready)
+        is UpdateState.Downloading -> stringResource(R.string.update_title_downloading_fmt, (state.progress * 100).toInt())
+        is UpdateState.Checking -> stringResource(R.string.update_title_checking)
+        is UpdateState.UpToDate -> stringResource(R.string.update_title_up_to_date)
+        is UpdateState.Failed -> stringResource(R.string.update_title_failed)
+        else -> stringResource(R.string.update_title_default)
     }
     val subtitle = when {
-        fromPlay -> "Update with Play Store"
-        state is UpdateState.ReadyToInstall -> "Downloaded and verified. Install it now."
+        fromPlay -> stringResource(R.string.update_sub_play_store)
+        !selfUpdateEnabled && state is UpdateState.Available -> stringResource(R.string.update_sub_release_page)
+        state is UpdateState.ReadyToInstall -> stringResource(R.string.update_sub_ready)
         state is UpdateState.Failed -> state.message
-        else -> "Check with latest release"
+        else -> stringResource(R.string.update_sub_default)
     }
 
     Column(
@@ -73,10 +79,12 @@ fun BansifyUpdateCard(
         Spacer(Modifier.height(12.dp))
 
         val actionLabel = when {
-            state is UpdateState.ReadyToInstall -> "Install update"
-            fromPlay -> "Open Play Store"
-            state is UpdateState.Downloading -> "Downloading…"
-            else -> "Check now"
+            state is UpdateState.ReadyToInstall -> stringResource(R.string.update_action_install)
+            fromPlay -> stringResource(R.string.update_action_open_play)
+            !selfUpdateEnabled && state is UpdateState.Available -> stringResource(R.string.update_action_open_release_page)
+            state is UpdateState.Downloading -> stringResource(R.string.update_action_downloading)
+            state is UpdateState.Available -> stringResource(R.string.update_action_download)
+            else -> stringResource(R.string.update_action_check_now)
         }
         Text(
             text = actionLabel,
@@ -101,16 +109,16 @@ fun BansifyUpdateCard(
         Spacer(Modifier.height(12.dp))
 
         UpdateSwitchRow(
-            title = "Auto update",
-            subtitle = "Check for a new build every time Bansify opens",
+            title = stringResource(R.string.update_switch_auto_title),
+            subtitle = stringResource(R.string.update_switch_auto_sub),
             checked = autoCheck,
             onSurface = onSurface,
             onVariant = onVariant,
             onCheckedChange = onSetAutoCheck
         )
         UpdateSwitchRow(
-            title = "Show popup when a new update is available",
-            subtitle = "Otherwise the update waits in this screen",
+            title = stringResource(R.string.update_switch_popup_title),
+            subtitle = stringResource(R.string.update_switch_popup_sub),
             checked = showPopup,
             onSurface = onSurface,
             onVariant = onVariant,

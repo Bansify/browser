@@ -1,0 +1,136 @@
+package com.bansify.browser
+
+import com.bansify.browser.data.BookmarkEntity
+import com.bansify.browser.data.CredentialEntity
+import com.bansify.browser.sync.SyncApi
+import com.bansify.browser.sync.SyncEngine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Pure unit tests for two-way sync merge rules in [SyncEngine]:
+ * pushing local state and then pulling back from the server must never duplicate existing
+ * bookmarks/credentials and must never resurrect deleted bookmarks.
+ */
+class SyncMergeTest {
+
+    @Test
+    fun `push then pull does not duplicate bookmarks that already exist locally`() {
+        val local = listOf(
+            BookmarkEntity(id = 1L, title = "Bansify", url = "https://bansify.com", folder = "Mobile bookmarks"),
+            BookmarkEntity(id = 2L, title = "Kotlin", url = "https://kotlinlang.org", folder = "Dev")
+        )
+        val pulled = listOf(
+            SyncApi.RemoteBookmark(
+                id = "bm_1",
+                url = "https://bansify.com",
+                title = "Bansify",
+                folder = "Mobile bookmarks",
+                deleted = false
+            ),
+            SyncApi.RemoteBookmark(
+                id = "bm_2",
+                url = "https://kotlinlang.org",
+                title = "Kotlin",
+                folder = "Dev",
+                deleted = false
+            ),
+            SyncApi.RemoteBookmark(
+                id = "bm_3",
+                url = "https://android.com",
+                title = "Android",
+                folder = "Mobile bookmarks",
+                deleted = false
+            )
+        )
+
+        val plan = SyncEngine.planBookmarkMerge(localBookmarks = local, pulledBookmarks = pulled)
+        assertEquals(1, plan.toInsert.size)
+        assertEquals("https://android.com", plan.toInsert.single().url)
+        assertTrue(plan.idsToDeleteLocally.isEmpty())
+    }
+
+    @Test
+    fun `deleted bookmark is never resurrected on pull and removes local copy when tombstoned`() {
+        val local = listOf(
+            BookmarkEntity(id = 10L, title = "Old Site", url = "https://old.example.com", folder = "Mobile bookmarks")
+        )
+        val pulled = listOf(
+            SyncApi.RemoteBookmark(
+                id = "bm_10_create",
+                url = "https://old.example.com",
+                title = "Old Site",
+                folder = "Mobile bookmarks",
+                deleted = false
+            ),
+            SyncApi.RemoteBookmark(
+                id = "bm_10_delete",
+                url = "https://old.example.com",
+                title = "Old Site",
+                folder = "Mobile bookmarks",
+                deleted = true
+            ),
+            SyncApi.RemoteBookmark(
+                id = "bm_11_deleted_locally",
+                url = "https://deleted-locally.example.com",
+                title = "Deleted Locally",
+                folder = "Mobile bookmarks",
+                deleted = false
+            )
+        )
+
+        val plan = SyncEngine.planBookmarkMerge(
+            localBookmarks = local,
+            pulledBookmarks = pulled,
+            locallyDeletedUrls = setOf("https://deleted-locally.example.com")
+        )
+
+        assertTrue(plan.toInsert.isEmpty())
+        assertEquals(listOf(10L), plan.idsToDeleteLocally)
+    }
+
+    @Test
+    fun `credential merge deduplicates by origin and username and ignores tombstones`() {
+        val local = listOf(
+            CredentialEntity(
+                id = 1L,
+                origin = "https://accounts.bansify.com",
+                username = "alice@bansify.com",
+                passwordCipher = "cipher1",
+                iv = "iv1"
+            )
+        )
+        val pulled = listOf(
+            SyncApi.RemoteCredential(
+                id = "cr_1",
+                origin = "https://accounts.bansify.com",
+                username = "alice@bansify.com",
+                passwordCipher = "cipher1",
+                iv = "iv1",
+                deleted = false
+            ),
+            SyncApi.RemoteCredential(
+                id = "cr_2",
+                origin = "https://removed.example.com",
+                username = "bob",
+                passwordCipher = "cipher2",
+                iv = "iv2",
+                deleted = true
+            ),
+            SyncApi.RemoteCredential(
+                id = "cr_3",
+                origin = "https://github.com",
+                username = "alice",
+                passwordCipher = "cipher3",
+                iv = "iv3",
+                deleted = false
+            )
+        )
+
+        val merged = SyncEngine.planCredentialMerge(local, pulled)
+        assertEquals(1, merged.size)
+        assertEquals("https://github.com", merged.single().origin)
+        assertEquals("alice", merged.single().username)
+    }
+}

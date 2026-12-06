@@ -227,7 +227,7 @@ internal fun SettingsHomeSearchBar(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            placeholder = { Text("Search settings", color = onVariant, fontSize = 14.sp) },
+            placeholder = { Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.settings_search_placeholder), color = onVariant, fontSize = 14.sp) },
             leadingIcon = {
                 Box(
                     modifier = Modifier

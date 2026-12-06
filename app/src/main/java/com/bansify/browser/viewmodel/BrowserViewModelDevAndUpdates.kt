@@ -308,6 +308,13 @@ fun BrowserViewModel.checkForUpdates(silent: Boolean = false) {
 
 fun BrowserViewModel.downloadUpdate() {
     val available = _updateState.value as? UpdateState.Available ?: return
+    if (!com.bansify.browser.BuildConfig.SELF_UPDATE_ENABLED) {
+        launchIntent(
+            Intent(Intent.ACTION_VIEW, Uri.parse(available.release.releasePageUrl))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        return
+    }
     viewModelScope.launch {
         _updateState.value = UpdateState.Downloading(0f)
         UpdateInstaller.download(getApplication(), available.release) { progress ->

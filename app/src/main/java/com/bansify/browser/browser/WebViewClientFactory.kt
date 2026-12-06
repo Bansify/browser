@@ -39,7 +39,6 @@ import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.feedback.attachWebViewStepScrollSound
-import java.io.File
 
 /**
  * Builds the WebView a window.open() call will load into. It is registered in the pool
@@ -78,40 +77,7 @@ internal fun WebViewPool.createWebView(tab: BrowserTab, settings: BrowserSetting
     applySettingsToWebView(webView, tab, settings)
     webView.attachWebViewStepScrollSound()
 
-    if (!tab.isIncognito) {
-        webView.addJavascriptInterface(
-            object {
-                @JavascriptInterface
-                fun onCredentialsSubmitted(origin: String, username: String, password: String) {
-                    if (!currentSettings.saveFormDataEnabled) return
-                    val cleanOrigin = PasswordCrypto.extractOrigin(origin)
-                    if (cleanOrigin.isBlank() || password.isBlank()) return
-                    webView.post {
-                        callbacks.onPasswordCaptureSubmitted(
-                            tabId = tab.id,
-                            origin = cleanOrigin,
-                            username = username.trim(),
-                            plainPassword = password
-                        )
-                    }
-                }
-
-                @JavascriptInterface
-                fun onPasswordFieldDetected(origin: String, hasPasswordField: Boolean) {
-                    if (!currentSettings.saveFormDataEnabled) return
-                    val cleanOrigin = PasswordCrypto.extractOrigin(origin)
-                    webView.post {
-                        callbacks.onPasswordFieldDetected(
-                            tabId = tab.id,
-                            origin = cleanOrigin,
-                            hasPasswordField = hasPasswordField
-                        )
-                    }
-                }
-            },
-            "BansifyPasswordBridge"
-        )
-    }
+    syncPasswordBridgeForOrigin(webView, tab, tab.url)
 
     webView.setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
         callbacks.onFindResults(
@@ -146,10 +112,7 @@ internal fun WebViewPool.createWebView(tab: BrowserTab, settings: BrowserSetting
                 }
                 val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                 managerId = dm.enqueue(request)
-                localPath = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    fileName
-                ).absolutePath
+                localPath = dm.getUriForDownloadedFile(managerId)?.toString().orEmpty()
             }
         }
         callbacks.onDownloadStarted(
@@ -225,6 +188,7 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             val actualUrl = url ?: return
             if (actualUrl == "about:blank") return
+            view?.let { syncPasswordBridgeForOrigin(it, tab, actualUrl) }
             if (tab.isIncognito) {
                 runCatching { Uri.parse(actualUrl).host }.getOrNull()
                     ?.takeIf { it.isNotBlank() }
@@ -239,11 +203,24 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             val actualUrl = url ?: return
             if (actualUrl == "about:blank") return
             val wv = view ?: return
+            syncPasswordBridgeForOrigin(wv, tab, actualUrl)
             if (currentSettings.forceEnableZoom) {
                 injectForceZoom(wv)
             }
             if (!tab.isIncognito && currentSettings.saveFormDataEnabled && currentSettings.javascriptEnabled) {
-                wv.evaluateJavascript(PasswordCrypto.PASSWORD_CAPTURE_JS, null)
+                if (isInternalBridgeAllowedOrigin(actualUrl)) {
+                    wv.evaluateJavascript(PasswordCrypto.PASSWORD_CAPTURE_JS, null)
+                } else {
+                    wv.evaluateJavascript(
+                        "(function(){return document.querySelectorAll('input[type=\"password\"]').length>0;})();"
+                    ) { raw ->
+                        callbacks.onPasswordFieldDetected(
+                            tabId = tab.id,
+                            origin = PasswordCrypto.extractOrigin(actualUrl),
+                            hasPasswordField = raw?.trim() == "true"
+                        )
+                    }
+                }
             }
             callbacks.onPageFinished(
                 tabId = tab.id,

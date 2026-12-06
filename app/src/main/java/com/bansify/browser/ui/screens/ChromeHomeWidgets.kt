@@ -418,7 +418,7 @@ internal fun AddOrEditShortcutDialog(
                     value = url,
                     onValueChange = { url = it },
                     label = { Text(stringResource(R.string.homepage_url_label)) },
-                    placeholder = { Text("https://example.com") },
+                    placeholder = { Text(stringResource(R.string.placeholder_example_https_url)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

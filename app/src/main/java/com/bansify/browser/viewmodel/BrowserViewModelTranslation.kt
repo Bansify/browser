@@ -28,6 +28,12 @@ fun BrowserViewModel.prepareTranslateSheet(webView: WebView?) {
     val tab = activeTab.value
     if (tab.isNewTab) return
     _showTranslateSheet.value = true
+    if (!settings.value.offerTranslatePages) {
+        updateTranslationState(tab.id) {
+            it.copy(isDetecting = false, errorMessage = getString(R.string.translate_disabled_in_settings))
+        }
+        return
+    }
     if (webView == null || !settings.value.javascriptEnabled) return
 
     updateTranslationState(tab.id) {
@@ -61,6 +67,12 @@ fun BrowserViewModel.selectTranslationTargetLanguage(targetCode: String) {
 fun BrowserViewModel.translateActivePageOnDevice(webView: WebView?, targetLangCode: String) {
     val tab = activeTab.value
     if (tab.isNewTab) return
+    if (!settings.value.offerTranslatePages) {
+        updateTranslationState(tab.id) {
+            it.copy(errorMessage = getString(R.string.translate_disabled_in_settings))
+        }
+        return
+    }
     if (!settings.value.javascriptEnabled) {
         updateTranslationState(tab.id) {
             it.copy(errorMessage = getString(R.string.translate_js_disabled_message))
@@ -145,7 +157,7 @@ fun BrowserViewModel.translateActivePageOnDevice(webView: WebView?, targetLangCo
                     it.copy(
                         isDownloadingModel = false,
                         isTranslating = false,
-                        errorMessage = getString(R.string.translate_model_download_failed)
+                        errorMessage = getString(R.string.translate_model_unavailable_notice)
                     )
                 }
                 return@launch

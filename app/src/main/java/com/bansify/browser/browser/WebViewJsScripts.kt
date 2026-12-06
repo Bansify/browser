@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
 import com.bansify.browser.data.BrowserSettings
@@ -276,7 +277,7 @@ internal fun WebViewPool.applySettingsToWebView(
     ws.setSupportZoom(true)
     ws.allowFileAccess = false
     ws.allowContentAccess = true
-    ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+    ws.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
     ws.cacheMode = if (tab.isIncognito) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
     ws.setSupportMultipleWindows(true)
     ws.setGeolocationEnabled(true)
@@ -321,4 +322,72 @@ internal fun WebViewPool.applySettingsToWebView(
     }
     cookieManager.setAcceptThirdPartyCookies(webView, allowThirdParty)
 }
+
+internal const val PASSWORD_BRIDGE_NAME = "BansifyPasswordBridge"
+
+// Returns true ONLY for Bansify internal schemes (`bansify://`, `about:blank`) and first-party
+// Bansify origins (`https://bansify.com` and `*.bansify.com` over HTTPS). Every third-party host
+// returns false so `@JavascriptInterface` bridges are never exposed to arbitrary websites.
+fun isInternalBridgeAllowedOrigin(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val trimmed = url.trim()
+    val lower = trimmed.lowercase()
+    if (lower.startsWith("bansify://") || lower == "about:blank") return true
+    val colonIdx = lower.indexOf("://")
+    if (colonIdx <= 0) return false
+    val scheme = lower.substring(0, colonIdx)
+    if (scheme != "https") return false
+    val authorityPart = lower.substring(colonIdx + 3).substringBefore('/').substringBefore('?').substringBefore('#')
+    val host = authorityPart.substringBefore(':').trim()
+    if (host.isEmpty()) return false
+    return host == "bansify.com" || host.endsWith(".bansify.com")
+}
+
+@SuppressLint("JavascriptInterface")
+internal fun WebViewPool.syncPasswordBridgeForOrigin(
+    webView: WebView,
+    tab: BrowserTab,
+    url: String?
+) {
+    if (!tab.isIncognito && isInternalBridgeAllowedOrigin(url)) {
+        webView.addJavascriptInterface(
+            object {
+                @JavascriptInterface
+                fun onCredentialsSubmitted(origin: String, username: String, password: String) {
+                    if (!currentSettings.saveFormDataEnabled) return
+                    if (!isInternalBridgeAllowedOrigin(origin)) return
+                    val cleanOrigin = PasswordCrypto.extractOrigin(origin)
+                    if (cleanOrigin.isBlank() || password.isBlank()) return
+                    webView.post {
+                        callbacks.onPasswordCaptureSubmitted(
+                            tabId = tab.id,
+                            origin = cleanOrigin,
+                            username = username.trim(),
+                            plainPassword = password
+                        )
+                    }
+                }
+
+                @JavascriptInterface
+                fun onPasswordFieldDetected(origin: String, hasPasswordField: Boolean) {
+                    if (!currentSettings.saveFormDataEnabled) return
+                    if (!isInternalBridgeAllowedOrigin(origin)) return
+                    val cleanOrigin = PasswordCrypto.extractOrigin(origin)
+                    webView.post {
+                        callbacks.onPasswordFieldDetected(
+                            tabId = tab.id,
+                            origin = cleanOrigin,
+                            hasPasswordField = hasPasswordField
+                        )
+                    }
+                }
+            },
+            PASSWORD_BRIDGE_NAME
+        )
+    } else {
+        webView.removeJavascriptInterface(PASSWORD_BRIDGE_NAME)
+    }
+}
+
+
 

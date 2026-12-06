@@ -196,7 +196,7 @@ internal fun CustomDpiControlCard(
                             }
                         }
                     },
-                    label = { Text("DPI ($MIN_CUSTOM_DPI–$MAX_CUSTOM_DPI)") },
+                    label = { Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.dpi_input_label_fmt, MIN_CUSTOM_DPI, MAX_CUSTOM_DPI)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
@@ -214,7 +214,7 @@ internal fun CustomDpiControlCard(
                         .height(52.dp)
                         .testTag("apply_custom_dpi_button")
                 ) {
-                    Text("Apply")
+                    Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.dpi_apply_button))
                 }
             }
 
@@ -232,7 +232,7 @@ internal fun CustomDpiControlCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Reset to device DPI ($currentDeviceDpi DPI)")
+                Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.dpi_reset_to_device_fmt, currentDeviceDpi))
             }
         }
     }
@@ -297,7 +297,7 @@ internal fun DpiSafetyWarningAndDialog(
                     tint = MaterialTheme.colorScheme.error
                 )
             },
-            title = { Text("Apply extreme DPI ($pendingRiskyDpi DPI)?") },
+            title = { Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.dpi_extreme_confirm_title_fmt, pendingRiskyDpi)) },
             text = {
                 Text(
                     "Setting $pendingRiskyDpi DPI is outside the recommended safe range ($SAFE_LOW_DPI_THRESHOLD–$SAFE_HIGH_DPI_THRESHOLD DPI). " +
@@ -313,12 +313,12 @@ internal fun DpiSafetyWarningAndDialog(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Apply anyway")
+                    Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.dpi_extreme_apply_anyway))
                 }
             },
             dismissButton = {
                 TextButton(onClick = onDismissRiskyDialog) {
-                    Text("Cancel")
+                    Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.cancel))
                 }
             }
         )

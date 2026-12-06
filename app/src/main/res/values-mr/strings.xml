@@ -765,4 +765,64 @@
     <string name="snackbar_bansify_signin_started">तुमच्या Bansify खात्याने साइन इन करा</string>
     <string name="snackbar_bansify_signin_failed">Bansify मध्ये साइन इन होऊ शकले नाही</string>
     <string name="snackbar_sync_failed">Sync Bansify पर्यंत पोहोचू शकले नाही. कनेक्शन तपासून पुन्हा प्रयत्न करा.</string>
+
+    <!-- Onboarding Flow -->
+    <string name="onboarding_skip">वगळा</string>
+    <string name="onboarding_continue">सुरू ठेवा</string>
+    <string name="onboarding_welcome_headline">वेगवान, खाजगी आणि तुमचे स्वतःचे.</string>
+    <string name="onboarding_welcome_body">Bansify जाहिराती आणि ट्रॅकर्स डिफॉल्टनुसार ब्लॉक करते, कनेक्शन सुरक्षित ठेवते आणि तुम्हाला हवे तेच सिंक करते.</string>
+    <string name="onboarding_get_started">सुरू करा</string>
+    <string name="onboarding_default_headline">Bansify ला तुमचा डिफॉल्ट ब्राउझर बनवा.</string>
+    <string name="onboarding_default_body">अंतर्भूत जाहिरात आणि ट्रॅकर ब्लॉकिंगसह इतर अ‍ॅप्समधील लिंक्स थेट Bansify मध्ये उघडा.</string>
+    <string name="onboarding_set_as_default">डिफॉल्ट म्हणून सेट करा</string>
+    <string name="onboarding_not_now">आत्ता नाही</string>
+    <string name="onboarding_privacy_headline">गोपनीयता डिफॉल्टनुसार सुरू आहे.</string>
+    <string name="onboarding_privacy_body">तुम्ही हे कधीही सेटिंग्ज → गोपनीयता आणि सुरक्षा मध्ये बदलू शकता.</string>
+    <string name="onboarding_privacy_ads_title">जाहिराती आणि ट्रॅकर्स ब्लॉक करा</string>
+    <string name="onboarding_privacy_ads_sub">अंतर्भूत होस्ट ब्लॉकर पेज न मोडता तृतीय-पक्ष जाहिराती आणि ट्रॅकर्स थांबवतो.</string>
+    <string name="onboarding_privacy_https_title">कनेक्शन HTTPS वर अपग्रेड करा</string>
+    <string name="onboarding_privacy_https_sub">जेथे साइट समर्थन करते तेथे एनक्रिप्टेड कनेक्शनला प्राधान्य द्या.</string>
+    <string name="onboarding_privacy_dnt_title">\"Do Not Track\" पाठवा</string>
+    <string name="onboarding_privacy_dnt_sub">वेबसाइट्सना तुमचा ब्राउझिंग क्रियाकलाप ट्रॅक न करण्याची विनंती करा.</string>
+    <string name="onboarding_account_headline">तुमच्या सर्व डिव्हाइसेसवर बुकमार्क, टॅब आणि पासवर्ड सिंक करा.</string>
+    <string name="onboarding_account_body">विनामूल्य Bansify खात्याने साइन इन करा किंवा पूर्णपणे ऑफलाइन आणि डिव्हाइसवरच राहा.</string>
+    <string name="onboarding_account_history_note">तुमच्या गोपनीयतेचे रक्षण करण्यासाठी इतिहास कधीही सिंक केला जात नाही.</string>
+    <string name="onboarding_continue_with_account">Bansify खात्यासह सुरू ठेवा</string>
+    <string name="onboarding_skip_for_now">सध्यासाठी वगळा</string>
+    <string name="onboarding_step_indicator_cd">ऑनबोर्डिंग टप्पा %1$d / %2$d</string>
+    <string name="settings_show_onboarding_again">ऑनबोर्डिंग पुन्हा दाखवा</string>
+    <string name="settings_show_onboarding_again_sub">स्वागत, डिफॉल्ट ब्राउझर, गोपनीयता आणि खाते सेटअप पुन्हा चालवा</string>
+
+    <!-- Extracted UI & Update Strings -->
+    <string name="placeholder_example_https_url">https://example.com</string>
+    <string name="dpi_input_label_fmt">DPI (%1$d–%2$d)</string>
+    <string name="dpi_apply_button">लागू करा</string>
+    <string name="dpi_reset_to_device_fmt">डिव्हाइस DPI वर रीसेट करा (%1$d DPI)</string>
+    <string name="dpi_extreme_confirm_title_fmt">अत्यंत DPI (%1$d DPI) लागू करायचा?</string>
+    <string name="dpi_extreme_apply_anyway">तरीही लागू करा</string>
+    <string name="dialog_signin_failed_title">Bansify साइन-इन अयशस्वी</string>
+    <string name="dialog_close_button">बंद करा</string>
+    <string name="update_title_available_fmt">अपडेट उपलब्ध आहे: v%1$s</string>
+    <string name="update_title_ready">अपडेट इन्स्टॉल करण्यासाठी तयार आहे</string>
+    <string name="update_title_downloading_fmt">डाउनलोड होत आहे… %1$d%%</string>
+    <string name="update_title_checking">अपडेट्स तपासत आहे…</string>
+    <string name="update_title_up_to_date">तुमचा ब्राउझर अद्ययावत आहे</string>
+    <string name="update_title_failed">अपडेट तपासणी अयशस्वी</string>
+    <string name="update_title_default">अपडेट्स तपासा</string>
+    <string name="update_sub_play_store">Play Store वरून अपडेट करा</string>
+    <string name="update_sub_ready">डाउनलोड आणि सत्यापित झाले. आता इन्स्टॉल करा.</string>
+    <string name="update_sub_default">नवीनतम रिलीझ तपासा</string>
+    <string name="update_sub_release_page">नवीनतम बिल्ड डाउनलोड करण्यासाठी रिलीझ पेज उघडा</string>
+    <string name="update_action_install">अपडेट इन्स्टॉल करा</string>
+    <string name="update_action_open_play">Play Store उघडा</string>
+    <string name="update_action_open_release_page">रिलीझ पेज उघडा</string>
+    <string name="update_action_downloading">डाउनलोड होत आहे…</string>
+    <string name="update_action_download">अपडेट डाउनलोड करा</string>
+    <string name="update_action_check_now">आता तपासा</string>
+    <string name="update_switch_auto_title">ऑटो अपडेट</string>
+    <string name="update_switch_auto_sub">Bansify उघडेल तेव्हा नवीन बिल्ड तपासा</string>
+    <string name="update_switch_popup_title">नवीन अपडेट उपलब्ध असल्यास पॉपअप दाखवा</string>
+    <string name="update_switch_popup_sub">अन्यथा अपडेट या स्क्रीनवर प्रतीक्षा करेल</string>
+    <string name="translate_disabled_in_settings">भाषा सेटिंग्जमध्ये पेज भाषांतर बंद आहे.</string>
+    <string name="translate_model_unavailable_notice">ऑन-डिव्हाइस भाषा मॉडेल आत्ता डाउनलोड होऊ शकले नाही. तुमचे कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.</string>
 </resources>

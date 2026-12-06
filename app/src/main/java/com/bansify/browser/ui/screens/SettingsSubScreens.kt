@@ -345,7 +345,10 @@ fun SettingsSubScreenContent(
                             onOpenPlayListing = onOpenPlayListing,
                             onSetAutoCheckUpdates = onSetAutoCheckUpdates,
                             onSetShowUpdatePopup = onSetShowUpdatePopup,
-                            onApplicationVersionClick = onApplicationVersionClick
+                            onApplicationVersionClick = onApplicationVersionClick,
+                            onReplayOnboarding = {
+                                onUpdateSettings { it.copy(onboardingCompleted = false) }
+                            }
                         )
                     }
 

@@ -91,4 +91,28 @@ class UrlUtilsTest {
         assertEquals("Pages", UrlUtils.inferDownloadCategory("page.html", "text/html"))
         assertEquals("Other", UrlUtils.inferDownloadCategory("archive.zip", "application/zip"))
     }
+
+    @Test
+    fun `data and file schemes in omnibox are treated as searches rather than executed`() {
+        val dataResult = resolve("data:text/html,<script>alert(1)</script>")
+        assertTrue(dataResult.startsWith("https://www.google.com/search?q="))
+        val vbResult = resolve("vbscript:msgbox(1)")
+        assertTrue(vbResult.startsWith("https://www.google.com/search?q="))
+    }
+
+    @Test
+    fun `javascript interface bridge is allowed only on internal and first-party bansify origins`() {
+        assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("bansify://newtab"))
+        assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("about:blank"))
+        assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://bansify.com/login"))
+        assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://accounts.bansify.com/oauth"))
+
+        // Foreign / third-party or non-HTTPS origins must never receive the native JS bridge
+        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://example.com"))
+        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://evil-bansify.com"))
+        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://bansify.com.attacker.org"))
+        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("http://accounts.bansify.com"))
+        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("javascript:alert(1)"))
+    }
 }
+

@@ -164,9 +164,12 @@ fun SettingsScreen(
             BansifySettingsHome(
                 settings = settings,
                 appVersion = com.bansify.browser.BuildConfig.VERSION_NAME,
-                preferenceCount = 17,
+                preferenceCount = 18,
                 onBack = onBack,
-                onNavigate = onNavigateSubScreen
+                onNavigate = onNavigateSubScreen,
+                onReplayOnboarding = {
+                    onUpdateSettings { it.copy(onboardingCompleted = false) }
+                }
             )
         }
 

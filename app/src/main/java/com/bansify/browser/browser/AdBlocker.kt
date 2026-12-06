@@ -83,6 +83,37 @@ class AdBlocker(private val context: Context) {
                 else -> 18L * 1024L
             }
         }
+
+        /**
+         * Pure host matcher supporting exact hosts, subdomains, wildcard rules (`*.example.com`),
+         * and per-site allowlist overrides.
+         */
+        fun matchHost(
+            host: String?,
+            blockedHosts: Set<String>,
+            allowlistedHosts: Set<String> = emptySet()
+        ): Boolean {
+            if (host.isNullOrBlank() || blockedHosts.isEmpty()) return false
+            val normalized = host.lowercase(Locale.US).trim().trimEnd('.')
+            if (normalized.isEmpty()) return false
+            if (allowlistedHosts.any { allowed ->
+                    val cleanAllowed = allowed.lowercase(Locale.US).trim().trimEnd('.')
+                    cleanAllowed.isNotEmpty() &&
+                        (normalized == cleanAllowed || normalized.endsWith(".$cleanAllowed"))
+                }
+            ) {
+                return false
+            }
+            var candidate = normalized
+            while (true) {
+                if (blockedHosts.contains(candidate) || blockedHosts.contains("*.$candidate")) {
+                    return true
+                }
+                val dot = candidate.indexOf('.')
+                if (dot < 0 || dot == candidate.length - 1) return false
+                candidate = candidate.substring(dot + 1)
+            }
+        }
     }
 
     private fun ensureLoaded(): Set<String> {
@@ -90,7 +121,7 @@ class AdBlocker(private val context: Context) {
         if (cached.isNotEmpty()) return cached
         val loaded = runCatching {
             context.resources.openRawResource(R.raw.adblock_hosts).bufferedReader().useLines { lines ->
-                lines.map { it.trim().lowercase() }
+                lines.map { it.trim().lowercase().removePrefix("*.") }
                     .filter { it.isNotEmpty() && !it.startsWith("#") }
                     .toSet()
             }
@@ -99,18 +130,7 @@ class AdBlocker(private val context: Context) {
         return loaded
     }
 
-    fun isBlockedHost(host: String?): Boolean {
-        if (host.isNullOrBlank()) return false
-        val list = ensureLoaded()
-        if (list.isEmpty()) return false
-        var candidate = host.lowercase().trimEnd('.')
-        while (true) {
-            if (list.contains(candidate)) return true
-            val dot = candidate.indexOf('.')
-            if (dot < 0 || dot == candidate.length - 1) return false
-            candidate = candidate.substring(dot + 1)
-        }
-    }
+    fun isBlockedHost(host: String?): Boolean = matchHost(host, ensureLoaded())
 
     fun shouldBlock(url: String, isForMainFrame: Boolean): Boolean {
         if (isForMainFrame) return false

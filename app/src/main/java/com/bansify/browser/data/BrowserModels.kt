@@ -114,7 +114,7 @@ data class BrowserSettings(
     val autoCloseTabsDays: Int = 0,
     val safeBrowsingLevel: SafeBrowsingLevel = SafeBrowsingLevel.STANDARD,
     val httpsFirstEnabled: Boolean = true,
-    val doNotTrackEnabled: Boolean = false,
+    val doNotTrackEnabled: Boolean = true,
     val thirdPartyCookiePolicy: ThirdPartyCookiePolicy = ThirdPartyCookiePolicy.BLOCK_INCOGNITO,
     val lockIncognitoOnLeave: Boolean = false,
     val saveFormDataEnabled: Boolean = true,
@@ -166,7 +166,8 @@ data class BrowserSettings(
     val soundDownloadEvents: Boolean = true,
     val soundPullRefresh: Boolean = true,
     val soundPageLoaded: Boolean = true,
-    val soundAccountUpdates: Boolean = true
+    val soundAccountUpdates: Boolean = true,
+    val onboardingCompleted: Boolean = false
 ) {
     /** Template to use for searches: the custom one when selected and valid, else the engine's. */
     val effectiveSearchTemplate: String

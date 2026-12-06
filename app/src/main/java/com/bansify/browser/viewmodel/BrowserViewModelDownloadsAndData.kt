@@ -118,12 +118,15 @@ internal fun BrowserViewModel.watchDownloads() {
                                     finishedStatuses[row.id] = "Completed"
                                     BansifyFeedback.event(SoundEvent.DOWNLOAD_END)
                                     triggerDownloadSavedChip()
+                                    val resolvedUri = runCatching {
+                                        dm.getUriForDownloadedFile(row.managerId)?.toString()
+                                    }.getOrNull().orEmpty().ifBlank { row.localPath }
                                     viewModelScope.launch {
                                         repository.updateDownloadStatus(
                                             row.id,
                                             "Completed",
                                             if (total > 0) total else done,
-                                            row.localPath
+                                            resolvedUri
                                         )
                                         showSnackbar(getString(R.string.snackbar_downloaded_fmt, row.fileName))
                                     }
@@ -192,22 +195,30 @@ fun BrowserViewModel.retryDownload(id: Long) {
     }
 }
 
+private fun BrowserViewModel.resolveDownloadedFileUri(row: DownloadEntity): Uri? {
+    val app = getApplication<Application>()
+    if (row.localPath.startsWith("content://")) {
+        return runCatching { Uri.parse(row.localPath) }.getOrNull()
+    }
+    if (row.managerId >= 0) {
+        val dmUri = runCatching { downloadManager?.getUriForDownloadedFile(row.managerId) }.getOrNull()
+        if (dmUri != null) return dmUri
+    }
+    val file = File(row.localPath)
+    return if (row.localPath.isNotBlank() && file.exists()) {
+        runCatching { FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file) }.getOrNull()
+    } else null
+}
+
 fun BrowserViewModel.openDownloadedFile(id: Long) {
     viewModelScope.launch {
         val row = repository.getDownloadById(id) ?: return@launch
-        val file = File(row.localPath)
-        if (row.localPath.isBlank() || !file.exists()) {
+        val uri = resolveDownloadedFileUri(row)
+        if (uri == null) {
             showSnackbar(getString(R.string.snackbar_file_missing))
             return@launch
         }
         val app = getApplication<Application>()
-        val uri = runCatching {
-            FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
-        }.getOrNull()
-        if (uri == null) {
-            showSnackbar(getString(R.string.snackbar_cannot_open_file))
-            return@launch
-        }
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, row.mimeType)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -221,14 +232,7 @@ fun BrowserViewModel.shareDownloadedFile(id: Long) {
     viewModelScope.launch {
         val row = repository.getDownloadById(id) ?: return@launch
         val app = getApplication<Application>()
-        val file = File(row.localPath)
-        val uri = if (row.localPath.isNotBlank() && file.exists()) {
-            runCatching {
-                FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
-            }.getOrNull()
-        } else {
-            null
-        }
+        val uri = resolveDownloadedFileUri(row)
         val intent = if (uri != null) {
             Intent(Intent.ACTION_SEND).apply {
                 type = row.mimeType
@@ -411,8 +415,27 @@ fun BrowserViewModel.deleteShortcut(id: Long) {
 }
 
 fun BrowserViewModel.updateSettings(transform: (BrowserSettings) -> BrowserSettings) {
+    val preview = transform(settings.value)
+    if (preview.onboardingCompleted != settings.value.onboardingCompleted) {
+        _onboardingOverride.value = preview.onboardingCompleted
+    }
     viewModelScope.launch {
         repository.updateSettings(transform)
+    }
+}
+
+fun BrowserViewModel.completeOnboarding() {
+    _onboardingOverride.value = true
+    viewModelScope.launch {
+        repository.updateSettings { it.copy(onboardingCompleted = true) }
+    }
+}
+
+fun BrowserViewModel.replayOnboarding() {
+    _onboardingOverride.value = false
+    _overlay.value = BrowserOverlay.None
+    viewModelScope.launch {
+        repository.updateSettings { it.copy(onboardingCompleted = false) }
     }
 }
 
