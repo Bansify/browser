@@ -479,17 +479,12 @@
     <string name="account_sync_everything_on_subtitle">सर्व ब्राउझर डेटा श्रेणी स्वयंचलितपणे सिंक केल्या जातात</string>
     <string name="account_sync_everything_off_subtitle">खाली वैयक्तिक डेटा श्रेणी निवडा</string>
     <string name="account_sync_bookmarks_subtitle_fmt">%1$d जतन केलेले बुकमार्क</string>
-    <string name="account_sync_history_subtitle_fmt">%1$d भेट दिलेली पेज</string>
     <string name="account_sync_open_tabs_title">उघडे टॅब</string>
     <string name="account_sync_open_tabs_subtitle_fmt">%1$d सक्रिय सामान्य टॅब</string>
     <string name="account_sync_shortcuts_title">होम शॉर्टकट</string>
     <string name="account_sync_shortcuts_subtitle_fmt">%1$d पिन केलेले स्पीड-डायल आयटम</string>
-    <string name="account_sync_downloads_title">डाउनलोड यादी</string>
-    <string name="account_sync_downloads_subtitle_fmt">%1$d डाउनलोड नोंदी</string>
     <string name="account_sync_settings_title">सेटिंग्ज आणि प्राधान्ये</string>
     <string name="account_sync_settings_subtitle">शोध इंजिन, थीम, गोपनीयता आणि जाहिरात अवरोधक प्राधान्ये</string>
-    <string name="account_demo_arch_title">स्थानिक डेमो खाते रचना</string>
-    <string name="account_demo_arch_body">हे बिल्ड Jetpack DataStore आणि Room SQLite द्वारे तुमच्या डिव्हाइसवर स्थानिक पातळीवर खाते आणि सिंक स्थिती साठवते. कोणत्याही बाह्य सर्व्हरवर डेटा पाठवला जात नाही.</string>
     <string name="account_syncing_summary_fmt">%1$s सह सिंक होत आहे (%2$d/6 श्रेणी)</string>
     <string name="account_badge_syncing">सिंक होत आहे…</string>
     <string name="account_badge_all_on">सर्व चालू</string>

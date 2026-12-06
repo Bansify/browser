@@ -484,17 +484,12 @@
     <string name="account_sync_everything_on_subtitle">All browser data categories are synced automatically</string>
     <string name="account_sync_everything_off_subtitle">Choose individual data categories below</string>
     <string name="account_sync_bookmarks_subtitle_fmt">%1$d saved bookmarks</string>
-    <string name="account_sync_history_subtitle_fmt">%1$d visited pages</string>
-    <string name="account_sync_open_tabs_title">Open tabs</string>
+    <string name="account_sync_open_tabs_title">Open tabs &amp; groups</string>
     <string name="account_sync_open_tabs_subtitle_fmt">%1$d active normal tabs</string>
     <string name="account_sync_shortcuts_title">Home shortcuts</string>
     <string name="account_sync_shortcuts_subtitle_fmt">%1$d pinned speed-dial items</string>
-    <string name="account_sync_downloads_title">Downloads list</string>
-    <string name="account_sync_downloads_subtitle_fmt">%1$d download records</string>
     <string name="account_sync_settings_title">Settings &amp; preferences</string>
     <string name="account_sync_settings_subtitle">Search engine, theme, privacy, and ad blocker preferences</string>
-    <string name="account_demo_arch_title">Local demo account architecture</string>
-    <string name="account_demo_arch_body">This build stores account &amp; sync state locally on your device via Jetpack DataStore and Room SQLite. No data is transmitted to external servers.</string>
     <string name="account_syncing_summary_fmt">Syncing to %1$s (%2$d/6 categories)</string>
     <string name="account_badge_syncing">Syncing…</string>
     <string name="account_badge_all_on">All on</string>
@@ -848,5 +843,10 @@
     <string name="onboarding_continue_with_account">Continue with Bansify account</string>
     <string name="onboarding_step_indicator_cd">Onboarding step %1$d of %2$d</string>
     <string name="downloads_title">Downloads</string>
+
+    <!-- Sync categories after the trim: bookmarks, tabs, shortcuts, settings, passwords -->
+    <string name="account_sync_passwords_title">Autofill &amp; passwords</string>
+    <string name="account_sync_passwords_subtitle">Saved passwords and autofill entries, encrypted on this device</string>
+    <string name="account_manage_account_button">Manage your Bansify account</string>
 </resources>
 
