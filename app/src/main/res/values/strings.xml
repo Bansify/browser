@@ -836,5 +836,17 @@
     <!-- On-demand Translation strings -->
     <string name="translate_disabled_in_settings">Page translation is turned off in Settings → Languages.</string>
     <string name="translate_model_unavailable_notice">Language pack could not be downloaded. Check your network connection or Google Play Services and try again.</string>
+
+    <!-- Onboarding: defaults for the nine strings that only existed in hi/mr -->
+    <string name="onboarding_welcome_headline">Fast, private, and completely yours.</string>
+    <string name="onboarding_default_headline">Make Bansify your default browser.</string>
+    <string name="onboarding_set_as_default">Set as default</string>
+    <string name="onboarding_privacy_headline">Privacy is on by default.</string>
+    <string name="onboarding_privacy_ads_title">Block ads and trackers</string>
+    <string name="onboarding_privacy_ads_sub">The built-in host blocker stops third-party ads and trackers without breaking pages.</string>
+    <string name="onboarding_account_headline">Sync bookmarks, tabs and passwords across your devices.</string>
+    <string name="onboarding_continue_with_account">Continue with Bansify account</string>
+    <string name="onboarding_step_indicator_cd">Onboarding step %1$d of %2$d</string>
+    <string name="downloads_title">Downloads</string>
 </resources>
 
