@@ -13,11 +13,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
@@ -179,9 +182,19 @@ fun BansifySettingsHome(
                 )
             ),
             SettingsSection(
+                label = "Support & feedback",
+                pastel = BansifyPastelPalette.Cyan,
+                artSeed = 4,
+                rows = listOf(
+                    SettingsRow("Help & support", "Troubleshooting guides, FAQs & diagnostics", SettingsSubScreen.HELP_SUPPORT, Icons.Outlined.HelpOutline, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan, "settings_help_support"),
+                    SettingsRow("Rate & send feedback", "Give 1–5 ★ rating & share your ideas", SettingsSubScreen.FEEDBACK, Icons.Outlined.RateReview, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_send_feedback"),
+                    SettingsRow("Report bug & contribute", "Broken website, adblock miss or issue", SettingsSubScreen.BUG_REPORT, Icons.Outlined.BugReport, BansifyTokens.CardRose, BansifyTokens.OnCardRose, "settings_bug_report")
+                )
+            ),
+            SettingsSection(
                 label = "Advanced",
                 pastel = BansifyPastelPalette.Peach,
-                artSeed = 4,
+                artSeed = 5,
                 rows = buildList {
                     if (settings.developerModeUnlocked && settings.developerOptionsEnabled) {
                         add(
@@ -242,7 +255,7 @@ fun BansifySettingsHome(
                 onSurface = onSurface,
                 onVariant = onVariant,
                 onBack = onBack,
-                onHelpClick = { onNavigate(SettingsSubScreen.ABOUT) }
+                onHelpClick = { onNavigate(SettingsSubScreen.HELP_SUPPORT) }
             )
         }
 

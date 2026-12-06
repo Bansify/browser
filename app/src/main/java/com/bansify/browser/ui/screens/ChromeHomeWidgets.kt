@@ -1,7 +1,9 @@
 package com.bansify.browser.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,7 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -54,16 +58,21 @@ import com.bansify.browser.R
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.components.BansifyPastelPair
+import com.bansify.browser.ui.components.BansifyPastelPalette
+import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.bansifyPastelPair
+import com.bansify.browser.ui.components.buildPolarFlowerPath
+import com.bansify.browser.ui.components.buildScallop12Path
+import com.bansify.browser.ui.components.buildWaveRibbonPath
+import com.bansify.browser.ui.components.companionPastelPair
+import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
 @Composable
 internal fun Wordmark(isIncognito: Boolean) {
     val dark = LocalIsDarkBrowserTheme.current
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (isIncognito) {
@@ -77,20 +86,10 @@ internal fun Wordmark(isIncognito: Boolean) {
             )
         } else {
             val brandTitle = buildAnnotatedString {
-                withStyle(
-                    SpanStyle(
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                ) {
+                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold)) {
                     append("Bansify ")
                 }
-                withStyle(
-                    SpanStyle(
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium
-                    )
-                ) {
+                withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)) {
                     append("Browser")
                 }
             }
@@ -195,57 +194,98 @@ internal fun ExpressiveBentoQuickTile(
     testTag: String = "",
     onClick: () -> Unit,
 ) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val companion = companionPastelPair(pastel)
+    val tileShape = RoundedCornerShape(20.dp)
+    val tileBorder = if (isDark) pastel.container.copy(alpha = 0.24f) else pastel.onContainer.copy(alpha = 0.14f)
+    val emblemFill = if (isDark) BansifyTokens.DarkContainerHighest else pastel.container
+    val emblemTint = if (isDark) pastel.container else pastel.onContainer
+    val metricColor = if (isDark) pastel.container else pastel.onContainer
+
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = tileShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(tileShape)
+            .border(1.dp, tileBorder, tileShape)
             .clickable {
                 BansifyFeedback.click()
                 onClick()
             }
             .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 11.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(pastel.container),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = pastel.onContainer,
-                        modifier = Modifier.size(17.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawPath(
+                        path = buildWaveRibbonPath(
+                            width = size.width,
+                            height = size.height,
+                            startXRatio = 0.25f,
+                            crestRatio = 0.42f
+                        ),
+                        color = if (isDark) companion.container.copy(alpha = 0.08f) else companion.container.copy(alpha = 0.36f)
+                    )
+                    val cornerBloom = buildPolarFlowerPath(
+                        cx = size.width - 10.dp.toPx(),
+                        cy = 14.dp.toPx(),
+                        baseRadius = 26.dp.toPx(),
+                        amplitude = 4.dp.toPx(),
+                        petals = 12,
+                        phaseRad = 0.2f
+                    )
+                    drawPath(
+                        path = cornerBloom,
+                        color = if (isDark) pastel.container.copy(alpha = 0.11f) else pastel.container.copy(alpha = 0.56f)
                     )
                 }
+                .padding(horizontal = 12.dp, vertical = 11.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier.size(34.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val flower = buildScallop12Path(size)
+                            drawPath(path = flower, color = emblemFill)
+                            drawPath(path = flower, color = tileBorder, style = Stroke(width = 1.dp.toPx()))
+                        }
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = emblemTint,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+
+                // Prominent, bold stat number / badge value so user sees actual numbers clearly
                 Text(
                     text = badgeText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
+                    color = metricColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+
+                Text(
+                    text = label,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Spacer(Modifier.height(9.dp))
-            Text(
-                text = label,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -258,12 +298,20 @@ internal fun ShortcutBentoCard(
     onAddClick: () -> Unit,
     onEditShortcut: (ShortcutEntity) -> Unit
 ) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val cardBorder = if (isDark) {
+        BansifyPastelPalette.Purple.container.copy(alpha = 0.20f)
+    } else {
+        BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.10f)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, cardBorder, RoundedCornerShape(24.dp))
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Row(
@@ -275,9 +323,9 @@ internal fun ShortcutBentoCard(
         ) {
             Text(
                 text = stringResource(R.string.home_most_visited),
-                fontSize = 13.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Surface(
                 shape = RoundedCornerShape(50),
@@ -287,7 +335,7 @@ internal fun ShortcutBentoCard(
                     .clickable(onClick = onAddClick)
             ) {
                 Text(
-                    text = "Edit",
+                    text = "Edit / Add",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
@@ -296,7 +344,6 @@ internal fun ShortcutBentoCard(
             }
         }
 
-        // Display shortcuts in a clean 5-column grid (chunked into rows of 5) + "+ Add" tile
         val visibleShortcuts = shortcuts.take(9)
         val totalSlots = visibleShortcuts.size + 1
         val rowsCount = (totalSlots + 4) / 5
@@ -312,6 +359,7 @@ internal fun ShortcutBentoCard(
                         if (itemIndex < visibleShortcuts.size) {
                             val shortcut = visibleShortcuts[itemIndex]
                             val pastel = bansifyPastelPair(itemIndex)
+                            val tileBorder = if (isDark) pastel.container.copy(alpha = 0.25f) else pastel.onContainer.copy(alpha = 0.14f)
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -325,22 +373,26 @@ internal fun ShortcutBentoCard(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(48.dp)
+                                        .size(50.dp)
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(pastel.container),
+                                        .background(
+                                            if (isDark) BansifyTokens.DarkContainerHighest else pastel.container.copy(alpha = 0.65f)
+                                        )
+                                        .border(1.dp, tileBorder, RoundedCornerShape(16.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = shortcut.title.ifBlank { shortcut.url }.initial(),
-                                        fontSize = 19.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = pastel.onContainer
+                                    SiteAvatar(
+                                        title = shortcut.title.ifBlank { shortcut.url.hostLabel() },
+                                        url = shortcut.url,
+                                        accentColor = shortcut.accentColor,
+                                        size = 34.dp
                                     )
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = shortcut.title.ifBlank { shortcut.url.hostLabel() },
                                     fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -358,7 +410,7 @@ internal fun ShortcutBentoCard(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(48.dp)
+                                        .size(50.dp)
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                     contentAlignment = Alignment.Center
@@ -402,9 +454,7 @@ internal fun AddOrEditShortcutDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(if (isEditing) stringResource(R.string.edit) else "Add shortcut")
-        },
+        title = { Text(if (isEditing) stringResource(R.string.edit) else "Add shortcut") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -424,17 +474,9 @@ internal fun AddOrEditShortcutDialog(
                 )
                 if (isEditing && onDelete != null) {
                     TextButton(onClick = onDelete) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Icon(imageVector = Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.delete),
-                            color = MaterialTheme.colorScheme.error
-                        )
+                        Text(text = stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -443,38 +485,21 @@ internal fun AddOrEditShortcutDialog(
             Button(
                 onClick = {
                     val cleanUrl = url.trim().let {
-                        if (it.isNotEmpty() && !it.startsWith("http://") && !it.startsWith("https://")) {
-                            "https://$it"
-                        } else {
-                            it
-                        }
+                        if (it.isNotEmpty() && !it.startsWith("http://") && !it.startsWith("https://")) "https://$it" else it
                     }
                     val cleanTitle = title.trim().ifBlank { cleanUrl.hostLabel() }
-                    if (cleanUrl.isNotBlank()) {
-                        onSave(cleanTitle, cleanUrl)
-                    }
+                    if (cleanUrl.isNotBlank()) onSave(cleanTitle, cleanUrl)
                 },
                 enabled = url.isNotBlank()
-            ) {
-                Text(stringResource(R.string.save))
-            }
+            ) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
-internal fun String.hostLabel(): String = this
-    .removePrefix("https://")
-    .removePrefix("http://")
-    .removePrefix("www.")
-    .substringBefore('/')
-    .ifBlank { this }
+internal fun String.hostLabel(): String =
+    removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/').ifBlank { this }
 
-internal fun String.initial(): String {
-    val host = hostLabel()
-    return host.take(1).uppercase().ifBlank { "?" }
-}
+internal fun String.initial(): String =
+    hostLabel().take(1).uppercase().ifBlank { "?" }
+

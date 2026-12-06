@@ -119,20 +119,8 @@ fun WebViewPool.inspectWebAppManifest(
                 var iconHref = iconLink ? iconLink.href : '';
                 var themeMeta = document.querySelector('meta[name="theme-color"]');
                 var themeColor = themeMeta ? (themeMeta.getAttribute('content') || '') : '';
-                var manifestJsonText = '';
-                if (manifestHref) {
-                    try {
-                        var xhr = new XMLHttpRequest();
-                        xhr.open('GET', manifestHref, false);
-                        xhr.send(null);
-                        if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) {
-                            manifestJsonText = xhr.responseText;
-                        }
-                    } catch (xhrErr) {}
-                }
                 return JSON.stringify({
                     manifestUrl: manifestHref || '',
-                    manifestJson: manifestJsonText || '',
                     pageTitle: document.title || '',
                     pageUrl: window.location.href || '',
                     pageIconUrl: iconHref || '',
@@ -172,23 +160,54 @@ fun WebViewPool.inspectWebAppManifest(
             }
             val obj = org.json.JSONObject(unquoted)
             val manifestUrl = obj.optString("manifestUrl", "")
-            val manifestJson = obj.optString("manifestJson", "").takeIf { it.isNotBlank() }
             val pageTitle = obj.optString("pageTitle", "").ifBlank { tab.title }
             val pageUrl = obj.optString("pageUrl", "").ifBlank { tab.url }
             val pageIconUrl = obj.optString("pageIconUrl", "").takeIf { it.isNotBlank() }
             val themeColor = obj.optString("themeColor", "").takeIf { it.isNotBlank() }
 
-            onResult(
-                WebManifestParser.parseManifestJson(
-                    manifestJson = manifestJson,
-                    manifestBaseUrl = manifestUrl.ifBlank { pageUrl },
-                    fallbackTitle = pageTitle,
-                    fallbackUrl = pageUrl,
-                    fallbackIconUrl = pageIconUrl,
-                    fallbackThemeColor = themeColor,
-                    fallbackFavicon = tab.favicon
+            if (manifestUrl.startsWith("http://") || manifestUrl.startsWith("https://")) {
+                Thread {
+                    val fetchedJson = runCatching {
+                        val conn = (java.net.URL(manifestUrl).openConnection() as java.net.HttpURLConnection).apply {
+                            connectTimeout = 3500
+                            readTimeout = 3500
+                            instanceFollowRedirects = true
+                        }
+                        try {
+                            if (conn.responseCode in 200..299) {
+                                conn.inputStream.bufferedReader().use { it.readText() }
+                            } else null
+                        } finally {
+                            conn.disconnect()
+                        }
+                    }.getOrNull()
+                    wv.post {
+                        onResult(
+                            WebManifestParser.parseManifestJson(
+                                manifestJson = fetchedJson,
+                                manifestBaseUrl = manifestUrl.ifBlank { pageUrl },
+                                fallbackTitle = pageTitle,
+                                fallbackUrl = pageUrl,
+                                fallbackIconUrl = pageIconUrl,
+                                fallbackThemeColor = themeColor,
+                                fallbackFavicon = tab.favicon
+                            )
+                        )
+                    }
+                }.start()
+            } else {
+                onResult(
+                    WebManifestParser.parseManifestJson(
+                        manifestJson = null,
+                        manifestBaseUrl = pageUrl,
+                        fallbackTitle = pageTitle,
+                        fallbackUrl = pageUrl,
+                        fallbackIconUrl = pageIconUrl,
+                        fallbackThemeColor = themeColor,
+                        fallbackFavicon = tab.favicon
+                    )
                 )
-            )
+            }
         } catch (_: Exception) {
             onResult(
                 WebManifestParser.parseManifestJson(

@@ -85,6 +85,7 @@ internal fun LazyListScope.feedSectionRecentlyVisited(
                 title = entry.title.ifBlank { entry.url },
                 subtitle = entry.url.hostLabel(),
                 badge = entry.url.initial(),
+                url = entry.url,
                 pastel = bansifyPastelPairForKey(entry.url),
                 onClick = { onOpenUrl(entry.url) }
             )
@@ -158,6 +159,7 @@ internal fun LazyListScope.feedSectionBookmarks(
                 title = bm.title.ifBlank { bm.url },
                 subtitle = bm.url.hostLabel(),
                 badge = bm.url.initial(),
+                url = bm.url,
                 pastel = bansifyPastelPairForKey(bm.url),
                 onClick = { onOpenUrl(bm.url) }
             )
@@ -210,6 +212,7 @@ internal fun LazyListScope.feedSectionDownloads(
                 title = dl.fileName,
                 subtitle = "$sizeLabel${dl.status}",
                 badge = dl.fileName.take(1).uppercase().ifBlank { "D" },
+                url = null,
                 pastel = bansifyPastelPair(index + 2),
                 onClick = {
                     if (dl.url.startsWith("http")) {
@@ -265,6 +268,7 @@ internal fun LazyListScope.feedSectionReadingList(
                 title = item.title.ifBlank { item.url },
                 subtitle = "${item.domain} • $statusLabel",
                 badge = item.domain.take(1).uppercase().ifBlank { "R" },
+                url = item.url,
                 pastel = bansifyPastelPairForKey(item.domain),
                 onClick = { onOpenItem(item) }
             )
@@ -316,6 +320,7 @@ internal fun FeedItemRow(
     title: String,
     subtitle: String,
     badge: String,
+    url: String? = null,
     pastel: BansifyPastelPair,
     onClick: () -> Unit
 ) {
@@ -336,19 +341,27 @@ internal fun FeedItemRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(pastel.container),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = badge,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = pastel.onContainer,
+            if (!url.isNullOrBlank()) {
+                com.bansify.browser.ui.components.SiteAvatar(
+                    title = title,
+                    url = url,
+                    size = 36.dp
                 )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(pastel.container),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = badge,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = pastel.onContainer,
+                    )
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

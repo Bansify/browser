@@ -59,6 +59,7 @@ internal fun LazyListScope.settingsAboutItems(
     onSetAutoCheckUpdates: (Boolean) -> Unit,
     onSetShowUpdatePopup: (Boolean) -> Unit,
     onApplicationVersionClick: () -> Unit,
+    onNavigateSubScreen: (com.bansify.browser.data.SettingsSubScreen) -> Unit = {},
     onReplayOnboarding: () -> Unit = {}
 ) {
     val tokens = BansifyTokens
@@ -216,9 +217,43 @@ internal fun LazyListScope.settingsAboutItems(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
+        val supportItems = listOf(
+            Triple("Help & support", "Guides, troubleshooting FAQs & diagnostics", com.bansify.browser.data.SettingsSubScreen.HELP_SUPPORT),
+            Triple("Rate & send feedback", "Give 1–5 ★ rating & share suggestions", com.bansify.browser.data.SettingsSubScreen.FEEDBACK),
+            Triple("Report bug & contribute", "Report broken sites, adblock misses or issues", com.bansify.browser.data.SettingsSubScreen.BUG_REPORT)
+        )
+        supportItems.forEachIndexed { idx, (title, sub, target) ->
+            ExpressiveGroupedCard(
+                index = idx,
+                totalCount = supportItems.size + 1,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigateSubScreen(target) }
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(text = sub, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+        }
+
         ExpressiveGroupedCard(
-            index = 0,
-            totalCount = 1,
+            index = supportItems.size,
+            totalCount = supportItems.size + 1,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(

@@ -21,6 +21,24 @@ private val Context.browserDataStore: DataStore<Preferences> by preferencesDataS
 
 class BrowserPreferences(private val context: Context) {
 
+    private val bootCache by lazy {
+        context.getSharedPreferences("bansify_boot_cache", Context.MODE_PRIVATE)
+    }
+
+    fun isOnboardingCompletedFast(): Boolean? {
+        return if (bootCache.contains("onboarding_completed")) {
+            bootCache.getBoolean("onboarding_completed", false)
+        } else {
+            null
+        }
+    }
+
+    fun cacheOnboardingCompleted(completed: Boolean) {
+        runCatching {
+            bootCache.edit().putBoolean("onboarding_completed", completed).apply()
+        }
+    }
+
     private object Keys {
         val SEARCH_ENGINE = stringPreferencesKey("search_engine")
         val ADDRESS_BAR_POSITION = stringPreferencesKey("address_bar_position")
@@ -171,7 +189,11 @@ class BrowserPreferences(private val context: Context) {
         soundPullRefresh = prefs[Keys.SOUND_PULL_REFRESH] ?: true,
         soundPageLoaded = prefs[Keys.SOUND_PAGE_LOADED] ?: true,
         soundAccountUpdates = prefs[Keys.SOUND_ACCOUNT_UPDATES] ?: true,
-        onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
+        onboardingCompleted = (prefs[Keys.ONBOARDING_COMPLETED] ?: false).also { completed ->
+            if (prefs.contains(Keys.ONBOARDING_COMPLETED)) {
+                cacheOnboardingCompleted(completed)
+            }
+        }
     )
 
     val settingsFlow: Flow<BrowserSettings> = context.browserDataStore.data
@@ -254,6 +276,7 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.SOUND_PAGE_LOADED] = updated.soundPageLoaded
         prefs[Keys.SOUND_ACCOUNT_UPDATES] = updated.soundAccountUpdates
         prefs[Keys.ONBOARDING_COMPLETED] = updated.onboardingCompleted
+        cacheOnboardingCompleted(updated.onboardingCompleted)
     }
 
     suspend fun updateSettings(transform: (BrowserSettings) -> BrowserSettings) {

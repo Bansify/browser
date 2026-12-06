@@ -52,6 +52,7 @@ import java.util.Locale
 fun BrowserApp(viewModel: BrowserViewModel) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val isSettingsLoaded by viewModel.isSettingsLoaded.collectAsStateWithLifecycle()
     val signInError by viewModel.signInError.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsStateWithLifecycle()
@@ -62,6 +63,27 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     BansifyFeedback.updateState(settings, activeTab.isIncognito)
     val currentConfig = LocalConfiguration.current
     val resolvedFormFactor = resolveDeviceFormFactor(settings.deviceFormFactor, context, currentConfig)
+
+    if (!isSettingsLoaded) {
+        BansifyBrowserTheme(
+            themeMode = settings.themeMode,
+            accentPalette = settings.accentPalette,
+            expressivePastelCards = settings.expressivePastelCards,
+            compactDensity = settings.compactDensity,
+            deviceFormFactor = resolvedFormFactor,
+            followDeviceDpi = settings.followDeviceDpi,
+            customDpi = settings.customDpi,
+            isIncognito = false,
+            useDynamicColor = settings.useDynamicColor
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+            )
+        }
+        return
+    }
 
     if (!settings.onboardingCompleted) {
         BansifyBrowserTheme(

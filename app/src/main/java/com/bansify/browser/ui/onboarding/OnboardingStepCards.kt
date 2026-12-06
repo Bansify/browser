@@ -66,7 +66,7 @@ internal fun OnboardingStepBody(
         onVariant = onVariant
     )
 
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(8.dp))
 
     when (step) {
         0 -> {
@@ -256,26 +256,30 @@ private fun OnboardingFeatureHighlightCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ExpressivePastelIconBadge(
                 icon = icon,
-                pastel = pastel
+                pastel = pastel,
+                size = 38.dp,
+                iconSize = 19.dp
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
                     color = onSurface,
-                    fontSize = 15.5.sp,
-                    fontWeight = FontWeight.Medium
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
                 )
                 Text(
                     text = subtitle,
                     color = onVariant,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 2
                 )
             }
         }
@@ -310,29 +314,33 @@ private fun OnboardingExpressiveSwitchCard(
                     BansifyFeedback.selection()
                     onCheckedChange(!checked)
                 }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ExpressivePastelIconBadge(
                 icon = icon,
-                pastel = pastel
+                pastel = pastel,
+                size = 38.dp,
+                iconSize = 19.dp
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
                     color = onSurface,
-                    fontSize = 15.5.sp,
-                    fontWeight = FontWeight.Medium
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
                 )
                 Text(
                     text = subtitle,
                     color = onVariant,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 2
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             BansifyPillSwitch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,

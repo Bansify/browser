@@ -204,7 +204,7 @@ fun SettingsSubScreenContent(
                             pastel = heroSpec.pastel,
                             badgeText = heroSpec.badgeText,
                             onBack = onBack,
-                            onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) },
+                            onHelpClick = { onNavigateSubScreen(SettingsSubScreen.HELP_SUPPORT) },
                             inScrollableList = true
                         )
                     }
@@ -346,6 +346,7 @@ fun SettingsSubScreenContent(
                             onSetAutoCheckUpdates = onSetAutoCheckUpdates,
                             onSetShowUpdatePopup = onSetShowUpdatePopup,
                             onApplicationVersionClick = onApplicationVersionClick,
+                            onNavigateSubScreen = onNavigateSubScreen,
                             onReplayOnboarding = {
                                 onUpdateSettings { it.copy(onboardingCompleted = false) }
                             }
@@ -355,6 +356,9 @@ fun SettingsSubScreenContent(
                     SettingsSubScreen.MAIN,
                     SettingsSubScreen.BANSIFY_ACCOUNT,
                     SettingsSubScreen.BANSIFY_SERVICES,
+                    SettingsSubScreen.HELP_SUPPORT,
+                    SettingsSubScreen.FEEDBACK,
+                    SettingsSubScreen.BUG_REPORT,
                     SettingsSubScreen.DEVELOPER_OPTIONS,
                     SettingsSubScreen.DEV_REMOTE_DEBUGGING,
                     SettingsSubScreen.DEV_JS_CONSOLE,
