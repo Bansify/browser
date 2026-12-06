@@ -41,6 +41,7 @@ import com.bansify.browser.data.DeviceFormFactor
 import com.bansify.browser.data.ReadingModeContent
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.components.ToolbarDownloadChipState
+import com.bansify.browser.ui.onboarding.OnboardingFlow
 import com.bansify.browser.ui.theme.BansifyBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.resolveDeviceFormFactor
@@ -59,6 +60,31 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
     BansifyFeedback.updateState(settings, activeTab.isIncognito)
+    val currentConfig = LocalConfiguration.current
+    val resolvedFormFactor = resolveDeviceFormFactor(settings.deviceFormFactor, context, currentConfig)
+
+    if (!settings.onboardingCompleted) {
+        BansifyBrowserTheme(
+            themeMode = settings.themeMode,
+            accentPalette = settings.accentPalette,
+            expressivePastelCards = settings.expressivePastelCards,
+            compactDensity = settings.compactDensity,
+            deviceFormFactor = resolvedFormFactor,
+            followDeviceDpi = settings.followDeviceDpi,
+            customDpi = settings.customDpi,
+            isIncognito = false,
+            useDynamicColor = settings.useDynamicColor
+        ) {
+            OnboardingFlow(
+                onFinish = { viewModel.completeOnboarding() },
+                onSignIn = { viewModel.startBansifySignIn() },
+                onSetDefaultBrowser = {},
+                settings = settings,
+                onUpdateSettings = { transform -> viewModel.updateSettings(transform) }
+            )
+        }
+        return
+    }
     val pageError by viewModel.pageError.collectAsStateWithLifecycle()
     val pendingPermission by viewModel.pendingPermission.collectAsStateWithLifecycle()
     val safeBrowsingWarning by viewModel.safeBrowsingWarning.collectAsStateWithLifecycle()
@@ -304,8 +330,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val useIncognitoTheme = activeTab.isIncognito &&
         (overlay == BrowserOverlay.None || overlay is BrowserOverlay.Omnibox)
 
-    val currentConfig = LocalConfiguration.current
-    val resolvedFormFactor = resolveDeviceFormFactor(settings.deviceFormFactor, context, currentConfig)
     val isBottomAddressBar = settings.addressBarPosition == AddressBarPosition.BOTTOM &&
         !activeTab.isNewTab &&
         resolvedFormFactor != DeviceFormFactor.DESKTOP

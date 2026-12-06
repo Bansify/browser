@@ -770,4 +770,71 @@
     <string name="snackbar_bansify_signin_started">Sign in with your Bansify account</string>
     <string name="snackbar_bansify_signin_failed">Could not sign in to Bansify</string>
     <string name="snackbar_sync_failed">Sync could not reach Bansify. Check your connection and try again.</string>
+
+    <!-- Onboarding (4-screen first-run experience) -->
+    <string name="onboarding_step_indicator_fmt">Step %1$d of %2$d</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_skip_for_now">Skip for now</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_get_started">Get started</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_not_now">Not now</string>
+    <string name="onboarding_set_default">Set as default</string>
+    <string name="onboarding_welcome_brand">Bansify Browser</string>
+    <string name="onboarding_welcome_title">Fast, private, and yours.</string>
+    <string name="onboarding_welcome_body">Ad blocking is on by default, with no trackers and no analytics.</string>
+    <string name="onboarding_default_title">Make Bansify your default browser</string>
+    <string name="onboarding_default_body">Links from other apps open here instead of Chrome, with ad blocking and HTTPS upgrades from the first request.</string>
+    <string name="onboarding_default_already_set">Bansify is already your default browser</string>
+    <string name="onboarding_privacy_title">Privacy, on by default</string>
+    <string name="onboarding_privacy_body">Your protections are active before you open your first page.</string>
+    <string name="onboarding_privacy_adblock_title">Block ads and trackers</string>
+    <string name="onboarding_privacy_adblock_sub">Stops known ad networks and tracking scripts from loading.</string>
+    <string name="onboarding_privacy_https_title">Upgrade connections to HTTPS</string>
+    <string name="onboarding_privacy_https_sub">Encrypts website connections whenever a site supports HTTPS.</string>
+    <string name="onboarding_privacy_dnt_title">Send \"Do Not Track\"</string>
+    <string name="onboarding_privacy_dnt_sub">Asks websites not to collect or profile your browsing activity.</string>
+    <string name="onboarding_account_title">Sync across your devices</string>
+    <string name="onboarding_account_body">Sync bookmarks, tabs and passwords across your devices.</string>
+    <string name="onboarding_account_history_note">History is never synced.</string>
+    <string name="settings_show_onboarding_again">Show onboarding again</string>
+    <string name="settings_show_onboarding_again_sub">Replay the 4-step welcome guide</string>
+
+    <!-- Extracted UI strings (Polish phase) -->
+    <string name="placeholder_example_https_url">https://example.com</string>
+    <string name="dpi_input_label_fmt">DPI (%1$d–%2$d)</string>
+    <string name="dpi_apply_button">Apply</string>
+    <string name="dpi_reset_to_device_fmt">Reset to device DPI (%1$d DPI)</string>
+    <string name="dpi_extreme_confirm_title_fmt">Apply extreme DPI (%1$d DPI)?</string>
+    <string name="dpi_extreme_apply_anyway">Apply anyway</string>
+    <string name="dialog_signin_failed_title">Bansify sign-in failed</string>
+    <string name="dialog_close_button">Close</string>
+
+    <!-- Update Card & Store Readiness strings -->
+    <string name="update_title_available_fmt">Update available: v%1$s</string>
+    <string name="update_title_ready">Update ready to install</string>
+    <string name="update_title_downloading_fmt">Downloading… %1$d%%</string>
+    <string name="update_title_checking">Checking for updates…</string>
+    <string name="update_title_up_to_date">You are up to date</string>
+    <string name="update_title_failed">Update check failed</string>
+    <string name="update_title_default">Check for updates</string>
+    <string name="update_sub_play_store">Update with Play Store</string>
+    <string name="update_sub_release_page">View release notes and download on GitHub</string>
+    <string name="update_sub_ready">Downloaded and verified. Install it now.</string>
+    <string name="update_sub_default">Check with latest release</string>
+    <string name="update_action_install">Install update</string>
+    <string name="update_action_open_play">Open Play Store</string>
+    <string name="update_action_open_release_page">Open release page</string>
+    <string name="update_action_downloading">Downloading…</string>
+    <string name="update_action_download">Download update</string>
+    <string name="update_action_check_now">Check now</string>
+    <string name="update_switch_auto_title">Auto update</string>
+    <string name="update_switch_auto_sub">Check for a new build every time Bansify opens</string>
+    <string name="update_switch_popup_title">Show popup when a new update is available</string>
+    <string name="update_switch_popup_sub">Otherwise the update waits in this screen</string>
+
+    <!-- On-demand Translation strings -->
+    <string name="translate_disabled_in_settings">Page translation is turned off in Settings → Languages.</string>
+    <string name="translate_model_unavailable_notice">Language pack could not be downloaded. Check your network connection or Google Play Services and try again.</string>
 </resources>
+

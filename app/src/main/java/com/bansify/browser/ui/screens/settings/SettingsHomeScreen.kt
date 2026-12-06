@@ -84,7 +84,8 @@ fun BansifySettingsHome(
     appVersion: String,
     preferenceCount: Int,
     onBack: () -> Unit,
-    onNavigate: (SettingsSubScreen) -> Unit
+    onNavigate: (SettingsSubScreen) -> Unit,
+    onReplayOnboarding: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val canvas = if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
@@ -188,6 +189,9 @@ fun BansifySettingsHome(
                         )
                     }
                     add(
+                        SettingsRow("Show onboarding again", "Replay the 4-step welcome guide", SettingsSubScreen.MAIN, Icons.Outlined.CheckCircle, BansifyTokens.CardMint, BansifyTokens.OnCardMint, "settings_show_onboarding_again")
+                    )
+                    add(
                         SettingsRow("About Bansify", "Bansify Browser $appVersion", SettingsSubScreen.ABOUT, Icons.Outlined.Info, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_about")
                     )
                 }
@@ -288,7 +292,13 @@ fun BansifySettingsHome(
                     container = container,
                     onSurface = onSurface,
                     onVariant = onVariant,
-                    onClick = { onNavigate(row.target) }
+                    onClick = {
+                        if (row.testTag == "settings_show_onboarding_again") {
+                            onReplayOnboarding()
+                        } else {
+                            onNavigate(row.target)
+                        }
+                    }
                 )
                 Spacer(modifier = Modifier.height(BansifyTokens.RowGap))
             }

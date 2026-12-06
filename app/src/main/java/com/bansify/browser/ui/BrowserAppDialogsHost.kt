@@ -15,9 +15,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.bansify.browser.BuildConfig
+import com.bansify.browser.R
 import com.bansify.browser.browser.PageTranslationState
 import com.bansify.browser.browser.WebViewPool
 import com.bansify.browser.data.BookmarkEntity
@@ -103,13 +105,13 @@ internal fun BrowserAppDialogsAndSheetsHost(
     signInError?.let { detail ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissSignInError() },
-            title = { Text("Bansify sign-in failed") },
+            title = { Text(stringResource(R.string.dialog_signin_failed_title)) },
             text = {
                 Text(detail + "\n\nApp " + BuildConfig.VERSION_NAME)
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.dismissSignInError() }) {
-                    Text("Close")
+                    Text(stringResource(R.string.dialog_close_button))
                 }
             }
         )

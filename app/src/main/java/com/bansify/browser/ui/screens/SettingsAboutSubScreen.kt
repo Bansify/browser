@@ -58,7 +58,8 @@ internal fun LazyListScope.settingsAboutItems(
     onOpenPlayListing: () -> Unit,
     onSetAutoCheckUpdates: (Boolean) -> Unit,
     onSetShowUpdatePopup: (Boolean) -> Unit,
-    onApplicationVersionClick: () -> Unit
+    onApplicationVersionClick: () -> Unit,
+    onReplayOnboarding: () -> Unit = {}
 ) {
     val tokens = BansifyTokens
     // 1. Orion-style Hero Identity Card (CardBlue to CardPurple gradient)
@@ -212,6 +213,43 @@ internal fun LazyListScope.settingsAboutItems(
                 }
             }
             if (idx < aboutItems.lastIndex) Spacer(modifier = Modifier.height(2.dp))
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        ExpressiveGroupedCard(
+            index = 0,
+            totalCount = 1,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onReplayOnboarding)
+                    .testTag("about_show_onboarding_again_row")
+                    .padding(horizontal = 20.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_show_onboarding_again),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.settings_show_onboarding_again_sub),
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(18.dp))

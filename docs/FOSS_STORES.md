@@ -95,9 +95,12 @@ Known constraints we already meet, and one we do not:
   inside the limit. Before that change the APK was 43 MB and would have been rejected.
 - **Metadata must include** short description, full description, icon and screenshots — all
   present.
-- **No self-updater.** Our app can download and install its own updates, which their criteria
-  disallow. Either the updater becomes a link to the release page in a build we publish for
-  them, or the request is likely declined.
+- **No self-updater.** Our app can download and install its own updates when built with default flags,
+  which IzzyOnDroid's criteria disallow. Pass `-PselfUpdateEnabled=false` (`BuildConfig.SELF_UPDATE_ENABLED = false`)
+  when building for stores that prohibit self-updaters: the updater card switches to an
+  **"Open release page"** link instead of downloading and installing APKs in-app.
+- **Dependencies metadata block.** `dependenciesInfo { includeInApk = false }` is configured in
+  `app/build.gradle.kts` so Google's encrypted dependency block is omitted from the APK.
 - **LLM policy.** They label requests by how much the app was written with LLM assistance and
   close the ones above their threshold. If they ask for a different APK naming or a specific
 metadata field, that is a small change on our side.

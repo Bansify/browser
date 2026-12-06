@@ -92,7 +92,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         initialValue = BansifyAccountState()
     )
 
-    val settings: StateFlow<BrowserSettings> = repository.settings.stateIn(
+    internal val _onboardingOverride = MutableStateFlow<Boolean?>(null)
+
+    val settings: StateFlow<BrowserSettings> = combine(
+        repository.settings,
+        _onboardingOverride
+    ) { stored, overrideCompleted ->
+        if (overrideCompleted != null) {
+            stored.copy(onboardingCompleted = overrideCompleted)
+        } else {
+            stored
+        }
+    }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
         initialValue = BrowserSettings()
