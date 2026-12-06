@@ -110,6 +110,8 @@ fun ChromeOverflowMenu(
     onReadingMode: () -> Unit,
     onAddToReadingList: () -> Unit = {},
     onAddToHomeScreen: () -> Unit,
+    zoomPercent: Int = 100,
+    onZoomChange: (Int) -> Unit = {},
     onToggleDesktopSite: () -> Unit,
     onSettings: () -> Unit,
     onHelpAndFeedback: () -> Unit
@@ -419,6 +421,7 @@ fun ChromeOverflowMenu(
                     ChromeOverflowMenuPageAndAppRows(
                         isWebPage = isWebPage,
                         isDesktopSite = activeTab.isDesktopSite,
+                        zoomPercent = zoomPercent,
                         showAllowAds = showAllowAds,
                         expressivePastel = expressivePastel,
                         dividerColor = dividerColor,
@@ -431,6 +434,7 @@ fun ChromeOverflowMenu(
                         onReadingMode = onReadingMode,
                         onAddToReadingList = onAddToReadingList,
                         onAddToHomeScreen = onAddToHomeScreen,
+                        onZoomChange = onZoomChange,
                         onToggleDesktopSite = onToggleDesktopSite,
                         onSettings = onSettings,
                         onHelpAndFeedback = onHelpAndFeedback

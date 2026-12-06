@@ -200,14 +200,23 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             callbacks.onPageStarted(tab.id, actualUrl)
         }
 
+        override fun onPageCommitVisible(view: WebView?, url: String?) {
+            val wv = view ?: return
+            val actualUrl = url ?: return
+            if (actualUrl == "about:blank") return
+            val isDesktop = desktopModeTabs[tab.id] == true
+            if (isDesktop || currentSettings.forceEnableZoom) {
+                injectViewportForMode(wv, isDesktop = isDesktop, forceZoom = currentSettings.forceEnableZoom)
+            }
+        }
+
         override fun onPageFinished(view: WebView?, url: String?) {
             val actualUrl = url ?: return
             if (actualUrl == "about:blank") return
             val wv = view ?: return
             syncPasswordBridgeForOrigin(wv, tab, actualUrl)
-            if (currentSettings.forceEnableZoom) {
-                injectForceZoom(wv)
-            }
+            val isDesktop = desktopModeTabs[tab.id] == true
+            injectViewportForMode(wv, isDesktop = isDesktop, forceZoom = currentSettings.forceEnableZoom)
             if (!tab.isIncognito && currentSettings.saveFormDataEnabled && currentSettings.javascriptEnabled) {
                 if (isInternalBridgeAllowedOrigin(actualUrl)) {
                     wv.evaluateJavascript(PasswordCrypto.PASSWORD_CAPTURE_JS, null)

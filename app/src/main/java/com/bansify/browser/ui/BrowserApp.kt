@@ -365,6 +365,14 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val adBlockedCount by AdBlocker.blockedCountFlow.collectAsStateWithLifecycle()
     val adBlockedBytesSaved by AdBlocker.bytesSavedFlow.collectAsStateWithLifecycle()
 
+    BindBrowserKeyboardShortcuts(
+        viewModel = viewModel,
+        webViewPool = webViewPool,
+        overflowMenuExpanded = overflowMenuExpanded,
+        onOverflowMenuChange = { overflowMenuExpanded = it },
+        onNavigateBackInCurrentTab = { navigateBackInCurrentTab() }
+    )
+
     BansifyBrowserTheme(
         themeMode = settings.themeMode,
         accentPalette = settings.accentPalette,
@@ -383,12 +391,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 .fillMaxSize()
                 .then(
                     if (resolvedFormFactor == DeviceFormFactor.ANDROID_TV) {
-                        Modifier
-                            .background(MaterialTheme.colorScheme.background)
-                            .padding(horizontal = 24.dp, vertical = 14.dp)
-                    } else {
-                        Modifier
-                    }
+                        Modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 24.dp, vertical = 14.dp)
+                    } else Modifier
                 )
         ) {
             BrowserAppMainScaffold(

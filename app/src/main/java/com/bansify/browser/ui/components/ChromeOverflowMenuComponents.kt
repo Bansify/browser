@@ -2,7 +2,9 @@ package com.bansify.browser.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -22,10 +25,12 @@ import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +58,7 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 internal fun ChromeOverflowMenuPageAndAppRows(
     isWebPage: Boolean,
     isDesktopSite: Boolean,
+    zoomPercent: Int,
     showAllowAds: Boolean,
     expressivePastel: Boolean,
     dividerColor: Color,
@@ -64,6 +71,7 @@ internal fun ChromeOverflowMenuPageAndAppRows(
     onReadingMode: () -> Unit,
     onAddToReadingList: () -> Unit,
     onAddToHomeScreen: () -> Unit,
+    onZoomChange: (Int) -> Unit,
     onToggleDesktopSite: () -> Unit,
     onSettings: () -> Unit,
     onHelpAndFeedback: () -> Unit
@@ -165,6 +173,12 @@ internal fun ChromeOverflowMenuPageAndAppRows(
             onDismiss()
             onAddToHomeScreen()
         }
+    )
+    UnifiedMenuZoomRow(
+        zoomPercent = zoomPercent,
+        pastel = BansifyPastelPalette.Mint,
+        expressivePastel = expressivePastel,
+        onZoomChange = onZoomChange
     )
     UnifiedMenuRow(
         icon = Icons.Outlined.DesktopWindows,
@@ -378,19 +392,15 @@ internal fun CompactMenuPillSwitch(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val trackColor = if (checked) {
-        MaterialTheme.colorScheme.primary
-    } else if (isDark) {
-        BansifyTokens.DarkContainerHighest
-    } else {
-        BansifyTokens.LightContainerHighest
+    val trackColor = when {
+        checked -> MaterialTheme.colorScheme.primary
+        isDark -> BansifyTokens.DarkContainerHighest
+        else -> BansifyTokens.LightContainerHighest
     }
-    val thumbColor = if (checked) {
-        MaterialTheme.colorScheme.onPrimary
-    } else if (isDark) {
-        BansifyTokens.DarkOnSurfaceVariant
-    } else {
-        BansifyTokens.LightOnSurfaceVariant
+    val thumbColor = when {
+        checked -> MaterialTheme.colorScheme.onPrimary
+        isDark -> BansifyTokens.DarkOnSurfaceVariant
+        else -> BansifyTokens.LightOnSurfaceVariant
     }
 
     Box(
@@ -403,12 +413,125 @@ internal fun CompactMenuPillSwitch(
             .padding(horizontal = 3.dp),
         contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
     ) {
-        Box(
-            modifier = Modifier
-                .size(16.dp)
-                .clip(CircleShape)
-                .background(thumbColor)
-        )
+        Box(modifier = Modifier.size(16.dp).clip(CircleShape).background(thumbColor))
     }
 }
 
+@Composable
+internal fun UnifiedMenuZoomRow(
+    zoomPercent: Int,
+    pastel: BansifyPastelPair,
+    expressivePastel: Boolean,
+    onZoomChange: (Int) -> Unit
+) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val badgeBg = when {
+        !expressivePastel -> if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.LightContainerHighest
+        isDark -> pastel.container.copy(alpha = 0.18f)
+        else -> pastel.container
+    }
+    val badgeFg = when {
+        !expressivePastel -> MaterialTheme.colorScheme.primary
+        isDark -> pastel.container
+        else -> pastel.onContainer
+    }
+    val controlBorder = if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.16f)
+
+    Row(
+        modifier = Modifier.fillMaxWidth().height(43.dp).testTag("menu_zoom_row").padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(28.dp).clip(CircleShape).background(badgeBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.ZoomIn, contentDescription = null, tint = badgeFg, modifier = Modifier.size(16.dp))
+        }
+        Spacer(modifier = Modifier.width(11.dp))
+        Text(
+            text = "Zoom",
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+            color = onSurface,
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ZoomStepButton(
+                icon = Icons.Outlined.Remove,
+                contentDescription = "Zoom out",
+                enabled = zoomPercent > 50,
+                bg = badgeBg,
+                fg = badgeFg,
+                border = controlBorder,
+                testTag = "menu_zoom_out",
+                onClick = { onZoomChange((zoomPercent - 10).coerceIn(50, 200)) }
+            )
+            Box(
+                modifier = Modifier
+                    .height(26.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(badgeBg)
+                    .border(0.9.dp, controlBorder, BansifyTokens.FullShape)
+                    .clickable {
+                        BansifyFeedback.selection()
+                        onZoomChange(100)
+                    }
+                    .padding(horizontal = 8.dp)
+                    .testTag("menu_zoom_reset"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "$zoomPercent%",
+                    color = badgeFg,
+                    fontSize = 11.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            ZoomStepButton(
+                icon = Icons.Outlined.Add,
+                contentDescription = "Zoom in",
+                enabled = zoomPercent < 200,
+                bg = badgeBg,
+                fg = badgeFg,
+                border = controlBorder,
+                testTag = "menu_zoom_in",
+                onClick = { onZoomChange((zoomPercent + 10).coerceIn(50, 200)) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ZoomStepButton(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    bg: Color,
+    fg: Color,
+    border: Color,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .border(0.9.dp, border, CircleShape)
+            .clickable(enabled = enabled) {
+                BansifyFeedback.dialTick()
+                onClick()
+            }
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (enabled) fg else fg.copy(alpha = 0.35f),
+            modifier = Modifier.size(14.dp)
+        )
+    }
+}
