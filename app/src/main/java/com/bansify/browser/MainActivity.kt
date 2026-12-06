@@ -11,7 +11,7 @@ import com.bansify.browser.data.BansifyOAuth
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.BansifySounds
 import com.bansify.browser.ui.BrowserApp
-import com.bansify.browser.viewmodel.BrowserViewModel
+import com.bansify.browser.viewmodel.*
 
 class MainActivity : ComponentActivity() {
 

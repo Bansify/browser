@@ -23,20 +23,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -49,10 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,12 +53,9 @@ import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BookmarkEntity
-import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.BansifyPastelPalette
-import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.ExpressivePillSearchBar
 import com.bansify.browser.ui.components.ExpressiveTopHeader
-import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 
@@ -381,211 +370,21 @@ fun BookmarksScreen(
 
             if (filtered.isEmpty()) {
                 item(key = "empty_state") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 28.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ExpressiveGroupedCard(index = 0, totalCount = 1) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(28.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.BookmarkBorder,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(44.dp)
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = stringResource(
-                                        if (searchQuery.isNotBlank()) R.string.bookmarks_no_matching else R.string.no_bookmarks
-                                    ),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = stringResource(R.string.bookmarks_empty_subtitle),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+                    BookmarksEmptyStateCard(isSearching = searchQuery.isNotBlank())
                 }
             } else {
                 itemsIndexed(filtered, key = { _, bm -> bm.id }) { idx, bm ->
-                    var itemMenuExpanded by remember { mutableStateOf(false) }
-                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp)) {
-                        ExpressiveGroupedCard(index = idx, totalCount = filtered.size) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenUrl(bm.url) }
-                                    .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                SiteAvatar(title = bm.title, url = bm.url, size = 38.dp)
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = bm.title.ifBlank { bm.url },
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = UrlUtils.extractShortDomain(bm.url).ifBlank { bm.url },
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Box {
-                                    IconButton(onClick = { itemMenuExpanded = true }) {
-                                        Icon(
-                                            imageVector = Icons.Default.MoreVert,
-                                            contentDescription = stringResource(R.string.cd_bookmark_options),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = itemMenuExpanded,
-                                        onDismissRequest = { itemMenuExpanded = false }
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.open_in_new_tab)) },
-                                            onClick = {
-                                                itemMenuExpanded = false
-                                                onOpenInNewTab(bm.url, false)
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.open_in_incognito_tab)) },
-                                            onClick = {
-                                                itemMenuExpanded = false
-                                                onOpenInNewTab(bm.url, true)
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.edit)) },
-                                            onClick = {
-                                                itemMenuExpanded = false
-                                                onEditBookmark(bm)
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.copy_link)) },
-                                            onClick = {
-                                                itemMenuExpanded = false
-                                                onCopyUrl(bm.url)
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    stringResource(R.string.delete),
-                                                    color = MaterialTheme.colorScheme.error
-                                                )
-                                            },
-                                            onClick = {
-                                                itemMenuExpanded = false
-                                                onDeleteBookmark(bm.id)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private data class FolderBentoSpec(
-    val folderKey: String,
-    val count: Int,
-    val subtitle: String,
-    val pastel: BansifyPastelPair,
-    val icon: ImageVector
-)
-
-@Composable
-private fun FolderPastelBentoCard(
-    spec: FolderBentoSpec,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val containerColor = spec.pastel.containerColor()
-    val contentColor = spec.pastel.contentColor()
-    Surface(
-        shape = BansifyTokens.CardShape,
-        color = if (isSelected) BansifyTokens.surfaceContainerHigh() else BansifyTokens.surfaceContainer(),
-        modifier = modifier
-            .clip(BansifyTokens.CardShape)
-            .clickable(onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(containerColor, BansifyTokens.BadgeShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = spec.icon,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(18.dp)
+                    BookmarkItemCardRow(
+                        index = idx,
+                        totalCount = filtered.size,
+                        bookmark = bm,
+                        onOpenUrl = onOpenUrl,
+                        onOpenInNewTab = onOpenInNewTab,
+                        onEditBookmark = onEditBookmark,
+                        onCopyUrl = onCopyUrl,
+                        onDeleteBookmark = onDeleteBookmark
                     )
                 }
-                Text(
-                    text = spec.count.toString(),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = BansifyTokens.onSurfaceVariant()
-                )
-            }
-            Column {
-                Text(
-                    text = spec.folderKey,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = spec.subtitle,
-                    fontSize = 12.sp,
-                    color = BansifyTokens.onSurfaceVariant(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }

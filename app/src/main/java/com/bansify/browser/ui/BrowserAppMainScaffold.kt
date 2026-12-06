@@ -1,0 +1,298 @@
+package com.bansify.browser.ui
+
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import com.bansify.browser.browser.*
+import com.bansify.browser.data.BansifyAccountState
+import com.bansify.browser.data.BookmarkEntity
+import com.bansify.browser.data.BrowserOverlay
+import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.data.CredentialEntity
+import com.bansify.browser.data.DownloadEntity
+import com.bansify.browser.data.FindInPageState
+import com.bansify.browser.data.HistoryEntity
+import com.bansify.browser.data.ReadingListEntity
+import com.bansify.browser.data.SettingsSubScreen
+import com.bansify.browser.data.ShortcutEntity
+import com.bansify.browser.ui.components.ChromeToolbar
+import com.bansify.browser.ui.components.PasswordFillSuggestionBar
+import com.bansify.browser.ui.components.TabletTabStrip
+import com.bansify.browser.ui.components.ToolbarDownloadChipState
+import com.bansify.browser.ui.screens.ChromeHomeScreen
+import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.viewmodel.*
+
+@Composable
+internal fun BrowserAppMainScaffold(
+    viewModel: BrowserViewModel,
+    webViewPool: WebViewPool,
+    snackbarHostState: SnackbarHostState,
+    tabs: List<BrowserTab>,
+    activeTab: BrowserTab,
+    tabCountForCurrentMode: Int,
+    settings: BrowserSettings,
+    accountState: BansifyAccountState,
+    isBookmarked: Boolean,
+    findInPage: FindInPageState,
+    isBottomAddressBar: Boolean,
+    isTabletLayout: Boolean,
+    overflowMenuExpanded: Boolean,
+    onOverflowMenuChange: (Boolean) -> Unit,
+    downloadChipState: ToolbarDownloadChipState,
+    adBlockedCount: Long,
+    adBlockedBytesSaved: Long,
+    activeTabFillableCredentials: List<CredentialEntity>,
+    shortcuts: List<ShortcutEntity>,
+    bookmarks: List<BookmarkEntity>,
+    history: List<HistoryEntity>,
+    downloads: List<DownloadEntity>,
+    readingList: List<ReadingListEntity>,
+    pageError: PageError?,
+    onLaunchVoiceSearch: () -> Unit
+) {
+    val context = LocalContext.current
+    var dismissedFillTabId by remember { mutableStateOf<String?>(null) }
+
+    val toolbarComposable: @Composable (Boolean) -> Unit = { inScrollableHome ->
+        ChromeToolbar(
+            activeTab = activeTab,
+            tabCount = tabCountForCurrentMode,
+            settings = settings,
+            accountState = accountState,
+            isBookmarked = isBookmarked,
+            findInPage = findInPage,
+            isBottomPlacement = isBottomAddressBar,
+            isTabletTabStripVisible = isTabletLayout,
+            overflowMenuExpanded = overflowMenuExpanded,
+            onOverflowMenuChange = onOverflowMenuChange,
+            onHomeClick = { viewModel.navigateHome() },
+            onAccountClick = {
+                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BANSIFY_ACCOUNT))
+            },
+            onOmniboxClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },
+            onVoiceSearchClick = onLaunchVoiceSearch,
+            onQrScannerClick = { viewModel.setQrScannerVisible(true) },
+            downloadChipState = downloadChipState,
+            onDownloadChipClick = { viewModel.openOverlay(BrowserOverlay.Downloads) },
+            onPageInfoClick = { viewModel.setPageInfoVisible(true) },
+            onTabSwitcherClick = {
+                if (!activeTab.isNewTab) {
+                    webViewPool.captureThumbnail(activeTab.id)
+                }
+                viewModel.openOverlay(BrowserOverlay.TabSwitcher(showIncognito = activeTab.isIncognito))
+            },
+            onNewTabClick = { viewModel.createNewTab(isIncognito = false) },
+            onNewIncognitoTabClick = { viewModel.createNewTab(isIncognito = true) },
+            onCloseActiveTabClick = { viewModel.closeTab(activeTab.id) },
+            onShareClick = {
+                if (!activeTab.isNewTab) shareBrowserText(context, activeTab.title, activeTab.url)
+            },
+            onToggleBookmarkClick = { viewModel.toggleBookmarkForActiveTab() },
+            onFindQueryChange = { query ->
+                viewModel.updateFindQuery(query)
+                webViewPool.findInPage(activeTab.id, query)
+            },
+            onFindNext = { forward -> webViewPool.findNext(activeTab.id, forward) },
+            onCloseFindInPage = {
+                webViewPool.clearFindMatches(activeTab.id)
+                viewModel.setFindInPageActive(false)
+            },
+            adBlockedCount = adBlockedCount,
+            onShieldClick = {
+                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BLOCKING_PERMISSIONS))
+            },
+            inScrollableHome = inScrollableHome,
+            overflowMenuContent = {}
+        )
+    }
+
+    val tabletStripComposable: @Composable () -> Unit = {
+        TabletTabStrip(
+            tabs = tabs,
+            activeTab = activeTab,
+            onSelectTab = { tabId -> viewModel.selectTab(tabId) },
+            onCloseTab = { tabId -> viewModel.closeTab(tabId) },
+            onNewTabClick = { viewModel.createNewTab(isIncognito = activeTab.isIncognito) },
+            onReorderTab = { fromTabId, toTabId -> viewModel.reorderTab(fromTabId, toTabId) },
+            onOpenTabGroupsGrid = {
+                if (!activeTab.isNewTab) {
+                    webViewPool.captureThumbnail(activeTab.id)
+                }
+                viewModel.openOverlay(BrowserOverlay.TabSwitcher(showIncognito = activeTab.isIncognito))
+            }
+        )
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.navigationBarsPadding()
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = if (LocalIsDarkBrowserTheme.current) {
+                        Color(0xFF2A2D31)
+                    } else {
+                        Color(0xFF1F2226)
+                    },
+                    contentColor = Color.White,
+                    actionColor = Color(0xFF8AB4F8)
+                )
+            }
+        },
+        topBar = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (isTabletLayout) {
+                    tabletStripComposable()
+                }
+                if (!isBottomAddressBar && !activeTab.isNewTab) {
+                    toolbarComposable(false)
+                }
+            }
+        },
+        bottomBar = {
+            if (isBottomAddressBar) toolbarComposable(false)
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .then(
+                    if (isBottomAddressBar) {
+                        if (!isTabletLayout) Modifier.statusBarsPadding() else Modifier
+                    } else {
+                        Modifier.navigationBarsPadding()
+                    }
+                )
+                .imePadding()
+        ) {
+            if (!activeTab.isNewTab &&
+                !activeTab.isIncognito &&
+                activeTabFillableCredentials.isNotEmpty() &&
+                dismissedFillTabId != activeTab.id
+            ) {
+                PasswordFillSuggestionBar(
+                    credentials = activeTabFillableCredentials,
+                    onSelectCredential = { username, plainPassword ->
+                        webViewPool.fillCredentialInTab(activeTab.id, username, plainPassword)
+                        dismissedFillTabId = activeTab.id
+                    },
+                    onDismiss = {
+                        dismissedFillTabId = activeTab.id
+                    }
+                )
+            }
+
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (activeTab.isNewTab) {
+                    ChromeHomeScreen(
+                        isIncognito = activeTab.isIncognito,
+                        settings = settings,
+                        shortcuts = shortcuts,
+                        recentBookmarks = bookmarks,
+                        recentHistory = history,
+                        recentDownloads = downloads,
+                        readingList = readingList,
+                        adBlockedCount = adBlockedCount,
+                        adBlockedBytesSaved = adBlockedBytesSaved,
+                        topHeaderBar = if (!isBottomAddressBar) {
+                            { toolbarComposable(true) }
+                        } else {
+                            null
+                        },
+                        onSearchClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },
+                        onVoiceSearchClick = onLaunchVoiceSearch,
+                        onQrScannerClick = { viewModel.setQrScannerVisible(true) },
+                        onShieldClick = {
+                            viewModel.openOverlay(
+                                BrowserOverlay.Settings(SettingsSubScreen.BLOCKING_PERMISSIONS)
+                            )
+                        },
+                        onNewTabClick = { viewModel.createNewTab(isIncognito = false) },
+                        onNewIncognitoTabClick = { viewModel.createNewTab(isIncognito = true) },
+                        onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) },
+                        onAddShortcut = { title, url -> viewModel.addShortcut(title, url) },
+                        onUpdateShortcut = { shortcut -> viewModel.updateShortcut(shortcut) },
+                        onDeleteShortcut = { id -> viewModel.deleteShortcut(id) },
+                        onToggleIncognitoBlockThirdParty = { block ->
+                            viewModel.toggleIncognitoBlockThirdPartyCookies(block)
+                        },
+                        onOpenBookmarks = { viewModel.openOverlay(BrowserOverlay.Bookmarks) },
+                        onOpenHistory = { viewModel.openOverlay(BrowserOverlay.History) },
+                        onOpenDownloads = { viewModel.openOverlay(BrowserOverlay.Downloads) },
+                        onOpenReadingList = { viewModel.openOverlay(BrowserOverlay.ReadingList) },
+                        onOpenReadingListItem = { item -> viewModel.openReadingListItemOffline(item) }
+                    )
+                } else {
+                    AndroidView(
+                        factory = { ctx ->
+                            FrameLayout(ctx).apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                            }
+                        },
+                        update = { container ->
+                            val targetWebView = webViewPool.getOrCreateWebView(activeTab, settings)
+                            if (container.childCount != 1 || container.getChildAt(0) !== targetWebView) {
+                                container.removeAllViews()
+                                (targetWebView.parent as? ViewGroup)?.removeView(targetWebView)
+                                container.addView(
+                                    targetWebView,
+                                    FrameLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                if (pageError != null && pageError.tabId == activeTab.id) {
+                    PageErrorOverlay(
+                        error = pageError,
+                        onRetry = {
+                            viewModel.dismissPageError()
+                            webViewPool.reload(pageError.tabId)
+                        },
+                        onClose = {
+                            viewModel.dismissPageError()
+                            viewModel.closeTab(pageError.tabId)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}

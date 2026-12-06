@@ -1,0 +1,470 @@
+package com.bansify.browser.viewmodel
+
+import android.app.Application
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.webkit.CookieManager
+import android.webkit.WebStorage
+import androidx.core.content.FileProvider
+import androidx.lifecycle.viewModelScope
+import com.bansify.browser.R
+import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.browser.WebViewPool
+import com.bansify.browser.data.BookmarkEntity
+import com.bansify.browser.data.BrowserOverlay
+import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.DownloadEntity
+import com.bansify.browser.data.FindInPageState
+import com.bansify.browser.data.JsDialogState
+import com.bansify.browser.data.SettingsSubScreen
+import com.bansify.browser.data.ShortcutEntity
+import com.bansify.browser.data.SnackbarEvent
+import com.bansify.browser.data.ThirdPartyCookiePolicy
+import com.bansify.browser.data.TimeRange
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.feedback.SoundEvent
+import java.io.File
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+// --- Downloads: live progress, cancel, retry, open, share ----------------
+
+fun BrowserViewModel.onDownloadRecorded(
+    fileName: String,
+    url: String,
+    mimeType: String,
+    sizeBytes: Long,
+    localPath: String,
+    managerId: Long = -1L
+) {
+    viewModelScope.launch {
+        val rowId = repository.insertDownload(
+            DownloadEntity(
+                fileName = fileName,
+                url = url,
+                mimeType = mimeType,
+                sizeBytes = sizeBytes,
+                category = UrlUtils.inferDownloadCategory(fileName, mimeType),
+                status = if (managerId >= 0) "Downloading" else "Completed",
+                localPath = localPath,
+                managerId = managerId
+            )
+        )
+        if (managerId >= 0) {
+            BansifyFeedback.event(SoundEvent.DOWNLOAD_START)
+            _downloadProgress.update { it + (rowId to 0.02f) }
+            showSnackbar(
+                message = getString(R.string.snackbar_downloading_fmt, fileName),
+                actionLabel = getString(R.string.action_view),
+                onAction = { openOverlay(BrowserOverlay.Downloads) }
+            )
+        } else {
+            BansifyFeedback.event(SoundEvent.DOWNLOAD_END)
+            triggerDownloadSavedChip()
+            showSnackbar(
+                message = getString(R.string.snackbar_saved_fmt, fileName),
+                actionLabel = getString(R.string.action_view),
+                onAction = { openOverlay(BrowserOverlay.Downloads) }
+            )
+        }
+    }
+}
+
+internal fun BrowserViewModel.triggerDownloadSavedChip() {
+    savedChipDismissJob?.cancel()
+    savedChipDismissJob = viewModelScope.launch {
+        _downloadChipSavedVisible.value = true
+        delay(3000)
+        _downloadChipSavedVisible.value = false
+    }
+}
+
+internal val BrowserViewModel.downloadManager: DownloadManager?
+    get() = getApplication<Application>()
+        .getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+
+internal fun BrowserViewModel.watchDownloads() {
+    viewModelScope.launch {
+        val finishedStatuses = mutableMapOf<Long, String>()
+        while (true) {
+            delay(500)
+            val active = runCatching { repository.getActiveDownloads() }.getOrDefault(emptyList())
+            if (active.isEmpty()) {
+                if (_downloadProgress.value.isNotEmpty()) _downloadProgress.value = emptyMap()
+                continue
+            }
+            val dm = downloadManager ?: continue
+            val progress = mutableMapOf<Long, Float>()
+            active.forEach { row ->
+                runCatching {
+                    dm.query(DownloadManager.Query().setFilterById(row.managerId)).use { cursor ->
+                        if (cursor == null || !cursor.moveToFirst()) return@use
+                        val total = cursor.getLong(
+                            cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                        )
+                        val done = cursor.getLong(
+                            cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                        )
+                        val statusCode = cursor.getInt(
+                            cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+                        )
+                        when (statusCode) {
+                            DownloadManager.STATUS_SUCCESSFUL -> {
+                                if (finishedStatuses[row.id] != "Completed") {
+                                    finishedStatuses[row.id] = "Completed"
+                                    BansifyFeedback.event(SoundEvent.DOWNLOAD_END)
+                                    triggerDownloadSavedChip()
+                                    viewModelScope.launch {
+                                        repository.updateDownloadStatus(
+                                            row.id,
+                                            "Completed",
+                                            if (total > 0) total else done,
+                                            row.localPath
+                                        )
+                                        showSnackbar(getString(R.string.snackbar_downloaded_fmt, row.fileName))
+                                    }
+                                }
+                            }
+                            DownloadManager.STATUS_FAILED -> {
+                                if (finishedStatuses[row.id] != "Failed") {
+                                    finishedStatuses[row.id] = "Failed"
+                                    BansifyFeedback.event(SoundEvent.DOWNLOAD_FAIL)
+                                    viewModelScope.launch {
+                                        repository.updateDownloadStatus(row.id, "Failed", done, row.localPath)
+                                        showSnackbar(getString(R.string.snackbar_download_failed_fmt, row.fileName))
+                                    }
+                                }
+                            }
+                            else -> {
+                                progress[row.id] =
+                                    if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0.05f
+                            }
+                        }
+                    }
+                }
+            }
+            _downloadProgress.value = progress
+        }
+    }
+}
+
+fun BrowserViewModel.cancelDownload(id: Long) {
+    viewModelScope.launch {
+        val row = repository.getDownloadById(id) ?: return@launch
+        if (row.managerId >= 0) runCatching { downloadManager?.remove(row.managerId) }
+        repository.deleteDownload(id)
+        _downloadProgress.update { it - id }
+        showSnackbar(getString(R.string.snackbar_download_cancelled))
+    }
+}
+
+fun BrowserViewModel.retryDownload(id: Long) {
+    viewModelScope.launch {
+        val row = repository.getDownloadById(id) ?: return@launch
+        val dm = downloadManager ?: return@launch
+        val newId = runCatching {
+            dm.enqueue(
+                DownloadManager.Request(Uri.parse(row.url)).apply {
+                    setMimeType(row.mimeType)
+                    setTitle(row.fileName)
+                    setDescription(getString(R.string.download_manager_description))
+                    setNotificationVisibility(
+                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                    )
+                    setDestinationInExternalPublicDir(
+                        Environment.DIRECTORY_DOWNLOADS,
+                        row.fileName
+                    )
+                }
+            )
+        }.getOrNull()
+        if (newId == null) {
+            showSnackbar(getString(R.string.snackbar_download_restart_failed))
+            return@launch
+        }
+        repository.updateDownloadManagerId(id, newId, "Downloading")
+        _downloadProgress.update { it + (id to 0.02f) }
+        showSnackbar(getString(R.string.snackbar_retrying_fmt, row.fileName))
+    }
+}
+
+fun BrowserViewModel.openDownloadedFile(id: Long) {
+    viewModelScope.launch {
+        val row = repository.getDownloadById(id) ?: return@launch
+        val file = File(row.localPath)
+        if (row.localPath.isBlank() || !file.exists()) {
+            showSnackbar(getString(R.string.snackbar_file_missing))
+            return@launch
+        }
+        val app = getApplication<Application>()
+        val uri = runCatching {
+            FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
+        }.getOrNull()
+        if (uri == null) {
+            showSnackbar(getString(R.string.snackbar_cannot_open_file))
+            return@launch
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, row.mimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { app.startActivity(intent) }
+            .onFailure { showSnackbar(getString(R.string.snackbar_no_app_for_file)) }
+    }
+}
+
+fun BrowserViewModel.shareDownloadedFile(id: Long) {
+    viewModelScope.launch {
+        val row = repository.getDownloadById(id) ?: return@launch
+        val app = getApplication<Application>()
+        val file = File(row.localPath)
+        val uri = if (row.localPath.isNotBlank() && file.exists()) {
+            runCatching {
+                FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
+            }.getOrNull()
+        } else {
+            null
+        }
+        val intent = if (uri != null) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = row.mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, row.fileName)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, row.url)
+            }
+        }
+        runCatching {
+            app.startActivity(
+                Intent.createChooser(intent, getString(R.string.share))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure { showSnackbar(getString(R.string.snackbar_nothing_to_share)) }
+    }
+}
+
+// --- Overlays & UI States ---
+
+fun BrowserViewModel.openOverlay(overlay: BrowserOverlay) {
+    if (overlay is BrowserOverlay.TabSwitcher) {
+        WebViewPool.active?.captureThumbnail(_activeTabId.value)
+    }
+    _overlay.value = overlay
+}
+
+fun BrowserViewModel.closeOverlay() {
+    _overlay.value = BrowserOverlay.None
+}
+
+fun BrowserViewModel.navigateSettingsSubScreen(subScreen: SettingsSubScreen) {
+    _overlay.value = BrowserOverlay.Settings(subScreen)
+}
+
+fun BrowserViewModel.navigateSettingsBack() {
+    val current = _overlay.value
+    if (current is BrowserOverlay.Settings) {
+        when (current.subScreen) {
+            SettingsSubScreen.MAIN -> _overlay.value = BrowserOverlay.None
+            SettingsSubScreen.SAFE_BROWSING,
+            SettingsSubScreen.THIRD_PARTY_COOKIES -> {
+                _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.PRIVACY_SECURITY)
+            }
+            SettingsSubScreen.THEME,
+            SettingsSubScreen.TOOLBAR_SHORTCUT -> {
+                _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.APPEARANCE)
+            }
+            SettingsSubScreen.DEV_REMOTE_DEBUGGING,
+            SettingsSubScreen.DEV_JS_CONSOLE,
+            SettingsSubScreen.DEV_PAGE_SOURCE,
+            SettingsSubScreen.DEV_DEVICE_WEBVIEW_INFO,
+            SettingsSubScreen.DEV_USER_AGENT,
+            SettingsSubScreen.DEV_SITE_DATA,
+            SettingsSubScreen.DEV_ERROR_LOG -> {
+                _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.DEVELOPER_OPTIONS)
+            }
+            else -> _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.MAIN)
+        }
+    } else {
+        _overlay.value = BrowserOverlay.None
+    }
+}
+
+fun BrowserViewModel.setPageInfoVisible(visible: Boolean) {
+    _showPageInfoSheet.value = visible
+}
+
+fun BrowserViewModel.setFindInPageActive(active: Boolean) {
+    _findInPage.value = if (active) FindInPageState(isActive = true) else FindInPageState()
+}
+
+fun BrowserViewModel.updateFindQuery(query: String) {
+    _findInPage.update { it.copy(query = query) }
+}
+
+fun BrowserViewModel.updateFindResults(activeOrdinal: Int, total: Int) {
+    _findInPage.update { it.copy(activeMatchOrdinal = activeOrdinal, numberOfMatches = total) }
+}
+
+fun BrowserViewModel.showJsDialog(dialog: JsDialogState?) {
+    _jsDialog.value = dialog
+}
+
+fun BrowserViewModel.showSnackbar(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+    _snackbarEvents.tryEmit(SnackbarEvent(message, actionLabel, onAction))
+}
+
+// --- Bookmarks, History, Downloads, Shortcuts, Settings & Clear Browsing Data ---
+
+fun BrowserViewModel.toggleBookmarkForActiveTab() {
+    val tab = activeTab.value
+    if (tab.isNewTab) return
+    viewModelScope.launch {
+        val existing = repository.getBookmarkByUrl(tab.url)
+        if (existing != null) {
+            repository.deleteBookmark(existing.id)
+            BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
+            showSnackbar(getString(R.string.snackbar_bookmark_removed))
+        } else {
+            val id = repository.addBookmark(tab.title, tab.url)
+            val inserted = BookmarkEntity(id = id, title = tab.title, url = tab.url)
+            BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
+            showSnackbar(
+                message = getString(R.string.snackbar_bookmarked),
+                actionLabel = getString(R.string.edit),
+                onAction = { _editingBookmark.value = inserted }
+            )
+        }
+    }
+}
+
+fun BrowserViewModel.startEditingBookmark(bookmark: BookmarkEntity?) {
+    _editingBookmark.value = bookmark
+}
+
+fun BrowserViewModel.saveBookmark(id: Long, title: String, url: String, folder: String) {
+    viewModelScope.launch {
+        if (id == 0L) {
+            repository.addBookmark(title, url, folder)
+            BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
+            showSnackbar(getString(R.string.snackbar_bookmark_added))
+        } else {
+            repository.updateBookmark(BookmarkEntity(id = id, title = title, url = url, folder = folder))
+            showSnackbar(getString(R.string.snackbar_bookmark_updated))
+        }
+        _editingBookmark.value = null
+    }
+}
+
+fun BrowserViewModel.deleteBookmark(id: Long) {
+    viewModelScope.launch {
+        repository.deleteBookmark(id)
+        BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
+        showSnackbar(getString(R.string.snackbar_bookmark_deleted))
+    }
+}
+
+fun BrowserViewModel.deleteHistoryItem(id: Long) {
+    viewModelScope.launch {
+        repository.deleteHistoryItem(id)
+    }
+}
+
+fun BrowserViewModel.deleteDownload(id: Long) {
+    viewModelScope.launch {
+        repository.deleteDownload(id)
+        showSnackbar(getString(R.string.snackbar_download_removed))
+    }
+}
+
+fun BrowserViewModel.addShortcut(title: String, url: String) {
+    val normalized = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
+    viewModelScope.launch {
+        repository.addShortcut(
+            title = title.ifBlank { UrlUtils.extractDisplayHost(normalized) },
+            url = normalized,
+            accentColor = UrlUtils.colorForDomain(normalized)
+        )
+        showSnackbar(getString(R.string.snackbar_shortcut_added))
+    }
+}
+
+fun BrowserViewModel.updateShortcut(shortcut: ShortcutEntity) {
+    viewModelScope.launch {
+        repository.updateShortcut(shortcut)
+        showSnackbar(getString(R.string.snackbar_shortcut_updated))
+    }
+}
+
+fun BrowserViewModel.deleteShortcut(id: Long) {
+    viewModelScope.launch {
+        repository.deleteShortcut(id)
+        showSnackbar(getString(R.string.snackbar_shortcut_removed))
+    }
+}
+
+fun BrowserViewModel.updateSettings(transform: (BrowserSettings) -> BrowserSettings) {
+    viewModelScope.launch {
+        repository.updateSettings(transform)
+    }
+}
+
+fun BrowserViewModel.toggleIncognitoBlockThirdPartyCookies(block: Boolean) {
+    updateSettings {
+        it.copy(
+            thirdPartyCookiePolicy = if (block) {
+                ThirdPartyCookiePolicy.BLOCK_INCOGNITO
+            } else {
+                ThirdPartyCookiePolicy.ALLOW
+            }
+        )
+    }
+}
+
+fun BrowserViewModel.clearBrowsingData(
+    timeRange: TimeRange,
+    clearHistory: Boolean,
+    clearCookies: Boolean,
+    clearCache: Boolean,
+    clearSiteData: Boolean,
+    closeOpenTabs: Boolean,
+    onClearWebViewCache: () -> Unit
+) {
+    viewModelScope.launch {
+        if (clearHistory) {
+            repository.clearHistory(timeRange)
+            _recentSearches.value = emptyList()
+        }
+        if (clearCookies) {
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+        }
+        if (clearCache) {
+            onClearWebViewCache()
+        }
+        if (clearSiteData) {
+            WebStorage.getInstance().deleteAllData()
+        }
+        if (closeOpenTabs) {
+            closeAllTabs(incognitoOnly = false)
+        }
+        _overlay.value = BrowserOverlay.None
+        showSnackbar(getString(R.string.snackbar_cleared_browsing_data))
+    }
+}
+
+fun BrowserViewModel.clearSiteDataForActiveSite(onClearWebViewCache: () -> Unit) {
+    CookieManager.getInstance().removeAllCookies(null)
+    CookieManager.getInstance().flush()
+    WebStorage.getInstance().deleteAllData()
+    onClearWebViewCache()
+    _showPageInfoSheet.value = false
+    showSnackbar(getString(R.string.snackbar_cookies_site_data_cleared))
+}

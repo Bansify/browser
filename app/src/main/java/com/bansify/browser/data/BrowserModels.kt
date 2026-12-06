@@ -153,7 +153,7 @@ data class BrowserSettings(
     val remoteDebuggingEnabled: Boolean = false,
     /** Sound & Haptics engine controls persisted in DataStore. */
     val soundEnabled: Boolean = true,
-    val soundVolume: Float = 0.7f,
+    val soundVolume: Float = 0.1f,
     val hapticEnabled: Boolean = true,
     val hapticIntensity: Float = 0.8f,
     val followSystemTouchSounds: Boolean = false,

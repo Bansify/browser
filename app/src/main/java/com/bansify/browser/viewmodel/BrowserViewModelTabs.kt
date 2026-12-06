@@ -1,0 +1,436 @@
+package com.bansify.browser.viewmodel
+
+import android.graphics.Bitmap
+import android.net.Uri
+import android.webkit.SafeBrowsingResponse
+import androidx.lifecycle.viewModelScope
+import com.bansify.browser.R
+import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.browser.WebViewPool
+import com.bansify.browser.data.BrowserOverlay
+import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.data.ClosedTab
+import com.bansify.browser.data.FindInPageState
+import com.bansify.browser.data.SitePermission
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.feedback.SoundEvent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+// --- Navigation, Tab Operations, Tab Groups, Permissions, Safe Browsing & WebView Callbacks ---
+
+fun BrowserViewModel.allowAdsForActiveTab() {
+    val host = runCatching { Uri.parse(activeTab.value.url).host }
+        .getOrNull()
+        .orEmpty()
+    if (host.isBlank()) {
+        showSnackbar(getString(R.string.snackbar_no_site_to_allow))
+        return
+    }
+    viewModelScope.launch {
+        sitePermissionStore.allowAds(host)
+        showSnackbar(getString(R.string.snackbar_ads_allowed_fmt, host))
+    }
+}
+
+fun BrowserViewModel.disallowAds(host: String) {
+    viewModelScope.launch { sitePermissionStore.disallowAds(host) }
+}
+
+fun BrowserViewModel.clearAdBlockAllowlist() {
+    viewModelScope.launch { sitePermissionStore.clearAdBlockAllowlist() }
+}
+
+fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
+    val trimmed = rawInput.trim()
+    val currentSettings = settings.value
+    val tab = activeTab.value
+
+    if (!tab.isIncognito &&
+        trimmed.isNotEmpty() &&
+        trimmed != BrowserTab.NEW_TAB_URL &&
+        !trimmed.startsWith("http://", ignoreCase = true) &&
+        !trimmed.startsWith("https://", ignoreCase = true) &&
+        !trimmed.contains('.')
+    ) {
+        _recentSearches.update { prev ->
+            (listOf(trimmed) + prev.filterNot { it.equals(trimmed, ignoreCase = true) }).take(15)
+        }
+    }
+
+    val resolved = UrlUtils.resolveInputToUrl(
+        rawInput = trimmed,
+        searchEngine = currentSettings.searchEngine,
+        httpsFirst = currentSettings.httpsFirstEnabled,
+        customTemplate = currentSettings.customSearchTemplate
+    )
+    updateTab(tab.id) {
+        it.copy(
+            url = resolved,
+            title = if (resolved == BrowserTab.NEW_TAB_URL) getString(R.string.new_tab) else UrlUtils.extractDisplayHost(resolved),
+            isSecure = resolved.startsWith("https://", ignoreCase = true),
+            isLoading = resolved != BrowserTab.NEW_TAB_URL,
+            progress = if (resolved != BrowserTab.NEW_TAB_URL) 10 else 0,
+            lastAccessedAt = System.currentTimeMillis()
+        )
+    }
+    _overlay.value = BrowserOverlay.None
+    _findInPage.value = FindInPageState()
+    _readingModeContent.value = null
+    clearTranslationState(tab.id)
+    if (resolved != BrowserTab.NEW_TAB_URL) {
+        _loadUrlCommands.tryEmit(tab.id to resolved)
+    }
+    persistNormalTabs()
+}
+
+fun BrowserViewModel.navigateHome() {
+    val currentSettings = settings.value
+    val target = if (currentSettings.useCustomHomepage && currentSettings.customHomepageUrl.isNotBlank()) {
+        currentSettings.customHomepageUrl
+    } else {
+        BrowserTab.NEW_TAB_URL
+    }
+    openUrlInActiveTab(target)
+}
+
+fun BrowserViewModel.onSitePermissionRequest(
+    tabId: String,
+    origin: String,
+    permission: SitePermission,
+    onResult: (Boolean) -> Unit
+) {
+    viewModelScope.launch {
+        val remembered = sitePermissionStore.decisionFor(origin, permission)
+        when {
+            remembered == true -> onResult(true)
+            remembered == false -> onResult(false)
+            !settings.value.sitePermissionPromptsEnabled -> onResult(false)
+            else -> {
+                BansifyFeedback.event(SoundEvent.PROMPT)
+                _pendingPermission.value = PendingSitePermission(
+                    tabId = tabId,
+                    origin = origin,
+                    permission = permission,
+                    onResult = onResult
+                )
+            }
+        }
+    }
+}
+
+fun BrowserViewModel.answerPendingPermission(grant: Boolean, remember: Boolean) {
+    val pending = _pendingPermission.value ?: return
+    _pendingPermission.value = null
+    if (remember) {
+        viewModelScope.launch {
+            sitePermissionStore.remember(pending.origin, pending.permission, grant)
+        }
+    }
+    pending.onResult(grant)
+}
+
+fun BrowserViewModel.forgetSitePermission(origin: String) {
+    viewModelScope.launch { sitePermissionStore.forget(origin) }
+}
+
+fun BrowserViewModel.forgetAllSitePermissions() {
+    viewModelScope.launch { sitePermissionStore.forgetAll() }
+}
+
+fun BrowserViewModel.onSafeBrowsingHit(
+    tabId: String,
+    url: String,
+    threatType: Int,
+    response: SafeBrowsingResponse
+) {
+    BansifyFeedback.event(SoundEvent.PROMPT)
+    _safeBrowsingWarning.value = SafeBrowsingWarning(tabId, url, threatType, response)
+}
+
+fun BrowserViewModel.resolveSafeBrowsing(proceed: Boolean) {
+    val warning = _safeBrowsingWarning.value ?: return
+    _safeBrowsingWarning.value = null
+    runCatching {
+        if (proceed) warning.response.proceed(true) else warning.response.backToSafety(true)
+    }
+}
+
+fun BrowserViewModel.adoptPopupTab(tabId: String, isIncognito: Boolean) {
+    if (_tabs.value.any { it.id == tabId }) {
+        _activeTabId.value = tabId
+        return
+    }
+    val popupTab = BrowserTab(
+        id = tabId,
+        url = BrowserTab.NEW_TAB_URL,
+        title = getString(R.string.new_tab),
+        isIncognito = isIncognito,
+        isSecure = true,
+        isLoading = true,
+        progress = 5
+    )
+    _tabs.update { it + popupTab }
+    _activeTabId.value = tabId
+    _overlay.value = BrowserOverlay.None
+}
+
+fun BrowserViewModel.onPageError(tabId: String, url: String, message: String, isSslError: Boolean) {
+    _tabs.update { tabs ->
+        tabs.map { if (it.id == tabId) it.copy(isLoading = false, progress = 100) else it }
+    }
+    _pageError.value = PageError(
+        tabId = tabId,
+        url = url,
+        message = message,
+        isSslError = isSslError
+    )
+}
+
+fun BrowserViewModel.dismissPageError() {
+    _pageError.value = null
+}
+
+fun BrowserViewModel.onRendererGone(tabId: String, didCrash: Boolean) {
+    if (_pageError.value?.tabId == tabId) _pageError.value = null
+    closeTab(tabId, allowUndo = false)
+    showSnackbar(
+        message = if (didCrash) {
+            getString(R.string.snackbar_tab_crashed)
+        } else {
+            getString(R.string.snackbar_tab_out_of_memory)
+        }
+    )
+}
+
+fun BrowserViewModel.createNewTab(url: String = BrowserTab.NEW_TAB_URL, isIncognito: Boolean = false) {
+    if (_tabs.value.size >= MAX_TABS) {
+        showSnackbar(
+            message = getString(R.string.snackbar_tab_limit_reached_fmt, MAX_TABS),
+            actionLabel = getString(R.string.tabs),
+            onAction = { openOverlay(BrowserOverlay.TabSwitcher()) }
+        )
+        return
+    }
+    val currentSettings = settings.value
+    val resolved = if (url == BrowserTab.NEW_TAB_URL) {
+        BrowserTab.NEW_TAB_URL
+    } else {
+        UrlUtils.resolveInputToUrl(
+            url,
+            currentSettings.searchEngine,
+            currentSettings.httpsFirstEnabled,
+            currentSettings.customSearchTemplate
+        )
+    }
+    val newTab = BrowserTab(
+        url = resolved,
+        title = if (resolved == BrowserTab.NEW_TAB_URL) {
+            if (isIncognito) getString(R.string.new_incognito_tab) else getString(R.string.new_tab)
+        } else {
+            UrlUtils.extractDisplayHost(resolved)
+        },
+        isIncognito = isIncognito,
+        isDesktopSite = currentSettings.defaultDesktopSite,
+        isSecure = resolved.startsWith("https://", ignoreCase = true),
+        isLoading = resolved != BrowserTab.NEW_TAB_URL,
+        progress = if (resolved != BrowserTab.NEW_TAB_URL) 10 else 0
+    )
+    _tabs.update { it + newTab }
+    _activeTabId.value = newTab.id
+    _overlay.value = BrowserOverlay.None
+    _findInPage.value = FindInPageState()
+    _readingModeContent.value = null
+    BansifyFeedback.event(SoundEvent.TAB_OPEN, isIncognito = isIncognito)
+    if (resolved != BrowserTab.NEW_TAB_URL) {
+        _loadUrlCommands.tryEmit(newTab.id to resolved)
+    }
+    persistNormalTabs()
+}
+
+fun BrowserViewModel.reorderTab(fromTabId: String, toTabId: String) {
+    if (fromTabId == toTabId) return
+    _tabs.update { current ->
+        val fromIndex = current.indexOfFirst { it.id == fromTabId }
+        val toIndex = current.indexOfFirst { it.id == toTabId }
+        if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex) {
+            current
+        } else {
+            val mutable = current.toMutableList()
+            val item = mutable.removeAt(fromIndex)
+            mutable.add(toIndex, item)
+            mutable
+        }
+    }
+    persistNormalTabs()
+}
+
+fun BrowserViewModel.selectTab(tabId: String) {
+    if (_tabs.value.any { it.id == tabId }) {
+        val leaving = _activeTabId.value
+        if (leaving != tabId) WebViewPool.active?.captureThumbnail(leaving)
+        _activeTabId.value = tabId
+        updateTab(tabId) { it.copy(lastAccessedAt = System.currentTimeMillis()) }
+        _overlay.value = BrowserOverlay.None
+        _findInPage.value = FindInPageState()
+        _readingModeContent.value = null
+        persistNormalTabs()
+    }
+}
+
+fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
+    val currentList = _tabs.value
+    val target = currentList.firstOrNull { it.id == tabId } ?: return
+    val remaining = currentList.filterNot { it.id == tabId }
+
+    if (!target.isIncognito && !target.isNewTab) {
+        _recentlyClosedTabs.update { list ->
+            (listOf(ClosedTab(title = target.title, url = target.url)) + list).take(25)
+        }
+    }
+
+    clearTranslationState(tabId)
+    if (!target.isIncognito) {
+        viewModelScope.launch(Dispatchers.IO) { thumbnails.delete(tabId) }
+    }
+    _destroyedTabIds.tryEmit(tabId)
+
+    if (remaining.isEmpty()) {
+        val replacement = BrowserTab(isIncognito = false)
+        _tabs.value = listOf(replacement)
+        _activeTabId.value = replacement.id
+    } else {
+        _tabs.value = remaining
+        if (_activeTabId.value == tabId) {
+            val sameMode = remaining.lastOrNull { it.isIncognito == target.isIncognito }
+            _activeTabId.value = (sameMode ?: remaining.last()).id
+        }
+    }
+
+    if (allowUndo && !target.isNewTab && !target.isIncognito) {
+        showSnackbar(
+            message = getString(R.string.snackbar_closed_tab_fmt, target.title.take(28)),
+            actionLabel = getString(R.string.undo),
+            onAction = { createNewTab(url = target.url, isIncognito = false) }
+        )
+    }
+    BansifyFeedback.event(SoundEvent.TAB_CLOSE, isIncognito = target.isIncognito)
+    persistNormalTabs()
+}
+
+fun BrowserViewModel.closeAllTabs(incognitoOnly: Boolean) {
+    val currentList = _tabs.value
+    val toClose = currentList.filter { it.isIncognito == incognitoOnly }
+    if (toClose.isNotEmpty()) {
+        BansifyFeedback.event(SoundEvent.TAB_CLOSE, isIncognito = incognitoOnly)
+    }
+    toClose.forEach { tab ->
+        if (!tab.isIncognito && !tab.isNewTab) {
+            _recentlyClosedTabs.update { list ->
+                (listOf(ClosedTab(title = tab.title, url = tab.url)) + list).take(25)
+            }
+        }
+        clearTranslationState(tab.id)
+        _destroyedTabIds.tryEmit(tab.id)
+    }
+
+    val remaining = currentList.filter { it.isIncognito != incognitoOnly }
+    if (remaining.isEmpty()) {
+        val fresh = BrowserTab(isIncognito = false)
+        _tabs.value = listOf(fresh)
+        _activeTabId.value = fresh.id
+        _overlay.value = BrowserOverlay.None
+    } else {
+        _tabs.value = remaining
+        if (remaining.none { it.id == _activeTabId.value }) {
+            _activeTabId.value = remaining.last().id
+        }
+    }
+
+    showSnackbar(
+        if (incognitoOnly) {
+            getString(R.string.snackbar_closed_all_incognito_tabs)
+        } else {
+            getString(R.string.snackbar_closed_all_tabs)
+        }
+    )
+    persistNormalTabs()
+}
+
+fun BrowserViewModel.toggleDesktopSiteForActiveTab(): Boolean {
+    val tab = activeTab.value
+    val newValue = !tab.isDesktopSite
+    updateTab(tab.id) { it.copy(isDesktopSite = newValue) }
+    persistNormalTabs()
+    return newValue
+}
+
+fun BrowserViewModel.onWebPageStarted(tabId: String, url: String) {
+    clearTranslationState(tabId)
+    updateTab(tabId) {
+        it.copy(
+            url = url,
+            isSecure = url.startsWith("https://", ignoreCase = true),
+            isLoading = true,
+            progress = 15
+        )
+    }
+}
+
+fun BrowserViewModel.onWebPageFinished(
+    tabId: String,
+    url: String,
+    title: String,
+    canGoBack: Boolean,
+    canGoForward: Boolean
+) {
+    val tab = _tabs.value.firstOrNull { it.id == tabId }
+    updateTab(tabId) {
+        it.copy(
+            url = url,
+            title = title.ifBlank { UrlUtils.extractDisplayHost(url) },
+            isSecure = url.startsWith("https://", ignoreCase = true),
+            isLoading = false,
+            progress = 100,
+            canGoBack = canGoBack,
+            canGoForward = canGoForward
+        )
+    }
+    if (tab != null) {
+        BansifyFeedback.event(SoundEvent.PAGE_LOADED, isIncognito = tab.isIncognito)
+    }
+    if (tab != null && !tab.isIncognito) {
+        viewModelScope.launch {
+            repository.recordHistory(title, url)
+        }
+        persistNormalTabs()
+    }
+}
+
+fun BrowserViewModel.onWebProgressChanged(tabId: String, progress: Int) {
+    updateTab(tabId) {
+        it.copy(
+            progress = progress,
+            isLoading = progress in 1..99
+        )
+    }
+}
+
+fun BrowserViewModel.onWebTitleReceived(tabId: String, title: String) {
+    updateTab(tabId) { it.copy(title = title) }
+}
+
+fun BrowserViewModel.onWebFaviconReceived(tabId: String, icon: Bitmap?) {
+    if (icon != null) {
+        updateTab(tabId) { it.copy(favicon = icon) }
+    }
+}
+
+fun BrowserViewModel.onThumbnailCaptured(tabId: String, bitmap: Bitmap) {
+    val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
+    updateTab(tabId) { it.copy(thumbnail = bitmap) }
+    if (!tab.isIncognito) {
+        viewModelScope.launch(Dispatchers.IO) { thumbnails.save(tabId, bitmap) }
+    }
+}
