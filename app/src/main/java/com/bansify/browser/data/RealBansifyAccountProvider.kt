@@ -43,11 +43,10 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         val PENDING_AT = longPreferencesKey("pending_oauth_at")
         val SYNC_EVERYTHING = booleanPreferencesKey("sync_everything")
         val SYNC_BOOKMARKS = booleanPreferencesKey("sync_bookmarks")
-        val SYNC_HISTORY = booleanPreferencesKey("sync_history")
         val SYNC_OPEN_TABS = booleanPreferencesKey("sync_open_tabs")
         val SYNC_SHORTCUTS = booleanPreferencesKey("sync_shortcuts")
         val SYNC_SETTINGS = booleanPreferencesKey("sync_settings")
-        val SYNC_DOWNLOADS = booleanPreferencesKey("sync_downloads")
+        val SYNC_PASSWORDS = booleanPreferencesKey("sync_passwords")
         val AUTOCOMPLETE_SEARCHES = booleanPreferencesKey("autocomplete_searches")
         val IMPROVE_SUGGESTIONS = booleanPreferencesKey("improve_suggestions")
         val USAGE_REPORTS = booleanPreferencesKey("usage_reports")
@@ -68,12 +67,10 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
                 avatarUpdatedAt = prefs[Keys.AVATAR_UPDATED] ?: "",
                 syncEverything = prefs[Keys.SYNC_EVERYTHING] ?: true,
                 syncBookmarks = prefs[Keys.SYNC_BOOKMARKS] ?: true,
-                // History is never synced: privacy and storage cost. Kept for the UI, always false.
-                syncHistory = false,
                 syncOpenTabs = prefs[Keys.SYNC_OPEN_TABS] ?: true,
                 syncShortcuts = prefs[Keys.SYNC_SHORTCUTS] ?: true,
                 syncSettings = prefs[Keys.SYNC_SETTINGS] ?: true,
-                syncDownloadsList = prefs[Keys.SYNC_DOWNLOADS] ?: false,
+                syncPasswords = prefs[Keys.SYNC_PASSWORDS] ?: true,
                 autocompleteSearches = prefs[Keys.AUTOCOMPLETE_SEARCHES] ?: true,
                 improveSearchSuggestions = prefs[Keys.IMPROVE_SUGGESTIONS] ?: true,
                 usageReportsEnabled = prefs[Keys.USAGE_REPORTS] ?: false,
@@ -112,7 +109,7 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             prefs[Keys.SYNC_OPEN_TABS] = updated.syncOpenTabs
             prefs[Keys.SYNC_SHORTCUTS] = updated.syncShortcuts
             prefs[Keys.SYNC_SETTINGS] = updated.syncSettings
-            prefs[Keys.SYNC_DOWNLOADS] = updated.syncDownloadsList
+            prefs[Keys.SYNC_PASSWORDS] = updated.syncPasswords
             prefs[Keys.AUTOCOMPLETE_SEARCHES] = updated.autocompleteSearches
             prefs[Keys.IMPROVE_SUGGESTIONS] = updated.improveSearchSuggestions
             prefs[Keys.USAGE_REPORTS] = updated.usageReportsEnabled
