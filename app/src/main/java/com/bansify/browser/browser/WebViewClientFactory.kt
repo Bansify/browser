@@ -1,0 +1,485 @@
+package com.bansify.browser.browser
+
+import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Build
+import android.os.Environment
+import android.os.Message
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SafeBrowsingResponse
+import android.webkit.SslErrorHandler
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.data.JsDialogState
+import com.bansify.browser.data.PasswordCrypto
+import com.bansify.browser.data.SafeBrowsingLevel
+import com.bansify.browser.data.SitePermission
+import com.bansify.browser.data.ThirdPartyCookiePolicy
+import com.bansify.browser.data.UserAgentPreset
+import com.bansify.browser.feedback.attachWebViewStepScrollSound
+import java.io.File
+
+/**
+ * Builds the WebView a window.open() call will load into. It is registered in the pool
+ * under [popupId] so the tab the UI adds afterwards adopts this exact instance.
+ */
+internal fun WebViewPool.createPopupWebView(
+    popupId: String,
+    parent: BrowserTab,
+    settings: BrowserSettings
+): WebView {
+    val popupTab = BrowserTab(
+        id = popupId,
+        url = BrowserTab.NEW_TAB_URL,
+        title = "New tab",
+        isIncognito = parent.isIncognito,
+        isDesktopSite = parent.isDesktopSite,
+        isSecure = true
+    )
+    val webView = createWebView(popupTab, settings)
+    webViews[popupId] = webView
+    return webView
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+internal fun WebViewPool.createWebView(tab: BrowserTab, settings: BrowserSettings): WebView {
+    val webView = WebView(context).apply {
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
+    defaultUserAgents[tab.id] = UserAgentUtils.normalize(webView.settings.userAgentString)
+    applySettingsToWebView(webView, tab, settings)
+    webView.attachWebViewStepScrollSound()
+
+    if (!tab.isIncognito) {
+        webView.addJavascriptInterface(
+            object {
+                @JavascriptInterface
+                fun onCredentialsSubmitted(origin: String, username: String, password: String) {
+                    if (!currentSettings.saveFormDataEnabled) return
+                    val cleanOrigin = PasswordCrypto.extractOrigin(origin)
+                    if (cleanOrigin.isBlank() || password.isBlank()) return
+                    webView.post {
+                        callbacks.onPasswordCaptureSubmitted(
+                            tabId = tab.id,
+                            origin = cleanOrigin,
+                            username = username.trim(),
+                            plainPassword = password
+                        )
+                    }
+                }
+
+                @JavascriptInterface
+                fun onPasswordFieldDetected(origin: String, hasPasswordField: Boolean) {
+                    if (!currentSettings.saveFormDataEnabled) return
+                    val cleanOrigin = PasswordCrypto.extractOrigin(origin)
+                    webView.post {
+                        callbacks.onPasswordFieldDetected(
+                            tabId = tab.id,
+                            origin = cleanOrigin,
+                            hasPasswordField = hasPasswordField
+                        )
+                    }
+                }
+            },
+            "BansifyPasswordBridge"
+        )
+    }
+
+    webView.setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
+        callbacks.onFindResults(
+            activeMatchOrdinal = if (numberOfMatches > 0) activeMatchOrdinal + 1 else 0,
+            numberOfMatches = numberOfMatches
+        )
+    }
+
+    webView.webViewClient = buildBansifyWebViewClient(tab)
+    webView.webChromeClient = buildBansifyWebChromeClient(tab)
+
+    webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
+        val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+        val resolvedMime = mimeType.ifBlank { "application/octet-stream" }
+        var localPath = ""
+        var managerId = -1L
+        if (url.startsWith("http://", ignoreCase = true) ||
+            url.startsWith("https://", ignoreCase = true)
+        ) {
+            runCatching {
+                val request = DownloadManager.Request(Uri.parse(url)).apply {
+                    setMimeType(resolvedMime)
+                    val cookies = CookieManager.getInstance().getCookie(url)
+                    if (!cookies.isNullOrBlank()) addRequestHeader("cookie", cookies)
+                    addRequestHeader("User-Agent", userAgent)
+                    setTitle(fileName)
+                    setDescription("Downloading with Bansify Browser")
+                    setNotificationVisibility(
+                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                    )
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                }
+                val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                managerId = dm.enqueue(request)
+                localPath = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    fileName
+                ).absolutePath
+            }
+        }
+        callbacks.onDownloadStarted(
+            fileName = fileName,
+            url = url,
+            mimeType = resolvedMime,
+            sizeBytes = contentLength.coerceAtLeast(0L),
+            localPath = localPath,
+            managerId = managerId
+        )
+    }
+
+    WebViewPool.pendingState?.getBundle("wv_state_${tab.id}")?.let { saved ->
+        runCatching { webView.restoreState(saved) }
+    }
+
+    return webView
+}
+
+private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClient {
+    return object : WebViewClient() {
+        override fun shouldInterceptRequest(
+            view: WebView?,
+            request: WebResourceRequest?
+        ): WebResourceResponse? {
+            if (request == null) return null
+            if (!currentSettings.adBlockEnabled) return null
+            val url = request.url?.toString() ?: return null
+            val host = request.url?.host.orEmpty()
+            if (host.isNotBlank() && adsAllowedFor(host)) return null
+            return if (adBlocker.shouldBlock(url, request.isForMainFrame)) {
+                adBlocker.emptyResponse()
+            } else {
+                null
+            }
+        }
+
+        override fun onSafeBrowsingHit(
+            view: WebView?,
+            request: WebResourceRequest?,
+            threatType: Int,
+            callback: SafeBrowsingResponse?
+        ) {
+            if (callback == null) return
+            callbacks.onSafeBrowsingHit(
+                tabId = tab.id,
+                url = request?.url?.toString().orEmpty(),
+                threatType = threatType,
+                response = callback
+            )
+        }
+
+        override fun shouldOverrideUrlLoading(
+            view: WebView?,
+            request: WebResourceRequest?
+        ): Boolean {
+            val uri = request?.url ?: return false
+            val scheme = uri.scheme?.lowercase() ?: return false
+            if (scheme == "http" || scheme == "https") {
+                if (scheme == "http" && currentSettings.httpsFirstEnabled && request.isForMainFrame) {
+                    val upgraded = uri.buildUpon().scheme("https").build().toString()
+                    loadUrl(tab.id, upgraded, currentSettings)
+                    return true
+                }
+                return false
+            }
+            if (scheme == "about" || scheme == "data" || scheme == "blob") {
+                return false
+            }
+            return handleExternalScheme(uri)
+        }
+
+        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            val actualUrl = url ?: return
+            if (actualUrl == "about:blank") return
+            if (tab.isIncognito) {
+                runCatching { Uri.parse(actualUrl).host }.getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { incognitoHosts.add(it) }
+            } else {
+                callbacks.onPasswordFieldDetected(tab.id, PasswordCrypto.extractOrigin(actualUrl), false)
+            }
+            callbacks.onPageStarted(tab.id, actualUrl)
+        }
+
+        override fun onPageFinished(view: WebView?, url: String?) {
+            val actualUrl = url ?: return
+            if (actualUrl == "about:blank") return
+            val wv = view ?: return
+            if (currentSettings.forceEnableZoom) {
+                injectForceZoom(wv)
+            }
+            if (!tab.isIncognito && currentSettings.saveFormDataEnabled && currentSettings.javascriptEnabled) {
+                wv.evaluateJavascript(PasswordCrypto.PASSWORD_CAPTURE_JS, null)
+            }
+            callbacks.onPageFinished(
+                tabId = tab.id,
+                url = actualUrl,
+                title = wv.title?.takeIf { it.isNotBlank() } ?: UrlUtils.extractDisplayHost(actualUrl),
+                canGoBack = wv.canGoBack(),
+                canGoForward = wv.canGoForward()
+            )
+            // Challenge cookies (Cloudflare, Google) must survive a restart or the user is
+            // asked again on the next launch.
+            runCatching { CookieManager.getInstance().flush() }
+            wv.postDelayed({ captureThumbnail(tab.id) }, 250L)
+        }
+
+        override fun onReceivedError(
+            view: WebView?,
+            request: WebResourceRequest?,
+            error: WebResourceError?
+        ) {
+            val reqUrl = request?.url?.toString().orEmpty()
+            val errCode = error?.errorCode ?: -1
+            val description = error?.description?.toString().orEmpty()
+                .ifBlank { "The page could not be loaded" }
+            val isMainFrame = request?.isForMainFrame == true
+            if (reqUrl.isNotBlank() && reqUrl != "about:blank") {
+                callbacks.onDevErrorLogged(
+                    tabId = tab.id,
+                    type = DeveloperModeTools.DevErrorType.NETWORK,
+                    url = reqUrl,
+                    code = "ERR_$errCode",
+                    description = description,
+                    isMainFrame = isMainFrame
+                )
+            }
+            if (!isMainFrame) return
+            callbacks.onPageError(
+                tabId = tab.id,
+                url = reqUrl,
+                message = description,
+                isSslError = false
+            )
+        }
+
+        override fun onReceivedSslError(
+            view: WebView?,
+            handler: SslErrorHandler?,
+            error: SslError?
+        ) {
+            handler?.cancel()
+            val rawUrl = error?.url.orEmpty()
+            val host = runCatching { Uri.parse(rawUrl).host }.getOrNull()
+            val sslCode = when (error?.primaryError) {
+                SslError.SSL_NOTYETVALID -> "SSL_NOTYETVALID"
+                SslError.SSL_EXPIRED -> "SSL_EXPIRED"
+                SslError.SSL_IDMISMATCH -> "SSL_IDMISMATCH"
+                SslError.SSL_UNTRUSTED -> "SSL_UNTRUSTED"
+                SslError.SSL_DATE_INVALID -> "SSL_DATE_INVALID"
+                SslError.SSL_INVALID -> "SSL_INVALID"
+                else -> "SSL_ERROR"
+            }
+            val msg = "The certificate for ${host ?: "this site"} is not trusted, so the connection was blocked."
+            callbacks.onDevErrorLogged(
+                tabId = tab.id,
+                type = DeveloperModeTools.DevErrorType.SSL,
+                url = rawUrl.ifBlank { host.orEmpty() },
+                code = sslCode,
+                description = msg,
+                isMainFrame = true
+            )
+            callbacks.onPageError(
+                tabId = tab.id,
+                url = rawUrl,
+                message = msg,
+                isSslError = true
+            )
+        }
+
+        override fun onRenderProcessGone(
+            view: WebView?,
+            detail: RenderProcessGoneDetail?
+        ): Boolean {
+            val didCrash = detail?.didCrash() ?: true
+            val lastUrl = runCatching { view?.url }.getOrNull().orEmpty().ifBlank { tab.url }
+            val lastTitle = runCatching { view?.title }.getOrNull().orEmpty().ifBlank { tab.title }
+            callbacks.onDevErrorLogged(
+                tabId = tab.id,
+                type = DeveloperModeTools.DevErrorType.CRASH,
+                url = lastUrl,
+                code = if (didCrash) "RENDERER_CRASH" else "RENDERER_OOM",
+                description = "${if (didCrash) "Renderer crashed" else "Renderer killed by OS"} — ${lastTitle.ifBlank { "Tab" }}",
+                isMainFrame = true
+            )
+            webViews.remove(tab.id)
+            defaultUserAgents.remove(tab.id)
+            runCatching {
+                (view?.parent as? ViewGroup)?.removeView(view)
+                view?.stopLoading()
+                view?.destroy()
+            }
+            callbacks.onRendererGone(tab.id, didCrash)
+            return true
+        }
+    }
+}
+
+private fun WebViewPool.buildBansifyWebChromeClient(tab: BrowserTab): WebChromeClient {
+    return object : WebChromeClient() {
+        override fun onProgressChanged(view: WebView?, newProgress: Int) {
+            callbacks.onProgressChanged(tab.id, newProgress)
+        }
+
+        override fun onReceivedTitle(view: WebView?, title: String?) {
+            if (!title.isNullOrBlank()) {
+                callbacks.onTitleReceived(tab.id, title)
+            }
+        }
+
+        override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
+            callbacks.onFaviconReceived(tab.id, icon)
+        }
+
+        override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+            val msg = consoleMessage ?: return false
+            callbacks.onConsoleMessage(
+                tabId = tab.id,
+                level = DeveloperModeTools.ConsoleLevel.fromWebViewLevel(msg.messageLevel()),
+                message = msg.message().orEmpty(),
+                sourceId = msg.sourceId().orEmpty(),
+                lineNumber = msg.lineNumber()
+            )
+            return true
+        }
+
+        override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+            if (result == null) return false
+            callbacks.onJsDialog(JsDialogState.Alert(url.orEmpty(), message.orEmpty(), result))
+            return true
+        }
+
+        override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+            if (result == null) return false
+            callbacks.onJsDialog(JsDialogState.Confirm(url.orEmpty(), message.orEmpty(), result))
+            return true
+        }
+
+        override fun onJsPrompt(
+            view: WebView?,
+            url: String?,
+            message: String?,
+            defaultValue: String?,
+            result: JsPromptResult?
+        ): Boolean {
+            if (result == null) return false
+            callbacks.onJsDialog(JsDialogState.Prompt(url.orEmpty(), message.orEmpty(), defaultValue.orEmpty(), result))
+            return true
+        }
+
+        override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+            if (view != null && callback != null) {
+                callbacks.onShowCustomView(view, callback)
+            }
+        }
+
+        override fun onHideCustomView() {
+            callbacks.onHideCustomView()
+        }
+
+        override fun onShowFileChooser(
+            webView: WebView?,
+            filePathCallback: ValueCallback<Array<Uri>>?,
+            fileChooserParams: FileChooserParams?
+        ): Boolean {
+            if (filePathCallback == null) return false
+            val acceptTypes = fileChooserParams?.acceptTypes ?: arrayOf("*/*")
+            callbacks.onFileChooserRequested(filePathCallback, acceptTypes)
+            return true
+        }
+
+        override fun onPermissionRequest(request: PermissionRequest?) {
+            val req = request ?: return
+            val origin = runCatching { Uri.parse(req.origin.toString()).host }.getOrNull().orEmpty()
+            val wanted = buildList {
+                if (req.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) add(SitePermission.CAMERA)
+                if (req.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) add(SitePermission.MICROPHONE)
+            }
+            if (wanted.isEmpty()) {
+                req.deny()
+                return
+            }
+            val granted = mutableSetOf<String>()
+            var outstanding = wanted.size
+            wanted.forEach { permission ->
+                callbacks.onSitePermissionRequest(tab.id, origin, permission) { allowed ->
+                    synchronized(granted) {
+                        if (allowed) {
+                            when (permission) {
+                                SitePermission.CAMERA -> granted.add(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                                SitePermission.MICROPHONE -> granted.add(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                                else -> Unit
+                            }
+                        }
+                        outstanding -= 1
+                        if (outstanding == 0) {
+                            if (granted.isEmpty()) req.deny() else req.grant(granted.toTypedArray())
+                        }
+                    }
+                }
+            }
+        }
+
+        override fun onGeolocationPermissionsShowPrompt(
+            origin: String?,
+            callback: GeolocationPermissions.Callback?
+        ) {
+            if (origin == null || callback == null) return
+            val host = runCatching { Uri.parse(origin).host }.getOrNull().orEmpty()
+            callbacks.onSitePermissionRequest(tab.id, host, SitePermission.LOCATION) { allowed ->
+                callback.invoke(origin, allowed, true)
+            }
+        }
+
+        override fun onCreateWindow(
+            view: WebView?,
+            isDialog: Boolean,
+            isUserGesture: Boolean,
+            resultMsg: Message?
+        ): Boolean {
+            if (resultMsg == null) return false
+            val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+            val popupId = "popup_${System.currentTimeMillis()}_${popupCounter++}"
+            val popup = createPopupWebView(popupId, tab, currentSettings)
+            transport.webView = popup
+            resultMsg.sendToTarget()
+            callbacks.onPopupTabCreated(popupId, tab.isIncognito)
+            return true
+        }
+    }
+}
+

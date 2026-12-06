@@ -155,7 +155,7 @@ class BrowserPreferences(private val context: Context) {
         developerOptionsEnabled = prefs[Keys.DEVELOPER_OPTIONS_ENABLED] ?: true,
         remoteDebuggingEnabled = prefs[Keys.REMOTE_DEBUGGING_ENABLED] ?: false,
         soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
-        soundVolume = (prefs[Keys.SOUND_VOLUME] ?: 0.7f).coerceIn(0f, 1f),
+        soundVolume = (prefs[Keys.SOUND_VOLUME] ?: 0.1f).coerceIn(0f, 1f),
         hapticEnabled = prefs[Keys.HAPTIC_ENABLED] ?: true,
         hapticIntensity = (prefs[Keys.HAPTIC_INTENSITY] ?: 0.8f).coerceIn(0.15f, 1f),
         followSystemTouchSounds = prefs[Keys.FOLLOW_SYSTEM_TOUCH_SOUNDS] ?: false,

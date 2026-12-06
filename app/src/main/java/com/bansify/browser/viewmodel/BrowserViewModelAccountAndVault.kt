@@ -1,0 +1,367 @@
+package com.bansify.browser.viewmodel
+
+import android.graphics.Bitmap
+import android.util.Base64
+import androidx.lifecycle.viewModelScope
+import com.bansify.browser.R
+import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.data.BansifyAccountState
+import com.bansify.browser.data.BrowserOverlay
+import com.bansify.browser.data.CredentialEntity
+import com.bansify.browser.data.PasswordCrypto
+import com.bansify.browser.data.PendingPasswordCapture
+import com.bansify.browser.data.ReadingListEntity
+import com.bansify.browser.data.ReadingModeContent
+import com.bansify.browser.data.RealBansifyAccountProvider
+import com.bansify.browser.data.WebAppManifestInfo
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.feedback.SoundEvent
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+// --- Bansify Account & Sync ---
+
+fun BrowserViewModel.dismissSignInError() {
+    _signInError.value = null
+}
+
+fun BrowserViewModel.startBansifySignIn() {
+    val provider = accountProvider as? RealBansifyAccountProvider ?: return
+    viewModelScope.launch {
+        runCatching { provider.beginSignIn() }
+            .onSuccess { url ->
+                createNewTab(url = url, isIncognito = false)
+                pendingAuthTabId = activeTab.value.id
+                showSnackbar(getString(R.string.snackbar_bansify_signin_started))
+            }
+            .onFailure { showSnackbar(getString(R.string.snackbar_bansify_signin_failed)) }
+    }
+}
+
+fun BrowserViewModel.handleBansifyAuthCallback(uri: android.net.Uri) {
+    val provider = accountProvider as? RealBansifyAccountProvider ?: return
+    viewModelScope.launch {
+        val result = provider.completeSignIn(uri)
+        val authTab = pendingAuthTabId
+        pendingAuthTabId = null
+        if (authTab != null && tabs.value.any { it.id == authTab }) {
+            closeTab(authTab, allowUndo = false)
+        }
+        result
+            .onSuccess {
+                BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
+                showSnackbar(getString(R.string.snackbar_signed_in_account))
+            }
+            .onFailure { error ->
+                BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
+                val message = error.message?.trim().orEmpty()
+                val kind = error::class.java.simpleName.ifBlank { "Error" }
+                val detail = if (message.isBlank()) kind else "$kind: $message"
+                _signInError.value = detail.take(300)
+                showSnackbar(getString(R.string.snackbar_bansify_signin_failed))
+            }
+    }
+}
+
+fun BrowserViewModel.signInBansifyAccount(displayName: String, email: String, avatarColorHex: Long = 0xFF1A73E8L) {
+    viewModelScope.launch {
+        accountProvider.signIn(displayName, email, avatarColorHex)
+        BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
+        showSnackbar(getString(R.string.snackbar_signed_in_account))
+    }
+}
+
+fun BrowserViewModel.updateBansifyProfile(displayName: String, email: String, avatarColorHex: Long) {
+    viewModelScope.launch {
+        accountProvider.updateProfile(displayName, email, avatarColorHex)
+        showSnackbar(getString(R.string.snackbar_profile_updated))
+    }
+}
+
+fun BrowserViewModel.signOutBansifyAccount() {
+    viewModelScope.launch {
+        accountProvider.signOut()
+        showSnackbar(getString(R.string.snackbar_signed_out_account))
+    }
+}
+
+fun BrowserViewModel.updateBansifySync(transform: (BansifyAccountState) -> BansifyAccountState) {
+    viewModelScope.launch {
+        accountProvider.updateSyncPreferences(transform)
+    }
+}
+
+fun BrowserViewModel.triggerManualSync() {
+    if (!accountState.value.isSignedIn || _isSyncing.value) return
+    viewModelScope.launch {
+        _isSyncing.value = true
+        try {
+            val provider = accountProvider as? RealBansifyAccountProvider
+            val token = provider?.accessToken()
+            if (token.isNullOrBlank()) {
+                BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
+                showSnackbar(getString(R.string.snackbar_sync_failed))
+            } else {
+                val summary = syncEngine.sync(token, deviceName = "Bansify Browser").getOrNull()
+                if (summary == null) {
+                    BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
+                    showSnackbar(getString(R.string.snackbar_sync_failed))
+                } else {
+                    provider.performSync()
+                    BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
+                    val activeCount = accountState.value.activeSyncCategoriesCount
+                    showSnackbar(getString(R.string.snackbar_sync_complete_fmt, activeCount))
+                }
+            }
+        } finally {
+            _isSyncing.value = false
+        }
+    }
+}
+
+// --- Local Password Manager (AES-GCM Keystore) ---
+
+fun BrowserViewModel.onPasswordFieldDetected(tabId: String, origin: String, hasPasswordField: Boolean) {
+    _passwordFieldOrigins.update { current ->
+        if (hasPasswordField && origin.isNotBlank()) {
+            current + (tabId to origin)
+        } else {
+            current - tabId
+        }
+    }
+}
+
+fun BrowserViewModel.onPasswordCaptureSubmitted(
+    tabId: String,
+    origin: String,
+    username: String,
+    plainPassword: String
+) {
+    if (!settings.value.saveFormDataEnabled) return
+    val tab = _tabs.value.firstOrNull { it.id == tabId }
+    if (tab?.isIncognito == true) return
+    val cleanOrigin = PasswordCrypto.extractOrigin(origin)
+    if (cleanOrigin.isBlank() || plainPassword.isBlank()) return
+
+    viewModelScope.launch {
+        val existing = repository.getCredentialByOriginAndUsername(cleanOrigin, username)
+        if (existing != null) {
+            val existingPlain = PasswordCrypto.decrypt(existing.passwordCipher, existing.iv)
+            if (existingPlain == plainPassword) {
+                return@launch
+            }
+        }
+        _pendingPasswordCapture.value = PendingPasswordCapture(
+            origin = cleanOrigin,
+            username = username,
+            plainPassword = plainPassword,
+            existingCredentialId = existing?.id
+        )
+    }
+}
+
+fun BrowserViewModel.confirmSavePendingPassword(
+    editedUsername: String,
+    editedPassword: String? = null
+) {
+    val pending = _pendingPasswordCapture.value ?: return
+    _pendingPasswordCapture.value = null
+    val finalUsername = editedUsername.trim()
+    val finalPassword = editedPassword?.takeIf { it.isNotBlank() } ?: pending.plainPassword
+    viewModelScope.launch {
+        val encrypted = PasswordCrypto.encrypt(finalPassword)
+        val existing = if (pending.existingCredentialId != null) {
+            credentials.value.firstOrNull { it.id == pending.existingCredentialId }
+        } else {
+            repository.getCredentialByOriginAndUsername(pending.origin, finalUsername)
+        }
+        if (existing != null) {
+            repository.updateCredential(
+                existing.copy(
+                    username = finalUsername,
+                    passwordCipher = encrypted.cipherBase64,
+                    iv = encrypted.ivBase64,
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+            showSnackbar(getString(R.string.snackbar_password_updated))
+        } else {
+            repository.insertCredential(
+                CredentialEntity(
+                    origin = pending.origin,
+                    username = finalUsername,
+                    passwordCipher = encrypted.cipherBase64,
+                    iv = encrypted.ivBase64
+                )
+            )
+            showSnackbar(getString(R.string.snackbar_password_saved))
+        }
+    }
+}
+
+fun BrowserViewModel.dismissPendingPasswordCapture() {
+    _pendingPasswordCapture.value = null
+}
+
+fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: String, plainPassword: String) {
+    val cleanOrigin = PasswordCrypto.extractOrigin(
+        if (origin.startsWith("http://", ignoreCase = true) ||
+            origin.startsWith("https://", ignoreCase = true)
+        ) {
+            origin
+        } else {
+            "https://$origin"
+        }
+    )
+    if (cleanOrigin.isBlank() || plainPassword.isBlank()) return
+    viewModelScope.launch {
+        val encrypted = PasswordCrypto.encrypt(plainPassword)
+        if (id == 0L) {
+            val existing = repository.getCredentialByOriginAndUsername(cleanOrigin, username.trim())
+            if (existing != null) {
+                repository.updateCredential(
+                    existing.copy(
+                        passwordCipher = encrypted.cipherBase64,
+                        iv = encrypted.ivBase64,
+                        createdAt = System.currentTimeMillis()
+                    )
+                )
+            } else {
+                repository.insertCredential(
+                    CredentialEntity(
+                        origin = cleanOrigin,
+                        username = username.trim(),
+                        passwordCipher = encrypted.cipherBase64,
+                        iv = encrypted.ivBase64
+                    )
+                )
+            }
+            showSnackbar(getString(R.string.snackbar_password_saved))
+        } else {
+            repository.updateCredential(
+                CredentialEntity(
+                    id = id,
+                    origin = cleanOrigin,
+                    username = username.trim(),
+                    passwordCipher = encrypted.cipherBase64,
+                    iv = encrypted.ivBase64,
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+            showSnackbar(getString(R.string.snackbar_password_updated))
+        }
+    }
+}
+
+fun BrowserViewModel.deleteCredential(id: Long) {
+    viewModelScope.launch {
+        repository.deleteCredential(id)
+        showSnackbar(getString(R.string.snackbar_password_deleted))
+    }
+}
+
+fun BrowserViewModel.deleteAllCredentials() {
+    viewModelScope.launch {
+        repository.deleteAllCredentials()
+        showSnackbar(getString(R.string.snackbar_all_passwords_deleted))
+    }
+}
+
+// --- Reading List (Offline-Capable) & Add to Home Screen ---
+
+fun BrowserViewModel.addActiveTabToReadingList(extractedTitle: String, paragraphs: List<String>) {
+    val tab = activeTab.value
+    if (tab.isNewTab) return
+    val resolvedTitle = extractedTitle.trim().ifBlank { tab.title.ifBlank { tab.url } }
+    val domain = UrlUtils.extractShortDomain(tab.url).ifBlank { tab.url }
+    val articleText = paragraphs.joinToString("\n\n")
+    val thumbBase64 = encodeThumbnailBase64(tab.thumbnail ?: tab.favicon)
+
+    viewModelScope.launch {
+        val existing = repository.getReadingListByUrl(tab.url)
+        if (existing != null) {
+            repository.updateReadingListItem(
+                existing.copy(
+                    title = resolvedTitle,
+                    domain = domain,
+                    articleText = articleText.ifBlank { existing.articleText },
+                    thumbnailBase64 = thumbBase64.ifBlank { existing.thumbnailBase64 },
+                    savedAt = System.currentTimeMillis()
+                )
+            )
+        } else {
+            repository.insertReadingListItem(
+                ReadingListEntity(
+                    title = resolvedTitle,
+                    url = tab.url,
+                    domain = domain,
+                    articleText = articleText,
+                    thumbnailBase64 = thumbBase64,
+                    isRead = false
+                )
+            )
+        }
+        BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
+        showSnackbar(
+            message = getString(R.string.snackbar_added_to_reading_list),
+            actionLabel = getString(R.string.action_view),
+            onAction = { openOverlay(BrowserOverlay.ReadingList) }
+        )
+    }
+}
+
+fun BrowserViewModel.openReadingListItemOffline(item: ReadingListEntity) {
+    viewModelScope.launch {
+        if (!item.isRead) {
+            repository.setReadingListItemRead(item.id, true)
+        }
+    }
+    _overlay.value = BrowserOverlay.None
+    val paragraphs = item.articleText
+        .split("\n\n")
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+    if (paragraphs.isNotEmpty()) {
+        _readingModeContent.value = ReadingModeContent(
+            title = item.title,
+            domain = item.domain,
+            url = item.url,
+            paragraphs = paragraphs
+        )
+    } else {
+        openUrlInActiveTab(item.url)
+    }
+}
+
+fun BrowserViewModel.toggleReadingListItemRead(item: ReadingListEntity) {
+    viewModelScope.launch {
+        repository.setReadingListItemRead(item.id, !item.isRead)
+    }
+}
+
+fun BrowserViewModel.deleteReadingListItem(id: Long) {
+    viewModelScope.launch {
+        repository.deleteReadingListItem(id)
+        BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
+        showSnackbar(getString(R.string.snackbar_removed_from_reading_list))
+    }
+}
+
+private fun encodeThumbnailBase64(bitmap: Bitmap?): String {
+    if (bitmap == null) return ""
+    return runCatching {
+        val scaled = Bitmap.createScaledBitmap(bitmap, 96, 96, true)
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 70, out)
+        Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }.getOrDefault("")
+}
+
+fun BrowserViewModel.showAddToHomeScreenSheet(info: WebAppManifestInfo) {
+    _pendingHomeScreenShortcut.value = info
+}
+
+fun BrowserViewModel.dismissAddToHomeScreenSheet() {
+    _pendingHomeScreenShortcut.value = null
+}

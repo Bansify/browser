@@ -1,0 +1,238 @@
+package com.bansify.browser.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import com.bansify.browser.BuildConfig
+import com.bansify.browser.browser.PageTranslationState
+import com.bansify.browser.browser.WebViewPool
+import com.bansify.browser.data.BookmarkEntity
+import com.bansify.browser.data.BrowserOverlay
+import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.data.JsDialogState
+import com.bansify.browser.data.PendingPasswordCapture
+import com.bansify.browser.data.ReadingModeContent
+import com.bansify.browser.data.SettingsSubScreen
+import com.bansify.browser.data.SitePermission
+import com.bansify.browser.data.WebAppManifestInfo
+import com.bansify.browser.ui.components.AddToHomeScreenDialog
+import com.bansify.browser.ui.components.BookmarkEditDialog
+import com.bansify.browser.ui.components.PageInfoBottomSheet
+import com.bansify.browser.ui.components.QrAction
+import com.bansify.browser.ui.components.QrScannerBottomSheet
+import com.bansify.browser.ui.components.ReadingModeOverlay
+import com.bansify.browser.ui.components.SafeBrowsingDialog
+import com.bansify.browser.ui.components.SavePasswordBottomSheet
+import com.bansify.browser.ui.components.SitePermissionDialog
+import com.bansify.browser.ui.components.TranslatePageBottomSheet
+import com.bansify.browser.ui.components.WebViewJsDialog
+import com.bansify.browser.viewmodel.*
+
+@Composable
+internal fun BrowserAppDialogsAndSheetsHost(
+    viewModel: BrowserViewModel,
+    webViewPool: WebViewPool,
+    activeTab: BrowserTab,
+    settings: BrowserSettings,
+    isDarkNow: Boolean,
+    pendingPermission: PendingSitePermission?,
+    onRequestOsPermission: (String, Boolean) -> Unit,
+    safeBrowsingWarning: SafeBrowsingWarning?,
+    signInError: String?,
+    readingMode: ReadingModeContent?,
+    customFullscreenView: View?,
+    showPageInfo: Boolean,
+    showTranslate: Boolean,
+    translationState: PageTranslationState,
+    showQrScanner: Boolean,
+    editingBookmark: BookmarkEntity?,
+    jsDialog: JsDialogState?,
+    pendingPasswordCapture: PendingPasswordCapture?,
+    pendingHomeScreenShortcut: WebAppManifestInfo?
+) {
+    val context = LocalContext.current
+
+    pendingPermission?.let { pending ->
+        SitePermissionDialog(
+            pending = pending,
+            onAnswer = { grant, remember ->
+                if (!grant) {
+                    viewModel.answerPendingPermission(false, remember)
+                } else {
+                    val androidPermission = when (pending.permission) {
+                        SitePermission.CAMERA -> Manifest.permission.CAMERA
+                        SitePermission.MICROPHONE -> Manifest.permission.RECORD_AUDIO
+                        SitePermission.LOCATION -> Manifest.permission.ACCESS_FINE_LOCATION
+                        SitePermission.NOTIFICATIONS -> null
+                    }
+                    val alreadyGranted = androidPermission == null ||
+                        ContextCompat.checkSelfPermission(context, androidPermission) ==
+                        PackageManager.PERMISSION_GRANTED
+                    if (alreadyGranted) {
+                        viewModel.answerPendingPermission(true, remember)
+                    } else {
+                        onRequestOsPermission(androidPermission!!, remember)
+                    }
+                }
+            }
+        )
+    }
+
+    safeBrowsingWarning?.let { warning ->
+        SafeBrowsingDialog(
+            warning = warning,
+            onResolve = { proceed -> viewModel.resolveSafeBrowsing(proceed) }
+        )
+    }
+
+    signInError?.let { detail ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissSignInError() },
+            title = { Text("Bansify sign-in failed") },
+            text = {
+                Text(detail + "\n\nApp " + BuildConfig.VERSION_NAME)
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.dismissSignInError() }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+
+    readingMode?.let { article ->
+        ReadingModeOverlay(
+            content = article,
+            initialDark = isDarkNow,
+            onClose = { viewModel.closeReadingMode() }
+        )
+    }
+
+    customFullscreenView?.let { fsView ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    FrameLayout(ctx).apply {
+                        (fsView.parent as? ViewGroup)?.removeView(fsView)
+                        addView(fsView)
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+
+    if (showPageInfo && !activeTab.isNewTab) {
+        PageInfoBottomSheet(
+            tab = activeTab,
+            cookiesAllowed = settings.cookiesEnabled,
+            onDismiss = { viewModel.setPageInfoVisible(false) },
+            onClearSiteData = {
+                viewModel.clearSiteDataForActiveSite { webViewPool.clearAllCaches() }
+            },
+            onOpenSiteSettings = {
+                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.SITE_SETTINGS))
+            },
+            onShareUrl = { shareBrowserText(context, activeTab.title, activeTab.url) }
+        )
+    }
+
+    if (showTranslate && !activeTab.isNewTab) {
+        TranslatePageBottomSheet(
+            state = translationState,
+            javascriptEnabled = settings.javascriptEnabled,
+            onDismiss = { viewModel.setTranslateSheetVisible(false) },
+            onSelectTargetLanguage = { code ->
+                viewModel.selectTranslationTargetLanguage(code)
+            },
+            onTranslateClick = { code ->
+                viewModel.translateActivePageOnDevice(
+                    webView = webViewPool.getWebViewIfExists(activeTab.id),
+                    targetLangCode = code
+                )
+            },
+            onShowOriginalClick = {
+                viewModel.restoreOriginalPage(
+                    webView = webViewPool.getWebViewIfExists(activeTab.id)
+                )
+            }
+        )
+    }
+
+    if (showQrScanner) {
+        QrScannerBottomSheet(
+            onDismiss = { viewModel.setQrScannerVisible(false) },
+            onResult = { action ->
+                when (action) {
+                    is QrAction.OpenUrlInNewTab -> {
+                        viewModel.createNewTab(
+                            url = action.url,
+                            isIncognito = activeTab.isIncognito
+                        )
+                    }
+                    is QrAction.SearchQuery -> {
+                        viewModel.openUrlInActiveTab(action.query)
+                    }
+                }
+            }
+        )
+    }
+
+    editingBookmark?.let { bm ->
+        BookmarkEditDialog(
+            bookmark = bm,
+            onDismiss = { viewModel.startEditingBookmark(null) },
+            onSave = { id, title, url, folder ->
+                viewModel.saveBookmark(id, title, url, folder)
+            },
+            onDelete = { id -> viewModel.deleteBookmark(id) }
+        )
+    }
+
+    jsDialog?.let { dialog ->
+        WebViewJsDialog(
+            dialog = dialog,
+            onDismiss = { viewModel.showJsDialog(null) }
+        )
+    }
+
+    pendingPasswordCapture?.let { capture ->
+        SavePasswordBottomSheet(
+            capture = capture,
+            onDismiss = { viewModel.dismissPendingPasswordCapture() },
+            onConfirmSave = { username, plainPassword ->
+                viewModel.confirmSavePendingPassword(username, plainPassword)
+            }
+        )
+    }
+
+    pendingHomeScreenShortcut?.let { manifestInfo ->
+        AddToHomeScreenDialog(
+            manifestInfo = manifestInfo,
+            onDismiss = { viewModel.dismissAddToHomeScreenSheet() },
+            onConfirmAdd = { label, startUrl ->
+                viewModel.dismissAddToHomeScreenSheet()
+                createBrowserLauncherShortcut(context, viewModel, activeTab, label, startUrl)
+            }
+        )
+    }
+}

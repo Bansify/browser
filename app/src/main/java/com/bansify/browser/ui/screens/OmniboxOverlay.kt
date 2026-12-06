@@ -1,7 +1,6 @@
 package com.bansify.browser.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,15 +25,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.NorthWest
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,11 +46,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -67,20 +57,18 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
-import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.HistoryEntity
 import com.bansify.browser.data.ShortcutEntity
-import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.theme.ChromeLinkBlueDark
 import com.bansify.browser.ui.theme.ChromeLinkBlueLight
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
-private sealed interface OmniboxItem {
+internal sealed interface OmniboxItem {
     val key: String
 
     data class RecentSearch(val query: String) : OmniboxItem {
@@ -401,272 +389,41 @@ fun OmniboxOverlay(
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                // Current Page Quick Share / Copy / Edit Card (when editing an open webpage)
                 if (!activeTab.isNewTab) {
                     item(key = "current_page_card") {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                SiteAvatar(
-                                    title = activeTab.title,
-                                    url = activeTab.url,
-                                    favicon = activeTab.favicon,
-                                    size = 30.dp
+                        OmniboxCurrentPageQuickCard(
+                            activeTab = activeTab,
+                            linkBlue = linkBlue,
+                            onShareCurrentUrl = onShareCurrentUrl,
+                            onCopyCurrentUrl = onCopyCurrentUrl,
+                            onEditUrl = {
+                                fieldValue = TextFieldValue(
+                                    text = activeTab.url,
+                                    selection = TextRange(activeTab.url.length)
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = activeTab.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = activeTab.url,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = linkBlue,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                IconButton(onClick = onShareCurrentUrl, modifier = Modifier.size(36.dp)) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Share,
-                                        contentDescription = stringResource(R.string.share),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                                IconButton(onClick = onCopyCurrentUrl, modifier = Modifier.size(36.dp)) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.ContentCopy,
-                                        contentDescription = stringResource(R.string.cd_copy_link),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        fieldValue = TextFieldValue(
-                                            text = activeTab.url,
-                                            selection = TextRange(activeTab.url.length)
-                                        )
-                                    },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Edit,
-                                        contentDescription = stringResource(R.string.cd_edit_url),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
                             }
-                        }
+                        )
                     }
                 }
 
-                // Material 3 Expressive Segmented Suggestion Cards
                 itemsIndexed(suggestions, key = { _, item -> item.key }) { index, item ->
-                    ExpressiveGroupedCard(
+                    OmniboxSuggestionItemCard(
                         index = index,
                         totalCount = suggestions.size,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        when (item) {
-                            is OmniboxItem.RecentSearch -> {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onSubmitUrl(item.query) }
-                                        .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.History,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    Text(
-                                        text = highlightMatch(item.query, query),
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            fieldValue = TextFieldValue(item.query, TextRange(item.query.length))
-                                        },
-                                        modifier = Modifier.size(38.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.NorthWest,
-                                            contentDescription = stringResource(R.string.cd_insert_query),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            is OmniboxItem.SiteMatch -> {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onSubmitUrl(item.url) }
-                                        .padding(start = 14.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    SiteAvatar(
-                                        title = item.title,
-                                        url = item.url,
-                                        accentColor = item.accentColor,
-                                        size = 28.dp
-                                    )
-                                    Spacer(modifier = Modifier.width(14.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = highlightMatch(item.title, query),
-                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = highlightMatch(item.displayUrl, query),
-                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp),
-                                            color = linkBlue,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            fieldValue = TextFieldValue(item.displayUrl, TextRange(item.displayUrl.length))
-                                        },
-                                        modifier = Modifier.size(38.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.NorthWest,
-                                            contentDescription = stringResource(R.string.cd_insert_url),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            is OmniboxItem.OpenTabMatch -> {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onSwitchToTab(item.tab.id) }
-                                        .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Tab,
-                                        contentDescription = null,
-                                        tint = linkBlue,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = item.tab.title,
-                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = stringResource(
-                                                R.string.omnibox_switch_to_tab_fmt,
-                                                UrlUtils.extractShortDomain(item.tab.url)
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = linkBlue,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-
-                            is OmniboxItem.DirectSearch -> {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onSubmitUrl(item.query) }
-                                        .testTag("omnibox_submit_row")
-                                        .padding(start = 16.dp, end = 12.dp, top = 13.dp, bottom = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = item.query,
-                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = if (item.isUrl) {
-                                                stringResource(R.string.omnibox_open_website)
-                                            } else {
-                                                stringResource(
-                                                    R.string.omnibox_engine_search_fmt,
-                                                    settings.searchEngine.displayName
-                                                )
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
+                        item = item,
+                        query = query,
+                        linkBlue = linkBlue,
+                        searchEngineName = settings.searchEngine.displayName,
+                        onSubmitUrl = onSubmitUrl,
+                        onSwitchToTab = onSwitchToTab,
+                        onInsertText = { inserted ->
+                            fieldValue = TextFieldValue(inserted, TextRange(inserted.length))
                         }
-                    }
+                    )
                 }
 
                 item { Spacer(modifier = Modifier.height(16.dp)) }
             }
         }
-    }
-}
-
-private fun highlightMatch(text: String, query: String): AnnotatedString {
-    if (query.isBlank()) return AnnotatedString(text)
-    val startIndex = text.indexOf(query, ignoreCase = true)
-    if (startIndex < 0) return AnnotatedString(text)
-    val endIndex = (startIndex + query.length).coerceAtMost(text.length)
-    return buildAnnotatedString {
-        append(text.substring(0, startIndex))
-        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-            append(text.substring(startIndex, endIndex))
-        }
-        append(text.substring(endIndex))
     }
 }
