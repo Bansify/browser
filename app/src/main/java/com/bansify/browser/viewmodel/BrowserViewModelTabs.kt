@@ -12,6 +12,7 @@ import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.ClosedTab
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.SitePermission
+import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
 import kotlinx.coroutines.Dispatchers
@@ -361,7 +362,12 @@ fun BrowserViewModel.closeAllTabs(incognitoOnly: Boolean) {
 fun BrowserViewModel.toggleDesktopSiteForActiveTab(): Boolean {
     val tab = activeTab.value
     val newValue = !tab.isDesktopSite
-    updateTab(tab.id) { it.copy(isDesktopSite = newValue) }
+    updateTab(tab.id) {
+        it.copy(
+            isDesktopSite = newValue,
+            userAgentPreset = UserAgentPreset.DEFAULT
+        )
+    }
     persistNormalTabs()
     return newValue
 }

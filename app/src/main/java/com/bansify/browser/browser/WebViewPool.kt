@@ -146,6 +146,7 @@ class WebViewPool(
 
     internal val webViews = mutableMapOf<String, WebView>()
     internal val defaultUserAgents = mutableMapOf<String, String>()
+    internal val desktopModeTabs = mutableMapOf<String, Boolean>()
     private var lastRemoteDebuggingState: Boolean = false
 
     /** Hosts an incognito tab actually visited, so their cookies can be removed when it closes. */
@@ -202,6 +203,11 @@ class WebViewPool(
         }
     }
 
+    fun setPageZoomPercent(tabId: String, zoomPercent: Int) {
+        val clamped = zoomPercent.coerceIn(50, 200)
+        webViews[tabId]?.settings?.textZoom = clamped
+    }
+
     fun loadUrl(tabId: String, url: String, settings: BrowserSettings = currentSettings) {
         val webView = webViews[tabId] ?: return
         if (url == BrowserTab.NEW_TAB_URL || url.isBlank()) {
@@ -255,18 +261,26 @@ class WebViewPool(
     }
 
     fun setDesktopSite(tab: BrowserTab, enabled: Boolean) {
+        desktopModeTabs[tab.id] = enabled
         val wv = webViews[tab.id] ?: return
-        val deviceUa = defaultUserAgents[tab.id]
-            ?: UserAgentUtils.normalize(wv.settings.userAgentString)
-        wv.settings.userAgentString = if (enabled) {
-            UserAgentUtils.toDesktop(deviceUa).takeIf { it != deviceUa } ?: DESKTOP_USER_AGENT
-        } else {
-            deviceUa
-        }
-        wv.settings.useWideViewPort = enabled
-        wv.settings.loadWithOverviewMode = enabled
+        val updatedTab = tab.copy(
+            isDesktopSite = enabled,
+            userAgentPreset = UserAgentPreset.DEFAULT
+        )
+        applySettingsToWebView(wv, updatedTab, currentSettings)
+        wv.setInitialScale(0)
         if (!tab.isNewTab) {
-            wv.reload()
+            val currentUrl = wv.url?.takeIf { it.isNotBlank() && it != "about:blank" } ?: tab.url
+            val targetUrl = if (enabled) {
+                rewriteMobileHostToDesktop(currentUrl)
+            } else {
+                currentUrl
+            }
+            if (targetUrl.isNotBlank() && targetUrl != BrowserTab.NEW_TAB_URL) {
+                loadUrl(tab.id, targetUrl, currentSettings)
+            } else {
+                wv.reload()
+            }
         }
     }
 
@@ -354,6 +368,7 @@ class WebViewPool(
     fun destroyTab(tabId: String) {
         val wv = webViews.remove(tabId) ?: return
         defaultUserAgents.remove(tabId)
+        desktopModeTabs.remove(tabId)
         (wv.parent as? ViewGroup)?.removeView(wv)
         wv.stopLoading()
         wv.loadUrl("about:blank")

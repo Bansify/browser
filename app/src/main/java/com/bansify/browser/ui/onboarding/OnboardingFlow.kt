@@ -180,6 +180,8 @@ fun OnboardingFlow(
                 .testTag("onboarding_flow_root")
         ) {
             OnboardingExpressiveBrandCard(
+                step = step,
+                totalSteps = TOTAL_STEPS,
                 pastel = activePastel,
                 isDark = isDark,
                 container = container,

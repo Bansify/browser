@@ -121,6 +121,12 @@ internal fun BrowserAppOverflowMenuHost(
         onReadingMode = onOpenReadingModeForCurrentTab,
         onAddToReadingList = onAddCurrentPageToReadingList,
         onAddToHomeScreen = onPinCurrentPageToHomeScreen,
+        zoomPercent = settings.textZoomPercent,
+        onZoomChange = { newZoom ->
+            val clamped = newZoom.coerceIn(50, 200)
+            viewModel.updateSettings { it.copy(textZoomPercent = clamped) }
+            webViewPool.setPageZoomPercent(activeTab.id, clamped)
+        },
         onToggleDesktopSite = {
             val enabled = viewModel.toggleDesktopSiteForActiveTab()
             webViewPool.setDesktopSite(activeTab, enabled)

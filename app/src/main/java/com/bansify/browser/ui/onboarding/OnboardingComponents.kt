@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,6 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,138 +65,297 @@ internal fun stepPastelPair(step: Int): BansifyPastelPair = when (step) {
 
 @Composable
 internal fun OnboardingExpressiveBrandCard(
+    step: Int,
+    totalSteps: Int,
     pastel: BansifyPastelPair,
     isDark: Boolean,
     container: Color,
     onSurface: Color
 ) {
     val companion = companionPastelPair(pastel)
-    val cardBorder = if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.16f)
-    val iconBorder = if (isDark) pastel.container.copy(alpha = 0.42f) else pastel.onContainer.copy(alpha = 0.14f)
-    val taglineColor = if (isDark) pastel.container else pastel.onContainer
-    val headerShape = RoundedCornerShape(26.dp)
+    val accentPair = BansifyPastelPalette.Peach
+    val cardBorder = if (isDark) pastel.container.copy(alpha = 0.36f) else pastel.onContainer.copy(alpha = 0.20f)
+    val iconBorder = if (isDark) pastel.container.copy(alpha = 0.55f) else pastel.onContainer.copy(alpha = 0.22f)
+    val badgeBg = if (isDark) BansifyTokens.DarkContainerHighest.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.90f)
+    val badgeFg = if (isDark) pastel.container else pastel.onContainer
+    val subtitleColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else pastel.onContainer.copy(alpha = 0.86f)
+    val headerShape = RoundedCornerShape(30.dp)
     val iconShape = RoundedCornerShape(18.dp)
 
     Surface(
         shape = headerShape,
         color = container,
-        tonalElevation = if (isDark) 2.dp else 1.dp,
+        tonalElevation = if (isDark) 4.dp else 2.dp,
+        shadowElevation = if (isDark) 6.dp else 3.dp,
         modifier = Modifier
             .fillMaxWidth()
             .clip(headerShape)
-            .border(1.1.dp, cardBorder, headerShape)
+            .border(1.3.dp, cardBorder, headerShape)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .drawBehind {
-                    val washStart = if (isDark) pastel.container.copy(alpha = 0.16f) else pastel.container.copy(alpha = 0.62f)
-                    val washEnd = if (isDark) companion.container.copy(alpha = 0.12f) else companion.container.copy(alpha = 0.44f)
+                    val washTopLeft = if (isDark) pastel.container.copy(alpha = 0.24f) else pastel.container.copy(alpha = 0.82f)
+                    val washMid = if (isDark) companion.container.copy(alpha = 0.14f) else companion.container.copy(alpha = 0.48f)
+                    val washBottomRight = if (isDark) accentPair.container.copy(alpha = 0.16f) else accentPair.container.copy(alpha = 0.58f)
                     drawRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(washStart, Color.Transparent, washEnd),
+                            colors = listOf(washTopLeft, washMid, washBottomRight),
                             start = Offset.Zero,
                             end = Offset(size.width, size.height)
                         )
+                    )
+                    // Upper & lower fluid wave ribbons
+                    drawPath(
+                        path = buildWaveRibbonPath(
+                            width = size.width,
+                            height = size.height,
+                            startXRatio = 0.18f,
+                            crestRatio = 0.22f
+                        ),
+                        color = if (isDark) companion.container.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.42f)
                     )
                     drawPath(
                         path = buildWaveRibbonPath(
                             width = size.width,
                             height = size.height,
-                            startXRatio = 0.28f,
-                            crestRatio = 0.26f
+                            startXRatio = 0.52f,
+                            crestRatio = 0.68f
                         ),
-                        color = if (isDark) companion.container.copy(alpha = 0.13f) else companion.container.copy(alpha = 0.52f)
+                        color = if (isDark) pastel.container.copy(alpha = 0.14f) else companion.container.copy(alpha = 0.46f)
+                    )
+                    // Top-right 12-petal expressive polar blossom + concentric halo ring
+                    val rightBloomCenter = Offset(size.width - 22.dp.toPx(), size.height * 0.34f)
+                    drawCircle(
+                        color = cardBorder,
+                        radius = 66.dp.toPx(),
+                        center = rightBloomCenter,
+                        style = Stroke(width = 1.dp.toPx())
                     )
                     val rightBloom = buildPolarFlowerPath(
-                        cx = size.width - 18.dp.toPx(),
-                        cy = size.height * 0.50f,
-                        baseRadius = 40.dp.toPx(),
-                        amplitude = 6.5.dp.toPx(),
+                        cx = rightBloomCenter.x,
+                        cy = rightBloomCenter.y,
+                        baseRadius = 52.dp.toPx(),
+                        amplitude = 8.dp.toPx(),
                         petals = 12,
-                        phaseRad = 0.20f
+                        phaseRad = 0.22f
                     )
                     drawPath(
                         path = rightBloom,
-                        color = if (isDark) pastel.container.copy(alpha = 0.16f) else pastel.container.copy(alpha = 0.72f)
+                        color = if (isDark) pastel.container.copy(alpha = 0.20f) else pastel.container.copy(alpha = 0.78f)
                     )
                     drawPath(
                         path = rightBloom,
                         color = cardBorder,
-                        style = Stroke(width = 1.dp.toPx())
+                        style = Stroke(width = 1.15.dp.toPx())
                     )
-                    val leftAccentBlob = buildOrganicFluidBlobPath(
-                        cx = 26.dp.toPx(),
-                        cy = size.height * 0.92f,
-                        baseRadius = 26.dp.toPx(),
-                        wobble1 = 5.dp.toPx(),
-                        wobble2 = 3.5.dp.toPx(),
-                        phaseRad = 0.35f
+                    // Bottom-left organic blossom behind app icon
+                    val leftBloom = buildPolarFlowerPath(
+                        cx = 44.dp.toPx(),
+                        cy = size.height * 0.72f,
+                        baseRadius = 42.dp.toPx(),
+                        amplitude = 6.dp.toPx(),
+                        petals = 12,
+                        phaseRad = 0.48f
                     )
                     drawPath(
-                        path = leftAccentBlob,
-                        color = if (isDark) pastel.container.copy(alpha = 0.10f) else pastel.container.copy(alpha = 0.40f)
+                        path = leftBloom,
+                        color = if (isDark) companion.container.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.48f)
                     )
                 }
-                .padding(horizontal = 18.dp, vertical = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Real Bansify Browser App Icon matching @mipmap/ic_launcher adaptive icon
-                Surface(
-                    shape = iconShape,
-                    color = Color.White,
-                    shadowElevation = 4.dp,
-                    modifier = Modifier
-                        .size(62.dp)
-                        .border(1.2.dp, iconBorder, iconShape)
+                // Top Showcase Banner Row: Origin Pill + Active Step Pill
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(BansifyTokens.FullShape)
+                            .background(badgeBg)
+                            .border(1.dp, cardBorder, BansifyTokens.FullShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(badgeFg)
+                        )
+                        Text(
+                            text = "MADE IN INDIA ❤️ FOR INDIA",
+                            color = badgeFg,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.4.sp,
+                            maxLines = 1
+                        )
+                    }
+
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .clip(iconShape)
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center
+                            .clip(BansifyTokens.FullShape)
+                            .background(badgeBg)
+                            .border(1.dp, cardBorder, BansifyTokens.FullShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Image(
-                            painter = painterResource(id = R.mipmap.ic_launcher_foreground),
-                            contentDescription = stringResource(R.string.onboarding_welcome_brand),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .scale(1.34f)
+                        Text(
+                            text = stringResource(R.string.onboarding_step_indicator_fmt, step + 1, totalSteps),
+                            color = badgeFg,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
                         )
                     }
                 }
 
-                Spacer(Modifier.width(15.dp))
+                // Main Brand Centerpiece: 12-Petal Scallop Halo + App Icon + Display Title & Feature Pills
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier.size(76.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val halo = buildScallop12Path(size)
+                            drawPath(
+                                path = halo,
+                                color = if (isDark) pastel.container.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.82f)
+                            )
+                            drawPath(
+                                path = halo,
+                                color = iconBorder,
+                                style = Stroke(width = 1.3.dp.toPx())
+                            )
+                        }
+                        Surface(
+                            shape = iconShape,
+                            color = Color.White,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .border(1.2.dp, iconBorder, iconShape)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(iconShape)
+                                    .background(Color.White),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.mipmap.ic_launcher_foreground),
+                                    contentDescription = stringResource(R.string.onboarding_welcome_brand),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .scale(1.34f)
+                                )
+                            }
+                        }
+                    }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.onboarding_welcome_brand),
-                        color = onSurface,
-                        fontSize = 23.sp,
-                        lineHeight = 27.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.4).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = "Made In India ❤️ Made For India",
-                        color = taglineColor,
-                        fontSize = 12.5.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Spacer(Modifier.width(14.dp))
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.onboarding_welcome_brand),
+                            color = onSurface,
+                            fontSize = 25.sp,
+                            lineHeight = 29.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.5).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Fast, Private & Expressive Web",
+                            color = subtitleColor,
+                            fontSize = 12.5.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BrandCapabilityChip(
+                                icon = Icons.Outlined.Shield,
+                                label = "AdBlock",
+                                bg = badgeBg,
+                                fg = badgeFg,
+                                border = cardBorder
+                            )
+                            BrandCapabilityChip(
+                                icon = Icons.Outlined.Lock,
+                                label = "HTTPS",
+                                bg = badgeBg,
+                                fg = badgeFg,
+                                border = cardBorder
+                            )
+                            BrandCapabilityChip(
+                                icon = Icons.Outlined.VerifiedUser,
+                                label = "E2E Sync",
+                                bg = badgeBg,
+                                fg = badgeFg,
+                                border = cardBorder
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BrandCapabilityChip(
+    icon: ImageVector,
+    label: String,
+    bg: Color,
+    fg: Color,
+    border: Color
+) {
+    Row(
+        modifier = Modifier
+            .clip(BansifyTokens.FullShape)
+            .background(bg)
+            .border(0.9.dp, border, BansifyTokens.FullShape)
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(11.dp)
+        )
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
     }
 }
 
@@ -239,8 +402,8 @@ internal fun OnboardingExpressiveHeroCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .drawBehind {
-                    val washStart = if (isDark) pastel.container.copy(alpha = 0.12f) else pastel.container.copy(alpha = 0.58f)
-                    val washEnd = if (isDark) companion.container.copy(alpha = 0.08f) else companion.container.copy(alpha = 0.42f)
+                    val washStart = if (isDark) pastel.container.copy(alpha = 0.12f) else pastel.container.copy(alpha = 0.54f)
+                    val washEnd = if (isDark) companion.container.copy(alpha = 0.08f) else companion.container.copy(alpha = 0.38f)
                     drawRect(
                         brush = Brush.linearGradient(
                             colors = listOf(washStart, Color.Transparent, washEnd),
@@ -251,92 +414,97 @@ internal fun OnboardingExpressiveHeroCard(
                     val rightBloom = buildPolarFlowerPath(
                         cx = size.width * 0.90f,
                         cy = size.height * 0.28f,
-                        baseRadius = 56.dp.toPx(),
-                        amplitude = 9.dp.toPx(),
+                        baseRadius = 48.dp.toPx(),
+                        amplitude = 7.dp.toPx(),
                         petals = 12,
                         phaseRad = 0.18f
                     )
                     drawPath(
                         path = rightBloom,
-                        color = if (isDark) pastel.container.copy(alpha = 0.11f) else pastel.container.copy(alpha = 0.65f)
-                    )
-                    drawPath(
-                        path = rightBloom,
-                        color = borderColor,
-                        style = Stroke(width = 1.1.dp.toPx())
+                        color = if (isDark) pastel.container.copy(alpha = 0.11f) else pastel.container.copy(alpha = 0.60f)
                     )
                     val leftBlob = buildOrganicFluidBlobPath(
                         cx = size.width * 0.08f,
                         cy = size.height * 0.88f,
-                        baseRadius = 46.dp.toPx(),
-                        wobble1 = 8.dp.toPx(),
-                        wobble2 = 5.dp.toPx(),
+                        baseRadius = 38.dp.toPx(),
+                        wobble1 = 7.dp.toPx(),
+                        wobble2 = 4.dp.toPx(),
                         phaseRad = 0.4f
                     )
                     drawPath(
                         path = leftBlob,
-                        color = if (isDark) companion.container.copy(alpha = 0.09f) else companion.container.copy(alpha = 0.48f)
+                        color = if (isDark) companion.container.copy(alpha = 0.09f) else companion.container.copy(alpha = 0.42f)
                     )
                 }
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 15.dp, vertical = 10.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier.size(42.dp),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val flower = buildScallop12Path(size)
-                            drawPath(path = flower, color = emblemFill)
-                            drawPath(
-                                path = flower,
-                                color = borderColor,
-                                style = Stroke(width = 1.2.dp.toPx())
+                        Box(
+                            modifier = Modifier.size(36.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val flower = buildScallop12Path(size)
+                                drawPath(path = flower, color = emblemFill)
+                                drawPath(
+                                    path = flower,
+                                    color = borderColor,
+                                    style = Stroke(width = 1.1.dp.toPx())
+                                )
+                            }
+                            Icon(
+                                imageVector = heroIcon,
+                                contentDescription = null,
+                                tint = emblemTint,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        Icon(
-                            imageVector = heroIcon,
-                            contentDescription = null,
-                            tint = emblemTint,
-                            modifier = Modifier.size(20.dp)
+
+                        Text(
+                            text = when (step) {
+                                0 -> stringResource(R.string.onboarding_welcome_title)
+                                1 -> stringResource(R.string.onboarding_default_title)
+                                2 -> stringResource(R.string.onboarding_privacy_title)
+                                else -> stringResource(R.string.onboarding_account_title)
+                            },
+                            color = onSurface,
+                            fontSize = 18.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+
+                    Spacer(Modifier.width(8.dp))
 
                     Box(
                         modifier = Modifier
                             .clip(BansifyTokens.FullShape)
                             .background(badgePillBg)
                             .border(1.dp, borderColor, BansifyTokens.FullShape)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
                     ) {
                         Text(
                             text = statusBadge,
                             color = badgeTextColor,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
                         )
                     }
                 }
-
-                Text(
-                    text = when (step) {
-                        0 -> stringResource(R.string.onboarding_welcome_title)
-                        1 -> stringResource(R.string.onboarding_default_title)
-                        2 -> stringResource(R.string.onboarding_privacy_title)
-                        else -> stringResource(R.string.onboarding_account_title)
-                    },
-                    color = onSurface,
-                    fontSize = 20.5.sp,
-                    lineHeight = 25.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.3).sp
-                )
 
                 Text(
                     text = when (step) {
@@ -346,9 +514,9 @@ internal fun OnboardingExpressiveHeroCard(
                         else -> stringResource(R.string.onboarding_account_body)
                     },
                     color = onVariant,
-                    fontSize = 12.5.sp,
-                    lineHeight = 17.sp,
-                    maxLines = 3,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

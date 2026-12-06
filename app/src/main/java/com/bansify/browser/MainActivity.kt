@@ -2,6 +2,7 @@ package com.bansify.browser
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -11,11 +12,19 @@ import com.bansify.browser.data.BansifyOAuth
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.BansifySounds
 import com.bansify.browser.ui.BrowserApp
+import com.bansify.browser.ui.BrowserShortcutDispatcher
 import com.bansify.browser.viewmodel.*
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: BrowserViewModel by viewModels()
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (BrowserShortcutDispatcher.activeHandler?.invoke(event) == true) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

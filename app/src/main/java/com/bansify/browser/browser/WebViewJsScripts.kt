@@ -247,15 +247,90 @@ fun WebViewPool.saveCurrentPageArchive(tabId: String, title: String, url: String
     }
 }
 
-internal fun WebViewPool.injectForceZoom(webView: WebView) {
-    val script = """
+internal fun rewriteMobileHostToDesktop(url: String): String {
+    if (url.isBlank()) return url
+    return runCatching {
+        val uri = Uri.parse(url)
+        val host = uri.host ?: return url
+        val lower = host.lowercase()
+        val newHost = when {
+            lower.startsWith("m.") && host.length > 2 -> {
+                val rest = host.substring(2)
+                if (rest.count { it == '.' } == 1) "www.$rest" else rest
+            }
+            lower.startsWith("mobile.") && host.length > 7 -> {
+                val rest = host.substring(7)
+                if (rest.count { it == '.' } == 1) "www.$rest" else rest
+            }
+            lower.contains(".m.") -> host.replaceFirst(Regex("(?i)\\.m\\."), ".")
+            else -> host
+        }
+        if (newHost != host) {
+            uri.buildUpon().authority(
+                if (uri.port != -1) "$newHost:${uri.port}" else newHost
+            ).build().toString()
+        } else {
+            url
+        }
+    }.getOrDefault(url)
+}
+
+internal fun WebViewPool.injectViewportForMode(
+    webView: WebView,
+    isDesktop: Boolean,
+    forceZoom: Boolean
+) {
+    val script = if (isDesktop) {
+        """
         (function() {
-            var meta = document.querySelector('meta[name=viewport]');
+            var desktopWidth = 1280;
+            var sw = Math.min(window.screen ? window.screen.width : 390, window.outerWidth || 390);
+            if (!sw || sw <= 0 || sw > 960) sw = 390;
+            var scale = Math.max(0.2, Math.min(1.0, sw / desktopWidth)).toFixed(4);
+            var head = document.head || document.getElementsByTagName('head')[0] || document.documentElement;
+            if (!head) return;
+            var meta = document.querySelector('meta[name="viewport"]');
+            if (!meta) {
+                meta = document.createElement('meta');
+                meta.setAttribute('name', 'viewport');
+                head.appendChild(meta);
+            }
+            if (!meta.hasAttribute('data-bansify-orig-vp')) {
+                meta.setAttribute('data-bansify-orig-vp', meta.getAttribute('content') || '');
+            }
+            meta.setAttribute(
+                'content',
+                'width=' + desktopWidth + ', initial-scale=' + scale + ', minimum-scale=0.1, maximum-scale=5.0, user-scalable=yes'
+            );
+        })();
+        """.trimIndent()
+    } else if (forceZoom) {
+        """
+        (function() {
+            var meta = document.querySelector('meta[name="viewport"]');
             if (meta) {
+                var orig = meta.getAttribute('data-bansify-orig-vp');
+                if (orig !== null) meta.removeAttribute('data-bansify-orig-vp');
                 meta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes');
             }
         })();
-    """.trimIndent()
+        """.trimIndent()
+    } else {
+        """
+        (function() {
+            var meta = document.querySelector('meta[name="viewport"]');
+            if (meta && meta.hasAttribute('data-bansify-orig-vp')) {
+                var orig = meta.getAttribute('data-bansify-orig-vp');
+                meta.removeAttribute('data-bansify-orig-vp');
+                if (orig && orig.length > 0) {
+                    meta.setAttribute('content', orig);
+                } else {
+                    meta.setAttribute('content', 'width=device-width, initial-scale=1.0');
+                }
+            }
+        })();
+        """.trimIndent()
+    }
     webView.evaluateJavascript(script, null)
 }
 
@@ -325,11 +400,17 @@ internal fun WebViewPool.applySettingsToWebView(
             deviceUa
         }
     }
+    desktopModeTabs[tab.id] = wantDesktop
     if (ws.userAgentString != desiredUa) {
         ws.userAgentString = desiredUa
     }
     ws.useWideViewPort = wantDesktop
     ws.loadWithOverviewMode = wantDesktop
+    ws.layoutAlgorithm = if (wantDesktop) {
+        WebSettings.LayoutAlgorithm.NORMAL
+    } else {
+        WebSettings.LayoutAlgorithm.NARROW_COLUMNS
+    }
 
     val cookieManager = CookieManager.getInstance()
     cookieManager.setAcceptCookie(settings.cookiesEnabled)
