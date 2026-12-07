@@ -245,6 +245,8 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         val newAccess = PasswordCrypto.encrypt(tokens.accessToken)
         val newRefresh = tokens.refreshToken?.let { PasswordCrypto.encrypt(it) }
         context.bansifyAccountDataStore.edit { p ->
+            // Sign-out may have raced the refresh — never resurrect a cleared session.
+            if (p[Keys.IS_SIGNED_IN] != true) return@edit
             p[Keys.ACCESS_CIPHER] = newAccess.cipherBase64
             p[Keys.ACCESS_IV] = newAccess.ivBase64
             if (newRefresh != null) {
@@ -252,6 +254,7 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
                 p[Keys.REFRESH_IV] = newRefresh.ivBase64
             }
         }
-        return tokens.accessToken
+        val stillSignedIn = context.bansifyAccountDataStore.data.first()[Keys.IS_SIGNED_IN] == true
+        return if (stillSignedIn) tokens.accessToken else current
     }
 }
