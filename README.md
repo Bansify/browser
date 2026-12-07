@@ -30,6 +30,12 @@
 </p>
 
 <p align="center">
+  <a href="https://rookieenough.github.io/Orion-Data/app/?id=com.bansify.browser">
+    <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" alt="Get it on Orion Store" height="42">
+  </a>
+</p>
+
+<p align="center">
   <sub>IzzyOnDroid and Zapstore listings are being prepared. Every source ships the same
   signing key, so switching between them never needs an uninstall.</sub>
 </p>
