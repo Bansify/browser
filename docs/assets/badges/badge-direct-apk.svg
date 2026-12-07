@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="205" height="56" viewBox="0 0 205 56" fill="none">
+  <defs>
+    <linearGradient id="apkBg" x1="0" y1="0" x2="205" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4B46C8"/>
+      <stop offset="100%" stop-color="#332E9E"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="203" height="54" rx="12" fill="url(#apkBg)" stroke="#7C77F2" stroke-width="1.5"/>
+  <!-- Android APK Icon Circle -->
+  <circle cx="29" cy="28" r="16" fill="#FFFFFF" fill-opacity="0.15"/>
+  <!-- Android Head + Download Arrow -->
+  <path d="M23.5 23L21.8 20.2C21.6 19.9 21.7 19.5 22 19.3C22.3 19.1 22.7 19.2 22.9 19.5L24.7 22.4C26 21.8 27.4 21.5 29 21.5C30.6 21.5 32 21.8 33.3 22.4L35.1 19.5C35.3 19.2 35.7 19.1 36 19.3C36.3 19.5 36.4 19.9 36.2 20.2L34.5 23C37.2 24.5 39 27.3 39 30.5H19C19 27.3 20.8 24.5 23.5 23ZM25.5 27.5C26.05 27.5 26.5 27.05 26.5 26.5C26.5 25.95 26.05 25.5 25.5 25.5C24.95 25.5 24.5 25.95 24.5 26.5C24.5 27.05 24.95 27.5 25.5 27.5ZM32.5 27.5C33.05 27.5 33.5 27.05 33.5 26.5C33.5 25.95 33.05 25.5 32.5 25.5C31.95 25.5 31.5 25.95 31.5 26.5C31.5 27.05 31.95 27.5 32.5 27.5Z" fill="#7EFFB2"/>
+  <path d="M29 38L24.5 33.5H27.5V31.5H30.5V33.5H33.5L29 38Z" fill="#FFFFFF"/>
+  <text x="55" y="23" fill="#D5D2FF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.8">INSTANT INSTALL</text>
+  <text x="55" y="40" fill="#FFFFFF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="800">Direct APK</text>
+</svg>

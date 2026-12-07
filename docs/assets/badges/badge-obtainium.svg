@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="205" height="56" viewBox="0 0 205 56" fill="none">
+  <defs>
+    <linearGradient id="obtBg" x1="0" y1="0" x2="205" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2430"/>
+      <stop offset="100%" stop-color="#131720"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="203" height="54" rx="12" fill="url(#obtBg)" stroke="#4C6EF5" stroke-width="1.5"/>
+  <circle cx="29" cy="28" r="15" fill="#4C6EF5" fill-opacity="0.2"/>
+  <path d="M29 17L38 22.2V33.8L29 39L20 33.8V22.2L29 17Z" stroke="#748FFC" stroke-width="2.2" fill="none"/>
+  <path d="M29 23V33M29 33L25 29M29 33L33 29" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="55" y="23" fill="#91A7FF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.8">AUTO-UPDATES VIA</text>
+  <text x="55" y="40" fill="#FFFFFF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="800">Obtainium</text>
+</svg>
