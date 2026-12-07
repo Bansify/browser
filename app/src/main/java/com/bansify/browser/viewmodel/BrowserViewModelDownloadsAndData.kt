@@ -85,8 +85,7 @@ internal fun BrowserViewModel.triggerDownloadSavedChip() {
 }
 
 internal val BrowserViewModel.downloadManager: DownloadManager?
-    get() = getApplication<Application>()
-        .getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+    get() = getApplication<Application>().getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
 
 internal fun BrowserViewModel.watchDownloads() {
     viewModelScope.launch {
@@ -94,9 +93,7 @@ internal fun BrowserViewModel.watchDownloads() {
         while (true) {
             delay(500)
             val active = runCatching { repository.getActiveDownloads() }.getOrDefault(emptyList())
-            val currentIds = active.map { it.id }.toSet()
-            // Drop bookkeeping for downloads that left the active set (completed, failed, cancelled).
-            finishedStatuses.keys.retainAll(currentIds)
+            finishedStatuses.keys.retainAll(active.map { it.id }.toSet())
             if (active.isEmpty()) {
                 if (_downloadProgress.value.isNotEmpty()) _downloadProgress.value = emptyMap()
                 finishedStatuses.clear()
@@ -108,15 +105,9 @@ internal fun BrowserViewModel.watchDownloads() {
                 runCatching {
                     dm.query(DownloadManager.Query().setFilterById(row.managerId)).use { cursor ->
                         if (cursor == null || !cursor.moveToFirst()) return@use
-                        val total = cursor.getLong(
-                            cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                        )
-                        val done = cursor.getLong(
-                            cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                        )
-                        val statusCode = cursor.getInt(
-                            cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
-                        )
+                        val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        val done = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        val statusCode = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
                         when (statusCode) {
                             DownloadManager.STATUS_SUCCESSFUL -> {
                                 if (finishedStatuses[row.id] != "Completed") {
@@ -148,8 +139,7 @@ internal fun BrowserViewModel.watchDownloads() {
                                 }
                             }
                             else -> {
-                                progress[row.id] =
-                                    if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0.05f
+                                progress[row.id] = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0.05f
                             }
                         }
                     }
@@ -180,13 +170,8 @@ fun BrowserViewModel.retryDownload(id: Long) {
                     setMimeType(row.mimeType)
                     setTitle(row.fileName)
                     setDescription(getString(R.string.download_manager_description))
-                    setNotificationVisibility(
-                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                    )
-                    setDestinationInExternalPublicDir(
-                        Environment.DIRECTORY_DOWNLOADS,
-                        row.fileName
-                    )
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, row.fileName)
                 }
             )
         }.getOrNull()
@@ -310,25 +295,19 @@ fun BrowserViewModel.navigateSettingsBack() {
     }
 }
 
-fun BrowserViewModel.setPageInfoVisible(visible: Boolean) {
-    _showPageInfoSheet.value = visible
-}
+fun BrowserViewModel.setPageInfoVisible(visible: Boolean) { _showPageInfoSheet.value = visible }
 
 fun BrowserViewModel.setFindInPageActive(active: Boolean) {
     _findInPage.value = if (active) FindInPageState(isActive = true) else FindInPageState()
 }
 
-fun BrowserViewModel.updateFindQuery(query: String) {
-    _findInPage.update { it.copy(query = query) }
-}
+fun BrowserViewModel.updateFindQuery(query: String) { _findInPage.update { it.copy(query = query) } }
 
 fun BrowserViewModel.updateFindResults(activeOrdinal: Int, total: Int) {
     _findInPage.update { it.copy(activeMatchOrdinal = activeOrdinal, numberOfMatches = total) }
 }
 
-fun BrowserViewModel.showJsDialog(dialog: JsDialogState?) {
-    _jsDialog.value = dialog
-}
+fun BrowserViewModel.showJsDialog(dialog: JsDialogState?) { _jsDialog.value = dialog }
 
 fun BrowserViewModel.showSnackbar(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     _snackbarEvents.tryEmit(SnackbarEvent(message, actionLabel, onAction))
@@ -360,9 +339,7 @@ fun BrowserViewModel.toggleBookmarkForActiveTab() {
     }
 }
 
-fun BrowserViewModel.startEditingBookmark(bookmark: BookmarkEntity?) {
-    _editingBookmark.value = bookmark
-}
+fun BrowserViewModel.startEditingBookmark(bookmark: BookmarkEntity?) { _editingBookmark.value = bookmark }
 
 fun BrowserViewModel.saveBookmark(id: Long, title: String, url: String, folder: String) {
     viewModelScope.launch {
@@ -383,18 +360,14 @@ fun BrowserViewModel.deleteBookmark(id: Long) {
     viewModelScope.launch {
         val existing = bookmarks.value.firstOrNull { it.id == id }
         repository.deleteBookmark(id)
-        if (existing != null) {
-            syncEngine.recordBookmarkDeleted(existing.url)
-        }
+        if (existing != null) syncEngine.recordBookmarkDeleted(existing.url)
         BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
         showSnackbar(getString(R.string.snackbar_bookmark_deleted))
     }
 }
 
 fun BrowserViewModel.deleteHistoryItem(id: Long) {
-    viewModelScope.launch {
-        repository.deleteHistoryItem(id)
-    }
+    viewModelScope.launch { repository.deleteHistoryItem(id) }
 }
 
 fun BrowserViewModel.deleteDownload(id: Long) {
@@ -435,34 +408,24 @@ fun BrowserViewModel.updateSettings(transform: (BrowserSettings) -> BrowserSetti
     if (preview.onboardingCompleted != settings.value.onboardingCompleted) {
         _onboardingOverride.value = preview.onboardingCompleted
     }
-    viewModelScope.launch {
-        repository.updateSettings(transform)
-    }
+    viewModelScope.launch { repository.updateSettings(transform) }
 }
 
 fun BrowserViewModel.completeOnboarding() {
     _onboardingOverride.value = true
-    viewModelScope.launch {
-        repository.updateSettings { it.copy(onboardingCompleted = true) }
-    }
+    viewModelScope.launch { repository.updateSettings { it.copy(onboardingCompleted = true) } }
 }
 
 fun BrowserViewModel.replayOnboarding() {
     _onboardingOverride.value = false
     _overlay.value = BrowserOverlay.None
-    viewModelScope.launch {
-        repository.updateSettings { it.copy(onboardingCompleted = false) }
-    }
+    viewModelScope.launch { repository.updateSettings { it.copy(onboardingCompleted = false) } }
 }
 
 fun BrowserViewModel.toggleIncognitoBlockThirdPartyCookies(block: Boolean) {
     updateSettings {
         it.copy(
-            thirdPartyCookiePolicy = if (block) {
-                ThirdPartyCookiePolicy.BLOCK_INCOGNITO
-            } else {
-                ThirdPartyCookiePolicy.ALLOW
-            }
+            thirdPartyCookiePolicy = if (block) ThirdPartyCookiePolicy.BLOCK_INCOGNITO else ThirdPartyCookiePolicy.ALLOW
         )
     }
 }
@@ -487,24 +450,18 @@ fun BrowserViewModel.clearBrowsingData(
         }
         if (clearCache) {
             onClearWebViewCache()
-            // Form data lives with the cache path: wipe autofill remnants on every live WebView.
             WebViewPool.active?.clearAllCaches()
         }
-        if (clearSiteData) {
-            WebStorage.getInstance().deleteAllData()
-        }
-        if (closeOpenTabs) {
-            closeAllTabs(incognitoOnly = false)
-        }
+        if (clearSiteData) WebStorage.getInstance().deleteAllData()
+        if (closeOpenTabs) closeAllTabs(incognitoOnly = false)
         _overlay.value = BrowserOverlay.None
         showSnackbar(getString(R.string.snackbar_cleared_browsing_data))
     }
 }
 
 fun BrowserViewModel.clearSiteDataForActiveSite(onClearWebViewCache: () -> Unit) {
-    // Per-site clear: remove only this origin's cookies and storage, not every site's.
     val origin = PasswordCrypto.extractOrigin(activeTab.value.url)
-    val host = runCatching { android.net.Uri.parse(activeTab.value.url).host }.getOrNull().orEmpty()
+    val host = runCatching { Uri.parse(activeTab.value.url).host }.getOrNull().orEmpty()
     val cookieManager = CookieManager.getInstance()
     if (host.isNotBlank()) {
         listOf("https://$host/", "http://$host/").forEach { url ->
@@ -519,10 +476,7 @@ fun BrowserViewModel.clearSiteDataForActiveSite(onClearWebViewCache: () -> Unit)
         }
         cookieManager.flush()
     }
-    // localStorage / sessionStorage / IndexedDB for this origin only.
-    if (origin.isNotBlank()) {
-        runCatching { WebStorage.getInstance().deleteOrigin(origin) }
-    }
+    if (origin.isNotBlank()) runCatching { WebStorage.getInstance().deleteOrigin(origin) }
     onClearWebViewCache()
     _showPageInfoSheet.value = false
     showSnackbar(getString(R.string.snackbar_cookies_site_data_cleared))

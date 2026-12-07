@@ -37,6 +37,7 @@ internal fun HomeFlowerToolbarButton(
     pastel: BansifyPastelPair,
     onClick: (() -> Unit)?,
     onLongClick: (() -> Unit)? = null,
+    gestureModifier: Modifier? = null,
     testTag: String,
     size: Dp = 44.dp,
     content: @Composable (tint: Color) -> Unit
@@ -52,6 +53,7 @@ internal fun HomeFlowerToolbarButton(
             .clip(CircleShape)
             .then(
                 when {
+                    gestureModifier != null -> gestureModifier
                     onClick != null && onLongClick != null -> Modifier.combinedClickable(
                         onClick = {
                             BansifyFeedback.click()

@@ -428,34 +428,17 @@ internal fun WebViewPool.applySettingsToWebView(
 internal const val PASSWORD_BRIDGE_NAME = "BansifyPasswordBridge"
 
 /**
- * Returns true for URLs a password-manager bridge may attach to.
- *
- * Two cases:
- * 1. Bansify internal/first-party origins (`bansify://`, `about:blank`, `https://bansify.com`,
- *    HTTPS subdomains of bansify.com) — used for service embeds and account pages.
- * 2. Any other **https** origin — real login pages (github.com, banks, …). Capture is only
- *    ever surfaced to the user as a confirm/save sheet; the bridge never auto-saves, and
- *    `http://` origins are refused so passwords never travel in cleartext.
- *
- * Non-https third-party origins always return false.
- *
- * The page's own origin is authenticated in [syncPasswordBridgeForOrigin]: a hostile page
- * cannot claim another site's origin to the ViewModel.
+ * Returns true for URLs a password-manager bridge may attach to (Bansify internal/first-party
+ * origins and any HTTPS origin; non-https third-party origins always return false).
  */
 fun isInternalBridgeAllowedOrigin(url: String?): Boolean {
     if (url.isNullOrBlank()) return false
-    val trimmed = url.trim()
-    val lower = trimmed.lowercase()
+    val lower = url.trim().lowercase()
     if (lower.startsWith("bansify://") || lower == "about:blank") return true
     val colonIdx = lower.indexOf("://")
-    if (colonIdx <= 0) return false
-    val scheme = lower.substring(0, colonIdx)
-    if (scheme != "https") return false
+    if (colonIdx <= 0 || lower.substring(0, colonIdx) != "https") return false
     val authorityPart = lower.substring(colonIdx + 3).substringBefore('/').substringBefore('?').substringBefore('#')
-    val host = authorityPart.substringBefore(':').trim()
-    if (host.isEmpty()) return false
-    // First-party Bansify (explicit, for clarity) and every other https host.
-    return true
+    return authorityPart.substringBefore(':').trim().isNotEmpty()
 }
 
 @SuppressLint("JavascriptInterface")
@@ -470,12 +453,9 @@ internal fun WebViewPool.syncPasswordBridgeForOrigin(
             object {
                 @JavascriptInterface
                 fun onCredentialsSubmitted(origin: String, username: String, password: String) {
-                    if (!currentSettings.saveFormDataEnabled) return
-                    if (!isInternalBridgeAllowedOrigin(origin)) return
-                    // Hostile pages must not claim another site's origin.
+                    if (!currentSettings.saveFormDataEnabled || !isInternalBridgeAllowedOrigin(origin)) return
                     val claimed = PasswordCrypto.extractOrigin(origin)
-                    if (claimed != pageOrigin) return
-                    if (claimed.isBlank() || password.isBlank()) return
+                    if (claimed != pageOrigin || claimed.isBlank() || password.isBlank()) return
                     webView.post {
                         callbacks.onPasswordCaptureSubmitted(
                             tabId = tab.id,
@@ -488,8 +468,7 @@ internal fun WebViewPool.syncPasswordBridgeForOrigin(
 
                 @JavascriptInterface
                 fun onPasswordFieldDetected(origin: String, hasPasswordField: Boolean) {
-                    if (!currentSettings.saveFormDataEnabled) return
-                    if (!isInternalBridgeAllowedOrigin(origin)) return
+                    if (!currentSettings.saveFormDataEnabled || !isInternalBridgeAllowedOrigin(origin)) return
                     val claimed = PasswordCrypto.extractOrigin(origin)
                     if (claimed != pageOrigin) return
                     webView.post {

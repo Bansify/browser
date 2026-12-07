@@ -1,16 +1,20 @@
 package com.bansify.browser.ui
 
-import android.view.ViewGroup
-import android.widget.FrameLayout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
@@ -25,8 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.dp
+import com.bansify.browser.R
 import com.bansify.browser.browser.*
+import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserOverlay
@@ -115,6 +121,29 @@ internal fun BrowserAppMainScaffold(
             onNewTabClick = { viewModel.createNewTab(isIncognito = false) },
             onNewIncognitoTabClick = { viewModel.createNewTab(isIncognito = true) },
             onCloseActiveTabClick = { viewModel.closeTab(activeTab.id) },
+            onAddTabToNewGroupClick = { viewModel.addActiveTabToNewGroup() },
+            onSwipeSwitchTab = { direction ->
+                if (!activeTab.isNewTab) {
+                    webViewPool.captureThumbnail(activeTab.id)
+                }
+                viewModel.switchAdjacentTab(direction)
+            },
+            onCopyUrl = { url -> copyBrowserUrlToClipboard(context, viewModel, url) },
+            onPasteAndGo = { input -> viewModel.openUrlInActiveTab(input) },
+            onToggleAddressBarPosition = {
+                val nextPos = if (isBottomAddressBar) AddressBarPosition.TOP else AddressBarPosition.BOTTOM
+                viewModel.updateSettings { it.copy(addressBarPosition = nextPos) }
+                val message = if (nextPos == AddressBarPosition.BOTTOM) {
+                    "Address bar moved to bottom"
+                } else {
+                    "Address bar moved to top"
+                }
+                viewModel.showSnackbar(message)
+            },
+            onEditUrlClick = {
+                val seed = if (activeTab.isNewTab) "" else activeTab.url
+                viewModel.openOverlay(BrowserOverlay.Omnibox(seed))
+            },
             onShareClick = {
                 if (!activeTab.isNewTab) shareBrowserText(context, activeTab.title, activeTab.url)
             },
@@ -173,13 +202,19 @@ internal fun BrowserAppMainScaffold(
         else -> com.bansify.browser.ui.components.expressiveCanvasColor()
     }
 
+    val topSystemBarInsetHeight = WindowInsets.statusBars
+        .union(WindowInsets.displayCutout)
+        .asPaddingValues()
+        .calculateTopPadding()
+        .coerceAtLeast(24.dp)
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = scaffoldBg,
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.navigationBarsPadding()
+                modifier = if (isBottomAddressBar) Modifier else Modifier.navigationBarsPadding()
             ) { data ->
                 Snackbar(
                     snackbarData = data,
@@ -194,14 +229,20 @@ internal fun BrowserAppMainScaffold(
             }
         },
         topBar = {
-            if (!hideChromeForWebApp && (isTabletLayout || (!isBottomAddressBar && !activeTab.isNewTab))) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (isTabletLayout) {
-                        tabletStripComposable()
-                    }
-                    if (!isBottomAddressBar && !activeTab.isNewTab) {
-                        toolbarComposable(false)
-                    }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (!hideChromeForWebApp && isTabletLayout) {
+                    tabletStripComposable()
+                }
+                if (!hideChromeForWebApp && !isBottomAddressBar && !activeTab.isNewTab) {
+                    toolbarComposable(false)
+                } else if (!isTabletLayout && (isBottomAddressBar || hideChromeForWebApp)) {
+                    // Dedicated status-bar + display-cutout shield so webpages and Home never bleed into phone top header
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(topSystemBarInsetHeight)
+                            .background(scaffoldBg)
+                    )
                 }
             }
         },
@@ -213,11 +254,12 @@ internal fun BrowserAppMainScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
                 .then(
-                    if (isBottomAddressBar || hideChromeForWebApp) {
-                        if (!isTabletLayout && !activeTab.isNewTab) Modifier.statusBarsPadding() else Modifier
-                    } else {
+                    if (!isBottomAddressBar) {
                         Modifier.navigationBarsPadding()
+                    } else {
+                        Modifier
                     }
                 )
                 .imePadding()
