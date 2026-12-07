@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="148" viewBox="0 0 860 148" fill="none">
+  <defs>
+    <linearGradient id="starCardBg" x1="0" y1="0" x2="860" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1A162B"/>
+      <stop offset="50%" stop-color="#261F42"/>
+      <stop offset="100%" stop-color="#182238"/>
+    </linearGradient>
+    <linearGradient id="starBorder" x1="0" y1="0" x2="860" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFD54F" stop-opacity="0.75"/>
+      <stop offset="50%" stop-color="#9C88FF" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#4DD0E1" stop-opacity="0.75"/>
+    </linearGradient>
+    <linearGradient id="ctaPillGrad" x1="600" y1="44" x2="824" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFD54F"/>
+      <stop offset="100%" stop-color="#FFB300"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="1.5" y="1.5" width="857" height="145" rx="24" fill="url(#starCardBg)" stroke="url(#starBorder)" stroke-width="2"/>
+
+  <!-- Decorative Pastel Glows -->
+  <circle cx="84" cy="74" r="52" fill="#FFD54F" opacity="0.10"/>
+  <circle cx="710" cy="30" r="65" fill="#7E57C2" opacity="0.14"/>
+
+  <!-- Big Glowing Star Emblem -->
+  <circle cx="78" cy="74" r="36" fill="#FFD54F" fill-opacity="0.16" stroke="#FFD54F" stroke-opacity="0.45" stroke-width="1.5"/>
+  <path d="M78 48L84.9 62.1L100.5 64.3L89.2 75.3L91.9 90.8L78 83.5L64.1 90.8L66.8 75.3L55.5 64.3L71.1 62.1L78 48Z" fill="#FFD54F"/>
+
+  <!-- Sparkles -->
+  <circle cx="42" cy="42" r="2.5" fill="#FFE082"/>
+  <circle cx="116" cy="48" r="2" fill="#B39DDB"/>
+  <circle cx="112" cy="104" r="2.5" fill="#80DEEA"/>
+
+  <!-- Main Heading & Copy -->
+  <text x="136" y="52" fill="#FFE082" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="800" letter-spacing="1.1">ENJOYING BANSIFY BROWSER? SUPPORT INDEPENDENT OPEN-SOURCE</text>
+  <text x="136" y="81" fill="#FFFFFF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="800">Drop a ⭐ Star on GitHub — It Helps Us Grow!</text>
+  <text x="136" y="106" fill="#C5CAE9" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="500">Ranked #9 Repository of the Day on GitHub Trending. Your star keeps Bansify Browser 100% free &amp; tracker-free.</text>
+
+  <!-- Right CTA Button -->
+  <rect x="642" y="48" width="188" height="52" rx="16" fill="url(#ctaPillGrad)"/>
+  <text x="736" y="79" text-anchor="middle" fill="#1A162B" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15.5" font-weight="900">⭐ Star This Repo</text>
+</svg>
