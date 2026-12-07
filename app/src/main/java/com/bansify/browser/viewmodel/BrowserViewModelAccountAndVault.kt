@@ -365,3 +365,54 @@ fun BrowserViewModel.showAddToHomeScreenSheet(info: WebAppManifestInfo) {
 fun BrowserViewModel.dismissAddToHomeScreenSheet() {
     _pendingHomeScreenShortcut.value = null
 }
+
+// --- Multiple Browser Profiles ---
+
+fun BrowserViewModel.setProfileSwitcherVisible(visible: Boolean) {
+    _showProfileSwitcherSheet.value = visible
+}
+
+fun BrowserViewModel.switchBrowserProfile(profileId: String) {
+    val currentProfile = activeProfile.value
+    if (currentProfile.id == profileId) return
+    val currentTabs = _tabs.value
+    profileStore.saveTabsForProfile(currentProfile.id, currentTabs)
+
+    val target = profileStore.selectProfile(profileId) ?: return
+    val loadedTabs = profileStore.loadTabsForProfile(target.id).ifEmpty {
+        listOf(com.bansify.browser.data.BrowserTab())
+    }
+    _tabs.value = loadedTabs
+    val nextActive = loadedTabs.last()
+    _activeTabId.value = nextActive.id
+    if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
+        _loadUrlCommands.tryEmit(nextActive.id to nextActive.url)
+    }
+    persistNormalTabs()
+    showSnackbar("Switched to ${target.name} (${target.badgeLabel}) profile")
+}
+
+fun BrowserViewModel.createAndSwitchBrowserProfile(
+    name: String,
+    badgeLabel: String,
+    colorHex: Long
+) {
+    val created = profileStore.addProfile(name, badgeLabel, colorHex)
+    switchBrowserProfile(created.id)
+}
+
+fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
+    val wasActive = activeProfile.value.id == profileId
+    profileStore.deleteProfile(profileId)
+    if (wasActive) {
+        val fallback = activeProfile.value
+        val loadedTabs = profileStore.loadTabsForProfile(fallback.id).ifEmpty {
+            listOf(com.bansify.browser.data.BrowserTab())
+        }
+        _tabs.value = loadedTabs
+        _activeTabId.value = loadedTabs.last().id
+        persistNormalTabs()
+    }
+    showSnackbar("Profile removed")
+}
+

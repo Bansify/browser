@@ -297,27 +297,9 @@ internal fun OnboardingExpressiveBrandCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            BrandCapabilityChip(
-                                icon = Icons.Outlined.Shield,
-                                label = "AdBlock",
-                                bg = badgeBg,
-                                fg = badgeFg,
-                                border = cardBorder
-                            )
-                            BrandCapabilityChip(
-                                icon = Icons.Outlined.Lock,
-                                label = "HTTPS",
-                                bg = badgeBg,
-                                fg = badgeFg,
-                                border = cardBorder
-                            )
-                            BrandCapabilityChip(
-                                icon = Icons.Outlined.VerifiedUser,
-                                label = "E2E Sync",
-                                bg = badgeBg,
-                                fg = badgeFg,
-                                border = cardBorder
-                            )
+                            BrandCapabilityChip(Icons.Outlined.Shield, "AdBlock", badgeBg, badgeFg, cardBorder)
+                            BrandCapabilityChip(Icons.Outlined.Lock, "HTTPS", badgeBg, badgeFg, cardBorder)
+                            BrandCapabilityChip(Icons.Outlined.VerifiedUser, "E2E Sync", badgeBg, badgeFg, cardBorder)
                         }
                     }
                 }
@@ -343,19 +325,8 @@ private fun BrandCapabilityChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = fg,
-            modifier = Modifier.size(11.dp)
-        )
-        Text(
-            text = label,
-            color = fg,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
+        Icon(imageVector = icon, contentDescription = null, tint = fg, modifier = Modifier.size(11.dp))
+        Text(text = label, color = fg, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 

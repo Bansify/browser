@@ -26,10 +26,14 @@ enum class ThemeMode(val label: String) {
 }
 
 enum class AccentPalette(val displayName: String, val subtitle: String) {
-    INDIGO("Indigo", "Default"),
-    LAVENDER("Lavender", "Pastel"),
-    MINT("Mint", "Fresh"),
-    ROSE("Rose", "Warm")
+    INDIGO("Bansify Indigo", "Signature expressive"),
+    CHROME("Chrome Classic", "Google blue & slate"),
+    FIREFOX("Firefox Photon", "Flame orange & violet"),
+    INDIAN("Bharat Tiranga", "Saffron, Green & Chakra"),
+    OCEAN("Ocean Lagoon", "Arctic teal & reef"),
+    LAVENDER("Lavender", "Soft pastel amethyst"),
+    MINT("Mint", "Fresh emerald"),
+    ROSE("Rose", "Warm petal crimson")
 }
 
 enum class DeviceFormFactor(val displayName: String, val subtitle: String) {

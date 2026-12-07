@@ -116,7 +116,8 @@ fun OmniboxOverlay(
     onNewTabClick: () -> Unit,
     onSwitchToTab: (String) -> Unit,
     onShareCurrentUrl: () -> Unit,
-    onCopyCurrentUrl: () -> Unit
+    onCopyCurrentUrl: () -> Unit,
+    onSelectSearchEngine: (com.bansify.browser.data.SearchEngine) -> Unit = {}
 ) {
     BackHandler { onDismiss() }
 
@@ -254,19 +255,12 @@ fun OmniboxOverlay(
                             )
                         }
                     } else {
-                        IconButton(
-                            onClick = onNewTabClick,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("omnibox_new_tab_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = stringResource(R.string.new_tab),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                        com.bansify.browser.ui.components.QuickSearchEngineBadgePicker(
+                            currentEngine = settings.searchEngine,
+                            onSelectEngine = onSelectSearchEngine,
+                            isIncognito = activeTab.isIncognito,
+                            testTag = "omnibox_search_engine_picker"
+                        )
                     }
 
                     Spacer(modifier = Modifier.width(4.dp))

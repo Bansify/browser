@@ -5,6 +5,7 @@ import android.net.Uri
 import android.print.PrintAttributes
 import android.print.PrintManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import com.bansify.browser.R
 import com.bansify.browser.browser.*
@@ -136,6 +137,14 @@ internal fun BrowserAppOverflowMenuHost(
                 )
             )
         },
+        activeProfileName = viewModel.activeProfile.collectAsState().value.name,
+        onSwitchProfile = {
+            viewModel.setProfileSwitcherVisible(true)
+        },
+        onDeveloperTools = {
+            viewModel.setDeveloperOptionsMasterEnabled(true)
+            viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.DEVELOPER_OPTIONS))
+        },
         onSettings = {
             viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.MAIN))
         },
@@ -203,6 +212,9 @@ internal fun BrowserAppOverlaysHost(
                 },
                 onCopyCurrentUrl = {
                     if (!activeTab.isNewTab) copyBrowserUrlToClipboard(context, viewModel, activeTab.url)
+                },
+                onSelectSearchEngine = { engine ->
+                    viewModel.updateSettings { it.copy(searchEngine = engine) }
                 }
             )
         }

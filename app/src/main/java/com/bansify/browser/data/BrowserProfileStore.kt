@@ -1,0 +1,223 @@
+package com.bansify.browser.data
+
+import android.content.Context
+import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class BrowserProfile(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val badgeLabel: String = "Personal",
+    val avatarColorHex: Long = 0xFF4B46C8L,
+    val isDefault: Boolean = false
+) {
+    val initial: String
+        get() = name.trim().take(1).uppercase().ifBlank { "P" }
+}
+
+class BrowserProfileStore(context: Context) {
+
+    private val prefs = context.getSharedPreferences("bansify_profiles_store", Context.MODE_PRIVATE)
+
+    private val _profiles = MutableStateFlow(loadProfiles())
+    val profiles: StateFlow<List<BrowserProfile>> = _profiles.asStateFlow()
+
+    private val _activeProfile = MutableStateFlow(resolveActiveProfile(_profiles.value))
+    val activeProfile: StateFlow<BrowserProfile> = _activeProfile.asStateFlow()
+
+    private fun defaultSeededProfiles(): List<BrowserProfile> = listOf(
+        BrowserProfile(
+            id = DEFAULT_PROFILE_ID,
+            name = "Personal",
+            badgeLabel = "Default",
+            avatarColorHex = 0xFF4B46C8L,
+            isDefault = true
+        ),
+        BrowserProfile(
+            id = "profile_work",
+            name = "Work",
+            badgeLabel = "Workspace",
+            avatarColorHex = 0xFF0C5166L,
+            isDefault = false
+        ),
+        BrowserProfile(
+            id = "profile_study",
+            name = "Study",
+            badgeLabel = "Focus",
+            avatarColorHex = 0xFF115C2DL,
+            isDefault = false
+        )
+    )
+
+    private fun loadProfiles(): List<BrowserProfile> {
+        val raw = prefs.getString(KEY_PROFILES_JSON, null)
+        if (raw.isNullOrBlank()) {
+            val defaults = defaultSeededProfiles()
+            persistProfiles(defaults)
+            return defaults
+        }
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    add(
+                        BrowserProfile(
+                            id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                            name = obj.optString("name", "Profile"),
+                            badgeLabel = obj.optString("badgeLabel", "Personal"),
+                            avatarColorHex = obj.optLong("avatarColorHex", 0xFF4B46C8L),
+                            isDefault = obj.optBoolean("isDefault", i == 0)
+                        )
+                    )
+                }
+            }.ifEmpty { defaultSeededProfiles() }
+        }.getOrElse { defaultSeededProfiles() }
+    }
+
+    private fun persistProfiles(list: List<BrowserProfile>) {
+        runCatching {
+            val arr = JSONArray()
+            list.forEach { profile ->
+                arr.put(
+                    JSONObject().apply {
+                        put("id", profile.id)
+                        put("name", profile.name)
+                        put("badgeLabel", profile.badgeLabel)
+                        put("avatarColorHex", profile.avatarColorHex)
+                        put("isDefault", profile.isDefault)
+                    }
+                )
+            }
+            prefs.edit().putString(KEY_PROFILES_JSON, arr.toString()).apply()
+        }
+    }
+
+    private fun resolveActiveProfile(list: List<BrowserProfile>): BrowserProfile {
+        val savedId = prefs.getString(KEY_ACTIVE_PROFILE_ID, DEFAULT_PROFILE_ID)
+        return list.firstOrNull { it.id == savedId } ?: list.first()
+    }
+
+    fun selectProfile(profileId: String): BrowserProfile {
+        val target = _profiles.value.firstOrNull { it.id == profileId } ?: return _activeProfile.value
+        prefs.edit().putString(KEY_ACTIVE_PROFILE_ID, target.id).apply()
+        _activeProfile.value = target
+        return target
+    }
+
+    fun addProfile(name: String, badgeLabel: String, avatarColorHex: Long): BrowserProfile {
+        val cleanName = name.trim().ifBlank { "Profile ${_profiles.value.size + 1}" }.take(24)
+        val cleanBadge = badgeLabel.trim().ifBlank { "Custom" }.take(16)
+        val created = BrowserProfile(
+            name = cleanName,
+            badgeLabel = cleanBadge,
+            avatarColorHex = avatarColorHex,
+            isDefault = false
+        )
+        val updated = _profiles.value + created
+        _profiles.value = updated
+        persistProfiles(updated)
+        return created
+    }
+
+    fun updateProfile(profileId: String, name: String, badgeLabel: String, avatarColorHex: Long) {
+        val cleanName = name.trim().ifBlank { "Profile" }.take(24)
+        val cleanBadge = badgeLabel.trim().ifBlank { "Personal" }.take(16)
+        val updated = _profiles.value.map { p ->
+            if (p.id == profileId) {
+                p.copy(name = cleanName, badgeLabel = cleanBadge, avatarColorHex = avatarColorHex)
+            } else {
+                p
+            }
+        }
+        _profiles.value = updated
+        persistProfiles(updated)
+        if (_activeProfile.value.id == profileId) {
+            _activeProfile.value = updated.first { it.id == profileId }
+        }
+    }
+
+    fun deleteProfile(profileId: String): BrowserProfile {
+        val current = _profiles.value
+        val target = current.firstOrNull { it.id == profileId } ?: return _activeProfile.value
+        if (target.isDefault || current.size <= 1) return _activeProfile.value
+
+        val updated = current.filterNot { it.id == profileId }
+        _profiles.value = updated
+        persistProfiles(updated)
+        prefs.edit().remove("profile_tabs_$profileId").apply()
+
+        if (_activeProfile.value.id == profileId) {
+            val fallback = updated.first()
+            prefs.edit().putString(KEY_ACTIVE_PROFILE_ID, fallback.id).apply()
+            _activeProfile.value = fallback
+        }
+        return _activeProfile.value
+    }
+
+    fun saveTabsForProfile(profileId: String, tabs: List<BrowserTab>) {
+        runCatching {
+            val normalTabs = tabs.filter { !it.isIncognito }
+            val arr = JSONArray()
+            normalTabs.forEach { t ->
+                arr.put(
+                    JSONObject().apply {
+                        put("id", t.id)
+                        put("url", t.url)
+                        put("title", t.title)
+                        put("isDesktopSite", t.isDesktopSite)
+                        put("groupName", t.groupName ?: "")
+                        if (t.groupColor != null) put("groupColor", t.groupColor)
+                    }
+                )
+            }
+            prefs.edit().putString("profile_tabs_$profileId", arr.toString()).apply()
+        }
+    }
+
+    fun loadTabsForProfile(profileId: String): List<BrowserTab> {
+        val raw = prefs.getString("profile_tabs_$profileId", null) ?: return listOf(BrowserTab())
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val url = obj.optString("url", BrowserTab.NEW_TAB_URL)
+                    val groupName = obj.optString("groupName", "").takeIf { it.isNotBlank() }
+                    val groupColor = if (obj.has("groupColor")) obj.optLong("groupColor") else null
+                    add(
+                        BrowserTab(
+                            id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                            url = url,
+                            title = obj.optString("title", "New tab"),
+                            isDesktopSite = obj.optBoolean("isDesktopSite", false),
+                            isSecure = url.startsWith("https://", ignoreCase = true),
+                            groupName = groupName,
+                            groupColor = groupColor
+                        )
+                    )
+                }
+            }.ifEmpty { listOf(BrowserTab()) }
+        }.getOrElse { listOf(BrowserTab()) }
+    }
+
+    companion object {
+        const val DEFAULT_PROFILE_ID = "profile_personal"
+        private const val KEY_PROFILES_JSON = "profiles_json"
+        private const val KEY_ACTIVE_PROFILE_ID = "active_profile_id"
+
+        val AVATAR_COLOR_OPTIONS = listOf(
+            0xFF4B46C8L, // Bansify Indigo
+            0xFF1A73E8L, // Chrome Blue
+            0xFFE65100L, // Saffron Flame
+            0xFF115C2DL, // Emerald Mint
+            0xFF0C5166L, // Ocean Teal
+            0xFF9C2760L, // Rose Crimson
+            0xFF6B3FA0L  // Royal Amethyst
+        )
+    }
+}

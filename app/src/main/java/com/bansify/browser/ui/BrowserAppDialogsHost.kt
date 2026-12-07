@@ -12,6 +12,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -231,9 +232,28 @@ internal fun BrowserAppDialogsAndSheetsHost(
         AddToHomeScreenDialog(
             manifestInfo = manifestInfo,
             onDismiss = { viewModel.dismissAddToHomeScreenSheet() },
-            onConfirmAdd = { label, startUrl ->
+            onConfirmAdd = { label, startUrl, mode ->
                 viewModel.dismissAddToHomeScreenSheet()
-                createBrowserLauncherShortcut(context, viewModel, activeTab, label, startUrl)
+                createBrowserLauncherShortcut(context, viewModel, activeTab, label, startUrl, mode)
+            }
+        )
+    }
+
+    val showProfileSwitcher = viewModel.showProfileSwitcherSheet.collectAsState().value
+    if (showProfileSwitcher) {
+        val profiles = viewModel.profiles.collectAsState().value
+        val activeProfile = viewModel.activeProfile.collectAsState().value
+        com.bansify.browser.ui.components.ProfileSwitcherBottomSheet(
+            profiles = profiles,
+            activeProfile = activeProfile,
+            onDismiss = { viewModel.setProfileSwitcherVisible(false) },
+            onSelectProfile = { profileId -> viewModel.switchBrowserProfile(profileId) },
+            onCreateProfile = { name, badge, colorHex ->
+                viewModel.createAndSwitchBrowserProfile(name, badge, colorHex)
+            },
+            onDeleteProfile = { profileId -> viewModel.deleteBrowserProfile(profileId) },
+            onOpenAccountSettings = {
+                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BANSIFY_ACCOUNT))
             }
         )
     }

@@ -220,30 +220,49 @@ internal fun copyBrowserUrlToClipboard(context: Context, viewModel: BrowserViewM
     viewModel.showSnackbar(context.getString(R.string.snackbar_link_copied))
 }
 
+internal const val EXTRA_STANDALONE_WEBAPP = "com.bansify.browser.EXTRA_STANDALONE_WEBAPP"
+internal const val EXTRA_STANDALONE_LABEL = "com.bansify.browser.EXTRA_STANDALONE_LABEL"
+
 internal fun createBrowserLauncherShortcut(
     context: Context,
     viewModel: BrowserViewModel,
     activeTab: BrowserTab,
     label: String,
-    startUrl: String
+    startUrl: String,
+    mode: com.bansify.browser.ui.components.HomeScreenPinMode = com.bansify.browser.ui.components.HomeScreenPinMode.CREATE_SHORTCUT
 ) {
+    val isWebApp = mode == com.bansify.browser.ui.components.HomeScreenPinMode.INSTALL_WEB_APP
+    // Also add to Bansify Quick Access on the Home screen so it's immediately accessible in-app
+    viewModel.addShortcut(label, startUrl)
+
     if (ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
         val shortcutIntent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             data = Uri.parse(startUrl)
+            putExtra(EXTRA_STANDALONE_WEBAPP, isWebApp)
+            putExtra(EXTRA_STANDALONE_LABEL, label)
         }
         val icon = activeTab.favicon?.let { IconCompat.createWithBitmap(it) }
             ?: IconCompat.createWithResource(context, R.mipmap.ic_launcher)
-        val shortcutInfo = ShortcutInfoCompat.Builder(context, "bansify_${startUrl.hashCode()}")
+        val shortcutId = if (isWebApp) {
+            "bansify_webapp_${startUrl.hashCode()}"
+        } else {
+            "bansify_shortcut_${startUrl.hashCode()}"
+        }
+        val shortcutInfo = ShortcutInfoCompat.Builder(context, shortcutId)
             .setShortLabel(label.take(24))
-            .setLongLabel(label.take(30))
+            .setLongLabel(if (isWebApp) "$label (App)" else label.take(30))
             .setIcon(icon)
             .setIntent(shortcutIntent)
             .build()
         ShortcutManagerCompat.requestPinShortcut(context, shortcutInfo, null)
-        viewModel.showSnackbar(context.getString(R.string.snackbar_shortcut_requested))
+        viewModel.showSnackbar(
+            if (isWebApp) "Installing $label as Web App…" else context.getString(R.string.snackbar_shortcut_requested)
+        )
     } else {
-        viewModel.showSnackbar(context.getString(R.string.snackbar_shortcuts_unsupported))
+        viewModel.showSnackbar(
+            if (isWebApp) "$label installed to Quick Access" else context.getString(R.string.snackbar_shortcut_added)
+        )
     }
 }
 

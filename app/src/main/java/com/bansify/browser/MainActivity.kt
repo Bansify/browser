@@ -36,6 +36,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val fastSettings = com.bansify.browser.data.BrowserPreferences(applicationContext).readFastBootSettings()
+        val sysNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val useDarkBoot = when (fastSettings.themeMode) {
+            com.bansify.browser.data.ThemeMode.DARK -> true
+            com.bansify.browser.data.ThemeMode.LIGHT -> false
+            com.bansify.browser.data.ThemeMode.SYSTEM -> sysNight
+        }
+        window.setBackgroundDrawable(
+            android.graphics.drawable.ColorDrawable(
+                if (useDarkBoot) 0xFF121118.toInt() else 0xFFF7F5FA.toInt()
+            )
+        )
         BansifyFeedback.init(applicationContext)
         // Hand the saved WebView state to the pool before the first tab is composed, so a
         // rotation or a process restore keeps scroll position, form input and history.
@@ -84,6 +97,8 @@ class MainActivity : ComponentActivity() {
         }
         if (intent?.action == Intent.ACTION_VIEW) {
             val url = intent.dataString
+            val isStandaloneApp = intent.getBooleanExtra("com.bansify.browser.EXTRA_STANDALONE_WEBAPP", false)
+            viewModel.setStandaloneWebAppMode(isStandaloneApp)
             if (!url.isNullOrBlank()) {
                 if (viewModel.settings.value.openExternalLinksInNewTab) {
                     viewModel.createNewTab(url = url, isIncognito = false)

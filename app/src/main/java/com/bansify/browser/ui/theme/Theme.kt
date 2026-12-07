@@ -190,6 +190,63 @@ fun BansifyBrowserTheme(
     } else if (useDark) {
         when (accentPalette) {
             AccentPalette.INDIGO -> baseScheme
+            AccentPalette.CHROME -> baseScheme.copy(
+                primary = Color(0xFF8AB4F8),
+                onPrimary = Color(0xFF002F6C),
+                primaryContainer = Color(0xFF174EA6),
+                onPrimaryContainer = Color(0xFFD2E3FC),
+                secondary = Color(0xFF81C995),
+                secondaryContainer = Color(0xFF28292C),
+                background = Color(0xFF202124),
+                surface = Color(0xFF202124),
+                surfaceContainerLowest = Color(0xFF171717),
+                surfaceContainerLow = Color(0xFF242629),
+                surfaceContainer = Color(0xFF292A2D),
+                surfaceContainerHigh = Color(0xFF35363A),
+                surfaceContainerHighest = Color(0xFF3C4043)
+            )
+            AccentPalette.FIREFOX -> baseScheme.copy(
+                primary = Color(0xFFFF9400),
+                onPrimary = Color(0xFF3A1800),
+                primaryContainer = Color(0xFF7A2E00),
+                onPrimaryContainer = Color(0xFFFFDCC2),
+                secondary = Color(0xFFC689FF),
+                secondaryContainer = Color(0xFF38294A),
+                background = Color(0xFF1C1B22),
+                surface = Color(0xFF1C1B22),
+                surfaceContainerLowest = Color(0xFF15141A),
+                surfaceContainerLow = Color(0xFF23222B),
+                surfaceContainer = Color(0xFF2B2A33),
+                surfaceContainerHigh = Color(0xFF383744),
+                surfaceContainerHighest = Color(0xFF42414D)
+            )
+            AccentPalette.INDIAN -> baseScheme.copy(
+                primary = Color(0xFFFF9933),
+                onPrimary = Color(0xFF421C00),
+                primaryContainer = Color(0xFF7A3800),
+                onPrimaryContainer = Color(0xFFFFE0C4),
+                secondary = Color(0xFF5CE07A),
+                secondaryContainer = Color(0xFF113F20),
+                background = Color(0xFF111520),
+                surface = Color(0xFF111520),
+                surfaceContainerLowest = Color(0xFF0B0E17),
+                surfaceContainerLow = Color(0xFF171C2B),
+                surfaceContainer = Color(0xFF1E2436),
+                surfaceContainerHigh = Color(0xFF283046),
+                surfaceContainerHighest = Color(0xFF323C57)
+            )
+            AccentPalette.OCEAN -> baseScheme.copy(
+                primary = Color(0xFF55D6F4),
+                onPrimary = Color(0xFF003642),
+                primaryContainer = Color(0xFF004E5F),
+                onPrimaryContainer = Color(0xFFB5EBFF),
+                background = Color(0xFF0E161B),
+                surface = Color(0xFF0E161B),
+                surfaceContainerLow = Color(0xFF152028),
+                surfaceContainer = Color(0xFF1B2832),
+                surfaceContainerHigh = Color(0xFF243440),
+                surfaceContainerHighest = Color(0xFF2E4250)
+            )
             AccentPalette.LAVENDER -> baseScheme.copy(
                 primary = Color(0xFFD9B8FF),
                 onPrimary = Color(0xFF3E106E),
@@ -212,6 +269,61 @@ fun BansifyBrowserTheme(
     } else {
         when (accentPalette) {
             AccentPalette.INDIGO -> baseScheme
+            AccentPalette.CHROME -> baseScheme.copy(
+                primary = Color(0xFF1A73E8),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFD2E3FC),
+                onPrimaryContainer = Color(0xFF0842A0),
+                secondary = Color(0xFF1E8E3E),
+                secondaryContainer = Color(0xFFE8EAED),
+                background = Color(0xFFF8F9FA),
+                surface = Color(0xFFFFFFFF),
+                surfaceContainerLowest = Color(0xFFFFFFFF),
+                surfaceContainerLow = Color(0xFFF1F3F4),
+                surfaceContainer = Color(0xFFE8EAED),
+                surfaceContainerHigh = Color(0xFFDADCE0),
+                surfaceContainerHighest = Color(0xFFCFD2D6)
+            )
+            AccentPalette.FIREFOX -> baseScheme.copy(
+                primary = Color(0xFFE66000),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFFFDEC7),
+                onPrimaryContainer = Color(0xFF571E00),
+                secondary = Color(0xFF7542E5),
+                secondaryContainer = Color(0xFFEDE2FF),
+                background = Color(0xFFF9F6FC),
+                surface = Color(0xFFF9F6FC),
+                surfaceContainerLow = Color(0xFFF3EDF9),
+                surfaceContainer = Color(0xFFECE4F5),
+                surfaceContainerHigh = Color(0xFFE3D8F0),
+                surfaceContainerHighest = Color(0xFFD8CAEA)
+            )
+            AccentPalette.INDIAN -> baseScheme.copy(
+                primary = Color(0xFFE65100),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFFFE0B2),
+                onPrimaryContainer = Color(0xFF5C1D00),
+                secondary = Color(0xFF138808),
+                secondaryContainer = Color(0xFFD4F5D0),
+                background = Color(0xFFFAF7F2),
+                surface = Color(0xFFFAF7F2),
+                surfaceContainerLow = Color(0xFFF4EFE6),
+                surfaceContainer = Color(0xFFEDE6DA),
+                surfaceContainerHigh = Color(0xFFE5DCCD),
+                surfaceContainerHighest = Color(0xFFDBD0BE)
+            )
+            AccentPalette.OCEAN -> baseScheme.copy(
+                primary = Color(0xFF00687B),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFC2EFF8),
+                onPrimaryContainer = Color(0xFF003642),
+                background = Color(0xFFF2F8FA),
+                surface = Color(0xFFF2F8FA),
+                surfaceContainerLow = Color(0xFFEAF3F6),
+                surfaceContainer = Color(0xFFE0EDF2),
+                surfaceContainerHigh = Color(0xFFD4E5EC),
+                surfaceContainerHighest = Color(0xFFC7DCE5)
+            )
             AccentPalette.LAVENDER -> baseScheme.copy(
                 primary = Color(0xFF6B3FA0),
                 onPrimary = Color.White,

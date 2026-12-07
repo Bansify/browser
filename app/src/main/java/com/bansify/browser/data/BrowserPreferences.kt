@@ -39,6 +39,48 @@ class BrowserPreferences(private val context: Context) {
         }
     }
 
+    fun cacheFastBootSettings(settings: BrowserSettings) {
+        runCatching {
+            bootCache.edit()
+                .putBoolean("onboarding_completed", settings.onboardingCompleted)
+                .putString("theme_mode", settings.themeMode.name)
+                .putString("accent_palette", settings.accentPalette.name)
+                .putString("address_bar_position", settings.addressBarPosition.name)
+                .putBoolean("expressive_pastel_cards", settings.expressivePastelCards)
+                .putBoolean("compact_density", settings.compactDensity)
+                .putString("search_engine", settings.searchEngine.name)
+                .apply()
+        }
+    }
+
+    fun readFastBootSettings(): BrowserSettings {
+        val onboarding = bootCache.getBoolean("onboarding_completed", false)
+        val themeMode = bootCache.getString("theme_mode", null)
+            ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+            ?: ThemeMode.SYSTEM
+        val accentPalette = bootCache.getString("accent_palette", null)
+            ?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
+            ?: AccentPalette.INDIGO
+        val addressBarPos = bootCache.getString("address_bar_position", null)
+            ?.let { runCatching { AddressBarPosition.valueOf(it) }.getOrNull() }
+            ?: AddressBarPosition.TOP
+        val expressivePastel = bootCache.getBoolean("expressive_pastel_cards", true)
+        val compact = bootCache.getBoolean("compact_density", false)
+        val searchEngine = bootCache.getString("search_engine", null)
+            ?.let { runCatching { SearchEngine.valueOf(it) }.getOrNull() }
+            ?: SearchEngine.GOOGLE
+
+        return BrowserSettings(
+            onboardingCompleted = onboarding,
+            themeMode = themeMode,
+            accentPalette = accentPalette,
+            addressBarPosition = addressBarPos,
+            expressivePastelCards = expressivePastel,
+            compactDensity = compact,
+            searchEngine = searchEngine
+        )
+    }
+
     private object Keys {
         val SEARCH_ENGINE = stringPreferencesKey("search_engine")
         val ADDRESS_BAR_POSITION = stringPreferencesKey("address_bar_position")
@@ -224,7 +266,11 @@ class BrowserPreferences(private val context: Context) {
                 cacheOnboardingCompleted(completed)
             }
         }
-    )
+    ).also { loaded ->
+        if (prefs.asMap().isNotEmpty()) {
+            cacheFastBootSettings(loaded)
+        }
+    }
 
     val settingsFlow: Flow<BrowserSettings> = context.browserDataStore.data
         .catch { emit(emptyPreferences()) }
@@ -318,7 +364,7 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.TV_SHOW_QUICK_BAR] = updated.tvShowQuickBar
         prefs[Keys.TV_FORCE_DESKTOP_SITE] = updated.tvForceDesktopSite
         prefs[Keys.ONBOARDING_COMPLETED] = updated.onboardingCompleted
-        cacheOnboardingCompleted(updated.onboardingCompleted)
+        cacheFastBootSettings(updated)
     }
 
     suspend fun updateSettings(transform: (BrowserSettings) -> BrowserSettings) {

@@ -98,12 +98,13 @@ fun ChromeHomeScreen(
     onOpenReadingList: () -> Unit = {},
     onOpenReadingListItem: (ReadingListEntity) -> Unit = { onOpenUrl(it.url) },
     onOpenService: (ServiceId) -> Unit = {},
+    onSelectSearchEngine: (com.bansify.browser.data.SearchEngine) -> Unit = {},
 ) {
     val dark = LocalIsDarkBrowserTheme.current
-    val background = when {
-        isIncognito -> com.bansify.browser.ui.theme.IncognitoBackground
-        dark -> BansifyTokens.DarkBackground
-        else -> BansifyTokens.LightBackground
+    val background = if (isIncognito) {
+        com.bansify.browser.ui.theme.IncognitoBackground
+    } else {
+        com.bansify.browser.ui.components.expressiveCanvasColor()
     }
 
     var expandHistoryFeed by remember { mutableStateOf(false) }
@@ -132,12 +133,12 @@ fun ChromeHomeScreen(
         contentPadding = PaddingValues(bottom = 32.dp),
     ) {
         if (topHeaderBar != null) {
-            item(key = "ntp_top_bar") {
+            item(key = "ntp_top_bar", contentType = "top_bar") {
                 topHeaderBar()
             }
         }
 
-        item(key = "ntp_header") {
+        item(key = "ntp_header", contentType = "header") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -154,6 +155,8 @@ fun ChromeHomeScreen(
                 Spacer(Modifier.height(18.dp))
                 SearchPill(
                     isIncognito = isIncognito,
+                    currentSearchEngine = settings.searchEngine,
+                    onSelectSearchEngine = onSelectSearchEngine,
                     onSearchClick = onSearchClick,
                     onVoiceSearchClick = onVoiceSearchClick,
                 )

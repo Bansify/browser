@@ -120,21 +120,27 @@ fun expressiveCardShape(index: Int, totalCount: Int): Shape {
 
 @Composable
 fun expressiveCanvasColor(): Color {
+    val palette = com.bansify.browser.ui.theme.LocalAccentPalette.current
     val isDark = LocalIsDarkBrowserTheme.current
-    return if (isDark) {
-        BansifyTokens.DarkBackground
-    } else {
-        BansifyTokens.LightBackground
+    return when (palette) {
+        com.bansify.browser.data.AccentPalette.CHROME,
+        com.bansify.browser.data.AccentPalette.FIREFOX,
+        com.bansify.browser.data.AccentPalette.INDIAN,
+        com.bansify.browser.data.AccentPalette.OCEAN -> MaterialTheme.colorScheme.background
+        else -> if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
     }
 }
 
 @Composable
 fun expressiveCardColor(): Color {
+    val palette = com.bansify.browser.ui.theme.LocalAccentPalette.current
     val isDark = LocalIsDarkBrowserTheme.current
-    return if (isDark) {
-        BansifyTokens.DarkContainer
-    } else {
-        BansifyTokens.LightContainer
+    return when (palette) {
+        com.bansify.browser.data.AccentPalette.CHROME,
+        com.bansify.browser.data.AccentPalette.FIREFOX,
+        com.bansify.browser.data.AccentPalette.INDIAN,
+        com.bansify.browser.data.AccentPalette.OCEAN -> MaterialTheme.colorScheme.surfaceContainer
+        else -> if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
     }
 }
 
@@ -355,14 +361,26 @@ fun ExpressivePillSearchBar(
     }
 }
 
+private val waveRibbonCache = object : LinkedHashMap<String, Path>(48, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Path>?): Boolean = size > 48
+}
+
+private val scallop12Cache = object : LinkedHashMap<Long, Path>(24, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Path>?): Boolean = size > 24
+}
+
 fun buildWaveRibbonPath(
     width: Float,
     height: Float,
     startXRatio: Float,
     crestRatio: Float
 ): Path {
+    val key = "${width.toInt()}_${height.toInt()}_${(startXRatio * 100).toInt()}_${(crestRatio * 100).toInt()}"
+    synchronized(waveRibbonCache) {
+        waveRibbonCache[key]?.let { return it }
+    }
     val startX = width * startXRatio
-    return Path().apply {
+    val path = Path().apply {
         moveTo(startX, height)
         cubicTo(
             startX + (width - startX) * 0.28f,
@@ -375,6 +393,10 @@ fun buildWaveRibbonPath(
         lineTo(width, height)
         close()
     }
+    synchronized(waveRibbonCache) {
+        waveRibbonCache[key] = path
+    }
+    return path
 }
 
 /**
@@ -382,9 +404,13 @@ fun buildWaveRibbonPath(
  * `M50 4 C56 4 59 11 65 13 ... Z`
  */
 fun buildScallop12Path(size: Size): Path {
+    val sizeKey = (size.width.toInt().toLong() shl 32) or (size.height.toInt().toLong() and 0xFFFFFFFFL)
+    synchronized(scallop12Cache) {
+        scallop12Cache[sizeKey]?.let { return it }
+    }
     val sx = size.width / 100f
     val sy = size.height / 100f
-    return Path().apply {
+    val path = Path().apply {
         moveTo(50f * sx, 4f * sy)
         cubicTo(56f * sx, 4f * sy, 59f * sx, 11f * sy, 65f * sx, 13f * sy)
         cubicTo(71f * sx, 15f * sy, 78f * sx, 11f * sy, 82f * sx, 16f * sy)
@@ -404,4 +430,9 @@ fun buildScallop12Path(size: Size): Path {
         cubicTo(41f * sx, 11f * sy, 44f * sx, 4f * sy, 50f * sx, 4f * sy)
         close()
     }
+    synchronized(scallop12Cache) {
+        scallop12Cache[sizeKey] = path
+    }
+    return path
 }
+
