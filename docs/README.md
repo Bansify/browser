@@ -18,6 +18,14 @@ row here.
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Build and runtime problems |
 | [FAQ.md](FAQ.md) | Product and contributor questions |
 
+## Ecosystem (whole Bansify org)
+
+| Document | Purpose |
+|---|---|
+| [ECOSYSTEM.md](ECOSYSTEM.md) | Master map: products, domains, sign-in, Cloudflare, brand, people |
+| [ECOSYSTEM_REPOS.md](ECOSYSTEM_REPOS.md) | Per-repo context for all 34 Bansify repositories |
+| [INFRASTRUCTURE.md](INFRASTRUCTURE.md) | Browser's Cloudflare workers, D1 schema, OAuth client, traps |
+
 ## Repository-level documents
 
 | Document | Purpose |

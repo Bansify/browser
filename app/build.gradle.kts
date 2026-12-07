@@ -161,3 +161,9 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+// Room schema export location — required when exportSchema = true so migrations can be
+// validated against the previous schema in future PRs.
+ksp {
+  arg("room.schemaLocation", "$projectDir/schemas")
+}

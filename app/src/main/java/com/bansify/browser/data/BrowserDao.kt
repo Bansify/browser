@@ -36,11 +36,17 @@ interface BrowserDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHistory(entry: HistoryEntity)
 
+    @Query("DELETE FROM history WHERE url = :url")
+    suspend fun deleteHistoryByUrl(url: String)
+
     @Query("DELETE FROM history WHERE id = :id")
     suspend fun deleteHistoryById(id: Long)
 
     @Query("DELETE FROM history WHERE visitedAt >= :sinceTimestamp")
     suspend fun deleteHistorySince(sinceTimestamp: Long)
+
+    @Query("DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY visitedAt DESC LIMIT :keep)")
+    suspend fun pruneHistoryTo(keep: Int)
 
     @Query("DELETE FROM history")
     suspend fun clearAllHistory()

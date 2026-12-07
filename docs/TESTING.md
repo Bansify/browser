@@ -9,16 +9,26 @@
 | Instrumented | `app/src/androidTest/java/com/bansify/browser/` | `./gradlew :app:connectedDebugAndroidTest` (device needed) |
 | CI | `.github/workflows/quality.yml` | rules gate, unit tests, debug assemble, lint |
 
-The three test classes that ship today are the template examples. Replace them with real
-coverage as behaviour lands — start with `UrlUtils` (pure functions, cheapest to test) and
-`BrowserViewModel` tab operations.
+Thirteen JVM test classes ship today (the two `Example*` files remain as templates):
 
-## What is worth testing first
+| Test | Covers |
+|---|---|
+| `UrlUtilsTest` | search-vs-URL detection, scheme handling, display URL |
+| `UserAgentUtilsTest` | UA normalisation (no `; wv`, no `Version/4.0`) |
+| `AdBlockerTest` | host-list matching, subdomains, main-frame never blocked |
+| `SyncMergeTest` | bookmark/credential merge plans, tombstones, last-write-wins |
+| `SettingsPersistenceTest` | DataStore defaults and round-trips |
+| `Phase1FeaturesTest` / `Phase2FeaturesTest` | dynamic colour, tab groups, password vault, reading list |
+| `SoundThrottleTest` | download/notification sound throttling |
+| `UpdateCheckerTest` | release-feed parsing and version comparison |
+| `ServiceHubTest` / `DeveloperModeTest` | service hub routing and dev tools |
 
-1. `browser/UrlUtils.kt` — search-vs-URL detection, scheme handling, display URL.
-2. `BrowserViewModel` — new tab / close tab / active tab switching, incognito isolation.
-3. Room DAOs — bookmark and history insert, delete, ordering.
-4. `BrowserPreferences` — defaults when the DataStore is empty.
+## What is worth testing next
+
+1. Room DAOs — bookmark and history insert, delete, ordering (Robolectric).
+2. `BrowserViewModel` tab operations — new/close/switch, incognito isolation.
+3. `PageTranslator` DOM-walk guards (skipped elements, restore path).
+4. OAuth/PKCE helpers in `BansifyOAuth` (pure functions).
 
 ## Manual QA checklist
 

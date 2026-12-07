@@ -10,6 +10,9 @@ All notable changes to this project are recorded here. The format follows
 - `docs/` with architecture, build, releasing, branding, style, testing, roadmap,
   troubleshooting and FAQ pages.
 - `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` and this changelog.
+- **Ecosystem documentation:** `docs/ECOSYSTEM.md` (master map of the whole Bansify org —
+  products, domains, sign-in flow, Cloudflare footprint, brand, people) and
+  `docs/ECOSYSTEM_REPOS.md` (per-repo context for all 34 Bansify repositories).
 
 ### Changed
 - `.github/workflows/quality.yml`, `build_apk.yml` and `release.yml` adapted to the
@@ -17,6 +20,11 @@ All notable changes to this project are recorded here. The format follows
   with inline equivalents, desktop packaging steps dropped.
 - `versionCode`/`versionName` now read `-PversionCode`/`-PversionName` from CI, with local
   fallbacks of `1` and `1.0`.
+- Docs corrected against the current code: FAQ (GPL licence, host-list ad blocker,
+  account sync scope), TESTING (13 real test classes), ROADMAP (OAuth + SyncEngine are
+  live; history never syncs), ARCHITECTURE (real Accounts section), README (account is
+  no longer a placeholder), INFRASTRUCTURE (worker deploys only via GitHub, not the
+  Cloudflare API).
 
 ## [1.0.0] — 2026-11-23
 

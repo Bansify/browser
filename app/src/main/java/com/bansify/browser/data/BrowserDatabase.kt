@@ -7,19 +7,19 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(
-    entities = [
-        BookmarkEntity::class,
-        HistoryEntity::class,
-        DownloadEntity::class,
-        ShortcutEntity::class,
-        SavedTabEntity::class,
-        CredentialEntity::class,
-        ReadingListEntity::class
-    ],
-    version = 3,
-    exportSchema = false
-)
+    @Database(
+        entities = [
+            BookmarkEntity::class,
+            HistoryEntity::class,
+            DownloadEntity::class,
+            ShortcutEntity::class,
+            SavedTabEntity::class,
+            CredentialEntity::class,
+            ReadingListEntity::class
+        ],
+        version = 3,
+        exportSchema = true
+    )
 abstract class BrowserDatabase : RoomDatabase() {
     abstract fun browserDao(): BrowserDao
 

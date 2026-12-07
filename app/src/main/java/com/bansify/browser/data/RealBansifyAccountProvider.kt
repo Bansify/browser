@@ -79,10 +79,16 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             )
         }
 
-    /** Profile edits are not a thing in OAuth: the profile lives in Accounts. */
-    override suspend fun signIn(displayName: String, email: String, avatarColorHex: Long) = Unit
+    /**
+     * Profile edits are not a thing in OAuth: the profile lives on Accounts.
+     * Callers must use [beginSignIn] / [completeSignIn]; a no-op that reports success
+     * would silently fake a signed-in state.
+     */
+    override suspend fun signIn(displayName: String, email: String, avatarColorHex: Long): Unit =
+        error("Use beginSignIn/completeSignIn for the real OAuth flow")
 
-    override suspend fun updateProfile(displayName: String, email: String, avatarColorHex: Long) = Unit
+    override suspend fun updateProfile(displayName: String, email: String, avatarColorHex: Long): Unit =
+        error("Profile is edited on accounts.bansify.com, not in the browser")
 
     override suspend fun signOut() {
         context.bansifyAccountDataStore.edit { prefs ->
@@ -116,7 +122,10 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         }
     }
 
-    /** Sync engine lands next; for now this only records that a signed-in user asked for it. */
+    /**
+     * Records the timestamp after a successful SyncEngine.sync. The actual network
+     * work lives in [com.bansify.browser.sync.SyncEngine]; this only stamps the UI.
+     */
     override suspend fun performSync(): Long {
         val state = accountState.first()
         if (!state.isSignedIn) return 0L
@@ -165,7 +174,12 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
 
         val prefs = context.bansifyAccountDataStore.data.first()
         val expectedState = prefs[Keys.PENDING_STATE]
-        if (!expectedState.isNullOrBlank() && state != expectedState) {
+        // CSRF: state is mandatory. A missing expected state means no in-flight flow —
+        // skip verification only makes a crafted redirect acceptable, which is the bug.
+        if (expectedState.isNullOrBlank()) {
+            error("No sign-in was in progress (state missing)")
+        }
+        if (state.isNullOrBlank() || state != expectedState) {
             error("Sign-in state did not match")
         }
         val verifier = prefs[Keys.PENDING_VERIFIER] ?: error("No sign-in was in progress")
@@ -202,5 +216,42 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         val cipher = prefs[Keys.ACCESS_CIPHER] ?: return null
         val iv = prefs[Keys.ACCESS_IV] ?: return null
         return PasswordCrypto.decrypt(cipher, iv)
+    }
+
+    /**
+     * Returns a usable access token, refreshing via the stored refresh token when the
+     * current one is missing or the server has rejected it. Returns null when neither
+     * token works — the caller must treat that as a hard sign-in-required failure.
+     */
+    suspend fun usableAccessToken(failedToken: String? = null): String? {
+        val prefs = context.bansifyAccountDataStore.data.first()
+        val accessCipher = prefs[Keys.ACCESS_CIPHER]
+        val accessIv = prefs[Keys.ACCESS_IV]
+        val current = if (accessCipher != null && accessIv != null) {
+            PasswordCrypto.decrypt(accessCipher, accessIv)
+        } else null
+
+        if (current != null && (failedToken == null || current != failedToken)) {
+            return current
+        }
+
+        val refreshCipher = prefs[Keys.REFRESH_CIPHER]
+        val refreshIv = prefs[Keys.REFRESH_IV]
+        if (refreshCipher == null || refreshIv == null) return current
+        val refreshToken = runCatching { PasswordCrypto.decrypt(refreshCipher, refreshIv) }.getOrNull()
+        if (refreshToken.isNullOrBlank()) return current
+
+        val tokens = BansifyOAuth.refresh(refreshToken).getOrNull() ?: return current
+        val newAccess = PasswordCrypto.encrypt(tokens.accessToken)
+        val newRefresh = tokens.refreshToken?.let { PasswordCrypto.encrypt(it) }
+        context.bansifyAccountDataStore.edit { p ->
+            p[Keys.ACCESS_CIPHER] = newAccess.cipherBase64
+            p[Keys.ACCESS_IV] = newAccess.ivBase64
+            if (newRefresh != null) {
+                p[Keys.REFRESH_CIPHER] = newRefresh.cipherBase64
+                p[Keys.REFRESH_IV] = newRefresh.ivBase64
+            }
+        }
+        return tokens.accessToken
     }
 }

@@ -20,11 +20,13 @@ private val Context.syncDataStore: DataStore<Preferences> by preferencesDataStor
 )
 
 /**
- * Two-way sync for the three things the product allows to leave the device:
- * bookmarks, open tabs, and already-encrypted credentials.
+ * Two-way sync for the things the product allows to leave the device:
+ * bookmarks, open tabs, and already-encrypted credentials — gated by the
+ * user's per-category toggles ([SyncOptions]).
  *
  * History is never read here. Conflict handling is last-write-wins on the server clock:
- * we push the full local state, then apply anything the server has that we do not.
+ * we push the full local state (plus local deletion tombstones), then apply anything
+ * the server has that we do not.
  */
 class SyncEngine(
     private val context: Context,
@@ -34,6 +36,17 @@ class SyncEngine(
     private object Keys {
         val DEVICE_ID = stringPreferencesKey("device_id")
         val CURSOR = longPreferencesKey("cursor")
+        val DELETED_BOOKMARK_URLS = stringPreferencesKey("deleted_bookmark_urls")
+        val DELETED_CREDENTIAL_KEYS = stringPreferencesKey("deleted_credential_keys")
+    }
+
+    /** Which categories this run is allowed to push/pull. History is never a category. */
+    data class SyncOptions(
+        val bookmarks: Boolean = true,
+        val openTabs: Boolean = true,
+        val passwords: Boolean = true
+    ) {
+        val anyEnabled: Boolean get() = bookmarks || openTabs || passwords
     }
 
     data class Summary(
@@ -47,13 +60,18 @@ class SyncEngine(
         val idsToDeleteLocally: List<Long>
     )
 
+    data class CredentialMergePlan(
+        val toInsert: List<SyncApi.RemoteCredential>,
+        val idsToDeleteLocally: List<Long>
+    )
+
     companion object {
         /**
          * Pure bookmark merge logic:
          * - Deduplicates remote records by URL using last-write-wins ordering.
          * - Never duplicates a bookmark that already exists locally.
          * - Never resurrects a bookmark that was deleted locally ([locallyDeletedUrls]) or
-         *   whose latest remote tombstone has `deleted = true`.
+         *   whose latest remote record has `deleted = true`.
          * - Marks existing local bookmarks for deletion if the latest remote record is a tombstone.
          */
         fun planBookmarkMerge(
@@ -83,6 +101,14 @@ class SyncEngine(
                 }
             }
 
+            // Local deletions not yet represented by a remote tombstone still win over
+            // any stale local row (defensive: row was re-inserted by another path).
+            for (url in locallyDeletedUrls) {
+                localByUrl[url]?.let { existing ->
+                    if (existing.id !in idsToDeleteLocally) idsToDeleteLocally.add(existing.id)
+                }
+            }
+
             return BookmarkMergePlan(
                 toInsert = toInsert,
                 idsToDeleteLocally = idsToDeleteLocally
@@ -92,54 +118,149 @@ class SyncEngine(
         /**
          * Pure credential merge logic:
          * - Deduplicates remote credentials by `(origin, username)` using last-write-wins.
-         * - Skips tombstones (`deleted = true`) and credentials already stored locally.
+         * - Skips credentials already stored locally.
+         * - Remote tombstones (`deleted = true`) delete the matching local row.
+         * - Local deletion keys ([locallyDeletedKeys]) are never re-inserted.
          */
         fun planCredentialMerge(
             localCredentials: List<CredentialEntity>,
             pulledCredentials: List<SyncApi.RemoteCredential>,
             locallyDeletedKeys: Set<Pair<String, String>> = emptySet()
-        ): List<SyncApi.RemoteCredential> {
+        ): CredentialMergePlan {
             val latestByKey = LinkedHashMap<Pair<String, String>, SyncApi.RemoteCredential>()
             for (remote in pulledCredentials) {
                 val origin = remote.origin.trim()
                 val username = remote.username.trim()
-                if (origin.isNotEmpty() && remote.passwordCipher.isNotBlank()) {
+                if (origin.isNotEmpty() && (remote.passwordCipher.isNotBlank() || remote.deleted)) {
                     latestByKey[origin to username] = remote.copy(origin = origin, username = username)
                 }
             }
-            val existingKeys = localCredentials.map { it.origin.trim() to it.username.trim() }.toSet()
-            return latestByKey.values.filter { remote ->
-                val key = remote.origin to remote.username
-                !remote.deleted && key !in existingKeys && key !in locallyDeletedKeys
+            val localByKey = localCredentials.associateBy { it.origin.trim() to it.username.trim() }
+            val toInsert = mutableListOf<SyncApi.RemoteCredential>()
+            val idsToDeleteLocally = mutableListOf<Long>()
+
+            for ((key, remote) in latestByKey) {
+                val local = localByKey[key]
+                when {
+                    remote.deleted || key in locallyDeletedKeys -> {
+                        local?.let { idsToDeleteLocally.add(it.id) }
+                    }
+                    local == null && remote.passwordCipher.isNotBlank() -> {
+                        toInsert.add(remote)
+                    }
+                }
             }
+            return CredentialMergePlan(toInsert = toInsert, idsToDeleteLocally = idsToDeleteLocally)
+        }
+
+        internal fun encodeSet(values: Set<String>): String = values.joinToString("\n")
+
+        internal fun decodeSet(raw: String?): Set<String> =
+            raw.orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+        internal fun encodeCredentialKeys(keys: Set<Pair<String, String>>): String =
+            keys.joinToString("\n") { (o, u) -> "$o\t$u" }
+
+        internal fun decodeCredentialKeys(raw: String?): Set<Pair<String, String>> =
+            raw.orEmpty().split('\n').mapNotNull { line ->
+                val idx = line.indexOf('\t')
+                if (idx <= 0) null else line.substring(0, idx) to line.substring(idx + 1)
+            }.toSet()
+    }
+
+    /** Record a local bookmark deletion so the next push can send a tombstone. */
+    suspend fun recordBookmarkDeleted(url: String) {
+        val clean = url.trim()
+        if (clean.isEmpty()) return
+        context.syncDataStore.edit { prefs ->
+            val current = decodeSet(prefs[Keys.DELETED_BOOKMARK_URLS])
+            prefs[Keys.DELETED_BOOKMARK_URLS] = encodeSet(current + clean)
         }
     }
 
-    suspend fun sync(token: String, deviceName: String): kotlin.Result<Summary> =
+    /** Record a local credential deletion so the next push can send a tombstone. */
+    suspend fun recordCredentialDeleted(origin: String, username: String) {
+        val o = origin.trim()
+        val u = username.trim()
+        if (o.isEmpty()) return
+        context.syncDataStore.edit { prefs ->
+            val current = decodeCredentialKeys(prefs[Keys.DELETED_CREDENTIAL_KEYS])
+            prefs[Keys.DELETED_CREDENTIAL_KEYS] = encodeCredentialKeys(current + (o to u))
+        }
+    }
+
+    suspend fun sync(
+        token: String,
+        deviceName: String,
+        options: SyncOptions = SyncOptions()
+    ): kotlin.Result<Summary> =
         withContext(Dispatchers.IO) {
             runCatching {
+                require(options.anyEnabled) { "No sync category enabled" }
                 val deviceId = deviceId()
-                val since = context.syncDataStore.data.first()[Keys.CURSOR] ?: 0L
+                val prefsSnapshot = context.syncDataStore.data.first()
+                val since = prefsSnapshot[Keys.CURSOR] ?: 0L
+                val pendingDeletedBookmarks = decodeSet(prefsSnapshot[Keys.DELETED_BOOKMARK_URLS])
+                val pendingDeletedCredentials = decodeCredentialKeys(prefsSnapshot[Keys.DELETED_CREDENTIAL_KEYS])
 
-                val bookmarks = repository.bookmarks.first()
-                val tabs = repository.loadSavedTabs()
-                val credentials = repository.credentials.first()
+                val bookmarks = if (options.bookmarks) repository.bookmarks.first() else emptyList()
+                val tabs = if (options.openTabs) repository.loadSavedTabs() else emptyList()
+                val credentials = if (options.passwords) repository.credentials.first() else emptyList()
+
+                val pushBookmarks: List<SyncApi.PushBookmark> = buildList {
+                    if (options.bookmarks) {
+                        addAll(SyncApi.pushBookmarksFromLocal(bookmarks))
+                        pendingDeletedBookmarks.forEach { url ->
+                            add(
+                                SyncApi.PushBookmark(
+                                    id = SyncApi.bookmarkTombstoneId(url),
+                                    url = url,
+                                    title = "",
+                                    folder = "",
+                                    deleted = true
+                                )
+                            )
+                        }
+                    }
+                }
+
+                val pushCredentials: List<SyncApi.PushCredential> = buildList {
+                    if (options.passwords) {
+                        addAll(SyncApi.pushCredentialsFromLocal(credentials))
+                        pendingDeletedCredentials.forEach { (origin, username) ->
+                            add(
+                                SyncApi.PushCredential(
+                                    id = SyncApi.credentialTombstoneId(origin, username),
+                                    origin = origin,
+                                    username = username,
+                                    passwordCipher = "",
+                                    iv = "",
+                                    deleted = true
+                                )
+                            )
+                        }
+                    }
+                }
 
                 val pushed = SyncApi.push(
                     token = token,
                     deviceId = deviceId,
                     deviceName = deviceName,
-                    bookmarks = bookmarks,
+                    bookmarks = pushBookmarks,
                     tabs = tabs,
-                    credentials = credentials
+                    credentials = pushCredentials
                 ).getOrThrow()
 
                 val pulled = SyncApi.pull(token, since).getOrThrow()
 
-                val bookmarkPlan = planBookmarkMerge(
-                    localBookmarks = bookmarks,
-                    pulledBookmarks = pulled.bookmarks
-                )
+                val bookmarkPlan = if (options.bookmarks) {
+                    planBookmarkMerge(
+                        localBookmarks = bookmarks,
+                        pulledBookmarks = pulled.bookmarks,
+                        locallyDeletedUrls = pendingDeletedBookmarks
+                    )
+                } else BookmarkMergePlan(emptyList(), emptyList())
+
                 bookmarkPlan.idsToDeleteLocally.forEach { id ->
                     repository.deleteBookmark(id)
                 }
@@ -151,11 +272,18 @@ class SyncEngine(
                     )
                 }
 
-                val credentialsToInsert = planCredentialMerge(
-                    localCredentials = credentials,
-                    pulledCredentials = pulled.credentials
-                )
-                credentialsToInsert.forEach { remote ->
+                val credentialPlan = if (options.passwords) {
+                    planCredentialMerge(
+                        localCredentials = credentials,
+                        pulledCredentials = pulled.credentials,
+                        locallyDeletedKeys = pendingDeletedCredentials
+                    )
+                } else CredentialMergePlan(emptyList(), emptyList())
+
+                credentialPlan.idsToDeleteLocally.forEach { id ->
+                    repository.deleteCredential(id)
+                }
+                credentialPlan.toInsert.forEach { remote ->
                     repository.insertCredential(
                         CredentialEntity(
                             origin = remote.origin,
@@ -166,11 +294,16 @@ class SyncEngine(
                     )
                 }
 
-                context.syncDataStore.edit { prefs -> prefs[Keys.CURSOR] = pulled.cursor }
+                context.syncDataStore.edit { prefs ->
+                    prefs[Keys.CURSOR] = pulled.cursor
+                    // Tombstones were accepted by the server on this push — drop them.
+                    if (options.bookmarks) prefs.remove(Keys.DELETED_BOOKMARK_URLS)
+                    if (options.passwords) prefs.remove(Keys.DELETED_CREDENTIAL_KEYS)
+                }
                 Summary(
                     pushed = pushed,
                     newBookmarks = bookmarkPlan.toInsert.size,
-                    newCredentials = credentialsToInsert.size
+                    newCredentials = credentialPlan.toInsert.size
                 )
             }
         }

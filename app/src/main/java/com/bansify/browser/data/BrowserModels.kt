@@ -151,9 +151,9 @@ data class BrowserSettings(
     val customSearchName: String = "",
     /** Query template for the custom engine; %s is replaced with the query. */
     val customSearchTemplate: String = "",
-    /** Developer Mode state persisted in DataStore. */
-    val developerModeUnlocked: Boolean = true,
-    val developerOptionsEnabled: Boolean = true,
+    /** Developer Mode state persisted in DataStore. Off by default; unlocked via 7-tap About. */
+    val developerModeUnlocked: Boolean = false,
+    val developerOptionsEnabled: Boolean = false,
     val remoteDebuggingEnabled: Boolean = false,
     /** Sound & Haptics engine controls persisted in DataStore. */
     val soundEnabled: Boolean = true,
