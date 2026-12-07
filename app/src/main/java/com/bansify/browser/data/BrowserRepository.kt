@@ -87,9 +87,10 @@ class BrowserRepository(
 
     suspend fun deleteBookmarkByUrl(url: String) = dao.deleteBookmarkByUrl(url)
 
-    // History
+    // History — one row per URL (latest visit wins) and a hard cap so the table cannot grow forever.
     suspend fun recordHistory(title: String, url: String) {
         if (url.isBlank() || url == BrowserTab.NEW_TAB_URL || url == "about:blank") return
+        dao.deleteHistoryByUrl(url)
         dao.insertHistory(
             HistoryEntity(
                 title = title.ifBlank { url },
@@ -97,6 +98,7 @@ class BrowserRepository(
                 visitedAt = System.currentTimeMillis()
             )
         )
+        dao.pruneHistoryTo(keep = 500)
     }
 
     suspend fun deleteHistoryItem(id: Long) = dao.deleteHistoryById(id)
@@ -162,10 +164,7 @@ class BrowserRepository(
                 sortOrder = index
             )
         }
-        dao.clearSavedTabs()
-        if (normalTabs.isNotEmpty()) {
-            dao.saveTabs(normalTabs)
-        }
+        dao.replaceSavedTabs(normalTabs)
     }
 
     // Credentials (Local Password Manager)

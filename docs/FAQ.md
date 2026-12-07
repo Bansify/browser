@@ -4,12 +4,14 @@
 
 **Does it need an account?**
 No. Browsing, tabs, bookmarks, history, downloads and every setting work without signing in.
-The account screen exists so bookmarks and history can sync later — today it stores state on
-the device only.
+Signing in with a Bansify Account enables two-way sync of bookmarks, open tabs and
+already-encrypted credentials (`sync/SyncEngine.kt`). History never syncs, account or not.
 
 **Does it block ads?**
-Not yet. Safe browsing, HTTPS-first, Do Not Track and third-party cookie controls are in.
-Filter-list based blocking is on the roadmap, not in the build.
+Yes — a host-list based blocker (`browser/AdBlocker.kt`) ships with the app and works
+offline from `res/raw/adblock_hosts.txt`. It matches host names only, never blocks the
+main frame, and is a curated starter list rather than a full EasyList replacement.
+Safe browsing, HTTPS-first, Do Not Track and third-party cookie controls are also in.
 
 **Where is my history stored?**
 In a local Room database inside the app's private storage. Nothing is uploaded. Incognito
@@ -46,6 +48,7 @@ No. `.github/workflows/**` is maintainer-owned; open an issue with the change yo
 
 ## Can I reuse this code?
 
-There is no `LICENSE` file in this repository yet, so no licence is granted: the code is all
-rights reserved and must not be copied, redistributed or reused until the owner adds one. If
-you are the owner, adding a `LICENSE` file is the one step that makes reuse explicit.
+Yes, under the **GNU GPL v3** — see [../LICENSE](../LICENSE). You may use, study, modify and
+redistribute it; a distributed fork must stay under the GPL and ship its source. The
+**Bansify** name, logo and app icon are not covered by the GPL and stay with the owner, so
+a fork must use a different name and icon.

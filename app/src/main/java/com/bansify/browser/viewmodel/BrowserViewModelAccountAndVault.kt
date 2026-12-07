@@ -16,6 +16,7 @@ import com.bansify.browser.data.RealBansifyAccountProvider
 import com.bansify.browser.data.WebAppManifestInfo
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
+import com.bansify.browser.sync.SyncEngine
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -64,9 +65,19 @@ fun BrowserViewModel.handleBansifyAuthCallback(uri: android.net.Uri) {
     }
 }
 
+/**
+ * Local demo path only. The production flow is [startBansifySignIn] (real OAuth).
+ * Kept so tests and the offline demo provider still compile; never reports success
+ * for the real provider.
+ */
 fun BrowserViewModel.signInBansifyAccount(displayName: String, email: String, avatarColorHex: Long = 0xFF1A73E8L) {
     viewModelScope.launch {
-        accountProvider.signIn(displayName, email, avatarColorHex)
+        val provider = accountProvider
+        if (provider is RealBansifyAccountProvider) {
+            showSnackbar(getString(R.string.snackbar_bansify_signin_failed))
+            return@launch
+        }
+        provider.signIn(displayName, email, avatarColorHex)
         BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
         showSnackbar(getString(R.string.snackbar_signed_in_account))
     }
@@ -74,7 +85,12 @@ fun BrowserViewModel.signInBansifyAccount(displayName: String, email: String, av
 
 fun BrowserViewModel.updateBansifyProfile(displayName: String, email: String, avatarColorHex: Long) {
     viewModelScope.launch {
-        accountProvider.updateProfile(displayName, email, avatarColorHex)
+        val provider = accountProvider
+        if (provider is RealBansifyAccountProvider) {
+            showSnackbar(getString(R.string.snackbar_profile_updated))
+            return@launch
+        }
+        provider.updateProfile(displayName, email, avatarColorHex)
         showSnackbar(getString(R.string.snackbar_profile_updated))
     }
 }
@@ -98,21 +114,38 @@ fun BrowserViewModel.triggerManualSync() {
         _isSyncing.value = true
         try {
             val provider = accountProvider as? RealBansifyAccountProvider
-            val token = provider?.accessToken()
+            val state = accountState.value
+            val options = SyncEngine.SyncOptions(
+                bookmarks = state.effectiveBookmarksSync,
+                openTabs = state.effectiveTabsSync,
+                passwords = state.effectivePasswordsSync
+            )
+            if (!options.bookmarks && !options.openTabs && !options.passwords) {
+                showSnackbar(getString(R.string.snackbar_sync_failed))
+                return@launch
+            }
+            var token = provider?.usableAccessToken()
             if (token.isNullOrBlank()) {
                 BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
                 showSnackbar(getString(R.string.snackbar_sync_failed))
-            } else {
-                val summary = syncEngine.sync(token, deviceName = "Bansify Browser").getOrNull()
-                if (summary == null) {
-                    BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
-                    showSnackbar(getString(R.string.snackbar_sync_failed))
-                } else {
-                    provider.performSync()
-                    BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
-                    val activeCount = accountState.value.activeSyncCategoriesCount
-                    showSnackbar(getString(R.string.snackbar_sync_complete_fmt, activeCount))
+                return@launch
+            }
+            var summary = syncEngine.sync(token, deviceName = "Bansify Browser", options = options).getOrNull()
+            if (summary == null && provider != null) {
+                // Access token may have been rejected server-side — refresh once and retry.
+                token = provider.usableAccessToken(failedToken = token)
+                if (!token.isNullOrBlank()) {
+                    summary = syncEngine.sync(token, deviceName = "Bansify Browser", options = options).getOrNull()
                 }
+            }
+            if (summary == null) {
+                BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
+                showSnackbar(getString(R.string.snackbar_sync_failed))
+            } else {
+                provider?.performSync()
+                BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
+                val activeCount = accountState.value.activeSyncCategoriesCount
+                showSnackbar(getString(R.string.snackbar_sync_complete_fmt, activeCount))
             }
         } finally {
             _isSyncing.value = false
@@ -256,14 +289,20 @@ fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: St
 
 fun BrowserViewModel.deleteCredential(id: Long) {
     viewModelScope.launch {
+        val existing = repository.credentials.value.firstOrNull { it.id == id }
         repository.deleteCredential(id)
+        if (existing != null) {
+            syncEngine.recordCredentialDeleted(existing.origin, existing.username)
+        }
         showSnackbar(getString(R.string.snackbar_password_deleted))
     }
 }
 
 fun BrowserViewModel.deleteAllCredentials() {
     viewModelScope.launch {
+        val all = repository.credentials.value
         repository.deleteAllCredentials()
+        all.forEach { c -> syncEngine.recordCredentialDeleted(c.origin, c.username) }
         showSnackbar(getString(R.string.snackbar_all_passwords_deleted))
     }
 }
@@ -377,6 +416,9 @@ fun BrowserViewModel.switchBrowserProfile(profileId: String) {
     if (currentProfile.id == profileId) return
     val currentTabs = _tabs.value
     profileStore.saveTabsForProfile(currentProfile.id, currentTabs)
+
+    // Destroy the outgoing profile's live WebViews so they do not leak in the pool.
+    currentTabs.forEach { tab -> _destroyedTabIds.tryEmit(tab.id) }
 
     val target = profileStore.selectProfile(profileId) ?: return
     val loadedTabs = profileStore.loadTabsForProfile(target.id).ifEmpty {

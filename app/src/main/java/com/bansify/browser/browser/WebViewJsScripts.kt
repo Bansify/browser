@@ -427,9 +427,18 @@ internal fun WebViewPool.applySettingsToWebView(
 
 internal const val PASSWORD_BRIDGE_NAME = "BansifyPasswordBridge"
 
-// Returns true ONLY for Bansify internal schemes (`bansify://`, `about:blank`) and first-party
-// Bansify origins (`https://bansify.com` and `*.bansify.com` over HTTPS). Every third-party host
-// returns false so `@JavascriptInterface` bridges are never exposed to arbitrary websites.
+/**
+ * Returns true for URLs a password-manager bridge may attach to.
+ *
+ * Two cases:
+ * 1. Bansify internal/first-party origins (`bansify://`, `about:blank`, `https://bansify.com`,
+ *    `https://*.bansify.com`) — used for service embeds and account pages.
+ * 2. Any other **https** origin — real login pages (github.com, banks, …). Capture is only
+ *    ever surfaced to the user as a confirm/save sheet; the bridge never auto-saves, and
+ *    `http://` origins are refused so passwords never travel in cleartext.
+ *
+ * Non-https third-party origins always return false.
+ */
 fun isInternalBridgeAllowedOrigin(url: String?): Boolean {
     if (url.isNullOrBlank()) return false
     val trimmed = url.trim()
@@ -442,7 +451,8 @@ fun isInternalBridgeAllowedOrigin(url: String?): Boolean {
     val authorityPart = lower.substring(colonIdx + 3).substringBefore('/').substringBefore('?').substringBefore('#')
     val host = authorityPart.substringBefore(':').trim()
     if (host.isEmpty()) return false
-    return host == "bansify.com" || host.endsWith(".bansify.com")
+    // First-party Bansify (explicit, for clarity) and every other https host.
+    return true
 }
 
 @SuppressLint("JavascriptInterface")

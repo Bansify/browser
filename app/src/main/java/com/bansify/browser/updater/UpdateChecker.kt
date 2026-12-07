@@ -84,10 +84,29 @@ object UpdateChecker {
     /**
      * Compares two dotted version names: 1 when [left] is newer, -1 when it is older, 0 when
      * they match. Missing segments count as 0, so "1.0" equals "1.0.0".
+     * Non-numeric suffixes (rc, beta, -1) are compared lexicographically after the
+     * numeric prefix so "1.0.0-rc1" is not treated as equal to "1.0.0".
      */
     internal fun compareVersions(left: String, right: String): Int {
-        val leftParts = left.split('.', '-').mapNotNull { it.toIntOrNull() }
-        val rightParts = right.split('.', '-').mapNotNull { it.toIntOrNull() }
+        fun split(v: String): Pair<List<Int>, String> {
+            val cleaned = v.trim().lowercase()
+            val numeric = mutableListOf<Int>()
+            val suffix = StringBuilder()
+            var seenNonNumeric = false
+            for (part in cleaned.split('.', '-')) {
+                val n = part.toIntOrNull()
+                if (!seenNonNumeric && n != null) {
+                    numeric.add(n)
+                } else {
+                    seenNonNumeric = true
+                    if (suffix.isNotEmpty()) suffix.append('.')
+                    suffix.append(part)
+                }
+            }
+            return numeric to suffix.toString()
+        }
+        val (leftParts, leftSuffix) = split(left)
+        val (rightParts, rightSuffix) = split(right)
         val maxLen = maxOf(leftParts.size, rightParts.size)
         for (i in 0 until maxLen) {
             val l = leftParts.getOrElse(i) { 0 }
@@ -95,7 +114,13 @@ object UpdateChecker {
             if (l > r) return 1
             if (l < r) return -1
         }
-        return 0
+        // Same numeric core: empty suffix (final release) beats any pre-release suffix.
+        return when {
+            leftSuffix == rightSuffix -> 0
+            leftSuffix.isEmpty() -> 1
+            rightSuffix.isEmpty() -> -1
+            else -> leftSuffix.compareTo(rightSuffix)
+        }
     }
 
     internal fun isNewerVersion(current: String, candidate: String): Boolean =

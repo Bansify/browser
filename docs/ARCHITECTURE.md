@@ -109,17 +109,28 @@ incognito-on-leave lock. Every key is a typed `Preferences.Key`.
 
 ## Accounts
 
-`data/BansifyAccount.kt` stores a **local** account state (display name, email, avatar
-colour, sync toggles) in its own DataStore. It is a UI placeholder: it does not talk to the
-Gothwad Accounts service and it does not sync anything yet. Real SSO is tracked in
-[ROADMAP.md](ROADMAP.md).
+Sign-in is real OAuth 2.0 + PKCE (S256) against `accounts.bansify.com`:
+
+- `data/BansifyOAuth.kt` — authorize/token/userinfo/revoke endpoints, PKCE generation.
+- `data/RealBansifyAccountProvider.kt` — begins/completes the flow, stores profile in
+  DataStore, encrypts access/refresh tokens with Android Keystore before they touch disk.
+- `sync/SyncEngine.kt` + `sync/SyncApi.kt` — two-way push/pull of bookmarks, open tabs and
+  already-encrypted credentials against the `browser` worker (`api.browser.bansify.com`),
+  last-write-wins on the server clock. History is never read by the engine.
+- `data/BansifyAccount.kt` — account state model and per-category sync toggles.
+
+The consent page opens in a tab; the redirect returns to
+`com.bansify.browser:/oauth/callback` (single slash, no authority) which
+`MainActivity` forwards to `completeSignIn`. See
+[INFRASTRUCTURE.md](INFRASTRUCTURE.md) for the registered OAuth client.
 
 ## Conventions that keep the architecture honest
 
 - Screens take state and callbacks; they never construct a repository or a `WebView`.
 - The ViewModel never touches `Context` beyond what it is given at construction.
 - Anything that must survive process death goes to Room or DataStore, never to a field.
-- No network client of its own: pages are rendered by the platform `WebView`.
+- Pages are rendered by the platform `WebView`; the only HTTP client of its own is
+  `sync/SyncApi` (OkHttp) for the signed-in sync endpoints — never for page loads.
 
 ## Bot verification, cookies and the user agent
 

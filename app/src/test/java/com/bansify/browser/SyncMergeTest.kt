@@ -129,8 +129,41 @@ class SyncMergeTest {
         )
 
         val merged = SyncEngine.planCredentialMerge(local, pulled)
-        assertEquals(1, merged.size)
-        assertEquals("https://github.com", merged.single().origin)
-        assertEquals("alice", merged.single().username)
+        assertEquals(1, merged.toInsert.size)
+        assertEquals("https://github.com", merged.toInsert.single().origin)
+        assertEquals("alice", merged.toInsert.single().username)
+        // Remote tombstone for a credential that exists locally deletes the local row.
+        val localWithRemoved = local + CredentialEntity(
+            id = 9L,
+            origin = "https://removed.example.com",
+            username = "bob",
+            passwordCipher = "cipher2",
+            iv = "iv2"
+        )
+        val plan2 = SyncEngine.planCredentialMerge(localWithRemoved, pulled)
+        assertTrue(plan2.idsToDeleteLocally.contains(9L))
+        assertEquals(1, plan2.toInsert.size)
+    }
+
+    @Test
+    fun `credential merge never resurrects locally deleted keys`() {
+        val local = emptyList<CredentialEntity>()
+        val pulled = listOf(
+            SyncApi.RemoteCredential(
+                id = "cr_1",
+                origin = "https://example.com",
+                username = "alice",
+                passwordCipher = "cipher1",
+                iv = "iv1",
+                deleted = false
+            )
+        )
+        val plan = SyncEngine.planCredentialMerge(
+            localCredentials = local,
+            pulledCredentials = pulled,
+            locallyDeletedKeys = setOf("https://example.com" to "alice")
+        )
+        assertTrue(plan.toInsert.isEmpty())
+        assertTrue(plan.idsToDeleteLocally.isEmpty())
     }
 }

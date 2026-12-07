@@ -29,6 +29,19 @@ class BrowserProfileStore(context: Context) {
     private val _activeProfile = MutableStateFlow(resolveActiveProfile(_profiles.value))
     val activeProfile: StateFlow<BrowserProfile> = _activeProfile.asStateFlow()
 
+    /**
+     * Emits the previous tab ids when the active profile changes, so the ViewModel can
+     * destroy that profile's WebViews instead of leaking them in the pool.
+     */
+    private val _switchedAwayTabIds = MutableStateFlow<List<String>>(emptyList())
+    val switchedAwayTabIds: StateFlow<List<String>> = _switchedAwayTabIds.asStateFlow()
+
+    fun consumeSwitchedAwayTabIds(): List<String> {
+        val ids = _switchedAwayTabIds.value
+        if (ids.isNotEmpty()) _switchedAwayTabIds.value = emptyList()
+        return ids
+    }
+
     private fun defaultSeededProfiles(): List<BrowserProfile> = listOf(
         BrowserProfile(
             id = DEFAULT_PROFILE_ID,

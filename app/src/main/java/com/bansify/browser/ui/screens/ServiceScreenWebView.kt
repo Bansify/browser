@@ -20,6 +20,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -27,6 +28,7 @@ import androidx.core.net.toUri
 import com.bansify.browser.browser.UserAgentUtils
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.SafeBrowsingLevel
+import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.feedback.attachWebViewStepScrollSound
 import java.net.URI
 import kotlin.math.abs
@@ -224,14 +226,39 @@ internal fun configureServiceWebView(
     // Normalised UA (no `; wv`, no `Version/4.0`) so Bansify services & auth never treat it as an embedded WebView.
     ws.userAgentString = UserAgentUtils.normalize(ws.userAgentString)
 
-    // Share *.bansify.com cookies with accounts.bansify.com; acceptCookie respects the user's cookie setting.
+    // Share *.bansify.com cookies with accounts.bansify.com (same-site SSO inside the
+    // container). acceptCookie still respects the user's global cookie setting; third-party
+    // follows the privacy policy instead of being forced on.
     val cookieManager = CookieManager.getInstance()
     cookieManager.setAcceptCookie(settings.cookiesEnabled)
-    cookieManager.setAcceptThirdPartyCookies(webView, true)
+    val allowThirdParty = when {
+        !settings.cookiesEnabled -> false
+        settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_ALL -> false
+        else -> true
+    }
+    cookieManager.setAcceptThirdPartyCookies(webView, allowThirdParty)
 
     webView.attachWebViewStepScrollSound()
 
+    // Same host-based ad blocker as regular tabs; main frame is never blocked.
+    val serviceAdBlocker = com.bansify.browser.browser.AdBlocker(context)
+
     webView.webViewClient = object : WebViewClient() {
+        override fun shouldInterceptRequest(
+            view: WebView?,
+            request: WebResourceRequest?
+        ): WebResourceResponse? {
+            if (request == null || !settings.adBlockEnabled) return null
+            val url = request.url?.toString() ?: return null
+            val host = request.url?.host.orEmpty()
+            if (host.isNotBlank() && isBansifyServiceHost(host)) return null
+            return if (serviceAdBlocker.shouldBlock(url, request.isForMainFrame)) {
+                serviceAdBlocker.emptyResponse()
+            } else {
+                null
+            }
+        }
+
         override fun shouldOverrideUrlLoading(
             view: WebView?,
             request: WebResourceRequest?

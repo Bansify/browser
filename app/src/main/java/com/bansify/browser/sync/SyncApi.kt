@@ -41,14 +41,65 @@ object SyncApi {
         val cursor: Long
     )
 
-    /** Uploads the current local state. Returns how many rows the server accepted. */
+    /**
+     * One bookmark row on the wire. Local rows use their Room id; tombstones carry a
+     * stable id derived from the URL so the server can upsert the deletion.
+     */
+    data class PushBookmark(
+        val id: String,
+        val url: String,
+        val title: String,
+        val folder: String,
+        val deleted: Boolean
+    )
+
+    data class PushCredential(
+        val id: String,
+        val origin: String,
+        val username: String,
+        val passwordCipher: String,
+        val iv: String,
+        val deleted: Boolean
+    )
+
+    fun pushBookmarksFromLocal(bookmarks: List<BookmarkEntity>): List<PushBookmark> =
+        bookmarks.map {
+            PushBookmark(
+                id = "bm_${it.id}",
+                url = it.url,
+                title = it.title,
+                folder = it.folder,
+                deleted = false
+            )
+        }
+
+    fun pushCredentialsFromLocal(credentials: List<CredentialEntity>): List<PushCredential> =
+        credentials.map {
+            PushCredential(
+                id = "cr_${it.id}",
+                origin = it.origin,
+                username = it.username,
+                passwordCipher = it.passwordCipher,
+                iv = it.iv,
+                deleted = false
+            )
+        }
+
+    /** Stable tombstone id so re-pushing a deletion upserts rather than duplicates. */
+    fun bookmarkTombstoneId(url: String): String =
+        "bm_del_" + Integer.toHexString(url.trim().hashCode())
+
+    fun credentialTombstoneId(origin: String, username: String): String =
+        "cr_del_" + Integer.toHexString("${origin.trim()}\u0000${username.trim()}".hashCode())
+
+    /** Uploads the current local state (plus optional tombstones). Returns rows accepted. */
     fun push(
         token: String,
         deviceId: String,
         deviceName: String,
-        bookmarks: List<BookmarkEntity>,
+        bookmarks: List<PushBookmark>,
         tabs: List<SavedTabEntity>,
-        credentials: List<CredentialEntity>
+        credentials: List<PushCredential>
     ): Result<Int> = runCatching {
         val body = JSONObject().apply {
             put(
@@ -63,12 +114,12 @@ object SyncApi {
                 bookmarks.forEach { bookmark ->
                     put(
                         JSONObject().apply {
-                            put("id", "bm_${bookmark.id}")
+                            put("id", bookmark.id)
                             put("url", bookmark.url)
                             put("title", bookmark.title)
                             put("folder", bookmark.folder)
                             put("sortOrder", 0)
-                            put("deleted", false)
+                            put("deleted", bookmark.deleted)
                         }
                     )
                 }
@@ -90,13 +141,13 @@ object SyncApi {
                 credentials.forEach { credential ->
                     put(
                         JSONObject().apply {
-                            put("id", "cr_${credential.id}")
+                            put("id", credential.id)
                             put("origin", credential.origin)
                             put("username", credential.username)
                             // Already ciphertext: the server never sees a password.
                             put("passwordCipher", credential.passwordCipher)
                             put("iv", credential.iv)
-                            put("deleted", false)
+                            put("deleted", credential.deleted)
                         }
                     )
                 }
@@ -118,7 +169,7 @@ object SyncApi {
                         url = row.optString("url"),
                         title = row.optString("title"),
                         folder = row.optString("folder"),
-                        deleted = row.optInt("deleted", 0) == 1
+                        deleted = row.optBoolean("deleted") || row.optInt("deleted", 0) == 1
                     )
                 )
             }
@@ -132,14 +183,22 @@ object SyncApi {
                         id = row.optString("id"),
                         origin = row.optString("origin"),
                         username = row.optString("username"),
-                        passwordCipher = row.optString("password_cipher"),
+                        passwordCipher = row.optString("password_cipher").ifBlank {
+                            row.optString("passwordCipher")
+                        },
                         iv = row.optString("iv"),
-                        deleted = row.optInt("deleted", 0) == 1
+                        deleted = row.optBoolean("deleted") || row.optInt("deleted", 0) == 1
                     )
                 )
             }
         }
-        Pulled(bookmarks, credentials, json.optLong("cursor", System.currentTimeMillis()))
+        // Prefer the server-provided cursor; fall back to "now" only when absent so a
+        // clock-skewed device cannot silently skip rows forever.
+        val cursor = when {
+            json.has("cursor") -> json.optLong("cursor", 0L)
+            else -> System.currentTimeMillis()
+        }
+        Pulled(bookmarks, credentials, cursor)
     }
 
     private fun request(url: String, method: String, token: String, body: String?): JSONObject {

@@ -3,6 +3,10 @@
 Written down because it has been forgotten twice. If something here is out of date, fix it
 in the same PR that changes the infrastructure.
 
+Scope: **this app's** Cloudflare footprint (sync worker, D1, OAuth client). The rest of
+the Bansify org (Accounts, Mail, Drive, Notes, Store, Pay, …) is mapped in
+[ECOSYSTEM.md](ECOSYSTEM.md) and [ECOSYSTEM_REPOS.md](ECOSYSTEM_REPOS.md).
+
 ## Cloudflare
 
 Account: **The Bansify Org** (`53c7503cbecd6c548349980df2dc7b7f`)
@@ -69,21 +73,24 @@ App side: `data/BansifyOAuth.kt` (endpoints, PKCE) and `data/RealBansifyAccountP
    An intent filter with `android:host` will never match it; use `scheme` + `pathPrefix`.
 3. **The consent page ends on a custom scheme**, which a WebView cannot load. The app must
    close the consent tab itself once the callback lands.
-4. **Workers Builds is connected to this repo** and fails, because the repo holds no worker
-   source. The worker code lives in `Bansify/browserweb` under `worker/`; either connect
-   Workers Builds to that folder, or disconnect
-   Workers Builds for the `browser` worker and deploy manually. Until then the failing
-   check is cosmetic, but a push cannot be trusted to redeploy the worker.
+4. **Workers Builds must watch `Bansify/browserweb`**, not this repo — this repo holds no
+   worker source, so a Builds check attached here fails and a push here never redeploys
+   the worker. Keep the `browser` worker's Builds project pointed at `browserweb`'s
+   `worker/` folder (see AGENTS.md rule 1).
 
 ## Deploying the sync worker
 
-It is deployed through the Cloudflare API (multipart upload, ES module):
+**Deploy through GitHub only.** Worker source lives in `Bansify/browserweb` under
+`worker/` and ships with Cloudflare Workers Builds on push (AGENTS.md rule 1). Never
+upload with the Cloudflare API, `wrangler deploy` from a laptop, or the dashboard — the
+next automatic build silently overwrites a hand-uploaded script (that is how the sync API
+was lost once already).
 
-```
-PUT /accounts/<account>/workers/scripts/browser
-metadata: { main_module: "worker.js", compatibility_date: "2026-11-01",
-            bindings: [{ type: "d1", name: "DB", id: "<browser db id>" }] }
-POST /accounts/<account>/workers/scripts/browser/subdomain  { enabled: true }
+Verify any deploy with:
+
+```bash
+curl https://api.browser.bansify.com/health
 ```
 
-Verify with `curl https://browser.bansify.workers.dev/health`.
+The legacy `browser.bansify.workers.dev/health` host still answers but is not used by
+the app.

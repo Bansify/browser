@@ -417,7 +417,7 @@ class WebViewPool(
             }
         }
         cookieManager.flush()
-        webViews.values.firstOrNull()?.let { wv ->
+        webViews.values.forEach { wv ->
             wv.clearCache(true)
             wv.clearFormData()
             wv.clearHistory()
