@@ -32,6 +32,7 @@ class WebViewPool(
 ) {
 
     internal val adBlocker = AdBlocker(context)
+    var isTvModeActive: Boolean = false
 
     init {
         active = this

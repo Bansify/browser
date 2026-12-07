@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.ViewDay
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -98,6 +99,17 @@ internal fun resolveSubScreenHeroSpec(
                 "Auto • ${resolvedFormFactor.displayName}"
             } else {
                 settings.deviceFormFactor.displayName
+            }
+        )
+        SettingsSubScreen.TV_SETTINGS -> SubScreenHeroSpec(
+            title = "Android TV & remote",
+            subtitle = "Virtual pointer, speed, appearance & TV screen overscan",
+            icon = Icons.Outlined.Tv,
+            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
+            badgeText = if (settings.tvPointerEnabled) {
+                "Pointer ON • ${(settings.tvPointerSpeed * 100).toInt()}%"
+            } else {
+                "D-Pad Focus"
             }
         )
         SettingsSubScreen.SITE_SETTINGS -> SubScreenHeroSpec(
@@ -461,10 +473,7 @@ internal fun ExpressiveSwitchCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
-                ExpressivePastelIconBadge(
-                    icon = icon,
-                    pastel = effectivePastel
-                )
+                ExpressivePastelIconBadge(icon = icon, pastel = effectivePastel)
                 Spacer(modifier = Modifier.width(12.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -475,19 +484,11 @@ internal fun ExpressiveSwitchCard(
                     color = if (enabled) onSurface else onSurface.copy(alpha = 0.55f)
                 )
                 if (subtitle.isNotBlank()) {
-                    Text(
-                        text = subtitle,
-                        fontSize = 13.sp,
-                        color = onVariant
-                    )
+                    Text(text = subtitle, fontSize = 13.sp, color = onVariant)
                 }
             }
             Spacer(modifier = Modifier.width(12.dp))
-            BansifyPillSwitch(
-                checked = checked,
-                enabled = enabled,
-                onCheckedChange = onCheckedChange
-            )
+            BansifyPillSwitch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
         }
     }
 }

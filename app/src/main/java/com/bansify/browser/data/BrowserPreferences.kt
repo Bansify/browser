@@ -104,6 +104,18 @@ class BrowserPreferences(private val context: Context) {
         val SOUND_PULL_REFRESH = booleanPreferencesKey("sound_pull_refresh")
         val SOUND_PAGE_LOADED = booleanPreferencesKey("sound_page_loaded")
         val SOUND_ACCOUNT_UPDATES = booleanPreferencesKey("sound_account_updates")
+        val TV_POINTER_ENABLED = booleanPreferencesKey("tv_pointer_enabled")
+        val TV_AUTO_PAUSE_POINTER_KB = booleanPreferencesKey("tv_auto_pause_pointer_kb")
+        val TV_POINTER_SPEED = floatPreferencesKey("tv_pointer_speed")
+        val TV_POINTER_ACCELERATION = booleanPreferencesKey("tv_pointer_acceleration")
+        val TV_POINTER_SIZE = stringPreferencesKey("tv_pointer_size")
+        val TV_POINTER_STYLE = stringPreferencesKey("tv_pointer_style")
+        val TV_POINTER_COLOR = stringPreferencesKey("tv_pointer_color")
+        val TV_EDGE_SCROLL_SPEED = floatPreferencesKey("tv_edge_scroll_speed")
+        val TV_POINTER_AUTO_HIDE_SEC = intPreferencesKey("tv_pointer_auto_hide_sec")
+        val TV_OVERSCAN_MARGIN_DP = intPreferencesKey("tv_overscan_margin_dp")
+        val TV_SHOW_QUICK_BAR = booleanPreferencesKey("tv_show_quick_bar")
+        val TV_FORCE_DESKTOP_SITE = booleanPreferencesKey("tv_force_desktop_site")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val SHORTCUTS_SEEDED = booleanPreferencesKey("shortcuts_seeded")
     }
@@ -189,6 +201,24 @@ class BrowserPreferences(private val context: Context) {
         soundPullRefresh = prefs[Keys.SOUND_PULL_REFRESH] ?: true,
         soundPageLoaded = prefs[Keys.SOUND_PAGE_LOADED] ?: true,
         soundAccountUpdates = prefs[Keys.SOUND_ACCOUNT_UPDATES] ?: true,
+        tvPointerEnabled = prefs[Keys.TV_POINTER_ENABLED] ?: true,
+        tvAutoPausePointerOnKeyboard = prefs[Keys.TV_AUTO_PAUSE_POINTER_KB] ?: true,
+        tvPointerSpeed = (prefs[Keys.TV_POINTER_SPEED] ?: 1.0f).coerceIn(0.4f, 2.5f),
+        tvPointerAcceleration = prefs[Keys.TV_POINTER_ACCELERATION] ?: true,
+        tvPointerSize = prefs[Keys.TV_POINTER_SIZE]
+            ?.let { runCatching { TvPointerSize.valueOf(it) }.getOrNull() }
+            ?: TvPointerSize.MEDIUM,
+        tvPointerStyle = prefs[Keys.TV_POINTER_STYLE]
+            ?.let { runCatching { TvPointerStyle.valueOf(it) }.getOrNull() }
+            ?: TvPointerStyle.ARROW,
+        tvPointerColor = prefs[Keys.TV_POINTER_COLOR]
+            ?.let { runCatching { TvPointerColor.valueOf(it) }.getOrNull() }
+            ?: TvPointerColor.INDIGO,
+        tvEdgeScrollSpeed = (prefs[Keys.TV_EDGE_SCROLL_SPEED] ?: 1.0f).coerceIn(0.5f, 2.0f),
+        tvPointerAutoHideSec = (prefs[Keys.TV_POINTER_AUTO_HIDE_SEC] ?: 8).coerceIn(0, 30),
+        tvOverscanMarginDp = (prefs[Keys.TV_OVERSCAN_MARGIN_DP] ?: 0).coerceIn(0, 32),
+        tvShowQuickBar = prefs[Keys.TV_SHOW_QUICK_BAR] ?: true,
+        tvForceDesktopSite = prefs[Keys.TV_FORCE_DESKTOP_SITE] ?: true,
         onboardingCompleted = (prefs[Keys.ONBOARDING_COMPLETED] ?: false).also { completed ->
             if (prefs.contains(Keys.ONBOARDING_COMPLETED)) {
                 cacheOnboardingCompleted(completed)
@@ -275,6 +305,18 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.SOUND_PULL_REFRESH] = updated.soundPullRefresh
         prefs[Keys.SOUND_PAGE_LOADED] = updated.soundPageLoaded
         prefs[Keys.SOUND_ACCOUNT_UPDATES] = updated.soundAccountUpdates
+        prefs[Keys.TV_POINTER_ENABLED] = updated.tvPointerEnabled
+        prefs[Keys.TV_AUTO_PAUSE_POINTER_KB] = updated.tvAutoPausePointerOnKeyboard
+        prefs[Keys.TV_POINTER_SPEED] = updated.tvPointerSpeed.coerceIn(0.4f, 2.5f)
+        prefs[Keys.TV_POINTER_ACCELERATION] = updated.tvPointerAcceleration
+        prefs[Keys.TV_POINTER_SIZE] = updated.tvPointerSize.name
+        prefs[Keys.TV_POINTER_STYLE] = updated.tvPointerStyle.name
+        prefs[Keys.TV_POINTER_COLOR] = updated.tvPointerColor.name
+        prefs[Keys.TV_EDGE_SCROLL_SPEED] = updated.tvEdgeScrollSpeed.coerceIn(0.5f, 2.0f)
+        prefs[Keys.TV_POINTER_AUTO_HIDE_SEC] = updated.tvPointerAutoHideSec.coerceIn(0, 30)
+        prefs[Keys.TV_OVERSCAN_MARGIN_DP] = updated.tvOverscanMarginDp.coerceIn(0, 32)
+        prefs[Keys.TV_SHOW_QUICK_BAR] = updated.tvShowQuickBar
+        prefs[Keys.TV_FORCE_DESKTOP_SITE] = updated.tvForceDesktopSite
         prefs[Keys.ONBOARDING_COMPLETED] = updated.onboardingCompleted
         cacheOnboardingCompleted(updated.onboardingCompleted)
     }

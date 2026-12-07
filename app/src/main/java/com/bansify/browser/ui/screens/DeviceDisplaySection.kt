@@ -13,11 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.DisplaySettings
+import androidx.compose.material.icons.outlined.Gamepad
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.TabletAndroid
 import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,7 +58,8 @@ internal const val SAFE_HIGH_DPI_THRESHOLD = 520
 @Composable
 fun DeviceDisplaySettingsSection(
     settings: BrowserSettings,
-    onUpdateSettings: ((BrowserSettings) -> BrowserSettings) -> Unit
+    onUpdateSettings: ((BrowserSettings) -> BrowserSettings) -> Unit,
+    onOpenTvSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
@@ -166,6 +170,53 @@ fun DeviceDisplaySettingsSection(
                         }
                     )
                 }
+            }
+        }
+    }
+
+    if (activeFormFactor == DeviceFormFactor.ANDROID_TV ||
+        settings.deviceFormFactor == DeviceFormFactor.ANDROID_TV ||
+        autoDetected == DeviceFormFactor.ANDROID_TV
+    ) {
+        Spacer(modifier = Modifier.height(14.dp))
+        ExpressiveSettingsSectionTitle("Android TV & remote")
+        val tvSummary = if (settings.tvPointerEnabled) {
+            "Virtual pointer ON • ${settings.tvPointerStyle.label} • ${(settings.tvPointerSpeed * 100).toInt()}% speed"
+        } else {
+            "D-Pad focus mode • Overscan ${settings.tvOverscanMarginDp}dp"
+        }
+        ExpressiveGroupedCard(index = 0, totalCount = 1, artSeed = 5) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenTvSettings)
+                    .testTag("device_open_tv_settings")
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExpressivePastelIconBadge(
+                    icon = Icons.Outlined.Gamepad,
+                    pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Android TV & virtual pointer settings",
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = onSurface
+                    )
+                    Text(
+                        text = tvSummary,
+                        fontSize = 13.sp,
+                        color = onVariant
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = null,
+                    tint = onVariant
+                )
             }
         }
     }

@@ -393,7 +393,9 @@ internal fun WebViewPool.applySettingsToWebView(
         wantDesktop = tab.userAgentPreset == UserAgentPreset.DESKTOP_CHROME ||
             (tab.userAgentPreset == UserAgentPreset.CUSTOM && !desiredUa.contains("Mobile", ignoreCase = true))
     } else {
-        wantDesktop = tab.isDesktopSite || settings.defaultDesktopSite
+        wantDesktop = tab.isDesktopSite ||
+            settings.defaultDesktopSite ||
+            (isTvModeActive && settings.tvForceDesktopSite)
         desiredUa = if (wantDesktop) {
             UserAgentUtils.toDesktop(deviceUa).takeIf { it != deviceUa } ?: WebViewPool.DESKTOP_USER_AGENT
         } else {

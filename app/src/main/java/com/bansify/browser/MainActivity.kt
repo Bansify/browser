@@ -13,6 +13,7 @@ import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.BansifySounds
 import com.bansify.browser.ui.BrowserApp
 import com.bansify.browser.ui.BrowserShortcutDispatcher
+import com.bansify.browser.ui.tv.TvRemoteInputDispatcher
 import com.bansify.browser.viewmodel.*
 
 class MainActivity : ComponentActivity() {
@@ -20,6 +21,13 @@ class MainActivity : ComponentActivity() {
     private val viewModel: BrowserViewModel by viewModels()
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val hasModifier = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
+        if (hasModifier && BrowserShortcutDispatcher.activeHandler?.invoke(event) == true) {
+            return true
+        }
+        if (TvRemoteInputDispatcher.activeHandler?.invoke(event) == true) {
+            return true
+        }
         if (BrowserShortcutDispatcher.activeHandler?.invoke(event) == true) {
             return true
         }

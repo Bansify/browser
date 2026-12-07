@@ -45,6 +45,7 @@ import com.bansify.browser.ui.onboarding.OnboardingFlow
 import com.bansify.browser.ui.theme.BansifyBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.resolveDeviceFormFactor
+import com.bansify.browser.ui.tv.TvRemoteAndPointerHost
 import com.bansify.browser.viewmodel.*
 import java.util.Locale
 
@@ -64,7 +65,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val currentConfig = LocalConfiguration.current
     val resolvedFormFactor = resolveDeviceFormFactor(settings.deviceFormFactor, context, currentConfig)
 
-    if (!isSettingsLoaded) {
+    if (!isSettingsLoaded || !settings.onboardingCompleted) {
         BansifyBrowserTheme(
             themeMode = settings.themeMode,
             accentPalette = settings.accentPalette,
@@ -76,34 +77,17 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             isIncognito = false,
             useDynamicColor = settings.useDynamicColor
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-            )
-        }
-        return
-    }
-
-    if (!settings.onboardingCompleted) {
-        BansifyBrowserTheme(
-            themeMode = settings.themeMode,
-            accentPalette = settings.accentPalette,
-            expressivePastelCards = settings.expressivePastelCards,
-            compactDensity = settings.compactDensity,
-            deviceFormFactor = resolvedFormFactor,
-            followDeviceDpi = settings.followDeviceDpi,
-            customDpi = settings.customDpi,
-            isIncognito = false,
-            useDynamicColor = settings.useDynamicColor
-        ) {
-            OnboardingFlow(
-                onFinish = { viewModel.completeOnboarding() },
-                onSignIn = { viewModel.startBansifySignIn() },
-                onSetDefaultBrowser = {},
-                settings = settings,
-                onUpdateSettings = { transform -> viewModel.updateSettings(transform) }
-            )
+            if (!isSettingsLoaded) {
+                Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+            } else {
+                OnboardingFlow(
+                    onFinish = { viewModel.completeOnboarding() },
+                    onSignIn = { viewModel.startBansifySignIn() },
+                    onSetDefaultBrowser = {},
+                    settings = settings,
+                    onUpdateSettings = { transform -> viewModel.updateSettings(transform) }
+                )
+            }
         }
         return
     }
@@ -350,15 +334,19 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         navigateBackInCurrentTab()
     }
 
+    val isTvMode = resolvedFormFactor == DeviceFormFactor.ANDROID_TV
+    webViewPool.isTvModeActive = isTvMode
+
     val useIncognitoTheme = activeTab.isIncognito &&
         (overlay == BrowserOverlay.None || overlay is BrowserOverlay.Omnibox)
 
     val isBottomAddressBar = settings.addressBarPosition == AddressBarPosition.BOTTOM &&
         !activeTab.isNewTab &&
-        resolvedFormFactor != DeviceFormFactor.DESKTOP
+        resolvedFormFactor != DeviceFormFactor.DESKTOP &&
+        !isTvMode
     val isTabletLayout = when (resolvedFormFactor) {
-        DeviceFormFactor.TABLET, DeviceFormFactor.DESKTOP -> true
-        DeviceFormFactor.PHONE, DeviceFormFactor.ANDROID_TV -> false
+        DeviceFormFactor.TABLET, DeviceFormFactor.DESKTOP, DeviceFormFactor.ANDROID_TV -> true
+        DeviceFormFactor.PHONE -> false
         DeviceFormFactor.AUTO -> currentConfig.screenWidthDp >= 600
     }
 
@@ -385,13 +373,14 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         useDynamicColor = settings.useDynamicColor
     ) {
         val isDarkNow = LocalIsDarkBrowserTheme.current
+        val tvOverscan = if (isTvMode && settings.tvOverscanMarginDp > 0) settings.tvOverscanMarginDp.dp else 0.dp
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (resolvedFormFactor == DeviceFormFactor.ANDROID_TV) {
-                        Modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 24.dp, vertical = 14.dp)
+                    if (tvOverscan > 0.dp) {
+                        Modifier.background(MaterialTheme.colorScheme.background).padding(tvOverscan)
                     } else Modifier
                 )
         ) {
@@ -492,6 +481,16 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 jsDialog = jsDialog,
                 pendingPasswordCapture = pendingPasswordCapture,
                 pendingHomeScreenShortcut = pendingHomeScreenShortcut
+            )
+
+            TvRemoteAndPointerHost(
+                isTvMode = isTvMode,
+                settings = settings,
+                viewModel = viewModel,
+                webViewPool = webViewPool,
+                overflowMenuExpanded = overflowMenuExpanded,
+                onOverflowMenuChange = { overflowMenuExpanded = it },
+                onNavigateBackInCurrentTab = { navigateBackInCurrentTab() }
             )
         }
     }

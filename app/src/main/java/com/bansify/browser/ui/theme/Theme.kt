@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
+import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -34,13 +35,25 @@ val LocalDeviceFormFactor = staticCompositionLocalOf { DeviceFormFactor.PHONE }
 
 fun detectAutoDeviceFormFactor(context: Context, config: Configuration): DeviceFormFactor {
     val uiModeType = config.uiMode and Configuration.UI_MODE_TYPE_MASK
+    val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+    val pm = context.packageManager
+    val hasTouch = pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+    val isDpadOnly = !hasTouch && (
+        config.navigation == Configuration.NAVIGATION_DPAD ||
+            config.navigation == Configuration.NAVIGATION_TRACKBALL
+        )
+    @Suppress("DEPRECATION")
     val isTv = uiModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
-        context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+        pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+        pm.hasSystemFeature("android.software.leanback_only") ||
+        pm.hasSystemFeature(PackageManager.FEATURE_TELEVISION) ||
+        isDpadOnly
     if (isTv) return DeviceFormFactor.ANDROID_TV
 
-    val isDesktopPc = context.packageManager.hasSystemFeature(PackageManager.FEATURE_PC) ||
+    val isDesktopPc = pm.hasSystemFeature(PackageManager.FEATURE_PC) ||
         (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            context.packageManager.hasSystemFeature("android.hardware.type.pc"))
+            pm.hasSystemFeature("android.hardware.type.pc"))
     if (isDesktopPc || config.screenWidthDp >= 960) return DeviceFormFactor.DESKTOP
 
     if (config.smallestScreenWidthDp >= 600 || config.screenWidthDp >= 600) {
