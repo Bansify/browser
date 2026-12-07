@@ -417,10 +417,12 @@ class WebViewPool(
             }
         }
         cookieManager.flush()
-        webViews.values.firstOrNull()?.let { wv ->
+        // Cache/form data are process-wide for these instances — clear them everywhere.
+        // History must NOT be wiped on live normal tabs (they keep back/forward lists);
+        // incognito history is session-scoped and dies with the incognito WebViews.
+        webViews.values.forEach { wv ->
             wv.clearCache(true)
             wv.clearFormData()
-            wv.clearHistory()
         }
     }
 }

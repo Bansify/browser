@@ -30,7 +30,11 @@ class UpdateCheckerTest {
     }
 
     @Test
-    fun `suffixes do not break the comparison`() {
-        assertEquals(0, UpdateChecker.compareVersions("1.0.152-beta", "1.0.152"))
+    fun `pre-release suffix is older than the final release of the same numbers`() {
+        // A beta user must still be offered the final 1.0.152.
+        assertEquals(-1, UpdateChecker.compareVersions("1.0.152-beta", "1.0.152"))
+        assertEquals(1, UpdateChecker.compareVersions("1.0.152", "1.0.152-beta"))
+        assertEquals(0, UpdateChecker.compareVersions("1.0.152-beta", "1.0.152-beta"))
+        assertEquals(1, UpdateChecker.compareVersions("1.0.153-rc1", "1.0.152-beta"))
     }
 }

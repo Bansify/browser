@@ -68,11 +68,18 @@ object BansifyOAuth {
             .build()
             .toString()
 
-    /** True when this intent is the OAuth redirect coming back from Accounts. */
+    /**
+     * True when this intent is the OAuth redirect coming back from Accounts.
+     * Matches the scheme+authority+path exactly (query is ignored) so a lookalike
+     * `com.bansify.browser.evil:/oauth/callback` cannot pass.
+     */
     fun isCallback(uri: Uri?): Boolean {
         if (uri == null) return false
         val target = uri.toString()
-        return target.startsWith(REDIRECT_URI) || target.startsWith(APP_LINK_REDIRECT_URI)
+        val candidates = listOf(REDIRECT_URI, APP_LINK_REDIRECT_URI)
+        return candidates.any { redirect ->
+            target == redirect || target.startsWith("$redirect?")
+        }
     }
 
     data class Tokens(

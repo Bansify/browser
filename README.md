@@ -57,8 +57,9 @@ browsing history.
 - **Bookmarks, history, downloads** — stored locally in Room, searchable and deletable.
 - **Privacy controls** — incognito, safe browsing level, HTTPS-first, Do Not Track,
   third-party cookie policy, JavaScript and pop-up switches, "delete browsing data".
-- **Bansify account** — sign-in surface and sync preferences (local placeholder today, see
-  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#accounts)).
+- **Bansify account** — real OAuth 2.0 + PKCE sign-in against `accounts.bansify.com`;
+  sync preferences for bookmarks, open tabs and encrypted credentials (history never
+  syncs, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#accounts)).
 - **Material 3 Expressive** components with a Chrome-like colour system.
 
 ## Install

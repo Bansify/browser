@@ -26,12 +26,16 @@ Ordered by what unblocks the most work. Nothing here is a promise of a date.
 
 ## Next
 
-1. **Real Gothwad Accounts sign-in & Sync** — wire `BansifyAccount` to `accounts.bansify.com` and sync bookmarks, history, and open tabs per category.
-2. **Signed release pipeline** — set the four signing secrets, tag a build, publish the APK and AAB from `release.yml`.
+1. **Signed release pipeline** — set the four signing secrets, tag a build, publish the APK
+   and AAB from `release.yml`.
+2. **Harden live sync** — `BansifyOAuth`, `RealBansifyAccountProvider` and `sync/SyncEngine`
+   already sign in against `accounts.bansify.com` and push/pull bookmarks, open tabs and
+   encrypted credentials; next is token-refresh edge cases, conflict UX and settings sync
+   toggles wired end to end. History is never synced (see AGENTS.md rule 9).
 
 ## Later
 
-- Ad and tracker blocking with a user-editable filter list.
+- User-editable ad-block filter list (host-list blocking already ships via `AdBlocker`).
 - Reader-mode typography controls and text-to-speech.
 - Desktop-mode per site, remembered.
 - Downloads: pause/resume, share sheet integration, storage-location choice.
