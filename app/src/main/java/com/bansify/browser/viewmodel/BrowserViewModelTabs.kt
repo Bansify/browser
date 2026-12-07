@@ -206,7 +206,10 @@ fun BrowserViewModel.onRendererGone(tabId: String, didCrash: Boolean) {
 }
 
 fun BrowserViewModel.createNewTab(url: String = BrowserTab.NEW_TAB_URL, isIncognito: Boolean = false) {
-    if (_tabs.value.size >= MAX_TABS) {
+    // Cap normal tabs only — a private session must not be blocked by ordinary tabs
+    // (and vice versa). Incognito has its own soft budget via renderer pressure.
+    val normalCount = _tabs.value.count { !it.isIncognito }
+    if (!isIncognito && normalCount >= MAX_TABS) {
         showSnackbar(
             message = getString(R.string.snackbar_tab_limit_reached_fmt, MAX_TABS),
             actionLabel = getString(R.string.tabs),

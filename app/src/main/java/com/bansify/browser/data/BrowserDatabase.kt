@@ -7,19 +7,22 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(
-    entities = [
-        BookmarkEntity::class,
-        HistoryEntity::class,
-        DownloadEntity::class,
-        ShortcutEntity::class,
-        SavedTabEntity::class,
-        CredentialEntity::class,
-        ReadingListEntity::class
-    ],
-    version = 3,
-    exportSchema = false
-)
+    @Database(
+        entities = [
+            BookmarkEntity::class,
+            HistoryEntity::class,
+            DownloadEntity::class,
+            ShortcutEntity::class,
+            SavedTabEntity::class,
+            CredentialEntity::class,
+            ReadingListEntity::class
+        ],
+        version = 3,
+        // Schema export needs a dedicated KSP/Room schemaLocation setup that currently
+        // crashes this project's KSP runtime (ApplicationManager null). Keep false until
+        // the toolchain is upgraded; migrations remain explicit in code (AGENTS.md rule 5).
+        exportSchema = false
+    )
 abstract class BrowserDatabase : RoomDatabase() {
     abstract fun browserDao(): BrowserDao
 

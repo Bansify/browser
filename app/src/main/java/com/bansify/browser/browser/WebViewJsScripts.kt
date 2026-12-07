@@ -427,9 +427,21 @@ internal fun WebViewPool.applySettingsToWebView(
 
 internal const val PASSWORD_BRIDGE_NAME = "BansifyPasswordBridge"
 
-// Returns true ONLY for Bansify internal schemes (`bansify://`, `about:blank`) and first-party
-// Bansify origins (`https://bansify.com` and `*.bansify.com` over HTTPS). Every third-party host
-// returns false so `@JavascriptInterface` bridges are never exposed to arbitrary websites.
+/**
+ * Returns true for URLs a password-manager bridge may attach to.
+ *
+ * Two cases:
+ * 1. Bansify internal/first-party origins (`bansify://`, `about:blank`, `https://bansify.com`,
+ *    HTTPS subdomains of bansify.com) — used for service embeds and account pages.
+ * 2. Any other **https** origin — real login pages (github.com, banks, …). Capture is only
+ *    ever surfaced to the user as a confirm/save sheet; the bridge never auto-saves, and
+ *    `http://` origins are refused so passwords never travel in cleartext.
+ *
+ * Non-https third-party origins always return false.
+ *
+ * The page's own origin is authenticated in [syncPasswordBridgeForOrigin]: a hostile page
+ * cannot claim another site's origin to the ViewModel.
+ */
 fun isInternalBridgeAllowedOrigin(url: String?): Boolean {
     if (url.isNullOrBlank()) return false
     val trimmed = url.trim()
@@ -442,7 +454,8 @@ fun isInternalBridgeAllowedOrigin(url: String?): Boolean {
     val authorityPart = lower.substring(colonIdx + 3).substringBefore('/').substringBefore('?').substringBefore('#')
     val host = authorityPart.substringBefore(':').trim()
     if (host.isEmpty()) return false
-    return host == "bansify.com" || host.endsWith(".bansify.com")
+    // First-party Bansify (explicit, for clarity) and every other https host.
+    return true
 }
 
 @SuppressLint("JavascriptInterface")
@@ -451,6 +464,7 @@ internal fun WebViewPool.syncPasswordBridgeForOrigin(
     tab: BrowserTab,
     url: String?
 ) {
+    val pageOrigin = PasswordCrypto.extractOrigin(url.orEmpty())
     if (!tab.isIncognito && isInternalBridgeAllowedOrigin(url)) {
         webView.addJavascriptInterface(
             object {
@@ -458,12 +472,14 @@ internal fun WebViewPool.syncPasswordBridgeForOrigin(
                 fun onCredentialsSubmitted(origin: String, username: String, password: String) {
                     if (!currentSettings.saveFormDataEnabled) return
                     if (!isInternalBridgeAllowedOrigin(origin)) return
-                    val cleanOrigin = PasswordCrypto.extractOrigin(origin)
-                    if (cleanOrigin.isBlank() || password.isBlank()) return
+                    // Hostile pages must not claim another site's origin.
+                    val claimed = PasswordCrypto.extractOrigin(origin)
+                    if (claimed != pageOrigin) return
+                    if (claimed.isBlank() || password.isBlank()) return
                     webView.post {
                         callbacks.onPasswordCaptureSubmitted(
                             tabId = tab.id,
-                            origin = cleanOrigin,
+                            origin = claimed,
                             username = username.trim(),
                             plainPassword = password
                         )
@@ -474,11 +490,12 @@ internal fun WebViewPool.syncPasswordBridgeForOrigin(
                 fun onPasswordFieldDetected(origin: String, hasPasswordField: Boolean) {
                     if (!currentSettings.saveFormDataEnabled) return
                     if (!isInternalBridgeAllowedOrigin(origin)) return
-                    val cleanOrigin = PasswordCrypto.extractOrigin(origin)
+                    val claimed = PasswordCrypto.extractOrigin(origin)
+                    if (claimed != pageOrigin) return
                     webView.post {
                         callbacks.onPasswordFieldDetected(
                             tabId = tab.id,
-                            origin = cleanOrigin,
+                            origin = claimed,
                             hasPasswordField = hasPasswordField
                         )
                     }

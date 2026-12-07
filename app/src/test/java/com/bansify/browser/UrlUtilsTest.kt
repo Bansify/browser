@@ -39,6 +39,13 @@ class UrlUtilsTest {
     }
 
     @Test
+    fun `mixed case http scheme is upgraded without leaving the scheme in the host`() {
+        assertEquals("https://example.com/x", resolve("Http://example.com/x", httpsFirst = true))
+        assertEquals("https://example.com/x", resolve("HTTP://example.com/x", httpsFirst = true))
+        assertEquals("https://example.com/x", resolve("hTtP://example.com/x", httpsFirst = true))
+    }
+
+    @Test
     fun `http is kept when https first is off`() {
         assertEquals("http://example.com/page", resolve("http://example.com/page", httpsFirst = false))
     }
@@ -101,18 +108,22 @@ class UrlUtilsTest {
     }
 
     @Test
-    fun `javascript interface bridge is allowed only on internal and first-party bansify origins`() {
+    fun `password capture bridge is allowed on any https origin but never on http or foreign schemes`() {
         assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("bansify://newtab"))
         assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("about:blank"))
         assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://bansify.com/login"))
         assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://accounts.bansify.com/oauth"))
+        // Real login pages must receive the capture bridge (confirm-before-save only).
+        assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://github.com/login"))
+        assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://example.com/session"))
 
-        // Foreign / third-party or non-HTTPS origins must never receive the native JS bridge
-        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://example.com"))
-        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://evil-bansify.com"))
-        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://bansify.com.attacker.org"))
+        // Cleartext http, foreign schemes and malformed input must never get the bridge.
+        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("http://example.com"))
         org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("http://accounts.bansify.com"))
         org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("javascript:alert(1)"))
+        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("file:///etc/passwd"))
+        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin(""))
+        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin(null))
     }
 }
 

@@ -334,7 +334,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
                 _tabs.value = restored
-                _activeTabId.value = restored.last().id
+                _activeTabId.value = restored.maxByOrNull { it.lastAccessedAt }?.id
+                    ?: restored.last().id
                 launch(Dispatchers.IO) {
                     val thumbMap = restored.associate { tab ->
                         tab.id to runCatching { thumbnails.load(tab.id) }.getOrNull()

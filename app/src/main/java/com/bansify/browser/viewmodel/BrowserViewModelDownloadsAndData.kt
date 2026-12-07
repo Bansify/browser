@@ -19,6 +19,7 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.JsDialogState
+import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SnackbarEvent
@@ -93,8 +94,12 @@ internal fun BrowserViewModel.watchDownloads() {
         while (true) {
             delay(500)
             val active = runCatching { repository.getActiveDownloads() }.getOrDefault(emptyList())
+            val currentIds = active.map { it.id }.toSet()
+            // Drop bookkeeping for downloads that left the active set (completed, failed, cancelled).
+            finishedStatuses.keys.retainAll(currentIds)
             if (active.isEmpty()) {
                 if (_downloadProgress.value.isNotEmpty()) _downloadProgress.value = emptyMap()
+                finishedStatuses.clear()
                 continue
             }
             val dm = downloadManager ?: continue
@@ -338,10 +343,12 @@ fun BrowserViewModel.toggleBookmarkForActiveTab() {
         val existing = repository.getBookmarkByUrl(tab.url)
         if (existing != null) {
             repository.deleteBookmark(existing.id)
+            syncEngine.recordBookmarkDeleted(existing.url)
             BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
             showSnackbar(getString(R.string.snackbar_bookmark_removed))
         } else {
             val id = repository.addBookmark(tab.title, tab.url)
+            syncEngine.clearPendingBookmarkDeletion(tab.url)
             val inserted = BookmarkEntity(id = id, title = tab.title, url = tab.url)
             BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
             showSnackbar(
@@ -361,6 +368,7 @@ fun BrowserViewModel.saveBookmark(id: Long, title: String, url: String, folder: 
     viewModelScope.launch {
         if (id == 0L) {
             repository.addBookmark(title, url, folder)
+            syncEngine.clearPendingBookmarkDeletion(url)
             BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
             showSnackbar(getString(R.string.snackbar_bookmark_added))
         } else {
@@ -373,7 +381,11 @@ fun BrowserViewModel.saveBookmark(id: Long, title: String, url: String, folder: 
 
 fun BrowserViewModel.deleteBookmark(id: Long) {
     viewModelScope.launch {
+        val existing = bookmarks.value.firstOrNull { it.id == id }
         repository.deleteBookmark(id)
+        if (existing != null) {
+            syncEngine.recordBookmarkDeleted(existing.url)
+        }
         BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
         showSnackbar(getString(R.string.snackbar_bookmark_deleted))
     }
@@ -475,6 +487,8 @@ fun BrowserViewModel.clearBrowsingData(
         }
         if (clearCache) {
             onClearWebViewCache()
+            // Form data lives with the cache path: wipe autofill remnants on every live WebView.
+            WebViewPool.active?.clearAllCaches()
         }
         if (clearSiteData) {
             WebStorage.getInstance().deleteAllData()
@@ -488,9 +502,27 @@ fun BrowserViewModel.clearBrowsingData(
 }
 
 fun BrowserViewModel.clearSiteDataForActiveSite(onClearWebViewCache: () -> Unit) {
-    CookieManager.getInstance().removeAllCookies(null)
-    CookieManager.getInstance().flush()
-    WebStorage.getInstance().deleteAllData()
+    // Per-site clear: remove only this origin's cookies and storage, not every site's.
+    val origin = PasswordCrypto.extractOrigin(activeTab.value.url)
+    val host = runCatching { android.net.Uri.parse(activeTab.value.url).host }.getOrNull().orEmpty()
+    val cookieManager = CookieManager.getInstance()
+    if (host.isNotBlank()) {
+        listOf("https://$host/", "http://$host/").forEach { url ->
+            val cookies = cookieManager.getCookie(url).orEmpty()
+            cookies.split(';').forEach { pair ->
+                val name = pair.substringBefore('=', "").trim()
+                if (name.isNotEmpty()) {
+                    cookieManager.setCookie(url, "$name=; Max-Age=0; Path=/")
+                    cookieManager.setCookie(url, "$name=; Max-Age=0; Path=/; Secure")
+                }
+            }
+        }
+        cookieManager.flush()
+    }
+    // localStorage / sessionStorage / IndexedDB for this origin only.
+    if (origin.isNotBlank()) {
+        runCatching { WebStorage.getInstance().deleteOrigin(origin) }
+    }
     onClearWebViewCache()
     _showPageInfoSheet.value = false
     showSnackbar(getString(R.string.snackbar_cookies_site_data_cleared))

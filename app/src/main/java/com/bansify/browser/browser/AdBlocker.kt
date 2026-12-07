@@ -116,18 +116,24 @@ class AdBlocker(private val context: Context) {
         }
     }
 
+    private val loadLock = Any()
+
     private fun ensureLoaded(): Set<String> {
         val cached = hosts
         if (cached.isNotEmpty()) return cached
-        val loaded = runCatching {
-            context.resources.openRawResource(R.raw.adblock_hosts).bufferedReader().useLines { lines ->
-                lines.map { it.trim().lowercase().removePrefix("*.") }
-                    .filter { it.isNotEmpty() && !it.startsWith("#") }
-                    .toSet()
-            }
-        }.getOrDefault(emptySet())
-        hosts = loaded
-        return loaded
+        synchronized(loadLock) {
+            val again = hosts
+            if (again.isNotEmpty()) return again
+            val loaded = runCatching {
+                context.resources.openRawResource(R.raw.adblock_hosts).bufferedReader().useLines { lines ->
+                    lines.map { it.trim().lowercase().removePrefix("*.") }
+                        .filter { it.isNotEmpty() && !it.startsWith("#") }
+                        .toSet()
+                }
+            }.getOrDefault(emptySet())
+            hosts = loaded
+            return loaded
+        }
     }
 
     fun isBlockedHost(host: String?): Boolean = matchHost(host, ensureLoaded())

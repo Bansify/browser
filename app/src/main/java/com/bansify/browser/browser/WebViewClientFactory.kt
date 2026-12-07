@@ -113,7 +113,8 @@ internal fun WebViewPool.createWebView(tab: BrowserTab, settings: BrowserSetting
                 }
                 val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                 managerId = dm.enqueue(request)
-                localPath = dm.getUriForDownloadedFile(managerId)?.toString().orEmpty()
+                // The file does not exist yet right after enqueue; resolve the URI when
+                // DownloadManager reports STATUS_SUCCESSFUL (watchDownloads).
             }
         }
         callbacks.onDownloadStarted(
@@ -126,8 +127,13 @@ internal fun WebViewPool.createWebView(tab: BrowserTab, settings: BrowserSetting
         )
     }
 
-    WebViewPool.pendingState?.getBundle("wv_state_${tab.id}")?.let { saved ->
-        runCatching { webView.restoreState(saved) }
+    WebViewPool.pendingState?.let { bundle ->
+        bundle.getBundle("wv_state_${tab.id}")?.let { saved ->
+            runCatching { webView.restoreState(saved) }
+            // Drop only this tab's slice so sibling tabs can still restore from the same bundle.
+            bundle.remove("wv_state_${tab.id}")
+            if (bundle.isEmpty) WebViewPool.pendingState = null
+        }
     }
 
     return webView
@@ -240,8 +246,10 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                 canGoForward = wv.canGoForward()
             )
             // Challenge cookies (Cloudflare, Google) must survive a restart or the user is
-            // asked again on the next launch.
-            runCatching { CookieManager.getInstance().flush() }
+            // asked again on the next launch. Incognito visits must never be written to disk.
+            if (!tab.isIncognito) {
+                runCatching { CookieManager.getInstance().flush() }
+            }
             wv.postDelayed({ captureThumbnail(tab.id) }, 250L)
         }
 

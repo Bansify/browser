@@ -35,7 +35,8 @@ object UrlUtils {
         // Explicit scheme
         if (trimmed.startsWith("http://", ignoreCase = true)) {
             return if (httpsFirst) {
-                "https://" + trimmed.removePrefix("http://").removePrefix("HTTP://")
+                // removePrefix is case-sensitive; strip any casing of the scheme.
+                "https://" + trimmed.substring(7)
             } else {
                 trimmed
             }
