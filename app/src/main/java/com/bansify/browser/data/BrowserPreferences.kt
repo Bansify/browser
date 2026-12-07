@@ -25,13 +25,13 @@ class BrowserPreferences(private val context: Context) {
         context.getSharedPreferences("bansify_boot_cache", Context.MODE_PRIVATE)
     }
 
-    fun isOnboardingCompletedFast(): Boolean? {
-        return if (bootCache.contains("onboarding_completed")) {
+    fun isOnboardingCompletedFast(): Boolean? = runCatching {
+        if (bootCache.contains("onboarding_completed")) {
             bootCache.getBoolean("onboarding_completed", false)
         } else {
             null
         }
-    }
+    }.getOrNull()
 
     fun cacheOnboardingCompleted(completed: Boolean) {
         runCatching {
@@ -53,24 +53,24 @@ class BrowserPreferences(private val context: Context) {
         }
     }
 
-    fun readFastBootSettings(): BrowserSettings {
-        val onboarding = bootCache.getBoolean("onboarding_completed", false)
-        val themeMode = bootCache.getString("theme_mode", null)
+    fun readFastBootSettings(): BrowserSettings = runCatching {
+        val onboarding = runCatching { bootCache.getBoolean("onboarding_completed", false) }.getOrDefault(false)
+        val themeMode = runCatching { bootCache.getString("theme_mode", null) }.getOrNull()
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM
-        val accentPalette = bootCache.getString("accent_palette", null)
+        val accentPalette = runCatching { bootCache.getString("accent_palette", null) }.getOrNull()
             ?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
             ?: AccentPalette.INDIGO
-        val addressBarPos = bootCache.getString("address_bar_position", null)
+        val addressBarPos = runCatching { bootCache.getString("address_bar_position", null) }.getOrNull()
             ?.let { runCatching { AddressBarPosition.valueOf(it) }.getOrNull() }
             ?: AddressBarPosition.TOP
-        val expressivePastel = bootCache.getBoolean("expressive_pastel_cards", true)
-        val compact = bootCache.getBoolean("compact_density", false)
-        val searchEngine = bootCache.getString("search_engine", null)
+        val expressivePastel = runCatching { bootCache.getBoolean("expressive_pastel_cards", true) }.getOrDefault(true)
+        val compact = runCatching { bootCache.getBoolean("compact_density", false) }.getOrDefault(false)
+        val searchEngine = runCatching { bootCache.getString("search_engine", null) }.getOrNull()
             ?.let { runCatching { SearchEngine.valueOf(it) }.getOrNull() }
             ?: SearchEngine.GOOGLE
 
-        return BrowserSettings(
+        BrowserSettings(
             onboardingCompleted = onboarding,
             themeMode = themeMode,
             accentPalette = accentPalette,
@@ -79,7 +79,7 @@ class BrowserPreferences(private val context: Context) {
             compactDensity = compact,
             searchEngine = searchEngine
         )
-    }
+    }.getOrDefault(BrowserSettings())
 
     private object Keys {
         val SEARCH_ENGINE = stringPreferencesKey("search_engine")
@@ -162,123 +162,127 @@ class BrowserPreferences(private val context: Context) {
         val SHORTCUTS_SEEDED = booleanPreferencesKey("shortcuts_seeded")
     }
 
-    internal fun readSettings(prefs: Preferences): BrowserSettings = BrowserSettings(
-        searchEngine = prefs[Keys.SEARCH_ENGINE]
-            ?.let { runCatching { SearchEngine.valueOf(it) }.getOrNull() }
-            ?: SearchEngine.GOOGLE,
-        addressBarPosition = prefs[Keys.ADDRESS_BAR_POSITION]
-            ?.let { runCatching { AddressBarPosition.valueOf(it) }.getOrNull() }
-            ?: AddressBarPosition.TOP,
-        themeMode = prefs[Keys.THEME_MODE]
-            ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
-            ?: ThemeMode.SYSTEM,
-        accentPalette = prefs[Keys.ACCENT_PALETTE]
-            ?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
-            ?: AccentPalette.INDIGO,
-        expressivePastelCards = prefs[Keys.EXPRESSIVE_PASTEL_CARDS] ?: true,
-        compactDensity = prefs[Keys.COMPACT_DENSITY] ?: false,
-        deviceFormFactor = prefs[Keys.DEVICE_FORM_FACTOR]
-            ?.let { runCatching { DeviceFormFactor.valueOf(it) }.getOrNull() }
-            ?: DeviceFormFactor.AUTO,
-        followDeviceDpi = prefs[Keys.FOLLOW_DEVICE_DPI] ?: true,
-        customDpi = prefs[Keys.CUSTOM_DPI] ?: 0,
-        useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
-        homepageEnabled = prefs[Keys.HOMEPAGE_ENABLED] ?: true,
-        useCustomHomepage = prefs[Keys.USE_CUSTOM_HOMEPAGE] ?: false,
-        customHomepageUrl = prefs[Keys.CUSTOM_HOMEPAGE_URL] ?: "https://www.google.com",
-        toolbarShortcut = prefs[Keys.TOOLBAR_SHORTCUT]
-            ?.let { runCatching { ToolbarShortcut.valueOf(it) }.getOrNull() }
-            ?: ToolbarShortcut.NEW_TAB,
-        openExternalLinksInNewTab = prefs[Keys.OPEN_EXTERNAL_NEW_TAB] ?: true,
-        autoCloseTabsDays = prefs[Keys.AUTO_CLOSE_TABS_DAYS] ?: 0,
-        safeBrowsingLevel = prefs[Keys.SAFE_BROWSING]
-            ?.let { runCatching { SafeBrowsingLevel.valueOf(it) }.getOrNull() }
-            ?: SafeBrowsingLevel.STANDARD,
-        httpsFirstEnabled = prefs[Keys.HTTPS_FIRST] ?: true,
-        doNotTrackEnabled = prefs[Keys.DO_NOT_TRACK] ?: true,
-        thirdPartyCookiePolicy = prefs[Keys.THIRD_PARTY_COOKIES]
-            ?.let { runCatching { ThirdPartyCookiePolicy.valueOf(it) }.getOrNull() }
-            ?: ThirdPartyCookiePolicy.BLOCK_INCOGNITO,
-        lockIncognitoOnLeave = prefs[Keys.LOCK_INCOGNITO_ON_LEAVE] ?: false,
-        saveFormDataEnabled = prefs[Keys.SAVE_FORM_DATA] ?: true,
-        autofillAddressesEnabled = prefs[Keys.AUTOFILL_ADDRESSES] ?: true,
-        notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
-        downloadNotificationsEnabled = prefs[Keys.DOWNLOAD_NOTIFICATIONS] ?: true,
-        preferredLanguage = prefs[Keys.PREFERRED_LANGUAGE] ?: "English (United States)",
-        offerTranslatePages = prefs[Keys.OFFER_TRANSLATE] ?: true,
-        javascriptEnabled = prefs[Keys.JAVASCRIPT_ENABLED] ?: true,
-        cookiesEnabled = prefs[Keys.COOKIES_ENABLED] ?: true,
-        popupsAllowed = prefs[Keys.POPUPS_ALLOWED] ?: false,
-        loadImagesEnabled = prefs[Keys.LOAD_IMAGES] ?: true,
-        adBlockEnabled = prefs[Keys.AD_BLOCK_ENABLED] ?: true,
-        sitePermissionPromptsEnabled = prefs[Keys.SITE_PERMISSION_PROMPTS] ?: true,
-        customSearchName = prefs[Keys.CUSTOM_SEARCH_NAME] ?: "",
-        customSearchTemplate = prefs[Keys.CUSTOM_SEARCH_TEMPLATE] ?: "",
-        defaultDesktopSite = prefs[Keys.DEFAULT_DESKTOP_SITE] ?: false,
-        mediaAutoplayEnabled = prefs[Keys.MEDIA_AUTOPLAY] ?: true,
-        textZoomPercent = prefs[Keys.TEXT_ZOOM_PERCENT] ?: 100,
-        forceEnableZoom = prefs[Keys.FORCE_ENABLE_ZOOM] ?: false,
-        simplifiedViewEnabled = prefs[Keys.SIMPLIFIED_VIEW] ?: false,
-        askWhereToSaveDownloads = prefs[Keys.ASK_WHERE_TO_SAVE] ?: false,
-        showRecentCardsOnNtp = prefs[Keys.SHOW_RECENT_CARDS] ?: true,
-        showFeedRecentlyVisited = prefs[Keys.SHOW_FEED_RECENTLY_VISITED] ?: true,
-        showFeedBookmarks = prefs[Keys.SHOW_FEED_BOOKMARKS] ?: true,
-        showFeedDownloads = prefs[Keys.SHOW_FEED_DOWNLOADS] ?: true,
-        showFeedReadingList = prefs[Keys.SHOW_FEED_READING_LIST] ?: true,
-        developerModeUnlocked = prefs[Keys.DEVELOPER_MODE_UNLOCKED] ?: false,
-        developerOptionsEnabled = prefs[Keys.DEVELOPER_OPTIONS_ENABLED] ?: false,
-        remoteDebuggingEnabled = prefs[Keys.REMOTE_DEBUGGING_ENABLED] ?: false,
-        soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
-        soundVolume = (prefs[Keys.SOUND_VOLUME] ?: 0.1f).coerceIn(0f, 1f),
-        hapticEnabled = prefs[Keys.HAPTIC_ENABLED] ?: true,
-        hapticIntensity = (prefs[Keys.HAPTIC_INTENSITY] ?: 0.8f).coerceIn(0.15f, 1f),
-        followSystemTouchSounds = prefs[Keys.FOLLOW_SYSTEM_TOUCH_SOUNDS] ?: false,
-        soundInIncognito = prefs[Keys.SOUND_IN_INCOGNITO] ?: false,
-        soundClick = prefs[Keys.SOUND_CLICK] ?: true,
-        soundScroll = prefs[Keys.SOUND_SCROLL] ?: true,
-        soundDialTick = prefs[Keys.SOUND_DIAL_TICK] ?: true,
-        soundTabEvents = prefs[Keys.SOUND_TAB_EVENTS] ?: true,
-        soundBookmarkEvents = prefs[Keys.SOUND_BOOKMARK_EVENTS] ?: true,
-        soundDownloadEvents = prefs[Keys.SOUND_DOWNLOAD_EVENTS] ?: true,
-        soundPullRefresh = prefs[Keys.SOUND_PULL_REFRESH] ?: true,
-        soundPageLoaded = prefs[Keys.SOUND_PAGE_LOADED] ?: true,
-        soundAccountUpdates = prefs[Keys.SOUND_ACCOUNT_UPDATES] ?: true,
-        tvPointerEnabled = prefs[Keys.TV_POINTER_ENABLED] ?: true,
-        tvAutoPausePointerOnKeyboard = prefs[Keys.TV_AUTO_PAUSE_POINTER_KB] ?: true,
-        tvPointerSpeed = (prefs[Keys.TV_POINTER_SPEED] ?: 1.0f).coerceIn(0.4f, 2.5f),
-        tvPointerAcceleration = prefs[Keys.TV_POINTER_ACCELERATION] ?: true,
-        tvPointerSize = prefs[Keys.TV_POINTER_SIZE]
-            ?.let { runCatching { TvPointerSize.valueOf(it) }.getOrNull() }
-            ?: TvPointerSize.MEDIUM,
-        tvPointerStyle = prefs[Keys.TV_POINTER_STYLE]
-            ?.let { runCatching { TvPointerStyle.valueOf(it) }.getOrNull() }
-            ?: TvPointerStyle.ARROW,
-        tvPointerColor = prefs[Keys.TV_POINTER_COLOR]
-            ?.let { runCatching { TvPointerColor.valueOf(it) }.getOrNull() }
-            ?: TvPointerColor.INDIGO,
-        tvEdgeScrollSpeed = (prefs[Keys.TV_EDGE_SCROLL_SPEED] ?: 1.0f).coerceIn(0.5f, 2.0f),
-        tvPointerAutoHideSec = (prefs[Keys.TV_POINTER_AUTO_HIDE_SEC] ?: 8).coerceIn(0, 30),
-        tvOverscanMarginDp = (prefs[Keys.TV_OVERSCAN_MARGIN_DP] ?: 0).coerceIn(0, 32),
-        tvShowQuickBar = prefs[Keys.TV_SHOW_QUICK_BAR] ?: true,
-        tvForceDesktopSite = prefs[Keys.TV_FORCE_DESKTOP_SITE] ?: true,
-        onboardingCompleted = (prefs[Keys.ONBOARDING_COMPLETED] ?: false).also { completed ->
-            if (prefs.contains(Keys.ONBOARDING_COMPLETED)) {
-                cacheOnboardingCompleted(completed)
+    internal fun readSettings(prefs: Preferences): BrowserSettings = runCatching {
+        BrowserSettings(
+            searchEngine = prefs[Keys.SEARCH_ENGINE]
+                ?.let { runCatching { SearchEngine.valueOf(it) }.getOrNull() }
+                ?: SearchEngine.GOOGLE,
+            addressBarPosition = prefs[Keys.ADDRESS_BAR_POSITION]
+                ?.let { runCatching { AddressBarPosition.valueOf(it) }.getOrNull() }
+                ?: AddressBarPosition.TOP,
+            themeMode = prefs[Keys.THEME_MODE]
+                ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+                ?: ThemeMode.SYSTEM,
+            accentPalette = prefs[Keys.ACCENT_PALETTE]
+                ?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
+                ?: AccentPalette.INDIGO,
+            expressivePastelCards = prefs[Keys.EXPRESSIVE_PASTEL_CARDS] ?: true,
+            compactDensity = prefs[Keys.COMPACT_DENSITY] ?: false,
+            deviceFormFactor = prefs[Keys.DEVICE_FORM_FACTOR]
+                ?.let { runCatching { DeviceFormFactor.valueOf(it) }.getOrNull() }
+                ?: DeviceFormFactor.AUTO,
+            followDeviceDpi = prefs[Keys.FOLLOW_DEVICE_DPI] ?: true,
+            customDpi = prefs[Keys.CUSTOM_DPI] ?: 0,
+            useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
+            homepageEnabled = prefs[Keys.HOMEPAGE_ENABLED] ?: true,
+            useCustomHomepage = prefs[Keys.USE_CUSTOM_HOMEPAGE] ?: false,
+            customHomepageUrl = prefs[Keys.CUSTOM_HOMEPAGE_URL] ?: "https://www.google.com",
+            toolbarShortcut = prefs[Keys.TOOLBAR_SHORTCUT]
+                ?.let { runCatching { ToolbarShortcut.valueOf(it) }.getOrNull() }
+                ?: ToolbarShortcut.NEW_TAB,
+            openExternalLinksInNewTab = prefs[Keys.OPEN_EXTERNAL_NEW_TAB] ?: true,
+            autoCloseTabsDays = prefs[Keys.AUTO_CLOSE_TABS_DAYS] ?: 0,
+            safeBrowsingLevel = prefs[Keys.SAFE_BROWSING]
+                ?.let { runCatching { SafeBrowsingLevel.valueOf(it) }.getOrNull() }
+                ?: SafeBrowsingLevel.STANDARD,
+            httpsFirstEnabled = prefs[Keys.HTTPS_FIRST] ?: true,
+            doNotTrackEnabled = prefs[Keys.DO_NOT_TRACK] ?: true,
+            thirdPartyCookiePolicy = prefs[Keys.THIRD_PARTY_COOKIES]
+                ?.let { runCatching { ThirdPartyCookiePolicy.valueOf(it) }.getOrNull() }
+                ?: ThirdPartyCookiePolicy.BLOCK_INCOGNITO,
+            lockIncognitoOnLeave = prefs[Keys.LOCK_INCOGNITO_ON_LEAVE] ?: false,
+            saveFormDataEnabled = prefs[Keys.SAVE_FORM_DATA] ?: true,
+            autofillAddressesEnabled = prefs[Keys.AUTOFILL_ADDRESSES] ?: true,
+            notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
+            downloadNotificationsEnabled = prefs[Keys.DOWNLOAD_NOTIFICATIONS] ?: true,
+            preferredLanguage = prefs[Keys.PREFERRED_LANGUAGE] ?: "English (United States)",
+            offerTranslatePages = prefs[Keys.OFFER_TRANSLATE] ?: true,
+            javascriptEnabled = prefs[Keys.JAVASCRIPT_ENABLED] ?: true,
+            cookiesEnabled = prefs[Keys.COOKIES_ENABLED] ?: true,
+            popupsAllowed = prefs[Keys.POPUPS_ALLOWED] ?: false,
+            loadImagesEnabled = prefs[Keys.LOAD_IMAGES] ?: true,
+            adBlockEnabled = prefs[Keys.AD_BLOCK_ENABLED] ?: true,
+            sitePermissionPromptsEnabled = prefs[Keys.SITE_PERMISSION_PROMPTS] ?: true,
+            customSearchName = prefs[Keys.CUSTOM_SEARCH_NAME] ?: "",
+            customSearchTemplate = prefs[Keys.CUSTOM_SEARCH_TEMPLATE] ?: "",
+            defaultDesktopSite = prefs[Keys.DEFAULT_DESKTOP_SITE] ?: false,
+            mediaAutoplayEnabled = prefs[Keys.MEDIA_AUTOPLAY] ?: true,
+            textZoomPercent = prefs[Keys.TEXT_ZOOM_PERCENT] ?: 100,
+            forceEnableZoom = prefs[Keys.FORCE_ENABLE_ZOOM] ?: false,
+            simplifiedViewEnabled = prefs[Keys.SIMPLIFIED_VIEW] ?: false,
+            askWhereToSaveDownloads = prefs[Keys.ASK_WHERE_TO_SAVE] ?: false,
+            showRecentCardsOnNtp = prefs[Keys.SHOW_RECENT_CARDS] ?: true,
+            showFeedRecentlyVisited = prefs[Keys.SHOW_FEED_RECENTLY_VISITED] ?: true,
+            showFeedBookmarks = prefs[Keys.SHOW_FEED_BOOKMARKS] ?: true,
+            showFeedDownloads = prefs[Keys.SHOW_FEED_DOWNLOADS] ?: true,
+            showFeedReadingList = prefs[Keys.SHOW_FEED_READING_LIST] ?: true,
+            developerModeUnlocked = prefs[Keys.DEVELOPER_MODE_UNLOCKED] ?: false,
+            developerOptionsEnabled = prefs[Keys.DEVELOPER_OPTIONS_ENABLED] ?: false,
+            remoteDebuggingEnabled = prefs[Keys.REMOTE_DEBUGGING_ENABLED] ?: false,
+            soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
+            soundVolume = (prefs[Keys.SOUND_VOLUME] ?: 0.1f).coerceIn(0f, 1f),
+            hapticEnabled = prefs[Keys.HAPTIC_ENABLED] ?: true,
+            hapticIntensity = (prefs[Keys.HAPTIC_INTENSITY] ?: 0.8f).coerceIn(0.15f, 1f),
+            followSystemTouchSounds = prefs[Keys.FOLLOW_SYSTEM_TOUCH_SOUNDS] ?: false,
+            soundInIncognito = prefs[Keys.SOUND_IN_INCOGNITO] ?: false,
+            soundClick = prefs[Keys.SOUND_CLICK] ?: true,
+            soundScroll = prefs[Keys.SOUND_SCROLL] ?: true,
+            soundDialTick = prefs[Keys.SOUND_DIAL_TICK] ?: true,
+            soundTabEvents = prefs[Keys.SOUND_TAB_EVENTS] ?: true,
+            soundBookmarkEvents = prefs[Keys.SOUND_BOOKMARK_EVENTS] ?: true,
+            soundDownloadEvents = prefs[Keys.SOUND_DOWNLOAD_EVENTS] ?: true,
+            soundPullRefresh = prefs[Keys.SOUND_PULL_REFRESH] ?: true,
+            soundPageLoaded = prefs[Keys.SOUND_PAGE_LOADED] ?: true,
+            soundAccountUpdates = prefs[Keys.SOUND_ACCOUNT_UPDATES] ?: true,
+            tvPointerEnabled = prefs[Keys.TV_POINTER_ENABLED] ?: true,
+            tvAutoPausePointerOnKeyboard = prefs[Keys.TV_AUTO_PAUSE_POINTER_KB] ?: true,
+            tvPointerSpeed = (prefs[Keys.TV_POINTER_SPEED] ?: 1.0f).coerceIn(0.4f, 2.5f),
+            tvPointerAcceleration = prefs[Keys.TV_POINTER_ACCELERATION] ?: true,
+            tvPointerSize = prefs[Keys.TV_POINTER_SIZE]
+                ?.let { runCatching { TvPointerSize.valueOf(it) }.getOrNull() }
+                ?: TvPointerSize.MEDIUM,
+            tvPointerStyle = prefs[Keys.TV_POINTER_STYLE]
+                ?.let { runCatching { TvPointerStyle.valueOf(it) }.getOrNull() }
+                ?: TvPointerStyle.ARROW,
+            tvPointerColor = prefs[Keys.TV_POINTER_COLOR]
+                ?.let { runCatching { TvPointerColor.valueOf(it) }.getOrNull() }
+                ?: TvPointerColor.INDIGO,
+            tvEdgeScrollSpeed = (prefs[Keys.TV_EDGE_SCROLL_SPEED] ?: 1.0f).coerceIn(0.5f, 2.0f),
+            tvPointerAutoHideSec = (prefs[Keys.TV_POINTER_AUTO_HIDE_SEC] ?: 8).coerceIn(0, 30),
+            tvOverscanMarginDp = (prefs[Keys.TV_OVERSCAN_MARGIN_DP] ?: 0).coerceIn(0, 32),
+            tvShowQuickBar = prefs[Keys.TV_SHOW_QUICK_BAR] ?: true,
+            tvForceDesktopSite = prefs[Keys.TV_FORCE_DESKTOP_SITE] ?: true,
+            onboardingCompleted = (prefs[Keys.ONBOARDING_COMPLETED] ?: false).also { completed ->
+                if (prefs.contains(Keys.ONBOARDING_COMPLETED)) {
+                    cacheOnboardingCompleted(completed)
+                }
+            }
+        ).also { loaded ->
+            if (prefs.asMap().isNotEmpty()) {
+                cacheFastBootSettings(loaded)
             }
         }
-    ).also { loaded ->
-        if (prefs.asMap().isNotEmpty()) {
-            cacheFastBootSettings(loaded)
-        }
-    }
+    }.getOrElse { readFastBootSettings() }
 
     val settingsFlow: Flow<BrowserSettings> = context.browserDataStore.data
         .catch { emit(emptyPreferences()) }
         .map(::readSettings)
+        .catch { emit(readFastBootSettings()) }
 
     val shortcutsSeededFlow: Flow<Boolean> = context.browserDataStore.data
         .catch { emit(emptyPreferences()) }
-        .map { prefs -> prefs[Keys.SHORTCUTS_SEEDED] ?: false }
+        .map { prefs -> runCatching { prefs[Keys.SHORTCUTS_SEEDED] ?: false }.getOrDefault(false) }
+        .catch { emit(false) }
 
     suspend fun markShortcutsSeeded() {
         runCatching {

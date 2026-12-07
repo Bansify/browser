@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -65,10 +66,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
     val autoCheckUpdates: StateFlow<Boolean> =
-        updatePrefs.autoCheck.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+        updatePrefs.autoCheck
+            .catch { emit(true) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     val showUpdatePopup: StateFlow<Boolean> =
-        updatePrefs.showPopup.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+        updatePrefs.showPopup
+            .catch { emit(true) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     /** Last preview of each tab, on disk, so the switcher survives a cold start. */
     internal val thumbnails by lazy { ThumbnailStore(getApplication()) }
@@ -84,22 +89,23 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _isSyncing = MutableStateFlow(false)
 
     val accountState: StateFlow<BansifyAccountState> = combine(
-        accountProvider.accountState,
+        accountProvider.accountState.catch { emit(BansifyAccountState()) },
         _isSyncing
     ) { state, syncing ->
         state.copy(isSyncing = syncing)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = BansifyAccountState()
-    )
+    }.catch { emit(BansifyAccountState()) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = BansifyAccountState()
+        )
 
     internal val _onboardingOverride = MutableStateFlow<Boolean?>(null)
     internal val _isSettingsLoaded = MutableStateFlow(preferences.isOnboardingCompletedFast() != null)
     val isSettingsLoaded: StateFlow<Boolean> = _isSettingsLoaded.asStateFlow()
 
     val settings: StateFlow<BrowserSettings> = combine(
-        repository.settings,
+        repository.settings.catch { emit(preferences.readFastBootSettings()) },
         _onboardingOverride
     ) { stored, overrideCompleted ->
         _isSettingsLoaded.value = true
@@ -108,47 +114,62 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         } else {
             stored
         }
+    }.catch {
+        _isSettingsLoaded.value = true
+        emit(preferences.readFastBootSettings())
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
         initialValue = preferences.readFastBootSettings()
     )
 
-    val bookmarks: StateFlow<List<BookmarkEntity>> = repository.bookmarks.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList()
-    )
+    val bookmarks: StateFlow<List<BookmarkEntity>> = repository.bookmarks
+        .catch { emit(emptyList()) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
 
-    val history: StateFlow<List<HistoryEntity>> = repository.history.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList()
-    )
+    val history: StateFlow<List<HistoryEntity>> = repository.history
+        .catch { emit(emptyList()) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
 
-    val downloads: StateFlow<List<DownloadEntity>> = repository.downloads.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList()
-    )
+    val downloads: StateFlow<List<DownloadEntity>> = repository.downloads
+        .catch { emit(emptyList()) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
 
-    val shortcuts: StateFlow<List<ShortcutEntity>> = repository.shortcuts.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList()
-    )
+    val shortcuts: StateFlow<List<ShortcutEntity>> = repository.shortcuts
+        .catch { emit(emptyList()) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
 
-    val credentials: StateFlow<List<CredentialEntity>> = repository.credentials.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = emptyList()
-    )
+    val credentials: StateFlow<List<CredentialEntity>> = repository.credentials
+        .catch { emit(emptyList()) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptyList()
+        )
 
-    val readingList: StateFlow<List<ReadingListEntity>> = repository.readingList.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList()
-    )
+    val readingList: StateFlow<List<ReadingListEntity>> = repository.readingList
+        .catch { emit(emptyList()) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
 
     private val initialTab = BrowserTab()
     internal val _tabs = MutableStateFlow(listOf(initialTab))
@@ -281,14 +302,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     /** Remembered per-site decisions, newest first. */
     val sitePermissionDecisions: StateFlow<List<SitePermissionDecision>> =
-        sitePermissionStore.decisions.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        sitePermissionStore.decisions
+            .catch { emit(emptyList()) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Hard cap so a tab-hoarding session cannot exhaust memory; the WebView renderer dies first. */
     internal val MAX_TABS = 25
 
     /** Hosts where the user turned ad blocking off. */
     val adBlockAllowlist: StateFlow<Set<String>> =
-        sitePermissionStore.adBlockAllowlist.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+        sitePermissionStore.adBlockAllowlist
+            .catch { emit(emptySet()) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     internal val _pendingPermission = MutableStateFlow<PendingSitePermission?>(null)
     val pendingPermission: StateFlow<PendingSitePermission?> = _pendingPermission.asStateFlow()
@@ -314,11 +339,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal var savedChipDismissJob: Job? = null
 
     init {
-        BansifyFeedback.init(application)
+        runCatching { BansifyFeedback.init(application) }
         watchDownloads()
         viewModelScope.launch {
-            repository.ensureDefaultShortcuts()
-            val saved = repository.loadSavedTabs()
+            runCatching { repository.ensureDefaultShortcuts() }
+            val saved = runCatching { repository.loadSavedTabs() }.getOrDefault(emptyList())
             if (saved.isNotEmpty()) {
                 val restored = saved.map {
                     BrowserTab(
@@ -365,9 +390,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     internal fun persistNormalTabs() {
         val current = _tabs.value
-        profileStore.saveTabsForProfile(activeProfile.value.id, current)
+        runCatching { profileStore.saveTabsForProfile(activeProfile.value.id, current) }
         viewModelScope.launch {
-            repository.persistOpenTabs(current)
+            runCatching { repository.persistOpenTabs(current) }
         }
     }
 }
