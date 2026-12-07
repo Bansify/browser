@@ -348,6 +348,7 @@ fun BrowserViewModel.toggleBookmarkForActiveTab() {
             showSnackbar(getString(R.string.snackbar_bookmark_removed))
         } else {
             val id = repository.addBookmark(tab.title, tab.url)
+            syncEngine.clearPendingBookmarkDeletion(tab.url)
             val inserted = BookmarkEntity(id = id, title = tab.title, url = tab.url)
             BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
             showSnackbar(
@@ -367,6 +368,7 @@ fun BrowserViewModel.saveBookmark(id: Long, title: String, url: String, folder: 
     viewModelScope.launch {
         if (id == 0L) {
             repository.addBookmark(title, url, folder)
+            syncEngine.clearPendingBookmarkDeletion(url)
             BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
             showSnackbar(getString(R.string.snackbar_bookmark_added))
         } else {

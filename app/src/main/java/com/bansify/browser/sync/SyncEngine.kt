@@ -189,6 +189,35 @@ class SyncEngine(
         }
     }
 
+    /**
+     * Cancels a pending tombstone when the same bookmark is re-added before the next
+     * sync — otherwise the re-added row would be deleted again as a "deleted" URL.
+     */
+    suspend fun clearPendingBookmarkDeletion(url: String) {
+        val target = url.trim()
+        if (target.isEmpty()) return
+        context.syncDataStore.edit { prefs ->
+            val current = decodeSet(prefs[Keys.DELETED_BOOKMARK_URLS])
+            if (target !in current) return@edit
+            val remaining = current - target
+            if (remaining.isEmpty()) prefs.remove(Keys.DELETED_BOOKMARK_URLS)
+            else prefs[Keys.DELETED_BOOKMARK_URLS] = encodeSet(remaining)
+        }
+    }
+
+    /** Same as [clearPendingBookmarkDeletion] for a credential (origin, username) key. */
+    suspend fun clearPendingCredentialDeletion(origin: String, username: String) {
+        val key = origin.trim() to username.trim()
+        if (key.first.isEmpty()) return
+        context.syncDataStore.edit { prefs ->
+            val current = decodeCredentialKeys(prefs[Keys.DELETED_CREDENTIAL_KEYS])
+            if (key !in current) return@edit
+            val remaining = current - key
+            if (remaining.isEmpty()) prefs.remove(Keys.DELETED_CREDENTIAL_KEYS)
+            else prefs[Keys.DELETED_CREDENTIAL_KEYS] = encodeCredentialKeys(remaining)
+        }
+    }
+
     suspend fun sync(
         token: String,
         deviceName: String,
@@ -296,9 +325,24 @@ class SyncEngine(
 
                 context.syncDataStore.edit { prefs ->
                     prefs[Keys.CURSOR] = pulled.cursor
-                    // Tombstones were accepted by the server on this push — drop them.
-                    if (options.bookmarks) prefs.remove(Keys.DELETED_BOOKMARK_URLS)
-                    if (options.passwords) prefs.remove(Keys.DELETED_CREDENTIAL_KEYS)
+                    // Acknowledge only the tombstones this run actually sent; deletions
+                    // recorded while the push was in flight must survive for the next sync.
+                    if (options.bookmarks) {
+                        val remaining = decodeSet(prefs[Keys.DELETED_BOOKMARK_URLS]) - pendingDeletedBookmarks
+                        if (remaining.isEmpty()) {
+                            prefs.remove(Keys.DELETED_BOOKMARK_URLS)
+                        } else {
+                            prefs[Keys.DELETED_BOOKMARK_URLS] = encodeSet(remaining)
+                        }
+                    }
+                    if (options.passwords) {
+                        val remaining = decodeCredentialKeys(prefs[Keys.DELETED_CREDENTIAL_KEYS]) - pendingDeletedCredentials
+                        if (remaining.isEmpty()) {
+                            prefs.remove(Keys.DELETED_CREDENTIAL_KEYS)
+                        } else {
+                            prefs[Keys.DELETED_CREDENTIAL_KEYS] = encodeCredentialKeys(remaining)
+                        }
+                    }
                 }
                 Summary(
                     pushed = pushed,

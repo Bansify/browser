@@ -18,6 +18,7 @@ import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
 import com.bansify.browser.sync.SyncEngine
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -228,6 +229,7 @@ fun BrowserViewModel.confirmSavePendingPassword(
                     iv = encrypted.ivBase64
                 )
             )
+            syncEngine.clearPendingCredentialDeletion(pending.origin, finalUsername)
             showSnackbar(getString(R.string.snackbar_password_saved))
         }
     }
@@ -269,6 +271,7 @@ fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: St
                         iv = encrypted.ivBase64
                     )
                 )
+                syncEngine.clearPendingCredentialDeletion(cleanOrigin, username.trim())
             }
             showSnackbar(getString(R.string.snackbar_password_saved))
         } else {
@@ -289,7 +292,7 @@ fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: St
 
 fun BrowserViewModel.deleteCredential(id: Long) {
     viewModelScope.launch {
-        val existing = repository.credentials.value.firstOrNull { it.id == id }
+        val existing = repository.credentials.first().firstOrNull { it.id == id }
         repository.deleteCredential(id)
         if (existing != null) {
             syncEngine.recordCredentialDeleted(existing.origin, existing.username)
@@ -300,7 +303,7 @@ fun BrowserViewModel.deleteCredential(id: Long) {
 
 fun BrowserViewModel.deleteAllCredentials() {
     viewModelScope.launch {
-        val all = repository.credentials.value
+        val all = repository.credentials.first()
         repository.deleteAllCredentials()
         all.forEach { c -> syncEngine.recordCredentialDeleted(c.origin, c.username) }
         showSnackbar(getString(R.string.snackbar_all_passwords_deleted))

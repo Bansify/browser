@@ -119,6 +119,12 @@ Sign-in is real OAuth 2.0 + PKCE (S256) against `accounts.bansify.com`:
   last-write-wins on the server clock. History is never read by the engine.
 - `data/BansifyAccount.kt` — account state model and per-category sync toggles.
 
+**Cross-device credential limitation:** each device stores website passwords with its own
+Android Keystore AES-GCM key (`PasswordCrypto`). Sync ships the ciphertext unchanged, so
+the receiving device cannot decrypt passwords synced from another device until a shared
+key (or server-side re-encryption) is implemented. Do not describe credential sync as
+usable across devices until then.
+
 The consent page opens in a tab; the redirect returns to
 `com.bansify.browser:/oauth/callback` (single slash, no authority) which
 `MainActivity` forwards to `completeSignIn`. See
