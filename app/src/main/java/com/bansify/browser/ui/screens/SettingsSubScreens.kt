@@ -53,6 +53,7 @@ import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.screens.settings.SoundVibrationSettingsSection
+import com.bansify.browser.ui.screens.settings.TvSettingsSection
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.resolveDeviceFormFactor
 import com.bansify.browser.updater.UpdateState
@@ -214,6 +215,16 @@ fun SettingsSubScreenContent(
                     SettingsSubScreen.DEVICE_DISPLAY -> {
                         item(key = "device_display_content") {
                             DeviceDisplaySettingsSection(
+                                settings = settings,
+                                onUpdateSettings = onUpdateSettings,
+                                onOpenTvSettings = { onNavigateSubScreen(SettingsSubScreen.TV_SETTINGS) }
+                            )
+                        }
+                    }
+
+                    SettingsSubScreen.TV_SETTINGS -> {
+                        item(key = "tv_settings_content") {
+                            TvSettingsSection(
                                 settings = settings,
                                 onUpdateSettings = onUpdateSettings
                             )

@@ -167,6 +167,19 @@ data class BrowserSettings(
     val soundPullRefresh: Boolean = true,
     val soundPageLoaded: Boolean = true,
     val soundAccountUpdates: Boolean = true,
+    /** Android TV Mode & Virtual Pointer settings persisted in DataStore. */
+    val tvPointerEnabled: Boolean = true,
+    val tvAutoPausePointerOnKeyboard: Boolean = true,
+    val tvPointerSpeed: Float = 1.0f,
+    val tvPointerAcceleration: Boolean = true,
+    val tvPointerSize: TvPointerSize = TvPointerSize.MEDIUM,
+    val tvPointerStyle: TvPointerStyle = TvPointerStyle.ARROW,
+    val tvPointerColor: TvPointerColor = TvPointerColor.INDIGO,
+    val tvEdgeScrollSpeed: Float = 1.0f,
+    val tvPointerAutoHideSec: Int = 8,
+    val tvOverscanMarginDp: Int = 0,
+    val tvShowQuickBar: Boolean = true,
+    val tvForceDesktopSite: Boolean = true,
     val onboardingCompleted: Boolean = false
 ) {
     /** Template to use for searches: the custom one when selected and valid, else the engine's. */
@@ -258,6 +271,7 @@ enum class SettingsSubScreen(val title: String) {
     BANSIFY_ACCOUNT("Bansify Account & sync"),
     BANSIFY_SERVICES("Bansify services"),
     DEVICE_DISPLAY("Device & display"),
+    TV_SETTINGS("Android TV & remote"),
     SEARCH_ENGINE("Search engine"),
     ADDRESS_BAR("Address bar"),
     PRIVACY_SECURITY("Privacy and security"),
