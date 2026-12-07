@@ -70,7 +70,8 @@ App side: `data/BansifyOAuth.kt` (endpoints, PKCE) and `data/RealBansifyAccountP
 3. **The consent page ends on a custom scheme**, which a WebView cannot load. The app must
    close the consent tab itself once the callback lands.
 4. **Workers Builds is connected to this repo** and fails, because the repo holds no worker
-   source. Either add a `server/` folder with the worker + `wrangler.toml`, or disconnect
+   source. The worker code lives in `Bansify/browserweb` under `worker/`; either connect
+   Workers Builds to that folder, or disconnect
    Workers Builds for the `browser` worker and deploy manually. Until then the failing
    check is cosmetic, but a push cannot be trusted to redeploy the worker.
 
