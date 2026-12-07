@@ -100,6 +100,8 @@ fun ChromeToolbar(
     adBlockedCount: Long = 0L,
     onShieldClick: () -> Unit = {},
     inScrollableHome: Boolean = false,
+    activeProfile: com.bansify.browser.data.BrowserProfile? = null,
+    onProfileLongClick: () -> Unit = {},
     overflowMenuContent: @Composable () -> Unit
 ) {
     var tabQuickMenuExpanded by remember { mutableStateOf(false) }
@@ -107,7 +109,8 @@ fun ChromeToolbar(
 
     val toolbarBg = when {
         inScrollableHome -> Color.Transparent
-        activeTab.isIncognito -> com.bansify.browser.ui.theme.IncognitoBackground
+        activeTab.isIncognito -> com.bansify.browser.ui.theme.IncognitoSurface
+        isBottomPlacement -> if (isDark) BansifyTokens.DarkSurfaceContainerLow else BansifyTokens.LightSurfaceContainerLow
         else -> expressiveCanvasColor()
     }
 
@@ -136,12 +139,28 @@ fun ChromeToolbar(
         }
     }
 
+    val showExpressiveWebBackdrop = !activeTab.isNewTab && !inScrollableHome && !findInPage.isActive
+
     Surface(
         color = toolbarBg,
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = insetModifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (showExpressiveWebBackdrop) {
+                        Modifier.drawBehind {
+                            drawWebToolbarExpressiveBackdrop(
+                                isDark = isDark,
+                                isIncognito = activeTab.isIncognito
+                            )
+                        }
+                    } else Modifier
+                )
+                .then(insetModifier)
+        ) {
             if (isBottomPlacement && !activeTab.isNewTab) {
                 ProgressOrDivider(activeTab)
             }
@@ -206,11 +225,12 @@ fun ChromeToolbar(
                         )
                     }
 
-                    // Account Avatar in matching flower badge
+                    // Profile & Account Avatar in matching flower badge
                     if (!activeTab.isIncognito) {
                         HomeFlowerToolbarButton(
                             pastel = BansifyPastelPalette.Blue,
                             onClick = onAccountClick,
+                            onLongClick = onProfileLongClick,
                             testTag = "ntp_account_avatar"
                         ) { tint ->
                             if (accountState.isSignedIn) {
@@ -219,6 +239,15 @@ fun ChromeToolbar(
                                     avatarUpdatedAt = accountState.avatarUpdatedAt,
                                     initial = accountState.initialLetter,
                                     background = Color(accountState.avatarColorHex),
+                                    size = 26.dp,
+                                    fontSize = 12.5.sp
+                                )
+                            } else if (activeProfile != null && !activeProfile.isDefault) {
+                                BansifyAvatar(
+                                    avatarUrl = "",
+                                    avatarUpdatedAt = "",
+                                    initial = activeProfile.initial,
+                                    background = Color(activeProfile.avatarColorHex),
                                     size = 26.dp,
                                     fontSize = 12.5.sp
                                 )
@@ -276,11 +305,11 @@ fun ChromeToolbar(
                     }
                 }
             } else {
-                // Webpage Native Header: Same compact 56.dp height with Bansify expressive flower controls
+                // Webpage Native Header: Compact height (48.dp at bottom, 56.dp at top) with zero excess top padding
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .height(if (isBottomPlacement) 48.dp else 56.dp)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)

@@ -362,6 +362,18 @@ fun DrawScope.drawAmbientSettingsCanvas(
     )
 }
 
+private val flowerPathCache = object : LinkedHashMap<String, Path>(96, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Path>?): Boolean = size > 96
+}
+
+private val blobPathCache = object : LinkedHashMap<String, Path>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Path>?): Boolean = size > 64
+}
+
+private val fluidWaveCache = object : LinkedHashMap<String, Path>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Path>?): Boolean = size > 64
+}
+
 fun buildPolarFlowerPath(
     cx: Float,
     cy: Float,
@@ -370,8 +382,12 @@ fun buildPolarFlowerPath(
     petals: Int,
     phaseRad: Float
 ): Path {
+    val key = "${cx.toInt()}_${cy.toInt()}_${baseRadius.toInt()}_${amplitude.toInt()}_${petals}_${(phaseRad * 100).toInt()}"
+    synchronized(flowerPathCache) {
+        flowerPathCache[key]?.let { return it }
+    }
     val path = Path()
-    val steps = 144
+    val steps = 64
     for (i in 0 until steps) {
         val theta = (i.toDouble() / steps) * 2.0 * PI
         val r = baseRadius + amplitude * cos(petals * theta + phaseRad).toFloat()
@@ -384,6 +400,9 @@ fun buildPolarFlowerPath(
         }
     }
     path.close()
+    synchronized(flowerPathCache) {
+        flowerPathCache[key] = path
+    }
     return path
 }
 
@@ -395,8 +414,12 @@ fun buildOrganicFluidBlobPath(
     wobble2: Float,
     phaseRad: Float
 ): Path {
+    val key = "${cx.toInt()}_${cy.toInt()}_${baseRadius.toInt()}_${wobble1.toInt()}_${wobble2.toInt()}_${(phaseRad * 100).toInt()}"
+    synchronized(blobPathCache) {
+        blobPathCache[key]?.let { return it }
+    }
     val path = Path()
-    val steps = 120
+    val steps = 56
     for (i in 0 until steps) {
         val theta = (i.toDouble() / steps) * 2.0 * PI
         val r = baseRadius +
@@ -411,6 +434,9 @@ fun buildOrganicFluidBlobPath(
         }
     }
     path.close()
+    synchronized(blobPathCache) {
+        blobPathCache[key] = path
+    }
     return path
 }
 
@@ -425,13 +451,17 @@ private fun buildSoftEdgeFluidWave(
     depthRatio: Float,
     fromLeft: Boolean
 ): Path {
+    val key = "${width.toInt()}_${startY.toInt()}_${endY.toInt()}_${(depthRatio * 100).toInt()}_$fromLeft"
+    synchronized(fluidWaveCache) {
+        fluidWaveCache[key]?.let { return it }
+    }
     val span = (endY - startY).coerceAtLeast(1f)
     val midY = startY + span * 0.52f
     val edgeX = if (fromLeft) 0f else width
     val reachPrimary = if (fromLeft) width * depthRatio else width * (1f - depthRatio)
     val reachSecondary = if (fromLeft) width * (depthRatio * 0.62f) else width * (1f - depthRatio * 0.62f)
 
-    return Path().apply {
+    val path = Path().apply {
         moveTo(edgeX, startY)
         cubicTo(
             reachSecondary, startY + span * 0.14f,
@@ -445,5 +475,10 @@ private fun buildSoftEdgeFluidWave(
         )
         close()
     }
+    synchronized(fluidWaveCache) {
+        fluidWaveCache[key] = path
+    }
+    return path
 }
+
 

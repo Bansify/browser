@@ -117,25 +117,29 @@ internal fun LazyListScope.settingsAppearanceItems(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 2. Accent palette 2x2 Bento Grid matching HTML (Indigo, Lavender, Mint, Rose)
-        ExpressiveSettingsSectionTitle("Accent palette")
+        // 2. Browser themes & palettes 2-column Bento Grid (Bansify, Chrome, Firefox, Indian, Ocean, Lavender, Mint, Rose)
+        ExpressiveSettingsSectionTitle("Browser themes & palettes")
         val accentOptions = listOf(
-            AccentPalette.INDIGO to BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
-            AccentPalette.LAVENDER to BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
-            AccentPalette.MINT to BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
-            AccentPalette.ROSE to BansifyPastelPair(tokens.CardRose, tokens.OnCardRose)
+            Triple(AccentPalette.INDIGO, BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue), listOf(Color(0xFF4B46C8), Color(0xFFC2C0FF), Color(0xFFE8D5FC))),
+            Triple(AccentPalette.CHROME, BansifyPastelPair(Color(0xFFD2E3FC), Color(0xFF0842A0)), listOf(Color(0xFF1A73E8), Color(0xFFEA4335), Color(0xFF34A853))),
+            Triple(AccentPalette.FIREFOX, BansifyPastelPair(Color(0xFFFFDEC7), Color(0xFF571E00)), listOf(Color(0xFFFF9400), Color(0xFFE66000), Color(0xFF7542E5))),
+            Triple(AccentPalette.INDIAN, BansifyPastelPair(Color(0xFFFFE0B2), Color(0xFF5C1D00)), listOf(Color(0xFFFF9933), Color(0xFF000080), Color(0xFF138808))),
+            Triple(AccentPalette.OCEAN, BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan), listOf(Color(0xFF00687B), Color(0xFF55D6F4), Color(0xFFC2EFF8))),
+            Triple(AccentPalette.LAVENDER, BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple), listOf(Color(0xFF6B3FA0), Color(0xFFD9B8FF), Color(0xFFE8D5FC))),
+            Triple(AccentPalette.MINT, BansifyPastelPair(tokens.CardMint, tokens.OnCardMint), listOf(Color(0xFF1A7F42), Color(0xFF8CE5B1), Color(0xFFCDEFD8))),
+            Triple(AccentPalette.ROSE, BansifyPastelPair(tokens.CardRose, tokens.OnCardRose), listOf(Color(0xFF9C2760), Color(0xFFFFB1D0), Color(0xFFF6D4E3)))
         )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (rowIdx in 0..1) {
+            for (rowIdx in 0 until (accentOptions.size / 2)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     for (colIdx in 0..1) {
                         val idx = rowIdx * 2 + colIdx
-                        val (paletteOption, pastelPair) = accentOptions[idx]
+                        val (paletteOption, pastelPair, swatchDots) = accentOptions[idx]
                         val isChosen = settings.accentPalette == paletteOption
-                        val cardShape = RoundedCornerShape(24.dp)
+                        val cardShape = RoundedCornerShape(22.dp)
                         Surface(
                             shape = cardShape,
                             color = pastelPair.container,
@@ -144,11 +148,7 @@ internal fun LazyListScope.settingsAppearanceItems(
                                 .clip(cardShape)
                                 .then(
                                     if (isChosen) {
-                                        Modifier.border(
-                                            width = 2.dp,
-                                            color = primaryColor,
-                                            shape = cardShape
-                                        )
+                                        Modifier.border(2.dp, primaryColor, cardShape)
                                     } else {
                                         Modifier
                                     }
@@ -158,7 +158,7 @@ internal fun LazyListScope.settingsAppearanceItems(
                                 }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -166,9 +166,7 @@ internal fun LazyListScope.settingsAppearanceItems(
                                     modifier = Modifier
                                         .size(24.dp)
                                         .clip(CircleShape)
-                                        .background(
-                                            if (isChosen) primaryColor else pastelPair.onContainer
-                                        ),
+                                        .background(if (isChosen) primaryColor else swatchDots.first()),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (isChosen) {
@@ -176,21 +174,39 @@ internal fun LazyListScope.settingsAppearanceItems(
                                             imageVector = Icons.Outlined.Check,
                                             contentDescription = null,
                                             tint = onPrimaryColor,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(15.dp)
                                         )
                                     }
                                 }
-                                Column {
-                                    Text(
-                                        text = paletteOption.displayName,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = pastelPair.onContainer
-                                    )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = paletteOption.displayName,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = pastelPair.onContainer,
+                                            maxLines = 1
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            swatchDots.forEach { dot ->
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(7.dp)
+                                                        .clip(CircleShape)
+                                                        .background(dot)
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = paletteOption.subtitle,
-                                        fontSize = 13.sp,
-                                        color = pastelPair.onContainer
+                                        fontSize = 11.5.sp,
+                                        color = pastelPair.onContainer.copy(alpha = 0.85f),
+                                        maxLines = 1
                                     )
                                 }
                             }

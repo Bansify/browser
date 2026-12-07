@@ -13,6 +13,8 @@ import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserDatabase
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserPreferences
+import com.bansify.browser.data.BrowserProfile
+import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.BrowserRepository
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
@@ -109,9 +111,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = BrowserSettings(
-            onboardingCompleted = preferences.isOnboardingCompletedFast() ?: false
-        )
+        initialValue = preferences.readFastBootSettings()
     )
 
     val bookmarks: StateFlow<List<BookmarkEntity>> = repository.bookmarks.stateIn(
@@ -188,6 +188,20 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     internal val _showQrScannerSheet = MutableStateFlow(false)
     val showQrScannerSheet: StateFlow<Boolean> = _showQrScannerSheet.asStateFlow()
+
+    internal val profileStore = BrowserProfileStore(application)
+    val profiles: StateFlow<List<BrowserProfile>> = profileStore.profiles
+    val activeProfile: StateFlow<BrowserProfile> = profileStore.activeProfile
+
+    internal val _showProfileSwitcherSheet = MutableStateFlow(false)
+    val showProfileSwitcherSheet: StateFlow<Boolean> = _showProfileSwitcherSheet.asStateFlow()
+
+    internal val _isStandaloneWebAppMode = MutableStateFlow(false)
+    val isStandaloneWebAppMode: StateFlow<Boolean> = _isStandaloneWebAppMode.asStateFlow()
+
+    fun setStandaloneWebAppMode(enabled: Boolean) {
+        _isStandaloneWebAppMode.value = enabled
+    }
 
     internal val _translationStates = MutableStateFlow<Map<String, PageTranslationState>>(emptyMap())
 
@@ -350,6 +364,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     internal fun persistNormalTabs() {
         val current = _tabs.value
+        profileStore.saveTabsForProfile(activeProfile.value.id, current)
         viewModelScope.launch {
             repository.persistOpenTabs(current)
         }

@@ -110,6 +110,8 @@ internal fun Wordmark(isIncognito: Boolean) {
 @Composable
 internal fun SearchPill(
     isIncognito: Boolean,
+    currentSearchEngine: com.bansify.browser.data.SearchEngine = com.bansify.browser.data.SearchEngine.GOOGLE,
+    onSelectSearchEngine: (com.bansify.browser.data.SearchEngine) -> Unit = {},
     onSearchClick: () -> Unit,
     onVoiceSearchClick: () -> Unit,
 ) {
@@ -120,21 +122,7 @@ internal fun SearchPill(
     } else {
         BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
     }
-    val searchBadgeBg = if (isDark) {
-        BansifyTokens.DarkContainerHighest
-    } else {
-        BansifyTokens.CardPurple
-    }
-    val searchBadgeTint = if (isDark) {
-        BansifyTokens.CardPurple
-    } else {
-        BansifyTokens.OnCardPurple
-    }
-    val micBadgeBg = if (isDark) {
-        BansifyTokens.DarkContainerHigh
-    } else {
-        BansifyTokens.LightContainerHigh
-    }
+    val micBadgeBg = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh
 
     Row(
         modifier = Modifier
@@ -152,25 +140,19 @@ internal fun SearchPill(
             .padding(start = 10.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(searchBadgeBg),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Search,
-                contentDescription = null,
-                tint = searchBadgeTint,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        com.bansify.browser.ui.components.QuickSearchEngineBadgePicker(
+            currentEngine = currentSearchEngine,
+            onSelectEngine = onSelectSearchEngine,
+            isIncognito = isIncognito,
+            testTag = "ntp_search_engine_picker"
+        )
         Spacer(Modifier.width(12.dp))
         Text(
-            text = stringResource(
-                if (isIncognito) R.string.home_search_incognito else R.string.search_or_type_url
-            ),
+            text = if (isIncognito) {
+                stringResource(R.string.home_search_incognito)
+            } else {
+                "Search ${currentSearchEngine.displayName} or type URL"
+            },
             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),

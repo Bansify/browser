@@ -113,6 +113,9 @@ fun ChromeOverflowMenu(
     zoomPercent: Int = 100,
     onZoomChange: (Int) -> Unit = {},
     onToggleDesktopSite: () -> Unit,
+    activeProfileName: String = "Personal",
+    onSwitchProfile: () -> Unit = {},
+    onDeveloperTools: () -> Unit = {},
     onSettings: () -> Unit,
     onHelpAndFeedback: () -> Unit
 ) {
@@ -168,7 +171,7 @@ fun ChromeOverflowMenu(
                 .padding(
                     top = if (isBottomPlacement) 24.dp else 6.dp,
                     end = 8.dp,
-                    bottom = if (isBottomPlacement) 6.dp else 24.dp
+                    bottom = if (isBottomPlacement) 54.dp else 24.dp
                 ),
             contentAlignment = if (isBottomPlacement) Alignment.BottomEnd else Alignment.TopEnd
         ) {
@@ -436,6 +439,9 @@ fun ChromeOverflowMenu(
                         onAddToHomeScreen = onAddToHomeScreen,
                         onZoomChange = onZoomChange,
                         onToggleDesktopSite = onToggleDesktopSite,
+                        activeProfileName = activeProfileName,
+                        onSwitchProfile = onSwitchProfile,
+                        onDeveloperTools = onDeveloperTools,
                         onSettings = onSettings,
                         onHelpAndFeedback = onHelpAndFeedback
                     )

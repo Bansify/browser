@@ -246,15 +246,25 @@ fun PasswordFillSuggestionBar(
     }
 }
 
+enum class HomeScreenPinMode {
+    INSTALL_WEB_APP,
+    CREATE_SHORTCUT
+}
+
 @Composable
 fun AddToHomeScreenDialog(
     manifestInfo: WebAppManifestInfo,
     onDismiss: () -> Unit,
-    onConfirmAdd: (label: String, startUrl: String) -> Unit
+    onConfirmAdd: (label: String, startUrl: String, mode: HomeScreenPinMode) -> Unit
 ) {
     var shortcutLabel by remember(manifestInfo) {
         mutableStateOf(
             manifestInfo.shortName.ifBlank { manifestInfo.name }.take(30)
+        )
+    }
+    var selectedMode by remember(manifestInfo) {
+        mutableStateOf(
+            if (manifestInfo.hasManifest) HomeScreenPinMode.INSTALL_WEB_APP else HomeScreenPinMode.CREATE_SHORTCUT
         )
     }
 
@@ -315,17 +325,59 @@ fun AddToHomeScreenDialog(
                         .fillMaxWidth()
                         .testTag("add_to_home_name_input")
                 )
+
+                Text(
+                    text = "Choose how to add",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                // Option 1: Install Web App (Standalone PWA mode)
+                HomeScreenOptionCard(
+                    title = "Install App",
+                    subtitle = "Standalone fullscreen web app without browser bar",
+                    selected = selectedMode == HomeScreenPinMode.INSTALL_WEB_APP,
+                    badgeText = "APP",
+                    pastel = BansifyPastelPalette.Purple,
+                    testTag = "add_to_home_option_install_app",
+                    onClick = { selectedMode = HomeScreenPinMode.INSTALL_WEB_APP }
+                )
+
+                // Option 2: Create Shortcut (Standard browser tab link)
+                HomeScreenOptionCard(
+                    title = "Create Shortcut",
+                    subtitle = "Quick link on Home screen & Quick Access",
+                    selected = selectedMode == HomeScreenPinMode.CREATE_SHORTCUT,
+                    badgeText = "LINK",
+                    pastel = BansifyPastelPalette.Mint,
+                    testTag = "add_to_home_option_shortcut",
+                    onClick = { selectedMode = HomeScreenPinMode.CREATE_SHORTCUT }
+                )
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    val cleanLabel = shortcutLabel.trim().ifBlank { manifestInfo.name }
-                    onConfirmAdd(cleanLabel, manifestInfo.startUrl)
-                },
-                modifier = Modifier.testTag("add_to_home_confirm_button")
-            ) {
-                Text(stringResource(R.string.add_to_home_screen))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = {
+                        val cleanLabel = shortcutLabel.trim().ifBlank { manifestInfo.name }
+                        onConfirmAdd(cleanLabel, manifestInfo.startUrl, HomeScreenPinMode.CREATE_SHORTCUT)
+                    },
+                    modifier = Modifier.testTag("add_to_home_shortcut_button")
+                ) {
+                    Text("Shortcut")
+                }
+                Button(
+                    onClick = {
+                        val cleanLabel = shortcutLabel.trim().ifBlank { manifestInfo.name }
+                        onConfirmAdd(cleanLabel, manifestInfo.startUrl, selectedMode)
+                    },
+                    modifier = Modifier.testTag("add_to_home_confirm_button")
+                ) {
+                    Text(
+                        if (selectedMode == HomeScreenPinMode.INSTALL_WEB_APP) "Install App" else "Add Shortcut"
+                    )
+                }
             }
         },
         dismissButton = {
@@ -335,3 +387,63 @@ fun AddToHomeScreenDialog(
         }
     )
 }
+
+@Composable
+private fun HomeScreenOptionCard(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    badgeText: String,
+    pastel: BansifyPastelPair,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val bgColor = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    Surface(
+        shape = shape,
+        color = bgColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .clickable { onClick() }
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = pastel.container
+            ) {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = pastel.onContainer,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+

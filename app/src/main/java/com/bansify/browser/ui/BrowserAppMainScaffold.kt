@@ -17,6 +17,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +78,8 @@ internal fun BrowserAppMainScaffold(
     val context = LocalContext.current
     var dismissedFillTabId by remember { mutableStateOf<String?>(null) }
 
+    val activeProfile by viewModel.activeProfile.collectAsState()
+
     val toolbarComposable: @Composable (Boolean) -> Unit = { inScrollableHome ->
         ChromeToolbar(
             activeTab = activeTab,
@@ -91,8 +94,12 @@ internal fun BrowserAppMainScaffold(
             onOverflowMenuChange = onOverflowMenuChange,
             onHomeClick = { viewModel.navigateHome() },
             onAccountClick = {
+                viewModel.setProfileSwitcherVisible(true)
+            },
+            onProfileLongClick = {
                 viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BANSIFY_ACCOUNT))
             },
+            activeProfile = activeProfile,
             onOmniboxClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },
             onVoiceSearchClick = onLaunchVoiceSearch,
             onQrScannerClick = { viewModel.setQrScannerVisible(true) },
@@ -157,10 +164,13 @@ internal fun BrowserAppMainScaffold(
         )
     }
 
-    val scaffoldBg = if (activeTab.isIncognito) {
-        com.bansify.browser.ui.theme.IncognitoBackground
-    } else {
-        com.bansify.browser.ui.components.expressiveCanvasColor()
+    val isStandaloneApp by viewModel.isStandaloneWebAppMode.collectAsState()
+    val hideChromeForWebApp = isStandaloneApp && !activeTab.isNewTab
+
+    val scaffoldBg = when {
+        activeTab.isIncognito -> com.bansify.browser.ui.theme.IncognitoBackground
+        !activeTab.isNewTab && (isBottomAddressBar || hideChromeForWebApp) -> MaterialTheme.colorScheme.surface
+        else -> com.bansify.browser.ui.components.expressiveCanvasColor()
     }
 
     Scaffold(
@@ -184,17 +194,19 @@ internal fun BrowserAppMainScaffold(
             }
         },
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (isTabletLayout) {
-                    tabletStripComposable()
-                }
-                if (!isBottomAddressBar && !activeTab.isNewTab) {
-                    toolbarComposable(false)
+            if (!hideChromeForWebApp && (isTabletLayout || (!isBottomAddressBar && !activeTab.isNewTab))) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (isTabletLayout) {
+                        tabletStripComposable()
+                    }
+                    if (!isBottomAddressBar && !activeTab.isNewTab) {
+                        toolbarComposable(false)
+                    }
                 }
             }
         },
         bottomBar = {
-            if (isBottomAddressBar) toolbarComposable(false)
+            if (!hideChromeForWebApp && isBottomAddressBar) toolbarComposable(false)
         }
     ) { innerPadding ->
         Column(
@@ -202,7 +214,7 @@ internal fun BrowserAppMainScaffold(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .then(
-                    if (isBottomAddressBar) {
+                    if (isBottomAddressBar || hideChromeForWebApp) {
                         if (!isTabletLayout && !activeTab.isNewTab) Modifier.statusBarsPadding() else Modifier
                     } else {
                         Modifier.navigationBarsPadding()
@@ -266,7 +278,10 @@ internal fun BrowserAppMainScaffold(
                         onOpenDownloads = { viewModel.openOverlay(BrowserOverlay.Downloads) },
                         onOpenReadingList = { viewModel.openOverlay(BrowserOverlay.ReadingList) },
                         onOpenReadingListItem = { item -> viewModel.openReadingListItemOffline(item) },
-                        onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) }
+                        onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) },
+                        onSelectSearchEngine = { engine ->
+                            viewModel.updateSettings { it.copy(searchEngine = engine) }
+                        }
                     )
                 } else {
                     PullRefreshWebViewHost(

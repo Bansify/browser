@@ -438,59 +438,19 @@ private fun handleTvRemoteKeyEvent(
     // Virtual Pointer D-Pad directional movement & OK/Enter click injection
     when (keyCode) {
         KeyEvent.KEYCODE_DPAD_UP -> {
-            if (isDown) {
-                if (!controller.holdUp) {
-                    if (!controller.hasActiveDirection()) controller.holdStartMs = SystemClock.uptimeMillis()
-                    controller.holdUp = true
-                    controller.wakeCursor()
-                    controller.nudge(0f, -nudgeStepPx)
-                }
-            } else if (isUp) {
-                controller.holdUp = false
-                if (!controller.hasActiveDirection()) controller.holdStartMs = 0L
-            }
+            controller.handleDirectionKey(isDown, isUp, 0f, -nudgeStepPx) { controller.holdUp = it }
             return true
         }
         KeyEvent.KEYCODE_DPAD_DOWN -> {
-            if (isDown) {
-                if (!controller.holdDown) {
-                    if (!controller.hasActiveDirection()) controller.holdStartMs = SystemClock.uptimeMillis()
-                    controller.holdDown = true
-                    controller.wakeCursor()
-                    controller.nudge(0f, nudgeStepPx)
-                }
-            } else if (isUp) {
-                controller.holdDown = false
-                if (!controller.hasActiveDirection()) controller.holdStartMs = 0L
-            }
+            controller.handleDirectionKey(isDown, isUp, 0f, nudgeStepPx) { controller.holdDown = it }
             return true
         }
         KeyEvent.KEYCODE_DPAD_LEFT -> {
-            if (isDown) {
-                if (!controller.holdLeft) {
-                    if (!controller.hasActiveDirection()) controller.holdStartMs = SystemClock.uptimeMillis()
-                    controller.holdLeft = true
-                    controller.wakeCursor()
-                    controller.nudge(-nudgeStepPx, 0f)
-                }
-            } else if (isUp) {
-                controller.holdLeft = false
-                if (!controller.hasActiveDirection()) controller.holdStartMs = 0L
-            }
+            controller.handleDirectionKey(isDown, isUp, -nudgeStepPx, 0f) { controller.holdLeft = it }
             return true
         }
         KeyEvent.KEYCODE_DPAD_RIGHT -> {
-            if (isDown) {
-                if (!controller.holdRight) {
-                    if (!controller.hasActiveDirection()) controller.holdStartMs = SystemClock.uptimeMillis()
-                    controller.holdRight = true
-                    controller.wakeCursor()
-                    controller.nudge(nudgeStepPx, 0f)
-                }
-            } else if (isUp) {
-                controller.holdRight = false
-                if (!controller.hasActiveDirection()) controller.holdStartMs = 0L
-            }
+            controller.handleDirectionKey(isDown, isUp, nudgeStepPx, 0f) { controller.holdRight = it }
             return true
         }
         KeyEvent.KEYCODE_DPAD_CENTER,
@@ -508,3 +468,22 @@ private fun handleTvRemoteKeyEvent(
 
     return false
 }
+
+private inline fun TvPointerController.handleDirectionKey(
+    isDown: Boolean,
+    isUp: Boolean,
+    dx: Float,
+    dy: Float,
+    setHeld: (Boolean) -> Unit
+) {
+    if (isDown) {
+        if (!hasActiveDirection()) holdStartMs = SystemClock.uptimeMillis()
+        setHeld(true)
+        wakeCursor()
+        nudge(dx, dy)
+    } else if (isUp) {
+        setHeld(false)
+        if (!hasActiveDirection()) holdStartMs = 0L
+    }
+}
+

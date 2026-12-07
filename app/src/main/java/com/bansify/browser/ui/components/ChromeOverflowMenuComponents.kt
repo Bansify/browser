@@ -21,9 +21,11 @@ import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ChromeReaderMode
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Settings
@@ -73,10 +75,12 @@ internal fun ChromeOverflowMenuPageAndAppRows(
     onAddToHomeScreen: () -> Unit,
     onZoomChange: (Int) -> Unit,
     onToggleDesktopSite: () -> Unit,
+    activeProfileName: String = "Personal",
+    onSwitchProfile: () -> Unit = {},
+    onDeveloperTools: () -> Unit = {},
     onSettings: () -> Unit,
     onHelpAndFeedback: () -> Unit
 ) {
-    // Page Actions
     UnifiedMenuRow(
         icon = Icons.Outlined.Share,
         label = stringResource(R.string.share),
@@ -84,10 +88,7 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         expressivePastel = expressivePastel,
         enabled = isWebPage,
         testTag = "menu_share",
-        onClick = {
-            onDismiss()
-            onShare()
-        }
+        onClick = { onDismiss(); onShare() }
     )
     UnifiedMenuRow(
         icon = Icons.Outlined.FindInPage,
@@ -96,10 +97,7 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         expressivePastel = expressivePastel,
         enabled = isWebPage,
         testTag = "menu_find_in_page",
-        onClick = {
-            onDismiss()
-            onFindInPage()
-        }
+        onClick = { onDismiss(); onFindInPage() }
     )
     UnifiedMenuRow(
         icon = Icons.Outlined.Print,
@@ -108,10 +106,7 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         expressivePastel = expressivePastel,
         enabled = isWebPage,
         testTag = "menu_print",
-        onClick = {
-            onDismiss()
-            onPrint()
-        }
+        onClick = { onDismiss(); onPrint() }
     )
     if (showAllowAds) {
         UnifiedMenuRow(
@@ -120,10 +115,7 @@ internal fun ChromeOverflowMenuPageAndAppRows(
             pastel = BansifyPastelPalette.Rose,
             expressivePastel = expressivePastel,
             testTag = "menu_allow_ads",
-            onClick = {
-                onDismiss()
-                onAllowAdsOnThisSite()
-            }
+            onClick = { onDismiss(); onAllowAdsOnThisSite() }
         )
     }
     UnifiedMenuRow(
@@ -133,10 +125,7 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         expressivePastel = expressivePastel,
         enabled = isWebPage,
         testTag = "menu_translate",
-        onClick = {
-            onDismiss()
-            onTranslate()
-        }
+        onClick = { onDismiss(); onTranslate() }
     )
     UnifiedMenuRow(
         icon = Icons.Outlined.ChromeReaderMode,
@@ -145,10 +134,7 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         expressivePastel = expressivePastel,
         enabled = isWebPage,
         testTag = "menu_reading_mode",
-        onClick = {
-            onDismiss()
-            onReadingMode()
-        }
+        onClick = { onDismiss(); onReadingMode() }
     )
     UnifiedMenuRow(
         icon = Icons.Outlined.AddBox,
@@ -157,10 +143,7 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         expressivePastel = expressivePastel,
         enabled = isWebPage,
         testTag = "menu_add_to_reading_list",
-        onClick = {
-            onDismiss()
-            onAddToReadingList()
-        }
+        onClick = { onDismiss(); onAddToReadingList() }
     )
     UnifiedMenuRow(
         icon = Icons.Outlined.AddToHomeScreen,
@@ -169,10 +152,7 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         expressivePastel = expressivePastel,
         enabled = isWebPage,
         testTag = "menu_add_to_home_screen",
-        onClick = {
-            onDismiss()
-            onAddToHomeScreen()
-        }
+        onClick = { onDismiss(); onAddToHomeScreen() }
     )
     UnifiedMenuZoomRow(
         zoomPercent = zoomPercent,
@@ -187,15 +167,29 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         expressivePastel = expressivePastel,
         toggleChecked = isDesktopSite,
         testTag = "menu_desktop_site",
-        onClick = {
-            onDismiss()
-            onToggleDesktopSite()
-        }
+        onClick = { onDismiss(); onToggleDesktopSite() }
     )
 
     MenuHairlineDivider(dividerColor)
 
-    // App Settings & Help
+    UnifiedMenuRow(
+        icon = Icons.Outlined.ManageAccounts,
+        label = "Profile: $activeProfileName",
+        pastel = BansifyPastelPalette.Blue,
+        expressivePastel = expressivePastel,
+        showChevron = true,
+        testTag = "menu_switch_profile",
+        onClick = { onDismiss(); onSwitchProfile() }
+    )
+    UnifiedMenuRow(
+        icon = Icons.Outlined.Code,
+        label = "Developer tools",
+        pastel = BansifyPastelPalette.Peach,
+        expressivePastel = expressivePastel,
+        showChevron = true,
+        testTag = "menu_developer_tools",
+        onClick = { onDismiss(); onDeveloperTools() }
+    )
     UnifiedMenuRow(
         icon = Icons.Outlined.Settings,
         label = stringResource(R.string.settings),
@@ -203,10 +197,7 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         expressivePastel = expressivePastel,
         showChevron = true,
         testTag = "menu_settings",
-        onClick = {
-            onDismiss()
-            onSettings()
-        }
+        onClick = { onDismiss(); onSettings() }
     )
     UnifiedMenuRow(
         icon = Icons.Outlined.HelpOutline,
@@ -215,10 +206,7 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         expressivePastel = expressivePastel,
         showChevron = true,
         testTag = "menu_help_about",
-        onClick = {
-            onDismiss()
-            onHelpAndFeedback()
-        }
+        onClick = { onDismiss(); onHelpAndFeedback() }
     )
 }
 
@@ -302,16 +290,8 @@ internal fun UnifiedMenuRow(
     val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
 
     val badgeBg = when {
-        !enabled -> if (isDark) {
-            BansifyTokens.DarkContainerHighest.copy(alpha = 0.40f)
-        } else {
-            BansifyTokens.LightContainerHighest.copy(alpha = 0.55f)
-        }
-        expressivePastel -> if (isDark) {
-            pastel.container.copy(alpha = 0.18f)
-        } else {
-            pastel.container
-        }
+        !enabled -> if (isDark) BansifyTokens.DarkContainerHighest.copy(alpha = 0.40f) else BansifyTokens.LightContainerHighest.copy(alpha = 0.55f)
+        expressivePastel -> if (isDark) pastel.container.copy(alpha = 0.18f) else pastel.container
         else -> if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.LightContainerHighest
     }
     val badgeFg = when {
@@ -340,40 +320,23 @@ internal fun UnifiedMenuRow(
             contentAlignment = Alignment.Center
         ) {
             if (isIncognitoIcon) {
-                IncognitoIcon(
-                    size = 16.dp,
-                    tint = badgeFg
-                )
+                IncognitoIcon(size = 16.dp, tint = badgeFg)
             } else if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = badgeFg,
-                    modifier = Modifier.size(16.dp)
-                )
+                Icon(imageVector = icon, contentDescription = null, tint = badgeFg, modifier = Modifier.size(16.dp))
             }
         }
-
         Spacer(modifier = Modifier.width(11.dp))
-
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            ),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
             color = if (enabled) onSurface else onSurface.copy(alpha = 0.38f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-
         if (toggleChecked != null) {
             Spacer(modifier = Modifier.width(6.dp))
-            CompactMenuPillSwitch(
-                checked = toggleChecked,
-                onCheckedChange = { onClick() }
-            )
+            CompactMenuPillSwitch(checked = toggleChecked, onCheckedChange = { onClick() })
         } else if (showChevron) {
             Spacer(modifier = Modifier.width(4.dp))
             Icon(
