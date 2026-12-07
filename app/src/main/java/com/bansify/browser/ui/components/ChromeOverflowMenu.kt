@@ -139,10 +139,36 @@ fun ChromeOverflowMenu(
         Color.Black.copy(alpha = 0.07f)
     }
     val scrollState = rememberScrollState()
+    val dragHighlight = OverflowMenuDragCoordinator.highlightedRowIndex
+    val dragTrigger = OverflowMenuDragCoordinator.triggeredRowIndex
 
     LaunchedEffect(expanded) {
         if (expanded) {
             scrollState.scrollTo(0)
+        } else {
+            OverflowMenuDragCoordinator.highlightedRowIndex = null
+            OverflowMenuDragCoordinator.triggeredRowIndex = null
+        }
+    }
+
+    LaunchedEffect(dragTrigger) {
+        val index = dragTrigger ?: return@LaunchedEffect
+        OverflowMenuDragCoordinator.triggeredRowIndex = null
+        OverflowMenuDragCoordinator.highlightedRowIndex = null
+        onDismiss()
+        when (index) {
+            0 -> onNewTab()
+            1 -> onNewIncognitoTab()
+            2 -> onAddTabToNewGroup()
+            3 -> onScanQrCode()
+            4 -> onHistory()
+            5 -> onDeleteBrowsingData()
+            6 -> onDownloads()
+            7 -> onBookmarks()
+            8 -> onReadingList()
+            9 -> onRecentTabs()
+            10 -> onOpenMail()
+            11 -> onSettings()
         }
     }
 
@@ -280,44 +306,36 @@ fun ChromeOverflowMenu(
                         label = stringResource(R.string.new_tab),
                         pastel = BansifyPastelPalette.Blue,
                         expressivePastel = expressivePastel,
+                        highlighted = dragHighlight == 0,
                         testTag = "menu_new_tab",
-                        onClick = {
-                            onDismiss()
-                            onNewTab()
-                        }
+                        onClick = { onDismiss(); onNewTab() }
                     )
                     UnifiedMenuRow(
                         isIncognitoIcon = true,
                         label = stringResource(R.string.new_incognito_tab),
                         pastel = BansifyPastelPalette.Purple,
                         expressivePastel = expressivePastel,
+                        highlighted = dragHighlight == 1,
                         testTag = "menu_new_incognito_tab",
-                        onClick = {
-                            onDismiss()
-                            onNewIncognitoTab()
-                        }
+                        onClick = { onDismiss(); onNewIncognitoTab() }
                     )
                     UnifiedMenuRow(
                         icon = Icons.Outlined.DashboardCustomize,
                         label = stringResource(R.string.menu_add_tab_to_group),
                         pastel = BansifyPastelPalette.Cyan,
                         expressivePastel = expressivePastel,
+                        highlighted = dragHighlight == 2,
                         testTag = "menu_add_tab_group",
-                        onClick = {
-                            onDismiss()
-                            onAddTabToNewGroup()
-                        }
+                        onClick = { onDismiss(); onAddTabToNewGroup() }
                     )
                     UnifiedMenuRow(
                         icon = Icons.Outlined.QrCodeScanner,
                         label = stringResource(R.string.menu_scan_qr_code),
                         pastel = BansifyPastelPalette.Mint,
                         expressivePastel = expressivePastel,
+                        highlighted = dragHighlight == 3,
                         testTag = "menu_scan_qr",
-                        onClick = {
-                            onDismiss()
-                            onScanQrCode()
-                        }
+                        onClick = { onDismiss(); onScanQrCode() }
                     )
 
                     MenuHairlineDivider(dividerColor)
@@ -328,22 +346,18 @@ fun ChromeOverflowMenu(
                         label = stringResource(R.string.history),
                         pastel = BansifyPastelPalette.Mint,
                         expressivePastel = expressivePastel,
+                        highlighted = dragHighlight == 4,
                         testTag = "menu_history",
-                        onClick = {
-                            onDismiss()
-                            onHistory()
-                        }
+                        onClick = { onDismiss(); onHistory() }
                     )
                     UnifiedMenuRow(
                         icon = Icons.Outlined.DeleteOutline,
                         label = stringResource(R.string.delete_browsing_data),
                         pastel = BansifyPastelPalette.Rose,
                         expressivePastel = expressivePastel,
+                        highlighted = dragHighlight == 5,
                         testTag = "menu_delete_browsing_data",
-                        onClick = {
-                            onDismiss()
-                            onDeleteBrowsingData()
-                        }
+                        onClick = { onDismiss(); onDeleteBrowsingData() }
                     )
                     if (isWebPage) {
                         UnifiedMenuRow(
@@ -352,10 +366,7 @@ fun ChromeOverflowMenu(
                             pastel = BansifyPastelPalette.Cyan,
                             expressivePastel = expressivePastel,
                             testTag = "menu_site_controls",
-                            onClick = {
-                                onDismiss()
-                                onSiteControls()
-                            }
+                            onClick = { onDismiss(); onSiteControls() }
                         )
                     }
 
@@ -367,44 +378,36 @@ fun ChromeOverflowMenu(
                         label = stringResource(R.string.downloads),
                         pastel = BansifyPastelPalette.Blue,
                         expressivePastel = expressivePastel,
+                        highlighted = dragHighlight == 6,
                         testTag = "menu_downloads",
-                        onClick = {
-                            onDismiss()
-                            onDownloads()
-                        }
+                        onClick = { onDismiss(); onDownloads() }
                     )
                     UnifiedMenuRow(
                         icon = Icons.Default.Star,
                         label = stringResource(R.string.bookmarks),
                         pastel = BansifyPastelPalette.Peach,
                         expressivePastel = expressivePastel,
+                        highlighted = dragHighlight == 7,
                         testTag = "menu_bookmarks",
-                        onClick = {
-                            onDismiss()
-                            onBookmarks()
-                        }
+                        onClick = { onDismiss(); onBookmarks() }
                     )
                     UnifiedMenuRow(
                         icon = Icons.Outlined.ChromeReaderMode,
                         label = stringResource(R.string.reading_list_title),
                         pastel = BansifyPastelPalette.Purple,
                         expressivePastel = expressivePastel,
+                        highlighted = dragHighlight == 8,
                         testTag = "menu_reading_list",
-                        onClick = {
-                            onDismiss()
-                            onReadingList()
-                        }
+                        onClick = { onDismiss(); onReadingList() }
                     )
                     UnifiedMenuRow(
                         icon = Icons.Outlined.Devices,
                         label = stringResource(R.string.recent_tabs),
                         pastel = BansifyPastelPalette.Cyan,
                         expressivePastel = expressivePastel,
+                        highlighted = dragHighlight == 9,
                         testTag = "menu_recent_tabs",
-                        onClick = {
-                            onDismiss()
-                            onRecentTabs()
-                        }
+                        onClick = { onDismiss(); onRecentTabs() }
                     )
                     UnifiedMenuRow(
                         icon = Icons.Outlined.MailOutline,
@@ -412,11 +415,9 @@ fun ChromeOverflowMenu(
                         pastel = BansifyPastelPalette.Blue,
                         expressivePastel = expressivePastel,
                         showChevron = true,
+                        highlighted = dragHighlight == 10,
                         testTag = "menu_bansify_mail",
-                        onClick = {
-                            onDismiss()
-                            onOpenMail()
-                        }
+                        onClick = { onDismiss(); onOpenMail() }
                     )
 
                     MenuHairlineDivider(dividerColor)

@@ -283,6 +283,7 @@ internal fun UnifiedMenuRow(
     enabled: Boolean = true,
     showChevron: Boolean = false,
     toggleChecked: Boolean? = null,
+    highlighted: Boolean = false,
     onClick: () -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
@@ -299,11 +300,17 @@ internal fun UnifiedMenuRow(
         expressivePastel -> if (isDark) pastel.container else pastel.onContainer
         else -> MaterialTheme.colorScheme.primary
     }
+    val rowBg = if (highlighted) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.42f else 0.65f)
+    } else {
+        Color.Transparent
+    }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(43.dp)
+            .background(rowBg)
             .clickable(enabled = enabled) {
                 BansifyFeedback.click()
                 onClick()
@@ -436,21 +443,12 @@ internal fun UnifiedMenuZoomRow(
                     .clip(BansifyTokens.FullShape)
                     .background(badgeBg)
                     .border(0.9.dp, controlBorder, BansifyTokens.FullShape)
-                    .clickable {
-                        BansifyFeedback.selection()
-                        onZoomChange(100)
-                    }
+                    .clickable { BansifyFeedback.selection(); onZoomChange(100) }
                     .padding(horizontal = 8.dp)
                     .testTag("menu_zoom_reset"),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "$zoomPercent%",
-                    color = badgeFg,
-                    fontSize = 11.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                )
+                Text(text = "$zoomPercent%", color = badgeFg, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
             }
             ZoomStepButton(
                 icon = Icons.Outlined.Add,
@@ -483,18 +481,10 @@ private fun ZoomStepButton(
             .clip(CircleShape)
             .background(bg)
             .border(0.9.dp, border, CircleShape)
-            .clickable(enabled = enabled) {
-                BansifyFeedback.dialTick()
-                onClick()
-            }
+            .clickable(enabled = enabled) { BansifyFeedback.dialTick(); onClick() }
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (enabled) fg else fg.copy(alpha = 0.35f),
-            modifier = Modifier.size(14.dp)
-        )
+        Icon(imageVector = icon, contentDescription = contentDescription, tint = if (enabled) fg else fg.copy(alpha = 0.35f), modifier = Modifier.size(14.dp))
     }
 }

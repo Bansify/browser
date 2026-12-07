@@ -111,6 +111,12 @@ internal class PullRefreshWebViewLayout(context: Context) : FrameLayout(context)
     private var currentPullPx: Float = 0f
     private var wasArmedInGesture: Boolean = false
 
+    override fun dispatchApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        // Compose Scaffold already pads for statusBars, navigationBars, and bottom/top toolbars.
+        // Consuming here prevents Chromium WebView from adding duplicate bottom/top safe-area padding.
+        return insets
+    }
+
     private fun activeWebView(): WebView? =
         if (childCount > 0) getChildAt(0) as? WebView else null
 

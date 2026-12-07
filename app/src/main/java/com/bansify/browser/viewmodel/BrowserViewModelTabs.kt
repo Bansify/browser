@@ -283,6 +283,19 @@ fun BrowserViewModel.selectTab(tabId: String) {
     }
 }
 
+fun BrowserViewModel.switchAdjacentTab(direction: Int) {
+    val current = activeTab.value
+    val sameModeTabs = _tabs.value.filter { it.isIncognito == current.isIncognito }
+    if (sameModeTabs.size <= 1) return
+    val currentIndex = sameModeTabs.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+    val nextIndex = (currentIndex + direction + sameModeTabs.size) % sameModeTabs.size
+    val target = sameModeTabs[nextIndex]
+    if (target.id != current.id) {
+        BansifyFeedback.selection()
+        selectTab(target.id)
+    }
+}
+
 fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
     val currentList = _tabs.value
     val target = currentList.firstOrNull { it.id == tabId } ?: return
