@@ -57,27 +57,30 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         context.bansifyAccountDataStore.data
             .catch { emit(emptyPreferences()) }
             .map { prefs ->
-            BansifyAccountState(
-                isSignedIn = prefs[Keys.IS_SIGNED_IN] ?: false,
-                userId = prefs[Keys.USER_ID] ?: "",
-                displayName = prefs[Keys.DISPLAY_NAME] ?: "",
-                email = prefs[Keys.EMAIL] ?: "",
-                avatarColorHex = prefs[Keys.AVATAR_COLOR] ?: 0xFF1A73E8L,
-                avatarUrl = prefs[Keys.AVATAR_URL] ?: "",
-                avatarUpdatedAt = prefs[Keys.AVATAR_UPDATED] ?: "",
-                syncEverything = prefs[Keys.SYNC_EVERYTHING] ?: true,
-                syncBookmarks = prefs[Keys.SYNC_BOOKMARKS] ?: true,
-                syncOpenTabs = prefs[Keys.SYNC_OPEN_TABS] ?: true,
-                syncShortcuts = prefs[Keys.SYNC_SHORTCUTS] ?: true,
-                syncSettings = prefs[Keys.SYNC_SETTINGS] ?: true,
-                syncPasswords = prefs[Keys.SYNC_PASSWORDS] ?: true,
-                autocompleteSearches = prefs[Keys.AUTOCOMPLETE_SEARCHES] ?: true,
-                improveSearchSuggestions = prefs[Keys.IMPROVE_SUGGESTIONS] ?: true,
-                usageReportsEnabled = prefs[Keys.USAGE_REPORTS] ?: false,
-                lastSyncedAt = prefs[Keys.LAST_SYNCED_AT] ?: 0L,
-                isSyncing = false
-            )
-        }
+                runCatching {
+                    BansifyAccountState(
+                        isSignedIn = prefs[Keys.IS_SIGNED_IN] ?: false,
+                        userId = prefs[Keys.USER_ID] ?: "",
+                        displayName = prefs[Keys.DISPLAY_NAME] ?: "",
+                        email = prefs[Keys.EMAIL] ?: "",
+                        avatarColorHex = prefs[Keys.AVATAR_COLOR] ?: 0xFF1A73E8L,
+                        avatarUrl = prefs[Keys.AVATAR_URL] ?: "",
+                        avatarUpdatedAt = prefs[Keys.AVATAR_UPDATED] ?: "",
+                        syncEverything = prefs[Keys.SYNC_EVERYTHING] ?: true,
+                        syncBookmarks = prefs[Keys.SYNC_BOOKMARKS] ?: true,
+                        syncOpenTabs = prefs[Keys.SYNC_OPEN_TABS] ?: true,
+                        syncShortcuts = prefs[Keys.SYNC_SHORTCUTS] ?: true,
+                        syncSettings = prefs[Keys.SYNC_SETTINGS] ?: true,
+                        syncPasswords = prefs[Keys.SYNC_PASSWORDS] ?: true,
+                        autocompleteSearches = prefs[Keys.AUTOCOMPLETE_SEARCHES] ?: true,
+                        improveSearchSuggestions = prefs[Keys.IMPROVE_SUGGESTIONS] ?: true,
+                        usageReportsEnabled = prefs[Keys.USAGE_REPORTS] ?: false,
+                        lastSyncedAt = prefs[Keys.LAST_SYNCED_AT] ?: 0L,
+                        isSyncing = false
+                    )
+                }.getOrDefault(BansifyAccountState())
+            }
+            .catch { emit(BansifyAccountState()) }
 
     /**
      * Profile edits are not a thing in OAuth: the profile lives on Accounts.

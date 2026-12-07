@@ -36,24 +36,31 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val fastSettings = com.bansify.browser.data.BrowserPreferences(applicationContext).readFastBootSettings()
-        val sysNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val useDarkBoot = when (fastSettings.themeMode) {
-            com.bansify.browser.data.ThemeMode.DARK -> true
-            com.bansify.browser.data.ThemeMode.LIGHT -> false
-            com.bansify.browser.data.ThemeMode.SYSTEM -> sysNight
-        }
-        window.setBackgroundDrawable(
-            android.graphics.drawable.ColorDrawable(
-                if (useDarkBoot) 0xFF121118.toInt() else 0xFFF7F5FA.toInt()
+        runCatching {
+            val bootCache = applicationContext.getSharedPreferences("bansify_boot_cache", MODE_PRIVATE)
+            val cachedTheme = runCatching { bootCache.getString("theme_mode", null) }.getOrNull()
+                ?.let { runCatching { com.bansify.browser.data.ThemeMode.valueOf(it) }.getOrNull() }
+                ?: com.bansify.browser.data.ThemeMode.SYSTEM
+            val sysNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val useDarkBoot = when (cachedTheme) {
+                com.bansify.browser.data.ThemeMode.DARK -> true
+                com.bansify.browser.data.ThemeMode.LIGHT -> false
+                com.bansify.browser.data.ThemeMode.SYSTEM -> sysNight
+            }
+            window.setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(
+                    if (useDarkBoot) 0xFF121118.toInt() else 0xFFF7F5FA.toInt()
+                )
             )
-        )
-        BansifyFeedback.init(applicationContext)
+        }
+        runCatching { BansifyFeedback.init(applicationContext) }
         // Hand the saved WebView state to the pool before the first tab is composed, so a
         // rotation or a process restore keeps scroll position, form input and history.
-        WebViewPool.pendingState = savedInstanceState?.getBundle("webview_pool_state")
-        enableEdgeToEdge()
+        runCatching {
+            WebViewPool.pendingState = savedInstanceState?.getBundle("webview_pool_state")
+        }
+        runCatching { enableEdgeToEdge() }
         handleIncomingIntent(intent)
 
         setContent {
@@ -70,14 +77,18 @@ class MainActivity : ComponentActivity() {
         BansifySounds.isAppInForeground = false
         // Keep the last visible page as the tab's preview, so the switcher still has a real
         // card after the process is killed in the background.
-        WebViewPool.active?.captureThumbnail(viewModel.activeTab.value.id)
+        runCatching {
+            WebViewPool.active?.captureThumbnail(viewModel.activeTab.value.id)
+        }
         super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        val poolState = Bundle()
-        WebViewPool.active?.saveStateTo(poolState)
-        outState.putBundle("webview_pool_state", poolState)
+        runCatching {
+            val poolState = Bundle()
+            WebViewPool.active?.saveStateTo(poolState)
+            outState.putBundle("webview_pool_state", poolState)
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -88,22 +99,26 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
-        // The OAuth redirect can arrive on a cold start too (the system may have killed us
-        // while the consent page was open), so it is checked here rather than only in
-        // onNewIntent. Opening it as a tab would silently drop the code.
-        if (BansifyOAuth.isCallback(intent?.data)) {
-            intent?.data?.let { viewModel.handleBansifyAuthCallback(it) }
-            return
-        }
-        if (intent?.action == Intent.ACTION_VIEW) {
-            val url = intent.dataString
-            val isStandaloneApp = intent.getBooleanExtra("com.bansify.browser.EXTRA_STANDALONE_WEBAPP", false)
-            viewModel.setStandaloneWebAppMode(isStandaloneApp)
-            if (!url.isNullOrBlank()) {
-                if (viewModel.settings.value.openExternalLinksInNewTab) {
-                    viewModel.createNewTab(url = url, isIncognito = false)
-                } else {
-                    viewModel.openUrlInActiveTab(url)
+        runCatching {
+            // The OAuth redirect can arrive on a cold start too (the system may have killed us
+            // while the consent page was open), so it is checked here rather than only in
+            // onNewIntent. Opening it as a tab would silently drop the code.
+            if (BansifyOAuth.isCallback(intent?.data)) {
+                intent?.data?.let { viewModel.handleBansifyAuthCallback(it) }
+                return
+            }
+            if (intent?.action == Intent.ACTION_VIEW) {
+                val url = intent.dataString
+                val isStandaloneApp = runCatching {
+                    intent.getBooleanExtra("com.bansify.browser.EXTRA_STANDALONE_WEBAPP", false)
+                }.getOrDefault(false)
+                viewModel.setStandaloneWebAppMode(isStandaloneApp)
+                if (!url.isNullOrBlank()) {
+                    if (viewModel.settings.value.openExternalLinksInNewTab) {
+                        viewModel.createNewTab(url = url, isIncognito = false)
+                    } else {
+                        viewModel.openUrlInActiveTab(url)
+                    }
                 }
             }
         }

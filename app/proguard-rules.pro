@@ -7,19 +7,14 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# --- App entry points -------------------------------------------------------
--keep class com.bansify.browser.MainActivity { *; }
--keep class com.bansify.browser.viewmodel.** { *; }
+# --- App entry points & packages --------------------------------------------
+-keep class com.bansify.browser.** { *; }
 -keep class * extends androidx.lifecycle.ViewModel {
     <init>(...);
 }
 -keep class * extends androidx.lifecycle.AndroidViewModel {
     <init>(...);
 }
--keep class com.bansify.browser.updater.** { *; }
--keep class com.bansify.browser.feedback.** { *; }
--keep class com.bansify.browser.data.** { *; }
--keep class com.bansify.browser.sync.** { *; }
 
 # --- WebView JavaScript bridge ---------------------------------------------
 # Anything annotated @JavascriptInterface is called by name from page JavaScript.
@@ -45,9 +40,14 @@
 -dontwarn androidx.compose.**
 -keepclassmembers class androidx.compose.runtime.** { *; }
 
-# --- DataStore / SQLite -----------------------------------------------------
+# --- DataStore / Protobuf / SQLite ------------------------------------------
+# DataStore Preferences uses bundled protobuf-lite which reflects on generated fields.
 -dontwarn androidx.datastore.**
 -dontwarn androidx.sqlite.**
+-keep class androidx.datastore.** { *; }
+-keepclassmembers class * extends androidx.datastore.preferences.protobuf.GeneratedMessageLite {
+    *;
+}
 
 # --- Coil / OkHttp / Okio ---------------------------------------------------
 -dontwarn coil.**
