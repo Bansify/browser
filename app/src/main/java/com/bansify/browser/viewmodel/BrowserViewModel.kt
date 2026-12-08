@@ -339,11 +339,22 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal var savedChipDismissJob: Job? = null
 
     init {
+        runCatching { com.bansify.browser.browser.BansifyCrashGuardian.install(application) }
         runCatching { BansifyFeedback.init(application) }
         watchDownloads()
-        viewModelScope.launch {
+        viewModelScope.launch(com.bansify.browser.browser.BansifyCrashGuardian.coroutineExceptionHandler("VM_INIT")) {
             runCatching { repository.ensureDefaultShortcuts() }
-            val saved = runCatching { repository.loadSavedTabs() }.getOrDefault(emptyList())
+                .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("SEED_SHORTCUTS", it, application) }
+
+            val safeBootActive = com.bansify.browser.browser.BansifyCrashGuardian.consumeSafeRecoveryBootFlag()
+            if (safeBootActive) {
+                showSnackbar("Safe Recovery Mode: started with a clean tab after previous crash")
+                return@launch
+            }
+
+            val saved = runCatching { repository.loadSavedTabs() }
+                .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("LOAD_SAVED_TABS", it, application) }
+                .getOrDefault(emptyList())
             if (saved.isNotEmpty()) {
                 val restored = saved.map {
                     BrowserTab(
