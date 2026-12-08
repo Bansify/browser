@@ -89,6 +89,9 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
     _overlay.value = BrowserOverlay.None
     _findInPage.value = FindInPageState()
     _readingModeContent.value = null
+    if (_pageError.value?.tabId == tab.id) {
+        _pageError.value = null
+    }
     clearTranslationState(tab.id)
     if (resolved != BrowserTab.NEW_TAB_URL) {
         _loadUrlCommands.tryEmit(tab.id to resolved)
@@ -226,8 +229,6 @@ fun BrowserViewModel.onRendererGone(tabId: String, didCrash: Boolean) {
 }
 
 fun BrowserViewModel.createNewTab(url: String = BrowserTab.NEW_TAB_URL, isIncognito: Boolean = false) {
-    // Cap normal tabs only — a private session must not be blocked by ordinary tabs
-    // (and vice versa). Incognito has its own soft budget via renderer pressure.
     val normalCount = _tabs.value.count { !it.isIncognito }
     if (!isIncognito && normalCount >= MAX_TABS) {
         showSnackbar(
@@ -238,10 +239,11 @@ fun BrowserViewModel.createNewTab(url: String = BrowserTab.NEW_TAB_URL, isIncogn
         return
     }
     val currentSettings = settings.value
-    val resolved = if (url == BrowserTab.NEW_TAB_URL) {
-        BrowserTab.NEW_TAB_URL
-    } else {
-        UrlUtils.resolveInputToUrl(
+    val resolved = when {
+        url == BrowserTab.NEW_TAB_URL -> BrowserTab.NEW_TAB_URL
+        com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(url) ->
+            com.bansify.browser.browser.GeckoEngineController.ABOUT_GECKO_URL
+        else -> UrlUtils.resolveInputToUrl(
             url,
             currentSettings.searchEngine,
             currentSettings.httpsFirstEnabled,
@@ -250,14 +252,16 @@ fun BrowserViewModel.createNewTab(url: String = BrowserTab.NEW_TAB_URL, isIncogn
     }
     val newTab = BrowserTab(
         url = resolved,
-        title = if (resolved == BrowserTab.NEW_TAB_URL) {
-            if (isIncognito) getString(R.string.new_incognito_tab) else getString(R.string.new_tab)
-        } else {
-            UrlUtils.extractDisplayHost(resolved)
+        title = when {
+            resolved == BrowserTab.NEW_TAB_URL ->
+                if (isIncognito) getString(R.string.new_incognito_tab) else getString(R.string.new_tab)
+            com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(resolved) -> "about:gecko"
+            else -> UrlUtils.extractDisplayHost(resolved)
         },
         isIncognito = isIncognito,
         isDesktopSite = currentSettings.defaultDesktopSite,
-        isSecure = resolved.startsWith("https://", ignoreCase = true),
+        isSecure = resolved.startsWith("https://", ignoreCase = true) ||
+            com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(resolved),
         isLoading = resolved != BrowserTab.NEW_TAB_URL,
         progress = if (resolved != BrowserTab.NEW_TAB_URL) 10 else 0
     )
@@ -316,6 +320,30 @@ fun BrowserViewModel.switchAdjacentTab(direction: Int) {
     }
 }
 
+internal fun BrowserViewModel.cleanupClosedTabState(tabId: String, isIncognito: Boolean) {
+    clearTranslationState(tabId)
+    _passwordFieldOrigins.update { it - tabId }
+    if (_pageError.value?.tabId == tabId) {
+        _pageError.value = null
+    }
+    _pendingPermission.value?.let { pending ->
+        if (pending.tabId == tabId) {
+            _pendingPermission.value = null
+            runCatching { pending.onResult(false) }
+        }
+    }
+    _safeBrowsingWarning.value?.let { warning ->
+        if (warning.tabId == tabId) {
+            _safeBrowsingWarning.value = null
+            runCatching { warning.response.backToSafety(false) }
+        }
+    }
+    if (!isIncognito) {
+        viewModelScope.launch(Dispatchers.IO) { thumbnails.delete(tabId) }
+    }
+    _destroyedTabIds.tryEmit(tabId)
+}
+
 fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
     val currentList = _tabs.value
     val target = currentList.firstOrNull { it.id == tabId } ?: return
@@ -327,11 +355,7 @@ fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
         }
     }
 
-    clearTranslationState(tabId)
-    if (!target.isIncognito) {
-        viewModelScope.launch(Dispatchers.IO) { thumbnails.delete(tabId) }
-    }
-    _destroyedTabIds.tryEmit(tabId)
+    cleanupClosedTabState(tabId, target.isIncognito)
 
     if (remaining.isEmpty()) {
         val replacement = BrowserTab(isIncognito = false)
@@ -349,7 +373,19 @@ fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
         showSnackbar(
             message = getString(R.string.snackbar_closed_tab_fmt, target.title.take(28)),
             actionLabel = getString(R.string.undo),
-            onAction = { createNewTab(url = target.url, isIncognito = false) }
+            onAction = {
+                val restoredTab = target.copy(
+                    id = java.util.UUID.randomUUID().toString(),
+                    thumbnail = null,
+                    isLoading = true,
+                    progress = 10,
+                    lastAccessedAt = System.currentTimeMillis()
+                )
+                _tabs.update { it + restoredTab }
+                _activeTabId.value = restoredTab.id
+                _loadUrlCommands.tryEmit(restoredTab.id to restoredTab.url)
+                persistNormalTabs()
+            }
         )
     }
     BansifyFeedback.event(SoundEvent.TAB_CLOSE, isIncognito = target.isIncognito)
@@ -368,8 +404,7 @@ fun BrowserViewModel.closeAllTabs(incognitoOnly: Boolean) {
                 (listOf(ClosedTab(title = tab.title, url = tab.url)) + list).take(25)
             }
         }
-        clearTranslationState(tab.id)
-        _destroyedTabIds.tryEmit(tab.id)
+        cleanupClosedTabState(tab.id, tab.isIncognito)
     }
 
     val remaining = currentList.filter { it.isIncognito != incognitoOnly }
@@ -410,10 +445,14 @@ fun BrowserViewModel.toggleDesktopSiteForActiveTab(): Boolean {
 
 fun BrowserViewModel.onWebPageStarted(tabId: String, url: String) {
     clearTranslationState(tabId)
+    if (_pageError.value?.tabId == tabId) {
+        _pageError.value = null
+    }
     updateTab(tabId) {
         it.copy(
             url = url,
-            isSecure = url.startsWith("https://", ignoreCase = true),
+            isSecure = url.startsWith("https://", ignoreCase = true) ||
+                com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(url),
             isLoading = true,
             progress = 15
         )

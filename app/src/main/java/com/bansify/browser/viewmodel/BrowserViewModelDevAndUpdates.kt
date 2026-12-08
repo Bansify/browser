@@ -100,10 +100,13 @@ fun BrowserViewModel.resetDeveloperSettings(onResetUserAgents: (List<BrowserTab>
         list.map {
             it.copy(
                 userAgentPreset = UserAgentPreset.DEFAULT,
-                customUserAgent = ""
+                customUserAgent = "",
+                engineOverride = null
             )
         }
     }
+    com.bansify.browser.browser.WebViewPool.active?.tabEngineOverrides?.clear()
+    persistNormalTabs()
     onResetUserAgents(_tabs.value)
 
     updateSettings {

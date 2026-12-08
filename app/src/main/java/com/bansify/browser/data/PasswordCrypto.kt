@@ -159,11 +159,9 @@ object PasswordCrypto {
             function notifyCapture(creds) {
                 if (!creds || !creds.password) return;
                 if (!window.BansifyPasswordBridge || !window.BansifyPasswordBridge.onCredentialsSubmitted) return;
-                var sig = (creds.origin || '') + '|' + (creds.username || '') + '|' + creds.password.length;
-                var now = Date.now();
-                if (sig === lastSentSignature && (now - (window.__bansifyLastPwdTs || 0)) < 1500) return;
+                var sig = (creds.origin || '') + '|' + (creds.username || '') + '|' + creds.password;
+                if (sig === lastSentSignature) return;
                 lastSentSignature = sig;
-                window.__bansifyLastPwdTs = now;
                 window.BansifyPasswordBridge.onCredentialsSubmitted(
                     creds.origin || '',
                     creds.username || '',

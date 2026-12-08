@@ -149,6 +149,7 @@ class WebViewPool(
     internal val defaultUserAgents = mutableMapOf<String, String>()
     internal val desktopModeTabs = mutableMapOf<String, Boolean>()
     internal val tabEngineOverrides = java.util.concurrent.ConcurrentHashMap<String, com.bansify.browser.data.BrowserEngine>()
+    internal val activePageHosts = java.util.concurrent.ConcurrentHashMap<String, String>()
     private var lastRemoteDebuggingState: Boolean = false
 
     fun resolveEffectiveEngine(
@@ -179,6 +180,16 @@ class WebViewPool(
         /** Fallback only; the real desktop UA is derived from the device UA (see UserAgentUtils). */
         internal const val DESKTOP_USER_AGENT =
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+
+        internal fun sanitizeDownloadFileName(raw: String): String {
+            val cleaned = raw
+                .substringAfterLast('/')
+                .substringAfterLast('\\')
+                .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_")
+                .trim()
+                .trim('.')
+            return cleaned.ifBlank { "download_${System.currentTimeMillis()}.bin" }
+        }
     }
 
     fun getOrCreateWebView(tab: BrowserTab, settings: BrowserSettings): WebView {
@@ -252,6 +263,9 @@ class WebViewPool(
             else -> "en-US,en;q=0.9"
         }
         headers["Accept-Language"] = langTag
+        runCatching { Uri.parse(url).host }.getOrNull()?.takeIf { it.isNotBlank() }?.let { host ->
+            activePageHosts[tabId] = host.lowercase()
+        }
         webView.loadUrl(url, headers)
     }
 
@@ -423,9 +437,11 @@ class WebViewPool(
     }
 
     fun destroyTab(tabId: String) {
-        val wv = webViews.remove(tabId) ?: return
         defaultUserAgents.remove(tabId)
         desktopModeTabs.remove(tabId)
+        tabEngineOverrides.remove(tabId)
+        activePageHosts.remove(tabId)
+        val wv = webViews.remove(tabId) ?: return
         (wv.parent as? ViewGroup)?.removeView(wv)
         wv.stopLoading()
         wv.loadUrl("about:blank")
