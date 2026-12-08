@@ -146,15 +146,19 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             request: WebResourceRequest?
         ): WebResourceResponse? {
             if (request == null) return null
-            if (!currentSettings.adBlockEnabled) return null
             val url = request.url?.toString() ?: return null
             val host = request.url?.host.orEmpty()
             if (host.isNotBlank() && adsAllowedFor(host)) return null
-            return if (adBlocker.shouldBlock(url, request.isForMainFrame)) {
-                adBlocker.emptyResponse()
-            } else {
-                null
+            val isMain = request.isForMainFrame
+            if (currentSettings.adBlockEnabled && adBlocker.shouldBlock(url, isMain)) {
+                return adBlocker.emptyResponse()
             }
+            if (resolveEffectiveEngine(tab.id, currentSettings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW &&
+                GeckoEngineController.shouldBlockWithGeckoEtp(url, isMain, currentSettings.geckoEtpLevel)
+            ) {
+                return adBlocker.emptyResponse()
+            }
+            return null
         }
 
         override fun onSafeBrowsingHit(
@@ -164,42 +168,46 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             callback: SafeBrowsingResponse?
         ) {
             if (callback == null) return
-            callbacks.onSafeBrowsingHit(
-                tabId = tab.id,
-                url = request?.url?.toString().orEmpty(),
-                threatType = threatType,
-                response = callback
-            )
+            callbacks.onSafeBrowsingHit(tab.id, request?.url?.toString().orEmpty(), threatType, callback)
         }
 
-        override fun shouldOverrideUrlLoading(
-            view: WebView?,
-            request: WebResourceRequest?
-        ): Boolean {
+        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
             val uri = request?.url ?: return false
             val scheme = uri.scheme?.lowercase() ?: return false
             if (scheme == "http" || scheme == "https") {
-                if (scheme == "http" && currentSettings.httpsFirstEnabled && request.isForMainFrame) {
+                val forceHttps = currentSettings.httpsFirstEnabled ||
+                    (resolveEffectiveEngine(tab.id, currentSettings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW &&
+                        currentSettings.geckoHttpsOnlyMode)
+                if (scheme == "http" && forceHttps && request.isForMainFrame) {
                     val upgraded = uri.buildUpon().scheme("https").build().toString()
                     loadUrl(tab.id, upgraded, currentSettings)
                     return true
                 }
                 return false
             }
-            if (scheme == "about" || scheme == "data" || scheme == "blob") {
-                return false
-            }
+            if (scheme == "about" || scheme == "data" || scheme == "blob") return false
             return handleExternalScheme(uri)
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             val actualUrl = url ?: return
             if (actualUrl == "about:blank") return
-            view?.let { syncPasswordBridgeForOrigin(it, tab, actualUrl) }
+            view?.let { wv ->
+                syncPasswordBridgeForOrigin(wv, tab, actualUrl)
+                val activeEng = resolveEffectiveEngine(tab.id, currentSettings)
+                if (activeEng == com.bansify.browser.data.BrowserEngine.GECKOVIEW && currentSettings.javascriptEnabled) {
+                    wv.evaluateJavascript(
+                        GeckoEngineController.buildEngineDomBridgeJs(
+                            engine = activeEng,
+                            isDesktop = desktopModeTabs[tab.id] == true,
+                            resistFingerprinting = currentSettings.geckoResistFingerprinting
+                        ),
+                        null
+                    )
+                }
+            }
             if (tab.isIncognito) {
-                runCatching { Uri.parse(actualUrl).host }.getOrNull()
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { incognitoHosts.add(it) }
+                runCatching { Uri.parse(actualUrl).host }.getOrNull()?.takeIf { it.isNotBlank() }?.let { incognitoHosts.add(it) }
             } else {
                 callbacks.onPasswordFieldDetected(tab.id, PasswordCrypto.extractOrigin(actualUrl), false)
             }
@@ -214,6 +222,17 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             if (isDesktop || currentSettings.forceEnableZoom) {
                 injectViewportForMode(wv, isDesktop = isDesktop, forceZoom = currentSettings.forceEnableZoom)
             }
+            val activeEng = resolveEffectiveEngine(tab.id, currentSettings)
+            if (activeEng == com.bansify.browser.data.BrowserEngine.GECKOVIEW && currentSettings.javascriptEnabled) {
+                wv.evaluateJavascript(
+                    GeckoEngineController.buildEngineDomBridgeJs(
+                        engine = activeEng,
+                        isDesktop = isDesktop,
+                        resistFingerprinting = currentSettings.geckoResistFingerprinting
+                    ),
+                    null
+                )
+            }
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
@@ -223,18 +242,22 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             syncPasswordBridgeForOrigin(wv, tab, actualUrl)
             val isDesktop = desktopModeTabs[tab.id] == true
             injectViewportForMode(wv, isDesktop = isDesktop, forceZoom = currentSettings.forceEnableZoom)
+            if (currentSettings.javascriptEnabled) {
+                wv.evaluateJavascript(
+                    GeckoEngineController.buildEngineDomBridgeJs(
+                        engine = resolveEffectiveEngine(tab.id, currentSettings),
+                        isDesktop = isDesktop,
+                        resistFingerprinting = currentSettings.geckoResistFingerprinting
+                    ),
+                    null
+                )
+            }
             if (!tab.isIncognito && currentSettings.saveFormDataEnabled && currentSettings.javascriptEnabled) {
                 if (isInternalBridgeAllowedOrigin(actualUrl)) {
                     wv.evaluateJavascript(PasswordCrypto.PASSWORD_CAPTURE_JS, null)
                 } else {
-                    wv.evaluateJavascript(
-                        "(function(){return document.querySelectorAll('input[type=\"password\"]').length>0;})();"
-                    ) { raw ->
-                        callbacks.onPasswordFieldDetected(
-                            tabId = tab.id,
-                            origin = PasswordCrypto.extractOrigin(actualUrl),
-                            hasPasswordField = raw?.trim() == "true"
-                        )
+                    wv.evaluateJavascript("(function(){return document.querySelectorAll('input[type=\"password\"]').length>0;})();") { raw ->
+                        callbacks.onPasswordFieldDetected(tab.id, PasswordCrypto.extractOrigin(actualUrl), raw?.trim() == "true")
                     }
                 }
             }
@@ -245,11 +268,7 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                 canGoBack = wv.canGoBack(),
                 canGoForward = wv.canGoForward()
             )
-            // Challenge cookies (Cloudflare, Google) must survive a restart or the user is
-            // asked again on the next launch. Incognito visits must never be written to disk.
-            if (!tab.isIncognito) {
-                runCatching { CookieManager.getInstance().flush() }
-            }
+            if (!tab.isIncognito) runCatching { CookieManager.getInstance().flush() }
             wv.postDelayed({ captureThumbnail(tab.id) }, 250L)
         }
 

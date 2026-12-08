@@ -192,52 +192,38 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         onFileChooserRequested = ::handleFileChooser
     )
 
-    DisposableEffect(Unit) {
-        onDispose { webViewPool.destroyAll() }
-    }
+    DisposableEffect(Unit) { onDispose { webViewPool.destroyAll() } }
 
+    var lastAppliedEngine by remember { mutableStateOf(settings.browserEngine) }
     LaunchedEffect(settings) {
-        webViewPool.updateSettingsForAll(tabs, settings)
+        if (lastAppliedEngine != settings.browserEngine) {
+            lastAppliedEngine = settings.browserEngine
+            webViewPool.applyEngineChange(tabs, settings, reloadTabId = activeTab.id)
+        } else {
+            webViewPool.updateSettingsForAll(tabs, settings)
+        }
     }
-
     LaunchedEffect(adBlockAllowlist) {
         val allowed = adBlockAllowlist
         webViewPool.adsAllowedFor = { host -> allowed.contains(host) }
     }
-
-    LaunchedEffect(activeTab.id) {
-        webViewPool.updateRendererPriorities(activeTab.id)
-    }
+    LaunchedEffect(activeTab.id) { webViewPool.updateRendererPriorities(activeTab.id) }
 
     val hasIncognitoTab = tabs.any { it.isIncognito }
     DisposableEffect(hasIncognitoTab) {
         val window = (context as? Activity)?.window
-        if (hasIncognitoTab) {
-            window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        } else {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        if (hasIncognitoTab) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 
     var hadIncognitoTab by remember { mutableStateOf(false) }
     LaunchedEffect(hasIncognitoTab) {
-        if (hadIncognitoTab && !hasIncognitoTab) {
-            webViewPool.clearIncognitoData()
-        }
+        if (hadIncognitoTab && !hasIncognitoTab) webViewPool.clearIncognitoData()
         hadIncognitoTab = hasIncognitoTab
     }
-
-    LaunchedEffect(Unit) {
-        viewModel.checkForUpdatesOnLaunch()
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.destroyedTabIds.collect { tabId ->
-            webViewPool.destroyTab(tabId)
-        }
-    }
-
+    LaunchedEffect(Unit) { viewModel.checkForUpdatesOnLaunch() }
+    LaunchedEffect(Unit) { viewModel.destroyedTabIds.collect { tabId -> webViewPool.destroyTab(tabId) } }
     LaunchedEffect(Unit) {
         viewModel.loadUrlCommands.collect { (tabId, url) ->
             val tab = viewModel.tabs.value.firstOrNull { it.id == tabId }

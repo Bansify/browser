@@ -43,6 +43,7 @@ class BrowserPreferences(private val context: Context) {
         runCatching {
             bootCache.edit()
                 .putBoolean("onboarding_completed", settings.onboardingCompleted)
+                .putString("browser_engine", settings.browserEngine.name)
                 .putString("theme_mode", settings.themeMode.name)
                 .putString("accent_palette", settings.accentPalette.name)
                 .putString("address_bar_position", settings.addressBarPosition.name)
@@ -55,6 +56,9 @@ class BrowserPreferences(private val context: Context) {
 
     fun readFastBootSettings(): BrowserSettings = runCatching {
         val onboarding = runCatching { bootCache.getBoolean("onboarding_completed", false) }.getOrDefault(false)
+        val browserEngine = runCatching { bootCache.getString("browser_engine", null) }.getOrNull()
+            ?.let { runCatching { BrowserEngine.valueOf(it) }.getOrNull() }
+            ?: BrowserEngine.WEBVIEW
         val themeMode = runCatching { bootCache.getString("theme_mode", null) }.getOrNull()
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM
@@ -72,6 +76,7 @@ class BrowserPreferences(private val context: Context) {
 
         BrowserSettings(
             onboardingCompleted = onboarding,
+            browserEngine = browserEngine,
             themeMode = themeMode,
             accentPalette = accentPalette,
             addressBarPosition = addressBarPos,
@@ -82,6 +87,11 @@ class BrowserPreferences(private val context: Context) {
     }.getOrDefault(BrowserSettings())
 
     private object Keys {
+        val BROWSER_ENGINE = stringPreferencesKey("browser_engine")
+        val GECKO_ETP_LEVEL = stringPreferencesKey("gecko_etp_level")
+        val GECKO_TOTAL_COOKIE_PROTECTION = booleanPreferencesKey("gecko_total_cookie_protection")
+        val GECKO_HTTPS_ONLY_MODE = booleanPreferencesKey("gecko_https_only_mode")
+        val GECKO_RESIST_FINGERPRINTING = booleanPreferencesKey("gecko_resist_fingerprinting")
         val SEARCH_ENGINE = stringPreferencesKey("search_engine")
         val ADDRESS_BAR_POSITION = stringPreferencesKey("address_bar_position")
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -164,6 +174,15 @@ class BrowserPreferences(private val context: Context) {
 
     internal fun readSettings(prefs: Preferences): BrowserSettings = runCatching {
         BrowserSettings(
+            browserEngine = prefs[Keys.BROWSER_ENGINE]
+                ?.let { runCatching { BrowserEngine.valueOf(it) }.getOrNull() }
+                ?: BrowserEngine.WEBVIEW,
+            geckoEtpLevel = prefs[Keys.GECKO_ETP_LEVEL]
+                ?.let { runCatching { GeckoEtpLevel.valueOf(it) }.getOrNull() }
+                ?: GeckoEtpLevel.STANDARD,
+            geckoTotalCookieProtection = prefs[Keys.GECKO_TOTAL_COOKIE_PROTECTION] ?: true,
+            geckoHttpsOnlyMode = prefs[Keys.GECKO_HTTPS_ONLY_MODE] ?: true,
+            geckoResistFingerprinting = prefs[Keys.GECKO_RESIST_FINGERPRINTING] ?: false,
             searchEngine = prefs[Keys.SEARCH_ENGINE]
                 ?.let { runCatching { SearchEngine.valueOf(it) }.getOrNull() }
                 ?: SearchEngine.GOOGLE,
@@ -291,6 +310,11 @@ class BrowserPreferences(private val context: Context) {
     }
 
     internal fun writeSettings(prefs: MutablePreferences, updated: BrowserSettings) {
+        prefs[Keys.BROWSER_ENGINE] = updated.browserEngine.name
+        prefs[Keys.GECKO_ETP_LEVEL] = updated.geckoEtpLevel.name
+        prefs[Keys.GECKO_TOTAL_COOKIE_PROTECTION] = updated.geckoTotalCookieProtection
+        prefs[Keys.GECKO_HTTPS_ONLY_MODE] = updated.geckoHttpsOnlyMode
+        prefs[Keys.GECKO_RESIST_FINGERPRINTING] = updated.geckoResistFingerprinting
         prefs[Keys.SEARCH_ENGINE] = updated.searchEngine.name
         prefs[Keys.ADDRESS_BAR_POSITION] = updated.addressBarPosition.name
         prefs[Keys.THEME_MODE] = updated.themeMode.name

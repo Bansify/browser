@@ -96,10 +96,58 @@ enum class UserAgentPreset {
     DEFAULT,
     CHROME_ANDROID,
     DESKTOP_CHROME,
+    FIREFOX_ANDROID,
+    DESKTOP_FIREFOX,
     CUSTOM
 }
 
+enum class BrowserEngine(
+    val displayName: String,
+    val shortLabel: String,
+    val badgeLabel: String,
+    val engineFamily: String,
+    val subtitle: String
+) {
+    WEBVIEW(
+        displayName = "Android WebView (Blink / V8)",
+        shortLabel = "WebView (Blink)",
+        badgeLabel = "BLINK",
+        engineFamily = "Chromium Blink + V8",
+        subtitle = "System Chromium engine with low memory footprint & instant cold-start"
+    ),
+    GECKOVIEW(
+        displayName = "Mozilla GeckoView (Quantum / SpiderMonkey)",
+        shortLabel = "GeckoView (Quantum)",
+        badgeLabel = "GECKO",
+        engineFamily = "Mozilla Gecko 133 + SpiderMonkey",
+        subtitle = "Firefox Quantum rendering profile with Enhanced Tracking Protection (ETP) & Total Cookie Protection"
+    )
+}
+
+enum class GeckoEtpLevel(
+    val label: String,
+    val summary: String
+) {
+    STANDARD(
+        "Standard (Balanced)",
+        "Blocks social trackers, cross-site tracking cookies, cryptominers, and known fingerprinters"
+    ),
+    STRICT(
+        "Strict (Maximum privacy)",
+        "Aggressively blocks hidden trackers, fingerprinters, analytics beacons, and embedded third-party scripts"
+    ),
+    OFF(
+        "Off",
+        "Disables Gecko Enhanced Tracking Protection (standard host adblocker still applies if enabled)"
+    )
+}
+
 data class BrowserSettings(
+    val browserEngine: BrowserEngine = BrowserEngine.WEBVIEW,
+    val geckoEtpLevel: GeckoEtpLevel = GeckoEtpLevel.STANDARD,
+    val geckoTotalCookieProtection: Boolean = true,
+    val geckoHttpsOnlyMode: Boolean = true,
+    val geckoResistFingerprinting: Boolean = false,
     val searchEngine: SearchEngine = SearchEngine.GOOGLE,
     val addressBarPosition: AddressBarPosition = AddressBarPosition.TOP,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -208,6 +256,7 @@ data class BrowserTab(
     val title: String = "New tab",
     val isIncognito: Boolean = false,
     val isDesktopSite: Boolean = false,
+    val engineOverride: BrowserEngine? = null,
     val userAgentPreset: UserAgentPreset = UserAgentPreset.DEFAULT,
     val customUserAgent: String = "",
     val groupName: String? = null,
@@ -224,6 +273,9 @@ data class BrowserTab(
 ) {
     val isNewTab: Boolean
         get() = url.isBlank() || url == NEW_TAB_URL
+
+    fun effectiveEngine(settings: BrowserSettings): BrowserEngine =
+        engineOverride ?: settings.browserEngine
 
     companion object {
         const val NEW_TAB_URL = "bansify://newtab"
@@ -274,6 +326,7 @@ enum class SettingsSubScreen(val title: String) {
     MAIN("Settings"),
     BANSIFY_ACCOUNT("Bansify Account & sync"),
     BANSIFY_SERVICES("Bansify services"),
+    BROWSER_ENGINE("Browser engine"),
     DEVICE_DISPLAY("Device & display"),
     TV_SETTINGS("Android TV & remote"),
     SEARCH_ENGINE("Search engine"),

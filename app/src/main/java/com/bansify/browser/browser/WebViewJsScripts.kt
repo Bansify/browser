@@ -380,6 +380,12 @@ internal fun WebViewPool.applySettingsToWebView(
         ws.safeBrowsingEnabled = settings.safeBrowsingLevel != SafeBrowsingLevel.NONE
     }
 
+    if (tab.engineOverride != null) {
+        tabEngineOverrides[tab.id] = tab.engineOverride
+    } else {
+        tabEngineOverrides.remove(tab.id)
+    }
+    val activeEngine = tab.effectiveEngine(settings)
     val deviceUa = defaultUserAgents[tab.id]
         ?: UserAgentUtils.normalize(ws.userAgentString)
     val wantDesktop: Boolean
@@ -391,12 +397,15 @@ internal fun WebViewPool.applySettingsToWebView(
             customUserAgent = tab.customUserAgent
         )
         wantDesktop = tab.userAgentPreset == UserAgentPreset.DESKTOP_CHROME ||
+            tab.userAgentPreset == UserAgentPreset.DESKTOP_FIREFOX ||
             (tab.userAgentPreset == UserAgentPreset.CUSTOM && !desiredUa.contains("Mobile", ignoreCase = true))
     } else {
         wantDesktop = tab.isDesktopSite ||
             settings.defaultDesktopSite ||
             (isTvModeActive && settings.tvForceDesktopSite)
-        desiredUa = if (wantDesktop) {
+        desiredUa = if (activeEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+            GeckoEngineController.buildGeckoUserAgent(isDesktop = wantDesktop)
+        } else if (wantDesktop) {
             UserAgentUtils.toDesktop(deviceUa).takeIf { it != deviceUa } ?: WebViewPool.DESKTOP_USER_AGENT
         } else {
             deviceUa
@@ -418,6 +427,8 @@ internal fun WebViewPool.applySettingsToWebView(
     cookieManager.setAcceptCookie(settings.cookiesEnabled)
     val allowThirdParty = when {
         !settings.cookiesEnabled -> false
+        activeEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW &&
+            settings.geckoTotalCookieProtection -> false
         settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_ALL -> false
         settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO && tab.isIncognito -> false
         else -> true
