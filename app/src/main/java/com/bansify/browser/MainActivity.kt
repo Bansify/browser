@@ -7,6 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
+import com.bansify.browser.browser.BansifyCrashGuardian
 import com.bansify.browser.browser.WebViewPool
 import com.bansify.browser.data.BansifyOAuth
 import com.bansify.browser.feedback.BansifyFeedback
@@ -15,6 +17,8 @@ import com.bansify.browser.ui.BrowserApp
 import com.bansify.browser.ui.BrowserShortcutDispatcher
 import com.bansify.browser.ui.tv.TvRemoteInputDispatcher
 import com.bansify.browser.viewmodel.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -36,6 +40,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching { BansifyCrashGuardian.install(applicationContext) }
         runCatching {
             val bootCache = applicationContext.getSharedPreferences("bansify_boot_cache", MODE_PRIVATE)
             val cachedTheme = runCatching { bootCache.getString("theme_mode", null) }.getOrNull()
@@ -58,10 +63,17 @@ class MainActivity : ComponentActivity() {
         // Hand the saved WebView state to the pool before the first tab is composed, so a
         // rotation or a process restore keeps scroll position, form input and history.
         runCatching {
-            WebViewPool.pendingState = savedInstanceState?.getBundle("webview_pool_state")
+            if (!BansifyCrashGuardian.isSafeRecoveryBoot) {
+                WebViewPool.pendingState = savedInstanceState?.getBundle("webview_pool_state")
+            }
         }
         runCatching { enableEdgeToEdge() }
         handleIncomingIntent(intent)
+
+        lifecycleScope.launch {
+            delay(3_500L)
+            BansifyCrashGuardian.onAppBootHealthy(applicationContext)
+        }
 
         setContent {
             BrowserApp(viewModel = viewModel)

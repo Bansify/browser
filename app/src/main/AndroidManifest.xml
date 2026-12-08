@@ -41,6 +41,7 @@
         android:required="false" />
 
     <application
+        android:name=".BansifyApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:extractNativeLibs="true"
@@ -103,6 +104,15 @@
                     android:pathPrefix="/callback" />
             </intent-filter>
         </activity>
+
+        <!-- Isolated Crash Recovery Screen so runtime crashes display exact source file & line -->
+        <activity
+            android:name=".ui.crash.CrashRecoveryActivity"
+            android:exported="false"
+            android:process=":crash_recovery"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:theme="@style/Theme.MyApplication" />
 
         <!-- Lets the user open or share a downloaded file without exposing the whole disk. -->
         <provider
