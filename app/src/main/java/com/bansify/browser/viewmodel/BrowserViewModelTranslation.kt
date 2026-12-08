@@ -175,14 +175,23 @@ fun BrowserViewModel.translateActivePageOnDevice(webView: WebView?, targetLangCo
                 )
             }
 
+            val initialUrl = tab.url
             val batchSize = 20
             var startIndex = 0
             while (startIndex < texts.size) {
+                val liveTab = _tabs.value.firstOrNull { it.id == tab.id }
+                if (liveTab == null || liveTab.url != initialUrl) {
+                    return@launch
+                }
                 val end = (startIndex + batchSize).coerceAtMost(texts.size)
                 val slice = texts.subList(startIndex, end)
                 val translatedBatch = slice.map { segment ->
                     runCatching { PageTranslator.translateText(translator, segment) }
                         .getOrDefault(segment)
+                }
+                val liveAfterTranslate = _tabs.value.firstOrNull { it.id == tab.id }
+                if (liveAfterTranslate == null || liveAfterTranslate.url != initialUrl) {
+                    return@launch
                 }
                 val applyScript = PageTranslator.buildApplyTranslationsBatchJs(
                     startIndex = startIndex,
@@ -374,9 +383,9 @@ fun BrowserViewModel.closeTabGroup(groupName: String, isIncognito: Boolean) {
                 (listOf(ClosedTab(title = tab.title, url = tab.url)) + list).take(25)
             }
         }
-        clearTranslationState(tab.id)
-        _passwordFieldOrigins.update { it - tab.id }
+        cleanupClosedTabState(tab.id, tab.isIncognito)
         _destroyedTabIds.tryEmit(tab.id)
+        viewModelScope.launch { thumbnails.delete(tab.id) }
     }
     val remaining = _tabs.value.filterNot { closeIds.contains(it.id) }
     if (remaining.isEmpty()) {

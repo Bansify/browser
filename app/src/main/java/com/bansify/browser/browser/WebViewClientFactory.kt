@@ -91,7 +91,9 @@ internal fun WebViewPool.createWebView(tab: BrowserTab, settings: BrowserSetting
     webView.webChromeClient = buildBansifyWebChromeClient(tab)
 
     webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
-        val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+        val fileName = WebViewPool.sanitizeDownloadFileName(
+            URLUtil.guessFileName(url, contentDisposition, mimeType)
+        )
         val resolvedMime = mimeType.ifBlank { "application/octet-stream" }
         var localPath = ""
         var managerId = -1L
@@ -148,13 +150,28 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             if (request == null) return null
             val url = request.url?.toString() ?: return null
             val host = request.url?.host.orEmpty()
-            if (host.isNotBlank() && adsAllowedFor(host)) return null
             val isMain = request.isForMainFrame
+            if (isMain && host.isNotBlank()) {
+                activePageHosts[tab.id] = host.lowercase()
+            }
+            val pageHost = activePageHosts[tab.id].orEmpty().ifBlank {
+                runCatching { Uri.parse(tab.url).host?.lowercase() }.getOrNull().orEmpty()
+            }
+            if ((host.isNotBlank() && adsAllowedFor(host)) ||
+                (pageHost.isNotBlank() && adsAllowedFor(pageHost))
+            ) {
+                return null
+            }
             if (currentSettings.adBlockEnabled && adBlocker.shouldBlock(url, isMain)) {
                 return adBlocker.emptyResponse()
             }
             if (resolveEffectiveEngine(tab.id, currentSettings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW &&
-                GeckoEngineController.shouldBlockWithGeckoEtp(url, isMain, currentSettings.geckoEtpLevel)
+                GeckoEngineController.shouldBlockWithGeckoEtp(
+                    url = url,
+                    isMainFrame = isMain,
+                    level = currentSettings.geckoEtpLevel,
+                    pageHost = pageHost
+                )
             ) {
                 return adBlocker.emptyResponse()
             }
@@ -206,8 +223,12 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                     )
                 }
             }
+            val parsedHost = runCatching { Uri.parse(actualUrl).host }.getOrNull()?.takeIf { it.isNotBlank() }
+            if (parsedHost != null) {
+                activePageHosts[tab.id] = parsedHost.lowercase()
+            }
             if (tab.isIncognito) {
-                runCatching { Uri.parse(actualUrl).host }.getOrNull()?.takeIf { it.isNotBlank() }?.let { incognitoHosts.add(it) }
+                if (parsedHost != null) incognitoHosts.add(parsedHost)
             } else {
                 callbacks.onPasswordFieldDetected(tab.id, PasswordCrypto.extractOrigin(actualUrl), false)
             }
@@ -352,6 +373,9 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             )
             webViews.remove(tab.id)
             defaultUserAgents.remove(tab.id)
+            desktopModeTabs.remove(tab.id)
+            tabEngineOverrides.remove(tab.id)
+            activePageHosts.remove(tab.id)
             runCatching {
                 (view?.parent as? ViewGroup)?.removeView(view)
                 view?.stopLoading()

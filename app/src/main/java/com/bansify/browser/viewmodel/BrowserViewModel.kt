@@ -272,10 +272,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _snackbarEvents = MutableSharedFlow<SnackbarEvent>(extraBufferCapacity = 8)
     val snackbarEvents = _snackbarEvents.asSharedFlow()
 
-    internal val _destroyedTabIds = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    internal val _destroyedTabIds = MutableSharedFlow<String>(extraBufferCapacity = 64)
     val destroyedTabIds = _destroyedTabIds.asSharedFlow()
 
-    internal val _loadUrlCommands = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 8)
+    internal val _loadUrlCommands = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 64)
     val loadUrlCommands = _loadUrlCommands.asSharedFlow()
 
     internal val _pageError = MutableStateFlow<PageError?>(null)

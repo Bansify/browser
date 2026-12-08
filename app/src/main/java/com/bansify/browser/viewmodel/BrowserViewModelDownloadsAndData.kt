@@ -164,14 +164,15 @@ fun BrowserViewModel.retryDownload(id: Long) {
     viewModelScope.launch {
         val row = repository.getDownloadById(id) ?: return@launch
         val dm = downloadManager ?: return@launch
+        val safeFileName = WebViewPool.sanitizeDownloadFileName(row.fileName)
         val newId = runCatching {
             dm.enqueue(
                 DownloadManager.Request(Uri.parse(row.url)).apply {
                     setMimeType(row.mimeType)
-                    setTitle(row.fileName)
+                    setTitle(safeFileName)
                     setDescription(getString(R.string.download_manager_description))
                     setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, row.fileName)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeFileName)
                 }
             )
         }.getOrNull()
@@ -349,7 +350,12 @@ fun BrowserViewModel.saveBookmark(id: Long, title: String, url: String, folder: 
             BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
             showSnackbar(getString(R.string.snackbar_bookmark_added))
         } else {
+            val previous = bookmarks.value.firstOrNull { it.id == id }
             repository.updateBookmark(BookmarkEntity(id = id, title = title, url = url, folder = folder))
+            if (previous != null && previous.url != url) {
+                syncEngine.recordBookmarkDeleted(previous.url)
+            }
+            syncEngine.clearPendingBookmarkDeletion(url)
             showSnackbar(getString(R.string.snackbar_bookmark_updated))
         }
         _editingBookmark.value = null
@@ -372,7 +378,12 @@ fun BrowserViewModel.deleteHistoryItem(id: Long) {
 
 fun BrowserViewModel.deleteDownload(id: Long) {
     viewModelScope.launch {
+        val row = repository.getDownloadById(id)
+        if (row != null && row.status == "Downloading" && row.managerId >= 0) {
+            runCatching { downloadManager?.remove(row.managerId) }
+        }
         repository.deleteDownload(id)
+        _downloadProgress.update { it - id }
         showSnackbar(getString(R.string.snackbar_download_removed))
     }
 }

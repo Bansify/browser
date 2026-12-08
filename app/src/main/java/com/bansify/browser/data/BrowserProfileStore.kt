@@ -183,8 +183,10 @@ class BrowserProfileStore(context: Context) {
                         put("url", t.url)
                         put("title", t.title)
                         put("isDesktopSite", t.isDesktopSite)
+                        put("lastAccessedAt", t.lastAccessedAt)
                         put("groupName", t.groupName ?: "")
                         if (t.groupColor != null) put("groupColor", t.groupColor)
+                        if (t.engineOverride != null) put("engineOverride", t.engineOverride.name)
                     }
                 )
             }
@@ -202,6 +204,10 @@ class BrowserProfileStore(context: Context) {
                     val url = obj.optString("url", BrowserTab.NEW_TAB_URL)
                     val groupName = obj.optString("groupName", "").takeIf { it.isNotBlank() }
                     val groupColor = if (obj.has("groupColor")) obj.optLong("groupColor") else null
+                    val engineOverrideRaw = obj.optString("engineOverride", "")
+                    val engineOverride = engineOverrideRaw.takeIf { it.isNotBlank() }?.let { rawName ->
+                        runCatching { BrowserEngine.valueOf(rawName) }.getOrNull()
+                    }
                     add(
                         BrowserTab(
                             id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
@@ -210,7 +216,9 @@ class BrowserProfileStore(context: Context) {
                             isDesktopSite = obj.optBoolean("isDesktopSite", false),
                             isSecure = url.startsWith("https://", ignoreCase = true),
                             groupName = groupName,
-                            groupColor = groupColor
+                            groupColor = groupColor,
+                            engineOverride = engineOverride,
+                            lastAccessedAt = obj.optLong("lastAccessedAt", System.currentTimeMillis())
                         )
                     )
                 }

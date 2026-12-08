@@ -92,10 +92,19 @@ fun isBansifyServiceHost(host: String?): Boolean {
 fun stripServiceEmbedParam(url: String): String {
     val trimmed = url.trim()
     if (!trimmed.contains("embed=1")) return trimmed
-    return trimmed
-        .replace("?embed=1&", "?")
-        .replace("&embed=1", "")
-        .replace("?embed=1", "")
+    val hashIndex = trimmed.indexOf('#')
+    val fragment = if (hashIndex >= 0) trimmed.substring(hashIndex) else ""
+    val withoutFragment = if (hashIndex >= 0) trimmed.substring(0, hashIndex) else trimmed
+    val qIndex = withoutFragment.indexOf('?')
+    if (qIndex < 0) return trimmed
+    val base = withoutFragment.substring(0, qIndex)
+    val query = withoutFragment.substring(qIndex + 1)
+    val remainingParams = query.split('&').filter { it.isNotEmpty() && it != "embed=1" }
+    return if (remainingParams.isEmpty()) {
+        base + fragment
+    } else {
+        "$base?${remainingParams.joinToString("&")}$fragment"
+    }
 }
 
 private fun extractHostLowercase(url: String): String {
@@ -383,7 +392,9 @@ internal fun configureServiceWebView(
         if (!url.startsWith("http://", ignoreCase = true) &&
             !url.startsWith("https://", ignoreCase = true)
         ) return@setDownloadListener
-        val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+        val fileName = com.bansify.browser.browser.WebViewPool.sanitizeDownloadFileName(
+            URLUtil.guessFileName(url, contentDisposition, mimeType)
+        )
         val resolvedMime = mimeType.ifBlank { "application/octet-stream" }
         runCatching {
             val request = DownloadManager.Request(url.toUri()).apply {

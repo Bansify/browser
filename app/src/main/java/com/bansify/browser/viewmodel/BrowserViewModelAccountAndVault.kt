@@ -249,11 +249,12 @@ fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: St
             "https://$origin"
         }
     )
+    val cleanUsername = username.trim()
     if (cleanOrigin.isBlank() || plainPassword.isBlank()) return
     viewModelScope.launch {
         val encrypted = PasswordCrypto.encrypt(plainPassword)
         if (id == 0L) {
-            val existing = repository.getCredentialByOriginAndUsername(cleanOrigin, username.trim())
+            val existing = repository.getCredentialByOriginAndUsername(cleanOrigin, cleanUsername)
             if (existing != null) {
                 repository.updateCredential(
                     existing.copy(
@@ -266,20 +267,25 @@ fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: St
                 repository.insertCredential(
                     CredentialEntity(
                         origin = cleanOrigin,
-                        username = username.trim(),
+                        username = cleanUsername,
                         passwordCipher = encrypted.cipherBase64,
                         iv = encrypted.ivBase64
                     )
                 )
-                syncEngine.clearPendingCredentialDeletion(cleanOrigin, username.trim())
             }
+            syncEngine.clearPendingCredentialDeletion(cleanOrigin, cleanUsername)
             showSnackbar(getString(R.string.snackbar_password_saved))
         } else {
+            val previous = repository.credentials.first().firstOrNull { it.id == id }
+            if (previous != null && (previous.origin != cleanOrigin || previous.username != cleanUsername)) {
+                syncEngine.recordCredentialDeleted(previous.origin, previous.username)
+            }
+            syncEngine.clearPendingCredentialDeletion(cleanOrigin, cleanUsername)
             repository.updateCredential(
                 CredentialEntity(
                     id = id,
                     origin = cleanOrigin,
-                    username = username.trim(),
+                    username = cleanUsername,
                     passwordCipher = encrypted.cipherBase64,
                     iv = encrypted.ivBase64,
                     createdAt = System.currentTimeMillis()
@@ -391,11 +397,14 @@ fun BrowserViewModel.deleteReadingListItem(id: Long) {
 }
 
 private fun encodeThumbnailBase64(bitmap: Bitmap?): String {
-    if (bitmap == null) return ""
+    if (bitmap == null || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return ""
     return runCatching {
         val scaled = Bitmap.createScaledBitmap(bitmap, 96, 96, true)
         val out = ByteArrayOutputStream()
         scaled.compress(Bitmap.CompressFormat.JPEG, 70, out)
+        if (scaled !== bitmap && !scaled.isRecycled) {
+            scaled.recycle()
+        }
         Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }.getOrDefault("")
 }
@@ -420,15 +429,20 @@ fun BrowserViewModel.switchBrowserProfile(profileId: String) {
     val currentTabs = _tabs.value
     profileStore.saveTabsForProfile(currentProfile.id, currentTabs)
 
-    // Destroy the outgoing profile's live WebViews so they do not leak in the pool.
+    // Destroy the outgoing profile's live WebViews and transient UI state so they do not leak.
     currentTabs.forEach { tab -> _destroyedTabIds.tryEmit(tab.id) }
+    _pageError.value = null
+    _findInPage.value = com.bansify.browser.data.FindInPageState()
+    _readingModeContent.value = null
+    _translationStates.value = emptyMap()
+    _passwordFieldOrigins.value = emptyMap()
 
     val target = profileStore.selectProfile(profileId) ?: return
     val loadedTabs = profileStore.loadTabsForProfile(target.id).ifEmpty {
         listOf(com.bansify.browser.data.BrowserTab())
     }
     _tabs.value = loadedTabs
-    val nextActive = loadedTabs.last()
+    val nextActive = loadedTabs.maxByOrNull { it.lastAccessedAt } ?: loadedTabs.last()
     _activeTabId.value = nextActive.id
     if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
         _loadUrlCommands.tryEmit(nextActive.id to nextActive.url)
@@ -448,14 +462,25 @@ fun BrowserViewModel.createAndSwitchBrowserProfile(
 
 fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
     val wasActive = activeProfile.value.id == profileId
+    val outgoingTabs = _tabs.value
     profileStore.deleteProfile(profileId)
     if (wasActive) {
+        outgoingTabs.forEach { tab -> _destroyedTabIds.tryEmit(tab.id) }
+        _pageError.value = null
+        _findInPage.value = com.bansify.browser.data.FindInPageState()
+        _readingModeContent.value = null
+        _translationStates.value = emptyMap()
+        _passwordFieldOrigins.value = emptyMap()
         val fallback = activeProfile.value
         val loadedTabs = profileStore.loadTabsForProfile(fallback.id).ifEmpty {
             listOf(com.bansify.browser.data.BrowserTab())
         }
         _tabs.value = loadedTabs
-        _activeTabId.value = loadedTabs.last().id
+        val nextActive = loadedTabs.maxByOrNull { it.lastAccessedAt } ?: loadedTabs.last()
+        _activeTabId.value = nextActive.id
+        if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
+            _loadUrlCommands.tryEmit(nextActive.id to nextActive.url)
+        }
         persistNormalTabs()
     }
     showSnackbar("Profile removed")

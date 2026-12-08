@@ -73,7 +73,11 @@ object UpdateInstaller {
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val targetFile = File(updatesDir, "bansify-${release.versionName}.apk")
+            val safeVersion = release.versionName
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .ifBlank { "latest" }
+            val targetFile = File(updatesDir, "bansify-$safeVersion.apk")
+            val tempFile = File(updatesDir, "bansify-$safeVersion.apk.part")
             val connection = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 20_000
@@ -88,7 +92,7 @@ object UpdateInstaller {
                 val totalBytes = connection.contentLengthLong.takeIf { it > 0 } ?: release.sizeBytes
                 var downloaded = 0L
                 connection.inputStream.use { input ->
-                    targetFile.outputStream().use { output ->
+                    tempFile.outputStream().use { output ->
                         val buffer = ByteArray(8 * 1024)
                         while (true) {
                             val read = input.read(buffer)
@@ -101,8 +105,16 @@ object UpdateInstaller {
                         }
                     }
                 }
+                if (targetFile.exists()) targetFile.delete()
+                if (!tempFile.renameTo(targetFile)) {
+                    tempFile.copyTo(targetFile, overwrite = true)
+                    tempFile.delete()
+                }
                 onProgress(1f)
                 targetFile
+            } catch (t: Throwable) {
+                runCatching { tempFile.delete() }
+                throw t
             } finally {
                 connection.disconnect()
             }
@@ -110,7 +122,11 @@ object UpdateInstaller {
     }
 
     fun canInstallPackages(context: Context): Boolean {
-        return true
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(true)
+        } else {
+            true
+        }
     }
 
     fun installIntent(context: Context, apkFile: File): Intent {

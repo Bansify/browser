@@ -89,12 +89,22 @@ class BrowserRepository(
 
     // History — one row per URL (latest visit wins) and a hard cap so the table cannot grow forever.
     suspend fun recordHistory(title: String, url: String) {
-        if (url.isBlank() || url == BrowserTab.NEW_TAB_URL || url == "about:blank") return
-        dao.deleteHistoryByUrl(url)
+        val trimmed = url.trim()
+        if (trimmed.isBlank() ||
+            trimmed == BrowserTab.NEW_TAB_URL ||
+            trimmed.startsWith("about:", ignoreCase = true) ||
+            trimmed.startsWith("bansify://", ignoreCase = true) ||
+            trimmed.startsWith("data:", ignoreCase = true) ||
+            trimmed.startsWith("blob:", ignoreCase = true) ||
+            trimmed.startsWith("javascript:", ignoreCase = true)
+        ) {
+            return
+        }
+        dao.deleteHistoryByUrl(trimmed)
         dao.insertHistory(
             HistoryEntity(
-                title = title.ifBlank { url },
-                url = url,
+                title = title.ifBlank { trimmed },
+                url = trimmed,
                 visitedAt = System.currentTimeMillis()
             )
         )
