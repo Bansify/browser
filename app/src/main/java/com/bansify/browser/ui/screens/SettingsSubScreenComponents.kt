@@ -90,6 +90,13 @@ internal fun resolveSubScreenHeroSpec(
     val tokens = BansifyTokens
     return when (subScreen) {
         SettingsSubScreen.ABOUT -> null
+        SettingsSubScreen.BROWSER_ENGINE -> SubScreenHeroSpec(
+            title = "Browser engine",
+            subtitle = "Switch between Android WebView (Blink) & Mozilla GeckoView (Quantum) at runtime",
+            icon = Icons.Outlined.Language,
+            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
+            badgeText = settings.browserEngine.shortLabel
+        )
         SettingsSubScreen.DEVICE_DISPLAY -> SubScreenHeroSpec(
             title = "Device & display",
             subtitle = "Choose device type and manage display DPI scaling",

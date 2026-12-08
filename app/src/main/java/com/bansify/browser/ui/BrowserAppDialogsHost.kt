@@ -148,6 +148,28 @@ internal fun BrowserAppDialogsAndSheetsHost(
         PageInfoBottomSheet(
             tab = activeTab,
             cookiesAllowed = settings.cookiesEnabled,
+            globalEngine = settings.browserEngine,
+            onSelectTabEngineOverride = { overrideEngine ->
+                val updated = viewModel.setEngineOverrideForActiveTab(overrideEngine)
+                webViewPool.applyEngineChange(viewModel.tabs.value, settings, reloadTabId = updated.id)
+                val effective = updated.effectiveEngine(settings)
+                viewModel.showSnackbar(
+                    if (overrideEngine == null) {
+                        "Tab engine reset to default (${effective.shortLabel})"
+                    } else {
+                        "Pinned tab engine to ${effective.displayName}"
+                    }
+                )
+            },
+            onToggleSiteGeckoEtp = { enabled ->
+                webViewPool.reload(activeTab.id)
+                viewModel.showSnackbar(
+                    if (enabled) "Gecko ETP enabled for this site" else "Gecko ETP bypassed for this site"
+                )
+            },
+            onOpenEngineSettings = {
+                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BROWSER_ENGINE))
+            },
             onDismiss = { viewModel.setPageInfoVisible(false) },
             onClearSiteData = {
                 viewModel.clearSiteDataForActiveSite { webViewPool.clearAllCaches() }

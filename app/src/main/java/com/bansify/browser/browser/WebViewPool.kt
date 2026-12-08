@@ -148,7 +148,15 @@ class WebViewPool(
     internal val webViews = mutableMapOf<String, WebView>()
     internal val defaultUserAgents = mutableMapOf<String, String>()
     internal val desktopModeTabs = mutableMapOf<String, Boolean>()
+    internal val tabEngineOverrides = java.util.concurrent.ConcurrentHashMap<String, com.bansify.browser.data.BrowserEngine>()
     private var lastRemoteDebuggingState: Boolean = false
+
+    fun resolveEffectiveEngine(
+        tabId: String,
+        settings: BrowserSettings = currentSettings
+    ): com.bansify.browser.data.BrowserEngine {
+        return tabEngineOverrides[tabId] ?: settings.browserEngine
+    }
 
     /** Hosts an incognito tab actually visited, so their cookies can be removed when it closes. */
     internal val incognitoHosts = mutableSetOf<String>()
@@ -215,9 +223,24 @@ class WebViewPool(
             webView.stopLoading()
             return
         }
+        val activeEngine = resolveEffectiveEngine(tabId, settings)
+        if (GeckoEngineController.isGeckoDiagnosticUrl(url)) {
+            val html = GeckoEngineController.buildAboutGeckoHtml(activeEngine, settings)
+            webView.loadDataWithBaseURL(
+                GeckoEngineController.ABOUT_GECKO_URL,
+                html,
+                "text/html",
+                "utf-8",
+                GeckoEngineController.ABOUT_GECKO_URL
+            )
+            return
+        }
         val headers = mutableMapOf<String, String>()
         if (settings.doNotTrackEnabled) {
             headers["DNT"] = "1"
+        }
+        if (activeEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+            headers.putAll(GeckoEngineController.buildGeckoRequestHeaders(settings))
         }
         val langTag = when {
             settings.preferredLanguage.startsWith("Hindi") -> "hi-IN,hi;q=0.9,en;q=0.8"
@@ -306,10 +329,43 @@ class WebViewPool(
             UserAgentUtils.resolvePreset(tab.userAgentPreset, deviceUa, tab.customUserAgent)
         } else {
             val wantDesktop = tab.isDesktopSite || settings.defaultDesktopSite
-            if (wantDesktop) {
+            if (tab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                GeckoEngineController.buildGeckoUserAgent(isDesktop = wantDesktop)
+            } else if (wantDesktop) {
                 UserAgentUtils.toDesktop(deviceUa).takeIf { it != deviceUa } ?: DESKTOP_USER_AGENT
             } else {
                 deviceUa
+            }
+        }
+    }
+
+    /**
+     * Immediately reconfigures all live tabs when the user switches between Android WebView (Blink)
+     * and Mozilla GeckoView (Quantum), updating User-Agent, ETP, Total Cookie Protection, and the
+     * runtime DOM bridge, and optionally reloading the active webpage.
+     */
+    fun applyEngineChange(
+        tabs: List<BrowserTab>,
+        settings: BrowserSettings,
+        reloadTabId: String? = null
+    ) {
+        updateSettingsForAll(tabs, settings)
+        val tabMap = tabs.associateBy { it.id }
+        webViews.forEach { (id, wv) ->
+            val tab = tabMap[id] ?: return@forEach
+            val isDesktop = desktopModeTabs[id] == true
+            if (settings.javascriptEnabled) {
+                wv.evaluateJavascript(
+                    GeckoEngineController.buildEngineDomBridgeJs(
+                        engine = tab.effectiveEngine(settings),
+                        isDesktop = isDesktop,
+                        resistFingerprinting = settings.geckoResistFingerprinting
+                    ),
+                    null
+                )
+            }
+            if (id == reloadTabId && !tab.isNewTab) {
+                wv.reload()
             }
         }
     }

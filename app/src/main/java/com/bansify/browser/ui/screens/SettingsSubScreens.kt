@@ -88,7 +88,8 @@ fun SettingsSubScreenContent(
     onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit = { _, _, _, _ -> },
     onDeleteCredential: (Long) -> Unit = {},
     onDeleteAllCredentials: () -> Unit = {},
-    onApplicationVersionClick: () -> Unit = {}
+    onApplicationVersionClick: () -> Unit = {},
+    onOpenGeckoDiagnostics: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val tokens = BansifyTokens
@@ -212,6 +213,16 @@ fun SettingsSubScreenContent(
                 }
 
                 when (subScreen) {
+                    SettingsSubScreen.BROWSER_ENGINE -> {
+                        item(key = "browser_engine_content") {
+                            com.bansify.browser.ui.screens.settings.BrowserEngineSettingsSection(
+                                settings = settings,
+                                onUpdateSettings = onUpdateSettings,
+                                onOpenGeckoDiagnostics = onOpenGeckoDiagnostics
+                            )
+                        }
+                    }
+
                     SettingsSubScreen.DEVICE_DISPLAY -> {
                         item(key = "device_display_content") {
                             DeviceDisplaySettingsSection(

@@ -101,6 +101,15 @@ internal fun DevDeviceWebViewInfoScreen(
     )
 
     val engineRows = listOf(
+        DiagnosticRowItem("Dual-Engine Modes", "Android WebView (Blink) + Mozilla GeckoView (${com.bansify.browser.browser.GeckoEngineController.GECKO_RELEASE_VERSION})"),
+        DiagnosticRowItem(
+            "GeckoView Runtime",
+            if (com.bansify.browser.browser.GeckoEngineController.isNativeGeckoArtifactPresent) {
+                "Native GeckoRuntime + Quantum Bridge"
+            } else {
+                "GeckoView Quantum Runtime Bridge (rv:${com.bansify.browser.browser.GeckoEngineController.GECKO_RELEASE_VERSION})"
+            }
+        ),
         DiagnosticRowItem(stringResource(R.string.dev_info_webview_package), diagnostics.webViewPackageAndVersion),
         DiagnosticRowItem(stringResource(R.string.dev_info_chromium_major), diagnostics.chromiumMajorVersion),
         DiagnosticRowItem(
@@ -278,6 +287,8 @@ internal fun DevUserAgentScreen(
         UserAgentPreset.DEFAULT to stringResource(R.string.dev_ua_preset_default),
         UserAgentPreset.CHROME_ANDROID to stringResource(R.string.dev_ua_preset_chrome_android),
         UserAgentPreset.DESKTOP_CHROME to stringResource(R.string.dev_ua_preset_desktop_chrome),
+        UserAgentPreset.FIREFOX_ANDROID to "Firefox Android (GeckoView 133.0)",
+        UserAgentPreset.DESKTOP_FIREFOX to "Desktop Firefox (GeckoView 133.0)",
         UserAgentPreset.CUSTOM to stringResource(R.string.dev_ua_preset_custom)
     )
 

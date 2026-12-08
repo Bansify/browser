@@ -99,7 +99,8 @@ fun SettingsScreen(
     onApplyUserAgent: (UserAgentPreset, String) -> Unit = { _, _ -> },
     onClearWebViewCache: () -> Unit = {},
     onShowSnackbar: (String) -> Unit = {},
-    onOpenService: (ServiceId) -> Unit = {}
+    onOpenService: (ServiceId) -> Unit = {},
+    onOpenGeckoDiagnostics: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -233,7 +234,8 @@ fun SettingsScreen(
                 onSaveCredential = onSaveCredential,
                 onDeleteCredential = onDeleteCredential,
                 onDeleteAllCredentials = onDeleteAllCredentials,
-                onApplicationVersionClick = onApplicationVersionClick
+                onApplicationVersionClick = onApplicationVersionClick,
+                onOpenGeckoDiagnostics = onOpenGeckoDiagnostics
             )
         }
     }

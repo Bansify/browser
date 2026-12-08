@@ -49,35 +49,43 @@ import com.bansify.browser.data.JsDialogState
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.ui.theme.SecureGreen
 
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.Switch
+import com.bansify.browser.browser.GeckoEngineController
+import com.bansify.browser.data.BrowserEngine
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageInfoBottomSheet(
     tab: BrowserTab,
     cookiesAllowed: Boolean,
+    globalEngine: BrowserEngine = BrowserEngine.WEBVIEW,
+    onSelectTabEngineOverride: (BrowserEngine?) -> Unit = {},
+    onToggleSiteGeckoEtp: (Boolean) -> Unit = {},
+    onOpenEngineSettings: () -> Unit = {},
     onDismiss: () -> Unit,
     onClearSiteData: () -> Unit,
     onOpenSiteSettings: () -> Unit,
     onShareUrl: () -> Unit
 ) {
+    val host = remember(tab.url) { UrlUtils.extractDisplayHost(tab.url).ifBlank { tab.title } }
+    val effectiveEngine = tab.engineOverride ?: globalEngine
+    var etpEnabledOnSite by remember(host) {
+        mutableStateOf(!GeckoEngineController.isHostEtpBypassed(host))
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 20.dp)
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp)
         ) {
-            // URL Header
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Text(
-                    text = UrlUtils.extractDisplayHost(tab.url).ifBlank { tab.title },
+                    text = host,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -94,16 +102,11 @@ fun PageInfoBottomSheet(
                 )
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
             // Connection security row
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -115,118 +118,144 @@ fun PageInfoBottomSheet(
                 Spacer(modifier = Modifier.width(16.dp))
                 Column {
                     Text(
-                        text = stringResource(
-                            if (tab.isSecure) R.string.connection_secure else R.string.connection_not_secure
-                        ),
+                        text = stringResource(if (tab.isSecure) R.string.connection_secure else R.string.connection_not_secure),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = stringResource(
-                            if (tab.isSecure) {
-                                R.string.page_info_secure_description
-                            } else {
-                                R.string.page_info_insecure_description
-                            }
-                        ),
+                        text = stringResource(if (tab.isSecure) R.string.page_info_secure_description else R.string.page_info_insecure_description),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Per-tab Rendering Engine override row
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.Memory,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Tab engine: ${effectiveEngine.shortLabel} (${effectiveEngine.badgeLabel})",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (tab.engineOverride == null) "Using default (${globalEngine.shortLabel})" else "Pinned to ${effectiveEngine.shortLabel} for this tab",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = { onDismiss(); onOpenEngineSettings() }) {
+                        Text("Configure")
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 38.dp)) {
+                    FilterChip(
+                        selected = tab.engineOverride == null,
+                        onClick = { onSelectTabEngineOverride(null) },
+                        label = { Text("Default") },
+                        modifier = Modifier.testTag("page_info_engine_default")
+                    )
+                    FilterChip(
+                        selected = tab.engineOverride == BrowserEngine.WEBVIEW,
+                        onClick = { onSelectTabEngineOverride(BrowserEngine.WEBVIEW) },
+                        label = { Text("WebView") },
+                        modifier = Modifier.testTag("page_info_engine_webview")
+                    )
+                    FilterChip(
+                        selected = tab.engineOverride == BrowserEngine.GECKOVIEW,
+                        onClick = { onSelectTabEngineOverride(BrowserEngine.GECKOVIEW) },
+                        label = { Text("GeckoView") },
+                        modifier = Modifier.testTag("page_info_engine_geckoview")
+                    )
+                }
+            }
+
+            // Per-Site Gecko ETP Shield toggle when GeckoView is active
+            if (effectiveEngine == BrowserEngine.GECKOVIEW && host.isNotBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Shield,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Gecko Enhanced Tracking Protection",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (etpEnabledOnSite) "Active on $host" else "Bypassed for $host",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = etpEnabledOnSite,
+                        onCheckedChange = { enabled ->
+                            etpEnabledOnSite = enabled
+                            GeckoEngineController.setHostEtpBypassed(host, bypassed = !enabled)
+                            onToggleSiteGeckoEtp(enabled)
+                        },
+                        modifier = Modifier.testTag("page_info_gecko_etp_switch")
                     )
                 }
             }
 
             // Cookies & site data
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onClearSiteData)
-                    .testTag("page_info_clear_cookies")
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onClearSiteData)
+                    .testTag("page_info_clear_cookies").padding(horizontal = 24.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Cookie,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
+                Icon(Icons.Outlined.Cookie, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                 Spacer(modifier = Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
+                    Text(text = stringResource(R.string.cookies_and_site_data), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        text = stringResource(R.string.cookies_and_site_data),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = stringResource(
-                            if (cookiesAllowed && !tab.isIncognito) {
-                                R.string.page_info_cookies_allowed_subtitle
-                            } else {
-                                R.string.page_info_cookies_restricted_subtitle
-                            }
-                        ),
+                        text = stringResource(if (cookiesAllowed && !tab.isIncognito) R.string.page_info_cookies_allowed_subtitle else R.string.page_info_cookies_restricted_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Icon(
-                    imageVector = Icons.Outlined.DeleteOutline,
-                    contentDescription = stringResource(R.string.cd_clear_site_data),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
+                Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.cd_clear_site_data), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
 
             // Site Settings
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        onDismiss()
-                        onOpenSiteSettings()
-                    }
-                    .testTag("page_info_site_settings")
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().clickable { onDismiss(); onOpenSiteSettings() }
+                    .testTag("page_info_site_settings").padding(horizontal = 24.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
+                Icon(Icons.Outlined.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                 Spacer(modifier = Modifier.width(16.dp))
-                Text(
-                    text = stringResource(R.string.site_settings_title),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Text(text = stringResource(R.string.site_settings_title), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             }
 
             // Share
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        onDismiss()
-                        onShareUrl()
-                    }
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().clickable { onDismiss(); onShareUrl() }.padding(horizontal = 24.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Share,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
+                Icon(Icons.Outlined.Share, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                 Spacer(modifier = Modifier.width(16.dp))
-                Text(
-                    text = stringResource(R.string.page_info_share_link),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Text(text = stringResource(R.string.page_info_share_link), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             }
         }
     }
@@ -392,95 +421,51 @@ fun ShortcutDialog(
 }
 
 @Composable
-fun WebViewJsDialog(
-    dialog: JsDialogState,
-    onDismiss: () -> Unit
-) {
+fun WebViewJsDialog(dialog: JsDialogState, onDismiss: () -> Unit) {
     val pageDefault = stringResource(R.string.js_dialog_page_default)
     when (dialog) {
         is JsDialogState.Alert -> {
             val host = UrlUtils.extractDisplayHost(dialog.url).ifBlank { pageDefault }
             AlertDialog(
-                onDismissRequest = {
-                    dialog.result.cancel()
-                    onDismiss()
-                },
+                onDismissRequest = { dialog.result.cancel(); onDismiss() },
                 title = { Text(stringResource(R.string.js_dialog_host_says_fmt, host)) },
                 text = { Text(dialog.message) },
                 confirmButton = {
-                    TextButton(onClick = {
-                        dialog.result.confirm()
-                        onDismiss()
-                    }) {
-                        Text(stringResource(R.string.ok))
-                    }
+                    TextButton(onClick = { dialog.result.confirm(); onDismiss() }) { Text(stringResource(R.string.ok)) }
                 }
             )
         }
-
         is JsDialogState.Confirm -> {
             val host = UrlUtils.extractDisplayHost(dialog.url).ifBlank { pageDefault }
             AlertDialog(
-                onDismissRequest = {
-                    dialog.result.cancel()
-                    onDismiss()
-                },
+                onDismissRequest = { dialog.result.cancel(); onDismiss() },
                 title = { Text(stringResource(R.string.js_dialog_host_says_fmt, host)) },
                 text = { Text(dialog.message) },
                 confirmButton = {
-                    TextButton(onClick = {
-                        dialog.result.confirm()
-                        onDismiss()
-                    }) {
-                        Text(stringResource(R.string.ok))
-                    }
+                    TextButton(onClick = { dialog.result.confirm(); onDismiss() }) { Text(stringResource(R.string.ok)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = {
-                        dialog.result.cancel()
-                        onDismiss()
-                    }) {
-                        Text(stringResource(R.string.cancel))
-                    }
+                    TextButton(onClick = { dialog.result.cancel(); onDismiss() }) { Text(stringResource(R.string.cancel)) }
                 }
             )
         }
-
         is JsDialogState.Prompt -> {
             var input by remember(dialog) { mutableStateOf(dialog.defaultValue) }
             val host = UrlUtils.extractDisplayHost(dialog.url).ifBlank { pageDefault }
             AlertDialog(
-                onDismissRequest = {
-                    dialog.result.cancel()
-                    onDismiss()
-                },
+                onDismissRequest = { dialog.result.cancel(); onDismiss() },
                 title = { Text(stringResource(R.string.js_dialog_host_says_fmt, host)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(dialog.message)
-                        OutlinedTextField(
-                            value = input,
-                            onValueChange = { input = it },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        OutlinedTextField(value = input, onValueChange = { input = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
-                        dialog.result.confirm(input)
-                        onDismiss()
-                    }) {
-                        Text(stringResource(R.string.ok))
-                    }
+                    TextButton(onClick = { dialog.result.confirm(input); onDismiss() }) { Text(stringResource(R.string.ok)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = {
-                        dialog.result.cancel()
-                        onDismiss()
-                    }) {
-                        Text(stringResource(R.string.cancel))
-                    }
+                    TextButton(onClick = { dialog.result.cancel(); onDismiss() }) { Text(stringResource(R.string.cancel)) }
                 }
             )
         }

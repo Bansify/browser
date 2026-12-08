@@ -51,6 +51,7 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
     if (!tab.isIncognito &&
         trimmed.isNotEmpty() &&
         trimmed != BrowserTab.NEW_TAB_URL &&
+        !com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(trimmed) &&
         !trimmed.startsWith("http://", ignoreCase = true) &&
         !trimmed.startsWith("https://", ignoreCase = true) &&
         !trimmed.contains('.')
@@ -60,17 +61,26 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
         }
     }
 
-    val resolved = UrlUtils.resolveInputToUrl(
-        rawInput = trimmed,
-        searchEngine = currentSettings.searchEngine,
-        httpsFirst = currentSettings.httpsFirstEnabled,
-        customTemplate = currentSettings.customSearchTemplate
-    )
+    val resolved = if (com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(trimmed)) {
+        com.bansify.browser.browser.GeckoEngineController.ABOUT_GECKO_URL
+    } else {
+        UrlUtils.resolveInputToUrl(
+            rawInput = trimmed,
+            searchEngine = currentSettings.searchEngine,
+            httpsFirst = currentSettings.httpsFirstEnabled,
+            customTemplate = currentSettings.customSearchTemplate
+        )
+    }
     updateTab(tab.id) {
         it.copy(
             url = resolved,
-            title = if (resolved == BrowserTab.NEW_TAB_URL) getString(R.string.new_tab) else UrlUtils.extractDisplayHost(resolved),
-            isSecure = resolved.startsWith("https://", ignoreCase = true),
+            title = when {
+                resolved == BrowserTab.NEW_TAB_URL -> getString(R.string.new_tab)
+                com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(resolved) -> "about:gecko"
+                else -> UrlUtils.extractDisplayHost(resolved)
+            },
+            isSecure = resolved.startsWith("https://", ignoreCase = true) ||
+                com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(resolved),
             isLoading = resolved != BrowserTab.NEW_TAB_URL,
             progress = if (resolved != BrowserTab.NEW_TAB_URL) 10 else 0,
             lastAccessedAt = System.currentTimeMillis()
@@ -84,6 +94,16 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
         _loadUrlCommands.tryEmit(tab.id to resolved)
     }
     persistNormalTabs()
+}
+
+fun BrowserViewModel.setEngineOverrideForActiveTab(
+    overrideEngine: com.bansify.browser.data.BrowserEngine?
+): BrowserTab {
+    val tab = activeTab.value
+    val updated = tab.copy(engineOverride = overrideEngine)
+    updateTab(tab.id) { updated }
+    persistNormalTabs()
+    return updated
 }
 
 fun BrowserViewModel.navigateHome() {

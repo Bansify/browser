@@ -137,6 +137,14 @@ internal fun BrowserAppOverflowMenuHost(
                 )
             )
         },
+        activeEngine = activeTab.effectiveEngine(settings),
+        onSelectEngine = { engine ->
+            viewModel.updateSettings { it.copy(browserEngine = engine) }
+            viewModel.showSnackbar("Switched engine to ${engine.displayName} (${engine.badgeLabel})")
+        },
+        onOpenEngineSettings = {
+            viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BROWSER_ENGINE))
+        },
         activeProfileName = viewModel.activeProfile.collectAsState().value.name,
         onSwitchProfile = {
             viewModel.setProfileSwitcherVisible(true)
@@ -430,7 +438,10 @@ internal fun BrowserAppOverlaysHost(
                 },
                 onClearWebViewCache = { webViewPool.clearAllCaches() },
                 onShowSnackbar = { msg -> viewModel.showSnackbar(msg) },
-                onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) }
+                onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) },
+                onOpenGeckoDiagnostics = {
+                    viewModel.openUrlInActiveTab(GeckoEngineController.ABOUT_GECKO_URL)
+                }
             )
         }
 

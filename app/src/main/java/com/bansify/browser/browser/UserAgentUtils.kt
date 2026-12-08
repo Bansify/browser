@@ -98,6 +98,8 @@ object UserAgentUtils {
                     FALLBACK_DESKTOP_CHROME_UA
                 }
             }
+            UserAgentPreset.FIREFOX_ANDROID -> GeckoEngineController.buildGeckoUserAgent(isDesktop = false)
+            UserAgentPreset.DESKTOP_FIREFOX -> GeckoEngineController.buildGeckoUserAgent(isDesktop = true)
             UserAgentPreset.CUSTOM -> {
                 if (isValidCustomUserAgent(customUserAgent)) {
                     customUserAgent.trim()

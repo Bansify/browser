@@ -149,6 +149,12 @@ fun BansifySettingsHome(
                 pastel = BansifyPastelPalette.Purple,
                 artSeed = 1,
                 rows = buildList {
+                    val engineSummary = if (settings.browserEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                        "GeckoView (Quantum) • Gecko 133 + ETP (${settings.geckoEtpLevel.label})"
+                    } else {
+                        "WebView (Blink) • Chromium Blink + V8"
+                    }
+                    add(SettingsRow("Browser engine", engineSummary, SettingsSubScreen.BROWSER_ENGINE, Icons.Outlined.Code, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_browser_engine"))
                     add(SettingsRow("Device & display", deviceSummary, SettingsSubScreen.DEVICE_DISPLAY, Icons.Outlined.Devices, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan, "settings_device_display"))
                     if (resolvedDevice == DeviceFormFactor.ANDROID_TV || settings.deviceFormFactor == DeviceFormFactor.ANDROID_TV) {
                         val tvSub = if (settings.tvPointerEnabled) {

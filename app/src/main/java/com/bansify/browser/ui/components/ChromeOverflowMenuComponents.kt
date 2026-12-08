@@ -56,6 +56,9 @@ import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
+import androidx.compose.material.icons.outlined.Memory
+import com.bansify.browser.data.BrowserEngine
+
 @Composable
 internal fun ChromeOverflowMenuPageAndAppRows(
     isWebPage: Boolean,
@@ -75,6 +78,9 @@ internal fun ChromeOverflowMenuPageAndAppRows(
     onAddToHomeScreen: () -> Unit,
     onZoomChange: (Int) -> Unit,
     onToggleDesktopSite: () -> Unit,
+    activeEngine: BrowserEngine = BrowserEngine.WEBVIEW,
+    onSelectEngine: (BrowserEngine) -> Unit = {},
+    onOpenEngineSettings: () -> Unit = {},
     activeProfileName: String = "Personal",
     onSwitchProfile: () -> Unit = {},
     onDeveloperTools: () -> Unit = {},
@@ -168,6 +174,19 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         toggleChecked = isDesktopSite,
         testTag = "menu_desktop_site",
         onClick = { onDismiss(); onToggleDesktopSite() }
+    )
+    UnifiedMenuRow(
+        icon = Icons.Outlined.Memory,
+        label = "Engine: ${activeEngine.badgeLabel} (Tap to switch)",
+        pastel = if (activeEngine == BrowserEngine.GECKOVIEW) BansifyPastelPalette.Peach else BansifyPastelPalette.Cyan,
+        expressivePastel = expressivePastel,
+        toggleChecked = activeEngine == BrowserEngine.GECKOVIEW,
+        testTag = "menu_switch_engine",
+        onClick = {
+            val next = if (activeEngine == BrowserEngine.WEBVIEW) BrowserEngine.GECKOVIEW else BrowserEngine.WEBVIEW
+            onSelectEngine(next)
+            onDismiss()
+        }
     )
 
     MenuHairlineDivider(dividerColor)
@@ -466,23 +485,12 @@ internal fun UnifiedMenuZoomRow(
 
 @Composable
 private fun ZoomStepButton(
-    icon: ImageVector,
-    contentDescription: String,
-    enabled: Boolean,
-    bg: Color,
-    fg: Color,
-    border: Color,
-    testTag: String,
-    onClick: () -> Unit
+    icon: ImageVector, contentDescription: String, enabled: Boolean,
+    bg: Color, fg: Color, border: Color, testTag: String, onClick: () -> Unit
 ) {
     Box(
-        modifier = Modifier
-            .size(26.dp)
-            .clip(CircleShape)
-            .background(bg)
-            .border(0.9.dp, border, CircleShape)
-            .clickable(enabled = enabled) { BansifyFeedback.dialTick(); onClick() }
-            .testTag(testTag),
+        modifier = Modifier.size(26.dp).clip(CircleShape).background(bg).border(0.9.dp, border, CircleShape)
+            .clickable(enabled = enabled) { BansifyFeedback.dialTick(); onClick() }.testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
         Icon(imageVector = icon, contentDescription = contentDescription, tint = if (enabled) fg else fg.copy(alpha = 0.35f), modifier = Modifier.size(14.dp))
