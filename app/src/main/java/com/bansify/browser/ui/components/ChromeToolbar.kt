@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -234,52 +235,22 @@ fun ChromeToolbar(
                         }
                     }
 
-                    // Subtle Shield / Privacy status pill on the left
-                    val pillBg = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-                    val pillBorder = if (isDark) {
-                        BansifyPastelPalette.Mint.container.copy(alpha = 0.24f)
-                    } else {
-                        BansifyPastelPalette.Mint.onContainer.copy(alpha = 0.12f)
-                    }
-                    val pillAccent = if (activeTab.isIncognito) {
-                        if (isDark) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Purple.onContainer
-                    } else {
-                        if (isDark) BansifyPastelPalette.Mint.container else BansifyPastelPalette.Mint.onContainer
-                    }
-                    Row(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(BansifyTokens.FullShape)
-                            .background(pillBg, BansifyTokens.FullShape)
-                            .border(1.dp, pillBorder, BansifyTokens.FullShape)
-                            .combinedClickable(
-                                onClick = {
-                                    BansifyFeedback.click()
-                                    onShieldClick()
-                                }
-                            )
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(pillAccent)
-                        )
-                        Text(
-                            text = if (activeTab.isIncognito) {
-                                stringResource(R.string.incognito_label)
-                            } else if (adBlockedCount > 0L) {
-                                "$adBlockedCount blocked"
-                            } else {
-                                "Shield active"
-                            },
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface,
-                            maxLines = 1
+                    // Ad-Blocker / Shield flower button matching the Home flower icon style & 44.dp size
+                    HomeFlowerToolbarButton(
+                        pastel = if (activeTab.isIncognito) {
+                            BansifyPastelPalette.Purple
+                        } else {
+                            BansifyPastelPalette.Mint
+                        },
+                        onClick = onShieldClick,
+                        testTag = "toolbar_shield_button",
+                        size = 44.dp
+                    ) { tint ->
+                        Icon(
+                            imageVector = Icons.Outlined.Shield,
+                            contentDescription = stringResource(R.string.home_quick_action_safe_browsing),
+                            tint = tint,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 

@@ -439,7 +439,7 @@ fun NativeVideoPlayerOverlay(
                 },
                 modifier = Modifier.fillMaxSize()
             )
-        } else if (useDirectVideoView && directVideoUrl != null) {
+        } else if (useDirectVideoView) {
             AndroidView(
                 factory = { ctx ->
                     FrameLayout(ctx).apply {
