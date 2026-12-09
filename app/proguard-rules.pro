@@ -66,3 +66,16 @@
 -dontwarn kotlinx.coroutines.**
 -dontwarn org.jetbrains.annotations.**
 -keep class kotlin.Metadata { *; }
+
+# --- Mozilla GeckoView (Phase 1.3) ------------------------------------------
+# GeckoView invokes JNI/native callbacks, Parcelables, and Binder IPC via reflection.
+-keep class org.mozilla.geckoview.** { *; }
+-keep class org.mozilla.geckoview.**$* { *; }
+-keep class org.mozilla.gecko.** { *; }
+-keep class org.mozilla.gecko.**$* { *; }
+-keep class org.mozilla.geckoview.** extends android.os.Parcelable { *; }
+-keep class org.mozilla.geckoview.** extends android.os.Binder { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
+-dontwarn org.mozilla.**

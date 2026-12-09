@@ -106,6 +106,10 @@ fun BrowserEngineSettingsSection(
         }
 
         // Live about:gecko Engine Diagnostics Launcher Card
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val runtimeStatus by com.bansify.browser.browser.gecko.GeckoRuntimeProvider.status.collectAsState()
+        val nativePresent = GeckoEngineController.isNativeGeckoArtifactPresent
+
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh,
@@ -135,13 +139,61 @@ fun BrowserEngineSettingsSection(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Inspect live DOM tokens, navigator.buildID, Client-Hints removal & ETP stats in active tab",
+                        text = "Native GeckoView: ${if (nativePresent) "Linked ($runtimeStatus)" else "Missing"} • Inspect DOM tokens & ETP stats",
                         fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Text(
                     text = "Launch",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        // Real Mozilla GeckoView Smoke Test Launcher Card
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable {
+                    BansifyFeedback.click()
+                    val intent = android.content.Intent(
+                        context,
+                        com.bansify.browser.ui.dev.GeckoSmokeTestActivity::class.java
+                    )
+                    context.startActivity(intent)
+                }
+                .testTag("gecko_open_smoke_test")
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExpressivePastelIconBadge(
+                    icon = Icons.Outlined.Security,
+                    pastel = BansifyPastelPalette.Mint
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "GeckoView Native Smoke Test",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Verify isolated GeckoRuntime + GeckoSession rendering on example.com",
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = "Verify",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary

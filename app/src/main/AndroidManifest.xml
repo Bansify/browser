@@ -115,6 +115,21 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:theme="@style/Theme.MyApplication" />
 
+        <!-- Phase 1.4 Real Mozilla GeckoView Smoke Test Activity (Developer verification) -->
+        <activity
+            android:name=".ui.dev.GeckoSmokeTestActivity"
+            android:exported="false"
+            android:label="GeckoView Smoke Test"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:theme="@style/Theme.MyApplication" />
+
+        <uses-native-library
+            android:name="libmozglue.so"
+            android:required="false" />
+        <uses-native-library
+            android:name="libxul.so"
+            android:required="false" />
+
         <!-- Lets the user open or share a downloaded file without exposing the whole disk. -->
         <provider
             android:name="androidx.core.content.FileProvider"

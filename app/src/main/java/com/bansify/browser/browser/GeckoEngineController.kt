@@ -399,6 +399,9 @@ object GeckoEngineController {
         settings: BrowserSettings
     ): String {
         val stats = _etpStats.value
+        val nativePresent = isNativeGeckoArtifactPresent
+        val runtimeStatus = com.bansify.browser.browser.gecko.GeckoRuntimeProvider.status.value.name
+        val runtimeReady = com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized
         return """
             <!DOCTYPE html>
             <html lang="en">
@@ -480,7 +483,7 @@ object GeckoEngineController {
                 <div class="hero">
                     <div class="badge" id="engineBadge">${activeEngine.badgeLabel}</div>
                     <h1>Bansify Dual-Engine Runtime</h1>
-                    <p>Active mode: <strong>${activeEngine.displayName}</strong> • ETP: <strong>${settings.geckoEtpLevel.label}</strong></p>
+                    <p>Active mode: <strong>${activeEngine.displayName}</strong> • ETP: <strong>${settings.geckoEtpLevel.label}</strong> • Native GeckoView: <strong>${if (nativePresent) "Linked ($runtimeStatus)" else "Missing"}</strong></p>
                 </div>
                 <div class="grid">
                     <div class="stat">
@@ -504,6 +507,8 @@ object GeckoEngineController {
                 <script>
                     (function() {
                         var rows = [
+                            ['Mozilla GeckoRuntime Artifact', '${if (nativePresent) "Present (org.mozilla.geckoview.GeckoRuntime)" else "Absent"}'],
+                            ['GeckoRuntime Singleton State', '$runtimeStatus (initialized=$runtimeReady)'],
                             ['window.__bansifyEngine', String(window.__bansifyEngine || 'uninitialized')],
                             ['navigator.userAgent', navigator.userAgent],
                             ['navigator.buildID', String(navigator.buildID)],

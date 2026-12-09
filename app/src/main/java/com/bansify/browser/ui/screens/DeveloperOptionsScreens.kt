@@ -445,6 +445,64 @@ private fun DeveloperOptionsMainScreen(
                 }
             }
 
+            // GeckoView Native Smoke Test Row (Phase 1.4 verification)
+            item(key = "dev_gecko_smoke_test_row") {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                Spacer(modifier = Modifier.height(14.dp))
+                ExpressiveGroupedCard(
+                    index = 0,
+                    totalCount = 1,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(if (toolsEnabled) 1f else 0.45f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = toolsEnabled) {
+                                val intent = android.content.Intent(
+                                    context,
+                                    com.bansify.browser.ui.dev.GeckoSmokeTestActivity::class.java
+                                )
+                                context.startActivity(intent)
+                            }
+                            .testTag("dev_row_gecko_smoke_test")
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressivePastelIconBadge(
+                            icon = Icons.Outlined.Public,
+                            pastel = BansifyPastelPalette.Peach
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "GeckoView Smoke Test",
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Launch isolated Mozilla GeckoRuntime & load example.com in real GeckoView",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "GeckoView Smoke Test",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
             // Red "Reset developer settings" row at the bottom
             item(key = "dev_reset_row") {
                 Spacer(modifier = Modifier.height(16.dp))
