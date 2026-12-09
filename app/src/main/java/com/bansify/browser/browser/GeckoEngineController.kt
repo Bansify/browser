@@ -231,6 +231,30 @@ object GeckoEngineController {
     }
 
     /**
+     * Records a real native [org.mozilla.geckoview.ContentBlocking.BlockEvent] from a live
+     * [org.mozilla.geckoview.GeckoSession] into the reactive ETP stats state flows.
+     */
+    fun recordNativeGeckoContentBlock(antiTrackingCategories: Int) {
+        when {
+            (antiTrackingCategories and org.mozilla.geckoview.ContentBlocking.AntiTracking.CRYPTOMINING) != 0 ->
+                cryptominerCounter.incrementAndGet()
+            (antiTrackingCategories and org.mozilla.geckoview.ContentBlocking.AntiTracking.FINGERPRINTING) != 0 ->
+                fingerprinterCounter.incrementAndGet()
+            (antiTrackingCategories and (org.mozilla.geckoview.ContentBlocking.AntiTracking.SOCIAL or org.mozilla.geckoview.ContentBlocking.AntiTracking.STP)) != 0 ->
+                socialTrackerCounter.incrementAndGet()
+            else ->
+                crossSiteTrackerCounter.incrementAndGet()
+        }
+        _etpBlockedCount.value = blockedCounter.incrementAndGet()
+        _etpStats.value = EtpCategoryStats(
+            cryptominers = cryptominerCounter.get(),
+            fingerprinters = fingerprinterCounter.get(),
+            socialTrackers = socialTrackerCounter.get(),
+            crossSiteTrackers = crossSiteTrackerCounter.get()
+        )
+    }
+
+    /**
      * Evaluates whether a subresource request should be blocked by Gecko Enhanced Tracking
      * Protection (ETP). Never blocks main-frame navigations (Rule 8).
      */

@@ -2,6 +2,8 @@ package com.bansify.browser
 
 import android.app.Application
 import com.bansify.browser.browser.BansifyCrashGuardian
+import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 
 class BansifyApplication : Application() {
     override fun onCreate() {
@@ -9,6 +11,13 @@ class BansifyApplication : Application() {
         if (!BansifyCrashGuardian.isCrashRecoveryProcess(this)) {
             BansifyCrashGuardian.install(this)
             BansifyCrashGuardian.onAppBootStart(this)
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (GeckoRuntimeProvider.isInitialized) {
+            GeckoSessionRegistry.onTrimMemory(level)
         }
     }
 }

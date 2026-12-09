@@ -6,7 +6,25 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-09
+
 ### Added
+- **Mozilla GeckoView Dual-Engine Architecture:** Integrated real `org.mozilla.geckoview:geckoview`
+  alongside Android System `WebView` behind `EngineSession` and `EngineRouter`, with per-tab and
+  global engine selection (`Settings → Browser Engine`) and automatic fallback to `WebView`.
+- **Firefox WebExtensions Support (`ExtensionManager` & `ExtensionsScreen`):**
+  - Browse and install Firefox add-ons directly from `addons.mozilla.org` (AMO `.xpi` interception).
+  - Import local `.xpi` extension packages with size, PK-ZIP header, and `manifest.json` validation.
+  - Permission prompt (`ExtensionInstallDialog`) with human-readable permissions and private-browsing opt-in.
+  - Full extension manager UI to enable, disable, toggle private-browsing access, and remove extensions.
+- **Gecko Enhanced Tracking Protection & Privacy Mapper (`GeckoSessionSettingsMapper`):**
+  Live mapping of `BrowserSettings` to Gecko `ContentBlocking` (Strict/Standard ETP, Total Cookie
+  Protection dFPI, third-party cookie policies, SafeBrowsing, per-domain ETP exemptions, and
+  isolated private-mode sessions for Incognito tabs).
+- **Feature Parity & Performance Guardrails:** Native Gecko downloads via `DownloadManager`,
+  site permission prompts, find-in-page match counters, credential autofill via `GeckoJsBridge`,
+  tab switcher engine badges (`GECKO` / `WV`), lazy `GeckoRuntimeProvider` initialization, 8-session
+  LRU background management, and `onTrimMemory` cleanup.
 - `docs/` with architecture, build, releasing, branding, style, testing, roadmap,
   troubleshooting and FAQ pages.
 - `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` and this changelog.
@@ -15,16 +33,16 @@ All notable changes to this project are recorded here. The format follows
   `docs/ECOSYSTEM_REPOS.md` (per-repo context for all 34 Bansify repositories).
 
 ### Changed
+- Release APK configured with `arm64-v8a` ABI filter, `en`/`hi`/`mr` locale filters, R8 minification,
+  and `:app:verifyReleaseApkSize` task to keep the dual-engine release APK under the 70 MB ceiling.
 - `.github/workflows/quality.yml`, `build_apk.yml` and `release.yml` adapted to the
   single-module layout: `app/common` tasks removed, the missing `scripts/` steps replaced
   with inline equivalents, desktop packaging steps dropped.
 - `versionCode`/`versionName` now read `-PversionCode`/`-PversionName` from CI, with local
-  fallbacks of `1` and `1.0`.
+  fallbacks of `2` and `1.1.0`.
 - Docs corrected against the current code: FAQ (GPL licence, host-list ad blocker,
-  account sync scope), TESTING (13 real test classes), ROADMAP (OAuth + SyncEngine are
-  live; history never syncs), ARCHITECTURE (real Accounts section), README (account is
-  no longer a placeholder), INFRASTRUCTURE (worker deploys only via GitHub, not the
-  Cloudflare API).
+  account sync scope, Firefox extensions), TESTING, ROADMAP, ARCHITECTURE (Dual Engine & Accounts),
+  README, INFRASTRUCTURE.
 
 ## [1.0.0] — 2026-11-23
 

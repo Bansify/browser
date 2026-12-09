@@ -192,13 +192,106 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         onFileChooserRequested = ::handleFileChooser
     )
 
-    DisposableEffect(Unit) { onDispose { webViewPool.destroyAll() } }
+    val engineRouter = remember(webViewPool) {
+        com.bansify.browser.browser.engine.EngineRouter(
+            context = context,
+            webViewPool = webViewPool,
+            tabLookup = { id -> viewModel.tabs.value.firstOrNull { it.id == id } },
+            settingsLookup = { viewModel.settings.value }
+        )
+    }
+
+    DisposableEffect(viewModel) {
+        val geckoCallbacks = object : com.bansify.browser.browser.gecko.GeckoSessionRegistry.SessionCallbacks {
+            override fun onPageStarted(tabId: String, url: String) {
+                viewModel.onWebPageStarted(tabId, url)
+            }
+
+            override fun onPageFinished(
+                tabId: String,
+                url: String,
+                title: String,
+                canGoBack: Boolean,
+                canGoForward: Boolean,
+                isSecure: Boolean
+            ) {
+                viewModel.onWebPageFinished(tabId, url, title, canGoBack, canGoForward)
+                viewModel.onGeckoSecurityChanged(tabId, isSecure)
+            }
+
+            override fun onLocationChanged(
+                tabId: String,
+                url: String,
+                canGoBack: Boolean,
+                canGoForward: Boolean
+            ) {
+                viewModel.onGeckoLocationChanged(tabId, url, canGoBack, canGoForward)
+            }
+
+            override fun onTitleChanged(tabId: String, title: String) {
+                viewModel.onWebTitleReceived(tabId, title)
+            }
+
+            override fun onProgressChanged(tabId: String, progress: Int) {
+                viewModel.onWebProgressChanged(tabId, progress)
+            }
+
+            override fun onSecurityChanged(tabId: String, isSecure: Boolean) {
+                viewModel.onGeckoSecurityChanged(tabId, isSecure)
+            }
+
+            override fun onOpenNewTabRequest(url: String, isIncognito: Boolean) {
+                viewModel.createNewTab(url = url, isIncognito = isIncognito)
+            }
+
+            override fun onPageError(tabId: String, url: String, message: String, isSslError: Boolean) {
+                viewModel.onPageError(tabId, url, message, isSslError)
+            }
+
+            override fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int) {
+                viewModel.updateFindResults(activeMatchOrdinal, numberOfMatches)
+            }
+
+            override fun onDownloadStarted(
+                fileName: String,
+                url: String,
+                mimeType: String,
+                sizeBytes: Long,
+                localPath: String,
+                managerId: Long
+            ) {
+                viewModel.onDownloadRecorded(fileName, url, mimeType, sizeBytes, localPath, managerId)
+            }
+
+            override fun onSitePermissionRequest(
+                tabId: String,
+                origin: String,
+                permission: com.bansify.browser.data.SitePermission,
+                onResult: (Boolean) -> Unit
+            ) {
+                viewModel.onSitePermissionRequest(tabId, origin, permission, onResult)
+            }
+        }
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks = geckoCallbacks
+        onDispose {
+            if (com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks === geckoCallbacks) {
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks = null
+            }
+            engineRouter.destroyAll()
+            webViewPool.destroyAll()
+        }
+    }
 
     var lastAppliedEngine by remember { mutableStateOf(settings.browserEngine) }
     LaunchedEffect(settings) {
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(tabs, settings)
         if (lastAppliedEngine != settings.browserEngine) {
             lastAppliedEngine = settings.browserEngine
             webViewPool.applyEngineChange(tabs, settings, reloadTabId = activeTab.id)
+            if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW && !activeTab.isNewTab) {
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(context, activeTab, settings)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(activeTab.id, activeTab.url, settings)
+            }
         } else {
             webViewPool.updateSettingsForAll(tabs, settings)
         }
@@ -220,17 +313,39 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     var hadIncognitoTab by remember { mutableStateOf(false) }
     LaunchedEffect(hasIncognitoTab) {
-        if (hadIncognitoTab && !hasIncognitoTab) webViewPool.clearIncognitoData()
+        if (hadIncognitoTab && !hasIncognitoTab) {
+            webViewPool.clearIncognitoData()
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroyIncognitoSessions()
+        }
         hadIncognitoTab = hasIncognitoTab
     }
     LaunchedEffect(Unit) { viewModel.checkForUpdatesOnLaunch() }
-    LaunchedEffect(Unit) { viewModel.destroyedTabIds.collect { tabId -> webViewPool.destroyTab(tabId) } }
+    LaunchedEffect(Unit) {
+        viewModel.destroyedTabIds.collect { tabId ->
+            engineRouter.destroySession(tabId)
+        }
+    }
     LaunchedEffect(Unit) {
         viewModel.loadUrlCommands.collect { (tabId, url) ->
             val tab = viewModel.tabs.value.firstOrNull { it.id == tabId }
             if (tab != null) {
-                webViewPool.getOrCreateWebView(tab, viewModel.settings.value)
-                webViewPool.loadUrl(tabId, url, viewModel.settings.value)
+                val currentSettings = viewModel.settings.value
+                if (tab.effectiveEngine(currentSettings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                    val managed = com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
+                        context = context,
+                        tab = tab,
+                        settings = currentSettings
+                    )
+                    if (managed != null) {
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(tabId, url, currentSettings)
+                    } else {
+                        webViewPool.getOrCreateWebView(tab, currentSettings)
+                        webViewPool.loadUrl(tabId, url, currentSettings)
+                    }
+                } else {
+                    webViewPool.getOrCreateWebView(tab, currentSettings)
+                    webViewPool.loadUrl(tabId, url, currentSettings)
+                }
             }
         }
     }
@@ -292,7 +407,12 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     fun navigateBackInCurrentTab() {
-        if (!webViewPool.goBack(activeTab.id)) {
+        val wentBack = if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.goBack(activeTab.id)
+        } else {
+            webViewPool.goBack(activeTab.id)
+        }
+        if (!wentBack) {
             viewModel.openUrlInActiveTab(BrowserTab.NEW_TAB_URL)
         }
     }
@@ -318,7 +438,11 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     BackHandler(enabled = customFullscreenView == null && readingMode == null && findInPage.isActive && overlay == BrowserOverlay.None) {
-        webViewPool.clearFindMatches(activeTab.id)
+        if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearFindMatches(activeTab.id)
+        } else {
+            webViewPool.clearFindMatches(activeTab.id)
+        }
         viewModel.setFindInPageActive(false)
     }
 

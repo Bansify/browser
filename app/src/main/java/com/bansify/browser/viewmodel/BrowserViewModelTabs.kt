@@ -269,7 +269,11 @@ fun BrowserViewModel.onRendererGone(tabId: String, didCrash: Boolean) {
     }
 }
 
-fun BrowserViewModel.createNewTab(url: String = BrowserTab.NEW_TAB_URL, isIncognito: Boolean = false) {
+fun BrowserViewModel.createNewTab(
+    url: String = BrowserTab.NEW_TAB_URL,
+    isIncognito: Boolean = false,
+    engineOverride: com.bansify.browser.data.BrowserEngine? = null
+) {
     val normalCount = _tabs.value.count { !it.isIncognito }
     if (!isIncognito && normalCount >= MAX_TABS) {
         showSnackbar(
@@ -301,6 +305,7 @@ fun BrowserViewModel.createNewTab(url: String = BrowserTab.NEW_TAB_URL, isIncogn
         },
         isIncognito = isIncognito,
         isDesktopSite = currentSettings.defaultDesktopSite,
+        engineOverride = engineOverride,
         isSecure = resolved.startsWith("https://", ignoreCase = true) ||
             com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(resolved),
         isLoading = resolved != BrowserTab.NEW_TAB_URL,
@@ -316,6 +321,18 @@ fun BrowserViewModel.createNewTab(url: String = BrowserTab.NEW_TAB_URL, isIncogn
         _loadUrlCommands.tryEmit(newTab.id to resolved)
     }
     persistNormalTabs()
+}
+
+fun BrowserViewModel.createGeckoTab(
+    url: String = BrowserTab.NEW_TAB_URL,
+    isIncognito: Boolean = false
+) {
+    createNewTab(
+        url = url,
+        isIncognito = isIncognito,
+        engineOverride = com.bansify.browser.data.BrowserEngine.GECKOVIEW
+    )
+    showSnackbar("Firefox (GeckoView) engine active for this tab")
 }
 
 fun BrowserViewModel.reorderTab(fromTabId: String, toTabId: String) {
@@ -338,7 +355,18 @@ fun BrowserViewModel.reorderTab(fromTabId: String, toTabId: String) {
 fun BrowserViewModel.selectTab(tabId: String) {
     if (_tabs.value.any { it.id == tabId }) {
         val leaving = _activeTabId.value
-        if (leaving != tabId) WebViewPool.active?.captureThumbnail(leaving)
+        if (leaving != tabId) {
+            val leavingTab = _tabs.value.firstOrNull { it.id == leaving }
+            if (leavingTab != null && !leavingTab.isNewTab) {
+                if (leavingTab.effectiveEngine(settings.value) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnail(leaving)?.let { bmp ->
+                        onThumbnailCaptured(leaving, bmp)
+                    }
+                } else {
+                    WebViewPool.active?.captureThumbnail(leaving)
+                }
+            }
+        }
         _activeTabId.value = tabId
         updateTab(tabId) { it.copy(lastAccessedAt = System.currentTimeMillis()) }
         _overlay.value = BrowserOverlay.None
@@ -568,4 +596,26 @@ fun BrowserViewModel.onThumbnailCaptured(tabId: String, bitmap: Bitmap) {
     if (!tab.isIncognito) {
         viewModelScope.launch(Dispatchers.IO) { thumbnails.save(tabId, bitmap) }
     }
+}
+
+fun BrowserViewModel.onGeckoLocationChanged(
+    tabId: String,
+    url: String,
+    canGoBack: Boolean,
+    canGoForward: Boolean
+) {
+    updateTab(tabId) { current ->
+        val updatedUrl = if (url.isNotBlank()) url else current.url
+        current.copy(
+            url = updatedUrl,
+            canGoBack = canGoBack,
+            canGoForward = canGoForward,
+            isSecure = updatedUrl.startsWith("https://", ignoreCase = true) ||
+                com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(updatedUrl)
+        )
+    }
+}
+
+fun BrowserViewModel.onGeckoSecurityChanged(tabId: String, isSecure: Boolean) {
+    updateTab(tabId) { it.copy(isSecure = isSecure) }
 }

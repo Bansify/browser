@@ -63,7 +63,13 @@ internal fun BrowserAppOverflowMenuHost(
         isBottomPlacement = isBottomAddressBar,
         onDismiss = onDismissOverflow,
         onBack = onNavigateBackInCurrentTab,
-        onForward = { webViewPool.goForward(activeTab.id) },
+        onForward = {
+            if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.goForward(activeTab.id)
+            } else {
+                webViewPool.goForward(activeTab.id)
+            }
+        },
         onToggleBookmark = { viewModel.toggleBookmarkForActiveTab() },
         onDownloadPage = {
             webViewPool.saveCurrentPageArchive(
@@ -73,10 +79,19 @@ internal fun BrowserAppOverflowMenuHost(
             )
         },
         onReloadOrStop = {
+            val isGecko = activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
             if (activeTab.isLoading) {
-                webViewPool.stopLoading(activeTab.id)
+                if (isGecko) {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.stopLoading(activeTab.id)
+                } else {
+                    webViewPool.stopLoading(activeTab.id)
+                }
             } else {
-                webViewPool.reload(activeTab.id)
+                if (isGecko) {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
+                } else {
+                    webViewPool.reload(activeTab.id)
+                }
             }
         },
         onNewTab = { viewModel.createNewTab(isIncognito = false) },
@@ -130,10 +145,17 @@ internal fun BrowserAppOverflowMenuHost(
             val clamped = newZoom.coerceIn(50, 200)
             viewModel.updateSettings { it.copy(textZoomPercent = clamped) }
             webViewPool.setPageZoomPercent(activeTab.id, clamped)
+            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.currentOrNull?.let { rt ->
+                runCatching { rt.settings.fontSizeFactor = clamped / 100f }
+            }
         },
         onToggleDesktopSite = {
             val enabled = viewModel.toggleDesktopSiteForActiveTab()
-            webViewPool.setDesktopSite(activeTab, enabled)
+            if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.setDesktopSite(activeTab.id, enabled)
+            } else {
+                webViewPool.setDesktopSite(activeTab, enabled)
+            }
             viewModel.showSnackbar(
                 context.getString(
                     if (enabled) R.string.snackbar_desktop_site_enabled else R.string.snackbar_mobile_site_enabled
@@ -147,6 +169,9 @@ internal fun BrowserAppOverflowMenuHost(
         },
         onOpenEngineSettings = {
             viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BROWSER_ENGINE))
+        },
+        onExtensions = {
+            viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.EXTENSIONS))
         },
         activeProfileName = viewModel.activeProfile.collectAsState().value.name,
         onSwitchProfile = {
@@ -455,6 +480,9 @@ internal fun BrowserAppOverlaysHost(
                 onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) },
                 onOpenGeckoDiagnostics = {
                     viewModel.openUrlInActiveTab(GeckoEngineController.ABOUT_GECKO_URL)
+                },
+                onBrowseAmoInGeckoTab = { amoUrl ->
+                    viewModel.createGeckoTab(url = amoUrl)
                 }
             )
         }

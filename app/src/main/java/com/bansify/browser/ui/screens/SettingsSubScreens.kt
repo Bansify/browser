@@ -216,7 +216,8 @@ fun SettingsSubScreenContent(
                             com.bansify.browser.ui.screens.settings.BrowserEngineSettingsSection(
                                 settings = settings,
                                 onUpdateSettings = onUpdateSettings,
-                                onOpenGeckoDiagnostics = onOpenGeckoDiagnostics
+                                onOpenGeckoDiagnostics = onOpenGeckoDiagnostics,
+                                onOpenExtensions = { onNavigateSubScreen(SettingsSubScreen.EXTENSIONS) }
                             )
                         }
                     }
@@ -376,6 +377,7 @@ fun SettingsSubScreenContent(
                     }
 
                     SettingsSubScreen.MAIN,
+                    SettingsSubScreen.EXTENSIONS,
                     SettingsSubScreen.BANSIFY_ACCOUNT,
                     SettingsSubScreen.BANSIFY_SERVICES,
                     SettingsSubScreen.HELP_SUPPORT,

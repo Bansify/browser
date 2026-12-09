@@ -17,18 +17,22 @@ android {
     minSdk = 24
     targetSdk = 36
     // CI passes -PversionCode / -PversionName; local builds keep the defaults.
-    versionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull() ?: 1
-    versionName = (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.0"
+    versionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull() ?: 2
+    versionName = (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.1.0"
     val selfUpdateEnabled = (project.findProperty("selfUpdateEnabled") as? String)?.toBooleanStrictOrNull() ?: true
     buildConfigField("boolean", "SELF_UPDATE_ENABLED", selfUpdateEnabled.toString())
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    // Only the two ABIs real phones use. x86/x86_64 exist for emulators and were adding
-    // ~47 MB of native libraries to every download without a single user benefiting.
+    // Release builds ship arm64-v8a only so the dual-engine (WebView + GeckoView) release APK
+    // stays under the 70 MB ceiling. Debug builds add x86_64 below for emulator support.
     ndk {
-      abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+      abiFilters += listOf("arm64-v8a")
     }
+  }
+
+  androidResources {
+    localeFilters += listOf("en", "hi", "mr")
   }
 
   // Release signing comes from the environment (CI secrets); a missing keystore only
@@ -49,7 +53,7 @@ android {
   buildTypes {
     release {
       isCrunchPngs = true
-      // R8 trims the 47 MB of code down; rules for Room, Compose and the WebView JS bridge
+      // R8 trims code and unused resources; rules for Room, Compose, GeckoView and JS bridges
       // live in proguard-rules.pro.
       isMinifyEnabled = true
       isShrinkResources = true
@@ -87,6 +91,25 @@ android {
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+}
+
+tasks.register("verifyReleaseApkSize") {
+  group = "verification"
+  description = "Verifies that the built release APK does not exceed the 70 MB limit."
+  doLast {
+    val releaseDir = layout.buildDirectory.dir("outputs/apk/release").get().asFile
+    val apks = releaseDir.walkTopDown().filter { it.isFile && it.extension == "apk" }.toList()
+    check(apks.isNotEmpty()) { "No release APK found in ${releaseDir.absolutePath}. Run assembleRelease first." }
+    val limitBytes = 70L * 1024L * 1024L
+    apks.forEach { apk ->
+      val sizeBytes = apk.length()
+      val sizeMb = "%.2f".format(sizeBytes / (1024.0 * 1024.0))
+      println("Release APK ${apk.name}: $sizeMb MB ($sizeBytes bytes, limit 70.00 MB)")
+      check(sizeBytes <= limitBytes) {
+        "FAIL: Release APK ${apk.name} is $sizeMb MB, exceeding the 70 MB limit!"
+      }
+    }
   }
 }
 

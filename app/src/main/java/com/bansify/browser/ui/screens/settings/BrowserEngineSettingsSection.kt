@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Cookie
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Https
 import androidx.compose.material.icons.outlined.Memory
@@ -58,11 +59,13 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 fun BrowserEngineSettingsSection(
     settings: BrowserSettings,
     onUpdateSettings: ((BrowserSettings) -> BrowserSettings) -> Unit,
-    onOpenGeckoDiagnostics: () -> Unit = {}
+    onOpenGeckoDiagnostics: () -> Unit = {},
+    onOpenExtensions: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val etpBlocked by GeckoEngineController.etpBlockedCount.collectAsState()
     val etpStats by GeckoEngineController.etpStats.collectAsState()
+    val installedExtensions by com.bansify.browser.browser.gecko.ExtensionManager.extensions.collectAsState()
     val isGeckoActive = settings.browserEngine == BrowserEngine.GECKOVIEW
 
     Column(
@@ -94,8 +97,9 @@ fun BrowserEngineSettingsSection(
                 isDark = isDark,
                 highlights = listOf(
                     "Mozilla Firefox Quantum (Gecko ${GeckoEngineController.GECKO_RELEASE_VERSION} + SpiderMonkey profile)",
-                    "Enhanced Tracking Protection (ETP) & Sec-GPC privacy headers",
-                    "Total Cookie Protection (dFPI), Client-Hints stripping & RFP mode"
+                    "Firefox WebExtensions (.xpi / AMO add-ons) & ETP tracker shield",
+                    "Total Cookie Protection (dFPI), Client-Hints stripping & RFP mode",
+                    "Note: Independent Mozilla runtime uses more RAM than system WebView"
                 ),
                 testTag = "engine_card_geckoview",
                 onSelect = {
@@ -103,6 +107,50 @@ fun BrowserEngineSettingsSection(
                     onUpdateSettings { it.copy(browserEngine = BrowserEngine.GECKOVIEW) }
                 }
             )
+        }
+
+        // Firefox WebExtensions (Add-ons) Manager Launcher Card
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable {
+                    BansifyFeedback.click()
+                    onOpenExtensions()
+                }
+                .testTag("gecko_open_extensions_manager")
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExpressivePastelIconBadge(
+                    icon = Icons.Outlined.Extension,
+                    pastel = BansifyPastelPalette.Purple
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Firefox Extensions (Add-ons)",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${installedExtensions.size} installed • Browse Mozilla Add-ons or import .xpi files",
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = "Manage",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
 
         // Live about:gecko Engine Diagnostics Launcher Card
@@ -153,51 +201,53 @@ fun BrowserEngineSettingsSection(
             }
         }
 
-        // Real Mozilla GeckoView Smoke Test Launcher Card
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .clickable {
-                    BansifyFeedback.click()
-                    val intent = android.content.Intent(
-                        context,
-                        com.bansify.browser.ui.dev.GeckoSmokeTestActivity::class.java
-                    )
-                    context.startActivity(intent)
-                }
-                .testTag("gecko_open_smoke_test")
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+        // Real Mozilla GeckoView Smoke Test Launcher Card (Developer Mode only; also in Developer Options)
+        if (settings.developerOptionsEnabled) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable {
+                        BansifyFeedback.click()
+                        val intent = android.content.Intent(
+                            context,
+                            com.bansify.browser.ui.dev.GeckoSmokeTestActivity::class.java
+                        )
+                        context.startActivity(intent)
+                    }
+                    .testTag("gecko_open_smoke_test")
             ) {
-                ExpressivePastelIconBadge(
-                    icon = Icons.Outlined.Security,
-                    pastel = BansifyPastelPalette.Mint
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "GeckoView Native Smoke Test",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ExpressivePastelIconBadge(
+                        icon = Icons.Outlined.Security,
+                        pastel = BansifyPastelPalette.Mint
                     )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "GeckoView Native Smoke Test",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Verify isolated GeckoRuntime + GeckoSession rendering on example.com",
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Text(
-                        text = "Verify isolated GeckoRuntime + GeckoSession rendering on example.com",
-                        fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "Verify",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
-                Text(
-                    text = "Verify",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
             }
         }
 

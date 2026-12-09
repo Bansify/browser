@@ -88,6 +88,7 @@ object GeckoRuntimeProvider {
                 instance = runtime
                 _lastError.value = null
                 _status.value = RuntimeStatus.READY
+                runCatching { ExtensionManager.bind(runtime) }
                 Log.i(TAG, "Real Mozilla GeckoRuntime initialized successfully")
                 runtime
             } catch (t: Throwable) {
@@ -110,30 +111,7 @@ object GeckoRuntimeProvider {
 
     private fun applySettingsToRuntime(runtime: GeckoRuntime, settings: BrowserSettings) {
         try {
-            val rtSettings = runtime.settings
-            rtSettings.javaScriptEnabled = settings.javascriptEnabled
-            rtSettings.remoteDebuggingEnabled =
-                settings.developerOptionsEnabled && settings.remoteDebuggingEnabled
-            rtSettings.forceUserScalableEnabled = settings.forceEnableZoom
-
-            // Map Bansify GeckoEtpLevel to real GeckoView ContentBlocking anti-tracking flags
-            val antiTrackingFlags = when (settings.geckoEtpLevel) {
-                GeckoEtpLevel.OFF -> ContentBlocking.AntiTracking.NONE
-                GeckoEtpLevel.STANDARD -> ContentBlocking.AntiTracking.DEFAULT
-                GeckoEtpLevel.STRICT -> ContentBlocking.AntiTracking.STRICT
-            }
-            rtSettings.contentBlocking.setAntiTracking(antiTrackingFlags)
-
-            // Map Total Cookie Protection (dFPI = ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS)
-            val cookieBehavior = when {
-                !settings.cookiesEnabled -> ContentBlocking.CookieBehavior.ACCEPT_NONE
-                settings.geckoTotalCookieProtection ->
-                    ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
-                settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_ALL ->
-                    ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY
-                else -> ContentBlocking.CookieBehavior.ACCEPT_ALL
-            }
-            rtSettings.contentBlocking.setCookieBehavior(cookieBehavior)
+            GeckoSessionSettingsMapper.applyRuntimeSettings(runtime, settings)
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to apply settings to GeckoRuntime", t)
         }
