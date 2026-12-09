@@ -143,9 +143,14 @@ fun ChromeHomeScreen(
                             if (topHeaderBar != null) 10.dp else if (isIncognito) 20.dp else 22.dp
                         )
                     )
-                    Wordmark(isIncognito = isIncognito)
+                    Wordmark(
+                        isIncognito = isIncognito,
+                        currentSearchEngine = settings.searchEngine,
+                        onSelectSearchEngine = onSelectSearchEngine,
+                        onVoiceSearchClick = onVoiceSearchClick
+                    )
                     if (!isBottomSearchBar) {
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(12.dp))
                         SearchPill(
                             isIncognito = isIncognito,
                             currentSearchEngine = settings.searchEngine,

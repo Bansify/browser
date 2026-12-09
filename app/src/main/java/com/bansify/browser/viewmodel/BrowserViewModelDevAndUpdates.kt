@@ -302,13 +302,12 @@ fun BrowserViewModel.activeUpdateRelease(): RemoteRelease? = when (val s = _upda
 }
 
 /**
- * Cold-start update check with:
+ * Immediate update check on every app launch / foreground open:
  * - Single in-flight check guard (`updateCheckMutex`)
  * - Recovery of pending downloaded APK after app restart
- * - Cleanup of stale pending APK / cached update info when the user has already updated manually
- * - Fresh-install skip (no update prompt on first install)
- * - 6-hour rate-limiting between network checks & offline cached update info fallback
- * - Respect for "Skip this version" (`skipped_version_code`) and "Remind me later" (24h snooze)
+ * - Cleanup of stale pending APK / cached update info when the user has already updated
+ * - Always checks GitHub immediately when online and shows the update sheet whenever a newer
+ *   release exists, even if the user previously tapped "Skip" or "Remind me in 24h".
  */
 fun BrowserViewModel.checkForUpdatesOnLaunch() {
     registerConnectivityUpdateRetryIfNeeded()
@@ -316,25 +315,29 @@ fun BrowserViewModel.checkForUpdatesOnLaunch() {
         val currentName = appVersionName()
         val currentCode = installedVersionCode().toInt()
         val now = System.currentTimeMillis()
+        lastForegroundUpdateCheckMs = now
+
+        // Record first-install timestamp for metadata without skipping the update check
+        updatePrefs.recordFirstInstallIfNeeded(now)
 
         // 1. Recover or clean up any pending downloaded APK from a previous session
         val pendingRec = updatePrefs.pendingApkRecord()
         if (pendingRec != null) {
             val apk = File(pendingRec.path)
-            val isStillNewer = UpdateChecker.compareVersions(pendingRec.versionName, currentName) > 0 &&
-                (apk.exists() && UpdateInstaller.apkVersionCode(getApplication(), apk) > currentCode)
+            val archiveCode = if (apk.exists()) UpdateInstaller.apkVersionCode(getApplication(), apk) else 0L
+            val archiveName = if (apk.exists()) UpdateInstaller.apkVersionName(getApplication(), apk) else ""
+            val isStillNewer = apk.exists() && (
+                UpdateChecker.compareVersions(pendingRec.versionName, currentName) > 0 ||
+                    (archiveName.isNotBlank() && UpdateChecker.compareVersions(archiveName, currentName) > 0) ||
+                    archiveCode > currentCode
+                )
             if (isStillNewer && UpdateInstaller.verifySignature(getApplication(), apk)) {
                 _updateState.value = UpdateState.ReadyToInstall(
                     version = pendingRec.versionName,
                     apkPath = pendingRec.path,
                     release = pendingRec.release
                 )
-                val meta = updatePrefs.readMeta()
-                val releaseObj = pendingRec.release
-                val shouldShow = showUpdatePopup.value &&
-                    !meta.isRemindLaterActive(now) &&
-                    (releaseObj == null || !meta.isVersionSkipped(releaseObj))
-                if (shouldShow) {
+                if (showUpdatePopup.value) {
                     _showUpdateSheet.value = true
                 }
                 return@launch
@@ -344,40 +347,68 @@ fun BrowserViewModel.checkForUpdatesOnLaunch() {
             }
         }
 
-        // 2. Fresh install check: record first install timestamp and do not prompt on first launch
-        if (updatePrefs.recordFirstInstallIfNeeded(now)) {
-            return@launch
-        }
-
         val meta = updatePrefs.readMeta()
         val cached = meta.cachedRelease
 
-        // 3. If user manually updated to or past the cached release, clear stale cache
+        // 2. If user manually updated to or past the cached release, clear stale cache
         if (cached != null && !isReleaseNewerThanInstalled(cached, currentName, currentCode)) {
             updatePrefs.clearCachedUpdateInfo()
         }
 
         if (!autoCheckUpdates.value) return@launch
 
-        // 4. Rate-limit (6 hours) or offline fallback: use cached release if still valid
+        // 3. Offline fallback: if offline, surface cached newer release immediately
         val online = isNetworkAvailable()
-        if (!online || meta.isRateLimited(now)) {
+        if (!online) {
             val validCached = cached?.takeIf { isReleaseNewerThanInstalled(it, currentName, currentCode) }
             if (validCached != null) {
                 val fromPlay = UpdateInstaller.isInstalledFromPlay(getApplication())
                 _updateState.value = UpdateState.Available(
                     release = validCached,
                     fromPlay = fromPlay,
-                    isOfflineCached = !online
+                    isOfflineCached = true
                 )
-                if (showUpdatePopup.value && !meta.isVersionSkipped(validCached) && !meta.isRemindLaterActive(now)) {
+                if (showUpdatePopup.value) {
                     _showUpdateSheet.value = true
                 }
             }
             return@launch
         }
 
+        // 4. Online: always check GitHub immediately on app open and show sheet if a new release exists
         checkForUpdates(silent = true)
+    }
+}
+
+/**
+ * Called from [com.bansify.browser.MainActivity.onResume]:
+ * - If the user just returned from granting "Install unknown apps" permission, automatically
+ *   continues installing the downloaded update APK.
+ * - Otherwise, if the user reopened the app from background, re-triggers [checkForUpdatesOnLaunch]
+ *   so any new release (or previously dismissed release) is shown on app open.
+ */
+fun BrowserViewModel.onActivityResumed() {
+    val app = getApplication<Application>()
+    if (pendingInstallAfterPermissionGrant && _updateState.value is UpdateState.ReadyToInstall) {
+        if (UpdateInstaller.canInstallPackages(app)) {
+            pendingInstallAfterPermissionGrant = false
+            installPendingUpdate()
+            return
+        }
+    }
+    val now = System.currentTimeMillis()
+    if (now - lastForegroundUpdateCheckMs > 4_000L) {
+        when (val current = _updateState.value) {
+            is UpdateState.Available, is UpdateState.ReadyToInstall -> {
+                lastForegroundUpdateCheckMs = now
+                if (showUpdatePopup.value) {
+                    _showUpdateSheet.value = true
+                }
+            }
+            else -> {
+                checkForUpdatesOnLaunch()
+            }
+        }
     }
 }
 
@@ -404,10 +435,9 @@ fun BrowserViewModel.checkForUpdates(silent: Boolean = false) {
                 } else {
                     val fromPlay = UpdateInstaller.isInstalledFromPlay(getApplication())
                     _updateState.value = UpdateState.Available(release = release, fromPlay = fromPlay)
+                    // Always prompt on app open when showUpdatePopup is enabled, even if previously skipped/snoozed
                     val shouldPrompt = if (silent) {
-                        showUpdatePopup.value &&
-                            !meta.isVersionSkipped(release) &&
-                            !meta.isRemindLaterActive(now)
+                        showUpdatePopup.value
                     } else {
                         true
                     }
@@ -426,7 +456,7 @@ fun BrowserViewModel.checkForUpdates(silent: Boolean = false) {
                         fromPlay = UpdateInstaller.isInstalledFromPlay(getApplication()),
                         isOfflineCached = true
                     )
-                    if (!silent) {
+                    if (showUpdatePopup.value || !silent) {
                         _showUpdateSheet.value = true
                     }
                 } else {
@@ -487,7 +517,13 @@ fun BrowserViewModel.downloadUpdate() {
                 )
                 return@onSuccess
             }
-            if (UpdateInstaller.apkVersionCode(getApplication(), apk) <= installedVersionCode()) {
+            val archiveCode = UpdateInstaller.apkVersionCode(getApplication(), apk)
+            val archiveName = UpdateInstaller.apkVersionName(getApplication(), apk)
+            val currentName = appVersionName()
+            val isNewerArchive = archiveCode > installedVersionCode() ||
+                UpdateChecker.compareVersions(targetRelease.versionName, currentName) > 0 ||
+                (archiveName.isNotBlank() && UpdateChecker.compareVersions(archiveName, currentName) > 0)
+            if (!isNewerArchive) {
                 apk.delete()
                 _updateState.value = UpdateState.Failed(
                     message = "That build is not newer than the installed one.",
@@ -550,6 +586,7 @@ fun BrowserViewModel.installPendingUpdate() {
     }
     val app = getApplication<Application>()
     if (!UpdateInstaller.canInstallPackages(app)) {
+        pendingInstallAfterPermissionGrant = true
         val pkgUri = Uri.parse("package:" + app.packageName)
         val settingsIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             buildManageUnknownAppSourcesIntent(pkgUri)
@@ -558,10 +595,11 @@ fun BrowserViewModel.installPendingUpdate() {
         }
         val openedSettings = launchIntent(settingsIntent)
         if (openedSettings) {
-            showSnackbar("Allow installing updates from Bansify Browser, then tap Install Update Now")
+            showSnackbar("Allow installing updates from Bansify Browser — installation will resume automatically")
             return
         }
     }
+    pendingInstallAfterPermissionGrant = false
     val installIntent = runCatching { UpdateInstaller.installIntent(app, apk) }.getOrNull()
     if (installIntent == null || !launchIntent(installIntent)) {
         showSnackbar("Unable to launch package installer on this device")

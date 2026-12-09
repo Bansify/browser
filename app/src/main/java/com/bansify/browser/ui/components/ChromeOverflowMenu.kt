@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -57,7 +55,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.testTag
@@ -66,18 +63,18 @@ import androidx.compose.ui.unit.dp
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.stepScrollSound
-import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalExpressivePastelCards
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import kotlinx.coroutines.launch
 
 /**
  * Bansify Expressive Two-Panel Full-Height 3-Dot Overflow Menu:
- * - Full-height floating card styled with Settings canvas background, ambient floral/wave wash,
- *   and segmented [ExpressiveGroupedCard] sections.
+ * - Full vertical height with equal top & bottom margin (`8.dp` top, `8.dp` bottom).
+ * - Compact Chrome-like horizontal width (`248.dp`).
+ * - Lightweight static grouped cards for lag-free 60fps scrolling and swiping.
  * - Top 5 horizontal 12-petal flower quick actions appear at the top of BOTH Panel 1 and Panel 2.
  * - Bottom Settings card appears at the bottom of BOTH Panel 1 and Panel 2.
- * - Two tappable dot indicators at the bottom of the popup container; always opens on Panel 1.
+ * - Minimal compact pill + dot indicator at the very bottom with no text label.
  */
 @Composable
 fun ChromeOverflowMenu(
@@ -142,11 +139,6 @@ fun ChromeOverflowMenu(
     } else {
         BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.14f)
     }
-    val dividerColor = if (isDark) {
-        Color.White.copy(alpha = 0.08f)
-    } else {
-        Color.Black.copy(alpha = 0.07f)
-    }
     val panel1ScrollState = rememberScrollState()
     val panel2ScrollState = rememberScrollState()
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
@@ -195,13 +187,13 @@ fun ChromeOverflowMenu(
 
     AnimatedVisibility(
         visible = expanded,
-        enter = fadeIn(tween(125)) + scaleIn(tween(145), initialScale = 0.94f, transformOrigin = transformOrigin),
-        exit = fadeOut(tween(95)) + scaleOut(tween(105), targetScale = 0.95f, transformOrigin = transformOrigin)
+        enter = fadeIn(tween(110)) + scaleIn(tween(125), initialScale = 0.95f, transformOrigin = transformOrigin),
+        exit = fadeOut(tween(85)) + scaleOut(tween(95), targetScale = 0.96f, transformOrigin = transformOrigin)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (isDark) 0.34f else 0.18f))
+                .background(Color.Black.copy(alpha = if (isDark) 0.32f else 0.16f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -209,30 +201,19 @@ fun ChromeOverflowMenu(
                 )
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(
-                    top = if (isBottomPlacement) 12.dp else 8.dp,
-                    end = 10.dp,
-                    bottom = if (isBottomPlacement) 54.dp else 12.dp
-                ),
+                .padding(top = 8.dp, bottom = 8.dp, end = 8.dp),
             contentAlignment = if (isBottomPlacement) Alignment.BottomEnd else Alignment.TopEnd
         ) {
-            val menuShape = RoundedCornerShape(28.dp)
+            val menuShape = RoundedCornerShape(24.dp)
             Surface(
                 shape = menuShape,
                 color = menuCanvasBg,
-                shadowElevation = 20.dp,
+                shadowElevation = 16.dp,
                 modifier = Modifier
-                    .width(296.dp)
-                    .fillMaxHeight(0.92f)
-                    .border(1.2.dp, menuBorder, menuShape)
+                    .width(248.dp)
+                    .fillMaxHeight()
+                    .border(1.dp, menuBorder, menuShape)
                     .clip(menuShape)
-                    .drawBehind {
-                        drawAmbientSettingsCanvas(
-                            isDark = isDark,
-                            primaryPastel = BansifyPastelPalette.Purple,
-                            includeTopGradientWash = true
-                        )
-                    }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -252,15 +233,15 @@ fun ChromeOverflowMenu(
                     ) { page ->
                         when (page) {
                             0 -> {
-                                // PANEL 1 — Frequently used (Settings-style grouped cards)
+                                // PANEL 1 — Frequently used (Settings-style lightweight grouped cards)
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .stepScrollSound()
                                         .verticalScroll(panel1ScrollState)
-                                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                                        .padding(horizontal = 8.dp, vertical = 8.dp)
                                         .testTag("overflow_menu_panel_1"),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     // Top 5 Flower Quick Actions Card (present on Panel 1)
                                     MenuTopQuickActionsCard(
@@ -279,12 +260,10 @@ fun ChromeOverflowMenu(
 
                                     // Group 1: Tabs (New tab, New incognito tab)
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        ExpressiveGroupedCard(
+                                        MenuGroupedItemBox(
                                             index = 0,
                                             totalCount = 2,
-                                            containerColor = cardContainer,
-                                            pastel = BansifyPastelPalette.Blue,
-                                            artSeed = 21
+                                            containerColor = cardContainer
                                         ) {
                                             UnifiedMenuRow(
                                                 icon = Icons.Outlined.AddBox,
@@ -296,12 +275,10 @@ fun ChromeOverflowMenu(
                                                 onClick = { onDismiss(); onNewTab() }
                                             )
                                         }
-                                        ExpressiveGroupedCard(
+                                        MenuGroupedItemBox(
                                             index = 1,
                                             totalCount = 2,
-                                            containerColor = cardContainer,
-                                            pastel = BansifyPastelPalette.Blue,
-                                            artSeed = 21
+                                            containerColor = cardContainer
                                         ) {
                                             UnifiedMenuRow(
                                                 isIncognitoIcon = true,
@@ -317,12 +294,10 @@ fun ChromeOverflowMenu(
 
                                     // Group 2: Library (Bookmarks, History, Downloads)
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        ExpressiveGroupedCard(
+                                        MenuGroupedItemBox(
                                             index = 0,
                                             totalCount = 3,
-                                            containerColor = cardContainer,
-                                            pastel = BansifyPastelPalette.Peach,
-                                            artSeed = 31
+                                            containerColor = cardContainer
                                         ) {
                                             UnifiedMenuRow(
                                                 icon = Icons.Default.Star,
@@ -334,12 +309,10 @@ fun ChromeOverflowMenu(
                                                 onClick = { onDismiss(); onBookmarks() }
                                             )
                                         }
-                                        ExpressiveGroupedCard(
+                                        MenuGroupedItemBox(
                                             index = 1,
                                             totalCount = 3,
-                                            containerColor = cardContainer,
-                                            pastel = BansifyPastelPalette.Peach,
-                                            artSeed = 31
+                                            containerColor = cardContainer
                                         ) {
                                             UnifiedMenuRow(
                                                 icon = Icons.Outlined.History,
@@ -351,12 +324,10 @@ fun ChromeOverflowMenu(
                                                 onClick = { onDismiss(); onHistory() }
                                             )
                                         }
-                                        ExpressiveGroupedCard(
+                                        MenuGroupedItemBox(
                                             index = 2,
                                             totalCount = 3,
-                                            containerColor = cardContainer,
-                                            pastel = BansifyPastelPalette.Peach,
-                                            artSeed = 31
+                                            containerColor = cardContainer
                                         ) {
                                             UnifiedMenuRow(
                                                 icon = Icons.Outlined.DownloadDone,
@@ -372,12 +343,10 @@ fun ChromeOverflowMenu(
 
                                     // Group 3: Everyday Page Actions (Share, Find in page, Desktop site, Refresh)
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        ExpressiveGroupedCard(
+                                        MenuGroupedItemBox(
                                             index = 0,
                                             totalCount = 4,
-                                            containerColor = cardContainer,
-                                            pastel = BansifyPastelPalette.Cyan,
-                                            artSeed = 41
+                                            containerColor = cardContainer
                                         ) {
                                             UnifiedMenuRow(
                                                 icon = Icons.Outlined.Share,
@@ -390,12 +359,10 @@ fun ChromeOverflowMenu(
                                                 onClick = { onDismiss(); onShare() }
                                             )
                                         }
-                                        ExpressiveGroupedCard(
+                                        MenuGroupedItemBox(
                                             index = 1,
                                             totalCount = 4,
-                                            containerColor = cardContainer,
-                                            pastel = BansifyPastelPalette.Cyan,
-                                            artSeed = 41
+                                            containerColor = cardContainer
                                         ) {
                                             UnifiedMenuRow(
                                                 icon = Icons.Outlined.FindInPage,
@@ -408,12 +375,10 @@ fun ChromeOverflowMenu(
                                                 onClick = { onDismiss(); onFindInPage() }
                                             )
                                         }
-                                        ExpressiveGroupedCard(
+                                        MenuGroupedItemBox(
                                             index = 2,
                                             totalCount = 4,
-                                            containerColor = cardContainer,
-                                            pastel = BansifyPastelPalette.Cyan,
-                                            artSeed = 41
+                                            containerColor = cardContainer
                                         ) {
                                             UnifiedMenuRow(
                                                 icon = Icons.Outlined.DesktopWindows,
@@ -426,12 +391,10 @@ fun ChromeOverflowMenu(
                                                 onClick = { onDismiss(); onToggleDesktopSite() }
                                             )
                                         }
-                                        ExpressiveGroupedCard(
+                                        MenuGroupedItemBox(
                                             index = 3,
                                             totalCount = 4,
-                                            containerColor = cardContainer,
-                                            pastel = BansifyPastelPalette.Cyan,
-                                            artSeed = 41
+                                            containerColor = cardContainer
                                         ) {
                                             UnifiedMenuRow(
                                                 icon = Icons.Outlined.Refresh,
@@ -451,12 +414,10 @@ fun ChromeOverflowMenu(
                                         MenuSectionHeader(
                                             title = stringResource(R.string.menu_section_bansify_services)
                                         )
-                                        ExpressiveGroupedCard(
+                                        MenuGroupedItemBox(
                                             index = 0,
                                             totalCount = 4,
-                                            containerColor = cardContainer,
-                                            pastel = BansifyPastelPalette.Mint,
-                                            artSeed = 51
+                                            containerColor = cardContainer
                                         ) {
                                             UnifiedMenuRow(
                                                 icon = Icons.Outlined.MailOutline,
@@ -469,12 +430,10 @@ fun ChromeOverflowMenu(
                                                 onClick = { onDismiss(); onOpenMail() }
                                             )
                                         }
-                                        ExpressiveGroupedCard(
+                                        MenuGroupedItemBox(
                                             index = 1,
                                             totalCount = 4,
-                                            containerColor = cardContainer,
-                                            pastel = BansifyPastelPalette.Mint,
-                                            artSeed = 51
+                                            containerColor = cardContainer
                                         ) {
                                             UnifiedMenuRow(
                                                 icon = Icons.Outlined.CloudQueue,
@@ -487,12 +446,10 @@ fun ChromeOverflowMenu(
                                                 onClick = { onDismiss(); onOpenDrive() }
                                             )
                                         }
-                                        ExpressiveGroupedCard(
+                                        MenuGroupedItemBox(
                                             index = 2,
                                             totalCount = 4,
-                                            containerColor = cardContainer,
-                                            pastel = BansifyPastelPalette.Mint,
-                                            artSeed = 51
+                                            containerColor = cardContainer
                                         ) {
                                             UnifiedMenuRow(
                                                 icon = Icons.Outlined.AccountCircle,
@@ -504,12 +461,10 @@ fun ChromeOverflowMenu(
                                                 onClick = { onDismiss(); onOpenAccounts() }
                                             )
                                         }
-                                        ExpressiveGroupedCard(
+                                        MenuGroupedItemBox(
                                             index = 3,
                                             totalCount = 4,
-                                            containerColor = cardContainer,
-                                            pastel = BansifyPastelPalette.Mint,
-                                            artSeed = 51
+                                            containerColor = cardContainer
                                         ) {
                                             UnifiedMenuRow(
                                                 icon = Icons.Outlined.Description,
@@ -524,12 +479,10 @@ fun ChromeOverflowMenu(
                                     }
 
                                     // Bottom Settings Card (present at bottom of Panel 1)
-                                    ExpressiveGroupedCard(
+                                    MenuGroupedItemBox(
                                         index = 0,
                                         totalCount = 1,
-                                        containerColor = cardContainer,
-                                        pastel = BansifyPastelPalette.Purple,
-                                        artSeed = 61
+                                        containerColor = cardContainer
                                     ) {
                                         UnifiedMenuRow(
                                             icon = Icons.Outlined.Settings,
@@ -552,9 +505,9 @@ fun ChromeOverflowMenu(
                                         .fillMaxSize()
                                         .stepScrollSound()
                                         .verticalScroll(panel2ScrollState)
-                                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                                        .padding(horizontal = 8.dp, vertical = 8.dp)
                                         .testTag("overflow_menu_panel_2"),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     // Top 5 Flower Quick Actions Card (also present on Panel 2)
                                     MenuTopQuickActionsCard(
@@ -606,8 +559,7 @@ fun ChromeOverflowMenu(
                         }
                     }
 
-                    // Bottom two-dot panel indicator bar
-                    MenuHairlineDivider(dividerColor)
+                    // Minimal compact two-dot panel indicator at the very bottom (no text label)
                     MenuPanelDotsIndicator(
                         currentPage = pagerState.currentPage,
                         onSelectPage = { targetPage ->
@@ -636,17 +588,15 @@ private fun MenuTopQuickActionsCard(
     onDownloadPage: () -> Unit,
     onReloadOrStop: () -> Unit
 ) {
-    ExpressiveGroupedCard(
+    MenuGroupedItemBox(
         index = 0,
         totalCount = 1,
-        containerColor = cardContainer,
-        pastel = BansifyPastelPalette.Purple,
-        artSeed = 11
+        containerColor = cardContainer
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 8.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {

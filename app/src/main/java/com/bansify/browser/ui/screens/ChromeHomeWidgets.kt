@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -91,7 +92,12 @@ internal data class QuickAction(
 )
 
 @Composable
-internal fun Wordmark(isIncognito: Boolean) {
+internal fun Wordmark(
+    isIncognito: Boolean,
+    currentSearchEngine: com.bansify.browser.data.SearchEngine = com.bansify.browser.data.SearchEngine.GOOGLE,
+    onSelectSearchEngine: (com.bansify.browser.data.SearchEngine) -> Unit = {},
+    onVoiceSearchClick: () -> Unit = {}
+) {
     val isDark = LocalIsDarkBrowserTheme.current
     val badgeBg = if (isDark) {
         BansifyTokens.DarkContainerHigh
@@ -108,27 +114,51 @@ internal fun Wordmark(isIncognito: Boolean) {
     } else {
         BansifyPastelPalette.Purple.onContainer
     }
+    val pillSurface = if (isIncognito) {
+        Color(0xFF23212D)
+    } else if (isDark) {
+        BansifyTokens.DarkContainer
+    } else {
+        BansifyTokens.LightContainer
+    }
+    val pillBorder = if (isIncognito) {
+        Color.White.copy(alpha = 0.14f)
+    } else if (isDark) {
+        BansifyTokens.CardPurple.copy(alpha = 0.26f)
+    } else {
+        BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
+    }
+    val micFlowerFill = if (isIncognito) {
+        Color(0xFF2D2B38)
+    } else if (isDark) {
+        BansifyTokens.DarkContainerHighest
+    } else {
+        BansifyPastelPalette.Purple.container.copy(alpha = 0.86f)
+    }
+    val micFlowerStroke = if (isIncognito) {
+        Color.White.copy(alpha = 0.18f)
+    } else if (isDark) {
+        BansifyPastelPalette.Purple.container.copy(alpha = 0.32f)
+    } else {
+        BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.16f)
+    }
+    val micTint = if (isIncognito) {
+        Color(0xFFC2C0FF)
+    } else if (isDark) {
+        BansifyPastelPalette.Purple.container
+    } else {
+        BansifyPastelPalette.Purple.onContainer
+    }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (isIncognito) {
-            Text(
-                text = stringResource(R.string.incognito_label),
-                fontSize = 30.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.8).sp,
-                color = if (isDark) Color(0xFFC2C0FF) else Color(0xFF4B46C8),
-                maxLines = 1
-            )
-        } else {
-            // Subtle editorial "Made in India" badge pill above the hero title
+        if (!isIncognito) {
+            // Subtle editorial "Made in India" badge pill above the brand pill row
             Row(
                 modifier = Modifier
-                    .height(25.dp)
+                    .height(24.dp)
                     .clip(BansifyTokens.FullShape)
                     .background(badgeBg, BansifyTokens.FullShape)
                     .border(0.9.dp, badgeBorder, BansifyTokens.FullShape)
@@ -139,13 +169,13 @@ internal fun Wordmark(isIncognito: Boolean) {
             ) {
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
+                        .size(5.5.dp)
                         .clip(CircleShape)
                         .background(badgeText)
                 )
                 Text(
                     text = stringResource(R.string.home_tagline_india).uppercase(),
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.9.sp,
                     color = badgeText,
@@ -154,39 +184,116 @@ internal fun Wordmark(isIncognito: Boolean) {
             }
 
             Spacer(Modifier.height(8.dp))
+        }
 
-            val brandTitle = buildAnnotatedString {
-                withStyle(
-                    SpanStyle(
-                        color = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface,
-                        fontWeight = FontWeight.Bold
+        // Main Hero Row:
+        // [Left: 12-petal Flower Search Engine Switcher with real vector logo]
+        // [Center: "Bansify Browser" in a Search-Bar-Style Pill]
+        // [Right: 12-petal Flower Mic Button]
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            com.bansify.browser.ui.components.FlowerSearchEnginePickerButton(
+                currentEngine = currentSearchEngine,
+                onSelectEngine = onSelectSearchEngine,
+                size = 52.dp,
+                isIncognito = isIncognito,
+                testTag = "ntp_search_engine_picker"
+            )
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(pillSurface)
+                    .border(1.dp, pillBorder, RoundedCornerShape(26.dp))
+                    .drawBehind {
+                        if (!isIncognito) {
+                            drawSearchBarFluidArt(isDark = isDark)
+                        }
+                    }
+                    .padding(horizontal = 14.dp)
+                    .testTag("ntp_brand_big_pill"),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isIncognito) {
+                    Text(
+                        text = stringResource(R.string.incognito_label),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp,
+                        color = if (isDark) Color(0xFFC2C0FF) else Color(0xFF4B46C8),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                ) {
-                    append("Bansify ")
-                }
-                withStyle(
-                    SpanStyle(
-                        color = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary,
-                        fontWeight = FontWeight.SemiBold
+                } else {
+                    val brandTitle = buildAnnotatedString {
+                        withStyle(
+                            SpanStyle(
+                                color = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                        ) {
+                            append("Bansify ")
+                        }
+                        withStyle(
+                            SpanStyle(
+                                color = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        ) {
+                            append("Browser")
+                        }
+                    }
+
+                    Text(
+                        text = brandTitle,
+                        fontSize = 20.5.sp,
+                        letterSpacing = (-0.5).sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                ) {
-                    append("Browser")
                 }
             }
 
-            Text(
-                text = brandTitle,
-                fontSize = 31.sp,
-                letterSpacing = (-0.9).sp,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("ntp_brand_big_pill")
-            )
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        BansifyFeedback.click()
+                        onVoiceSearchClick()
+                    }
+                    .testTag("ntp_mic_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val flowerPath = buildScallop12Path(this.size)
+                    drawPath(path = flowerPath, color = micFlowerFill)
+                    drawPath(
+                        path = flowerPath,
+                        color = micFlowerStroke,
+                        style = Stroke(width = 1.15.dp.toPx())
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.Mic,
+                    contentDescription = stringResource(R.string.cd_voice_search),
+                    tint = micTint,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
         }
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun SearchPill(
     isIncognito: Boolean,
@@ -202,12 +309,12 @@ internal fun SearchPill(
     } else {
         BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
     }
-    val micBadgeBg = if (isDark) {
+    val searchBadgeBg = if (isDark) {
         BansifyTokens.DarkContainerHighest
     } else {
-        BansifyPastelPalette.Purple.container.copy(alpha = 0.78f)
+        BansifyPastelPalette.Purple.container.copy(alpha = 0.72f)
     }
-    val micTint = if (isDark) {
+    val searchIconTint = if (isDark) {
         BansifyPastelPalette.Purple.container
     } else {
         BansifyPastelPalette.Purple.onContainer
@@ -217,10 +324,10 @@ internal fun SearchPill(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .height(56.dp)
-            .clip(RoundedCornerShape(28.dp))
+            .height(52.dp)
+            .clip(RoundedCornerShape(26.dp))
             .background(surface)
-            .border(1.dp, pillBorder, RoundedCornerShape(28.dp))
+            .border(1.dp, pillBorder, RoundedCornerShape(26.dp))
             .drawBehind {
                 if (!isIncognito) {
                     drawSearchBarFluidArt(isDark = isDark)
@@ -231,15 +338,23 @@ internal fun SearchPill(
                 onSearchClick()
             }
             .testTag("ntp_search_bar")
-            .padding(start = 10.dp, end = 10.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        com.bansify.browser.ui.components.QuickSearchEngineBadgePicker(
-            currentEngine = currentSearchEngine,
-            onSelectEngine = onSelectSearchEngine,
-            isIncognito = isIncognito,
-            testTag = "ntp_search_engine_picker"
-        )
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(searchBadgeBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Outlined.Search,
+                contentDescription = null,
+                tint = searchIconTint,
+                modifier = Modifier.size(18.dp)
+            )
+        }
         Spacer(Modifier.width(12.dp))
         Text(
             text = if (isIncognito) {
@@ -256,25 +371,6 @@ internal fun SearchPill(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(micBadgeBg)
-                .clickable {
-                    BansifyFeedback.click()
-                    onVoiceSearchClick()
-                }
-                .testTag("ntp_mic_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Mic,
-                contentDescription = stringResource(R.string.cd_voice_search),
-                tint = micTint,
-                modifier = Modifier.size(19.dp),
-            )
-        }
     }
 }
 

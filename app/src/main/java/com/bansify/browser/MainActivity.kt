@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         BansifySounds.isAppInForeground = true
+        runCatching { viewModel.onActivityResumed() }
     }
 
     override fun onPause() {

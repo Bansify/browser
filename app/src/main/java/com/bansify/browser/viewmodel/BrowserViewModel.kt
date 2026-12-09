@@ -72,6 +72,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal var updateDownloadJob: Job? = null
     internal var connectivityCallbackRegistered: Boolean = false
 
+    @Volatile
+    internal var pendingInstallAfterPermissionGrant: Boolean = false
+
+    @Volatile
+    internal var lastForegroundUpdateCheckMs: Long = 0L
+
     val autoCheckUpdates: StateFlow<Boolean> =
         updatePrefs.autoCheck
             .catch { emit(true) }

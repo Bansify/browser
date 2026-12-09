@@ -308,10 +308,10 @@ fun ChromeToolbar(
 
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(36.dp)
                                 .clip(CircleShape)
                                 .background(profileCircleBg, CircleShape)
-                                .border(1.2.dp, profileCircleBorder, CircleShape)
+                                .border(1.1.dp, profileCircleBorder, CircleShape)
                                 .combinedClickable(
                                     onClick = {
                                         BansifyFeedback.click()
@@ -331,8 +331,8 @@ fun ChromeToolbar(
                                     avatarUpdatedAt = accountState.avatarUpdatedAt,
                                     initial = accountState.initialLetter,
                                     background = Color(accountState.avatarColorHex),
-                                    size = 44.dp,
-                                    fontSize = 16.sp
+                                    size = 36.dp,
+                                    fontSize = 14.sp
                                 )
                             } else if (activeProfile != null && !activeProfile.isDefault) {
                                 BansifyAvatar(
@@ -340,15 +340,15 @@ fun ChromeToolbar(
                                     avatarUpdatedAt = "",
                                     initial = activeProfile.initial,
                                     background = Color(activeProfile.avatarColorHex),
-                                    size = 44.dp,
-                                    fontSize = 16.sp
+                                    size = 36.dp,
+                                    fontSize = 14.sp
                                 )
                             } else {
                                 Icon(
                                     imageVector = Icons.Outlined.AccountCircle,
                                     contentDescription = stringResource(R.string.cd_bansify_account),
                                     tint = profileIconTint,
-                                    modifier = Modifier.size(21.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
