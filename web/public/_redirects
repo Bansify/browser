@@ -1,0 +1,3 @@
+# Cloudflare Pages: serve the SPA for every path so /privacy and /terms survive a
+# hard refresh. Real files (icons, robots.txt, sitemap.xml) are served first.
+/*    /index.html   200

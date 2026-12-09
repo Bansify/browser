@@ -5,9 +5,9 @@ looks, and however much time it saves.
 
 ## 1. Deploy workers through GitHub — never from the API or the dashboard
 
-Worker code lives in **`Bansify/browserweb`** (`worker/`) and is deployed by **Cloudflare
-Workers Builds** on push. This repository is the Android client and must not carry worker
-code.
+Worker code lives in **`web/worker/`** in this repository (moved here from the retired
+`Bansify/browserweb` repository) and is deployed by **Cloudflare Workers Builds** on push,
+or by hand with `cd web/worker && npx wrangler deploy` until Builds is connected.
 
 - Do **not** upload a worker with the Cloudflare API, `wrangler deploy` from a laptop, or the
   dashboard editor.

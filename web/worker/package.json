@@ -1,0 +1,11 @@
+{
+  "name": "bansify-browser-worker",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Sync and backup API for Bansify Browser. Built and deployed by Cloudflare Workers Builds on push to main.",
+  "scripts": {
+    "build": "echo \"no build step: this worker is plain JavaScript\"",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  }
+}
