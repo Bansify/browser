@@ -238,35 +238,7 @@ fun ChromeToolbar(
                         }
                     }
 
-                    // Search Engine Picker flower button right next to the Home icon
-                    FlowerSearchEnginePickerButton(
-                        currentEngine = settings.searchEngine,
-                        onSelectEngine = onSelectSearchEngine,
-                        size = 44.dp,
-                        isIncognito = activeTab.isIncognito,
-                        testTag = "ntp_search_engine_picker"
-                    )
-
-                    // Ad-Blocker / Shield flower button matching the Home flower icon style & 44.dp size
-                    HomeFlowerToolbarButton(
-                        pastel = if (activeTab.isIncognito) {
-                            BansifyPastelPalette.Purple
-                        } else {
-                            BansifyPastelPalette.Mint
-                        },
-                        onClick = onShieldClick,
-                        testTag = "toolbar_shield_button",
-                        size = 44.dp
-                    ) { tint ->
-                        Icon(
-                            imageVector = Icons.Outlined.Shield,
-                            contentDescription = stringResource(R.string.home_quick_action_safe_browsing),
-                            tint = tint,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    // Browser-level Profile Switcher (Personal, Work, etc.) flower button next to Ad-Blocker
+                    // Browser-level Profile Switcher (Personal, Work, etc.) flower button next to Home icon
                     if (!activeTab.isIncognito) {
                         HomeFlowerToolbarButton(
                             pastel = BansifyPastelPalette.Peach,
