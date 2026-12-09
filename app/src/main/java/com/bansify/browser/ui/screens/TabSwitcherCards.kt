@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -41,12 +43,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -74,8 +80,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Chrome Android Tab Switcher Grid Card layout (`[Favicon] [Single-line Title] [×]` header
- * + tall portrait inner live webpage screenshot) with horizontal swipe-to-close gesture,
- * true top-aligned aspect-ratio webpage previews, and a miniature New Tab page preview.
+ * + tall portrait inner live webpage screenshot) with:
+ * - Single tap to switch tab
+ * - Close (`×`) button and horizontal swipe-to-close gesture
+ * - Long-press drag-and-drop to group with another tab, add to an existing group, or remove from a group
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -86,6 +94,13 @@ internal fun TabGridCard(
     textColor: Color,
     mutedColor: Color,
     activeBorderColor: Color,
+    isBeingDragged: Boolean = false,
+    isDropTargetHighlighted: Boolean = false,
+    onBoundsChanged: (Rect) -> Unit = {},
+    onDragStart: (Offset) -> Unit = {},
+    onDragBy: (Offset) -> Unit = {},
+    onDragEnd: () -> Unit = {},
+    onDragCancel: () -> Unit = {},
     onSelect: () -> Unit,
     onClose: () -> Unit,
     onMoveOrGroupClick: () -> Unit,
@@ -110,6 +125,7 @@ internal fun TabGridCard(
     val groupAccent = tab.groupColor?.let { Color(it) }
 
     val expressiveCardBg = when {
+        isDropTargetHighlighted -> lerp(cardBgColor, activeBorderColor, 0.25f)
         tab.isIncognito -> if (isActive) lerp(cardBgColor, cardPastel.container, 0.16f) else cardBgColor
         isDark -> lerp(BansifyTokens.DarkContainerHigh, cardPastel.container, if (isActive) 0.24f else 0.15f)
         else -> lerp(BansifyTokens.LightContainer, cardPastel.container, if (isActive) 0.72f else 0.52f)
@@ -127,6 +143,7 @@ internal fun TabGridCard(
     }
 
     val borderStroke = when {
+        isDropTargetHighlighted -> BorderStroke(3.dp, activeBorderColor)
         isActive -> BorderStroke(
             width = 2.5.dp,
             color = if (tab.isIncognito) activeBorderColor else if (isDark) cardPastel.container else cardPastel.onContainer
@@ -139,15 +156,29 @@ internal fun TabGridCard(
     val scope = rememberCoroutineScope()
     val offsetX = remember(tab.id) { Animatable(0f) }
     var cardWidthPx by remember { mutableFloatStateOf(500f) }
+    var cardTopLeftInRoot by remember { mutableStateOf(Offset.Zero) }
 
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = expressiveCardBg),
         border = borderStroke,
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isActive) 6.dp else 1.5.dp),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = when {
+                isDropTargetHighlighted -> 8.dp
+                isActive -> 6.dp
+                else -> 1.5.dp
+            }
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .height(238.dp)
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    val rect = coords.boundsInRoot()
+                    cardTopLeftInRoot = rect.topLeft
+                    onBoundsChanged(rect)
+                }
+            }
             .onSizeChanged { size ->
                 if (size.width > 0) {
                     cardWidthPx = size.width.toFloat()
@@ -157,9 +188,30 @@ internal fun TabGridCard(
                 translationX = offsetX.value
                 val progress = (offsetX.value / cardWidthPx.coerceAtLeast(1f)).coerceIn(-1.2f, 1.2f)
                 rotationZ = progress * 7f
-                alpha = (1f - abs(progress) * 0.82f).coerceIn(0.12f, 1f)
+                val baseAlpha = (1f - abs(progress) * 0.82f).coerceIn(0.12f, 1f)
+                alpha = if (isBeingDragged) 0.38f else baseAlpha
+                val s = if (isDropTargetHighlighted) 1.03f else 1f
+                scaleX = s
+                scaleY = s
             }
             .pointerInput(tab.id) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { localOffset ->
+                        onDragStart(cardTopLeftInRoot + localOffset)
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        onDragBy(dragAmount)
+                    },
+                    onDragEnd = {
+                        onDragEnd()
+                    },
+                    onDragCancel = {
+                        onDragCancel()
+                    }
+                )
+            }
+            .pointerInput("swipe_${tab.id}") {
                 detectHorizontalDragGestures(
                     onDragEnd = {
                         val dismissThreshold = cardWidthPx * 0.38f

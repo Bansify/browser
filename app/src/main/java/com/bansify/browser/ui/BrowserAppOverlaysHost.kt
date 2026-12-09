@@ -90,6 +90,9 @@ internal fun BrowserAppOverflowMenuHost(
         onReadingList = { viewModel.openOverlay(BrowserOverlay.ReadingList) },
         onRecentTabs = { viewModel.openOverlay(BrowserOverlay.RecentTabs) },
         onOpenMail = { viewModel.openOverlay(BrowserOverlay.Service(ServiceId.MAIL)) },
+        onOpenDrive = { viewModel.openOverlay(BrowserOverlay.Service(ServiceId.DRIVE)) },
+        onOpenAccounts = { viewModel.openOverlay(BrowserOverlay.Service(ServiceId.ACCOUNTS)) },
+        onOpenNotes = { viewModel.openOverlay(BrowserOverlay.Service(ServiceId.NOTES)) },
         onShare = {
             if (!activeTab.isNewTab) shareBrowserText(context, activeTab.title, activeTab.url)
         },
@@ -288,6 +291,15 @@ internal fun BrowserAppOverlaysHost(
                 },
                 onOpenReadingList = {
                     viewModel.openOverlay(BrowserOverlay.ReadingList)
+                },
+                onMoveBookmarkToFolder = { bookmarkId, targetFolder ->
+                    viewModel.moveBookmarkToFolder(bookmarkId, targetFolder)
+                },
+                onCreateFolderFromBookmarks = { firstId, secondId, folderName ->
+                    viewModel.createFolderFromBookmarks(firstId, secondId, folderName)
+                },
+                onRenameFolder = { oldFolder, newFolder ->
+                    viewModel.renameBookmarkFolder(oldFolder, newFolder)
                 }
             )
         }

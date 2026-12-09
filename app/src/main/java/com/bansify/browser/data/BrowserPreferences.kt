@@ -63,6 +63,7 @@ class BrowserPreferences(private val context: Context) {
                 .putString("theme_mode", settings.themeMode.name)
                 .putString("accent_palette", settings.accentPalette.name)
                 .putString("address_bar_position", settings.addressBarPosition.name)
+                .putString("search_bar_position", settings.searchBarPosition.name)
                 .putBoolean("expressive_pastel_cards", settings.expressivePastelCards)
                 .putBoolean("compact_density", settings.compactDensity)
                 .putString("search_engine", settings.searchEngine.name)
@@ -84,6 +85,9 @@ class BrowserPreferences(private val context: Context) {
         val addressBarPos = runCatching { bootCache.getString("address_bar_position", null) }.getOrNull()
             ?.let { runCatching { AddressBarPosition.valueOf(it) }.getOrNull() }
             ?: AddressBarPosition.TOP
+        val searchBarPos = runCatching { bootCache.getString("search_bar_position", null) }.getOrNull()
+            ?.let { runCatching { SearchBarPosition.valueOf(it) }.getOrNull() }
+            ?: SearchBarPosition.TOP
         val expressivePastel = runCatching { bootCache.getBoolean("expressive_pastel_cards", true) }.getOrDefault(true)
         val compact = runCatching { bootCache.getBoolean("compact_density", false) }.getOrDefault(false)
         val searchEngine = runCatching { bootCache.getString("search_engine", null) }.getOrNull()
@@ -96,6 +100,7 @@ class BrowserPreferences(private val context: Context) {
             themeMode = themeMode,
             accentPalette = accentPalette,
             addressBarPosition = addressBarPos,
+            searchBarPosition = searchBarPos,
             expressivePastelCards = expressivePastel,
             compactDensity = compact,
             searchEngine = searchEngine
@@ -110,6 +115,7 @@ class BrowserPreferences(private val context: Context) {
         val GECKO_RESIST_FINGERPRINTING = booleanPreferencesKey("gecko_resist_fingerprinting")
         val SEARCH_ENGINE = stringPreferencesKey("search_engine")
         val ADDRESS_BAR_POSITION = stringPreferencesKey("address_bar_position")
+        val SEARCH_BAR_POSITION = stringPreferencesKey("search_bar_position")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
         val EXPRESSIVE_PASTEL_CARDS = booleanPreferencesKey("expressive_pastel_cards")
@@ -205,6 +211,9 @@ class BrowserPreferences(private val context: Context) {
             addressBarPosition = prefs[Keys.ADDRESS_BAR_POSITION]
                 ?.let { runCatching { AddressBarPosition.valueOf(it) }.getOrNull() }
                 ?: AddressBarPosition.TOP,
+            searchBarPosition = prefs[Keys.SEARCH_BAR_POSITION]
+                ?.let { runCatching { SearchBarPosition.valueOf(it) }.getOrNull() }
+                ?: SearchBarPosition.TOP,
             themeMode = prefs[Keys.THEME_MODE]
                 ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.SYSTEM,
@@ -333,6 +342,7 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.GECKO_RESIST_FINGERPRINTING] = updated.geckoResistFingerprinting
         prefs[Keys.SEARCH_ENGINE] = updated.searchEngine.name
         prefs[Keys.ADDRESS_BAR_POSITION] = updated.addressBarPosition.name
+        prefs[Keys.SEARCH_BAR_POSITION] = updated.searchBarPosition.name
         prefs[Keys.THEME_MODE] = updated.themeMode.name
         prefs[Keys.ACCENT_PALETTE] = updated.accentPalette.name
         prefs[Keys.EXPRESSIVE_PASTEL_CARDS] = updated.expressivePastelCards

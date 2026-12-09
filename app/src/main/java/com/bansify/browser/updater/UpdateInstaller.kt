@@ -213,7 +213,7 @@ object UpdateInstaller {
 
     fun canInstallPackages(context: Context): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.packageManager.canRequestPackageInstalls()
+            runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
         } else {
             true
         }

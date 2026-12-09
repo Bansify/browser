@@ -49,6 +49,11 @@ enum class AddressBarPosition(val label: String, val description: String) {
     BOTTOM("Bottom", "Move address bar to the bottom for easier one-handed reach")
 }
 
+enum class SearchBarPosition(val label: String, val description: String) {
+    TOP("Top", "Show search bar at the top of the New Tab page"),
+    BOTTOM("Bottom", "Pin search bar at the bottom of the New Tab page")
+}
+
 enum class SafeBrowsingLevel(val label: String, val summary: String) {
     ENHANCED(
         "Enhanced protection",
@@ -150,6 +155,7 @@ data class BrowserSettings(
     val geckoResistFingerprinting: Boolean = false,
     val searchEngine: SearchEngine = SearchEngine.GOOGLE,
     val addressBarPosition: AddressBarPosition = AddressBarPosition.TOP,
+    val searchBarPosition: SearchBarPosition = SearchBarPosition.TOP,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accentPalette: AccentPalette = AccentPalette.INDIGO,
     val expressivePastelCards: Boolean = true,

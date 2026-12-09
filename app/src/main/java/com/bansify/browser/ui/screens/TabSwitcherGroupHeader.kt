@@ -44,8 +44,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +72,8 @@ internal fun TabGroupHeaderCard(
     cardBgColor: Color,
     textColor: Color,
     mutedColor: Color,
+    isDropTargetHighlighted: Boolean = false,
+    onBoundsChanged: (Rect) -> Unit = {},
     onToggleCollapse: () -> Unit,
     onSelectTab: (String) -> Unit,
     onRenameClick: () -> Unit,
@@ -78,18 +84,31 @@ internal fun TabGroupHeaderCard(
     val isDark = LocalIsDarkBrowserTheme.current
     val accentColor = Color(groupColorHex)
     var groupMenuExpanded by remember { mutableStateOf(false) }
-    val tintedBg = if (isDark) {
-        lerp(cardBgColor, accentColor, 0.14f)
-    } else {
-        lerp(cardBgColor, accentColor, 0.22f)
+    val tintedBg = when {
+        isDropTargetHighlighted -> lerp(cardBgColor, accentColor, if (isDark) 0.30f else 0.38f)
+        isDark -> lerp(cardBgColor, accentColor, 0.14f)
+        else -> lerp(cardBgColor, accentColor, 0.22f)
     }
 
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = tintedBg),
-        border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.72f)),
+        border = BorderStroke(
+            width = if (isDropTargetHighlighted) 2.5.dp else 1.5.dp,
+            color = if (isDropTargetHighlighted) accentColor else accentColor.copy(alpha = 0.72f)
+        ),
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    onBoundsChanged(coords.boundsInRoot())
+                }
+            }
+            .graphicsLayer {
+                val s = if (isDropTargetHighlighted) 1.02f else 1f
+                scaleX = s
+                scaleY = s
+            }
             .testTag("tab_group_card_$groupName")
     ) {
         Column(
@@ -126,7 +145,11 @@ internal fun TabGroupHeaderCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onRecolorClick)
+                        .testTag("tab_group_color_$groupName"),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -143,15 +166,34 @@ internal fun TabGroupHeaderCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = groupName,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onRenameClick)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .testTag("tab_group_title_$groupName")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = groupName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = stringResource(R.string.tab_group_action_rename),
+                            tint = mutedColor.copy(alpha = 0.75f),
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.tab_group_tabs_count_fmt, groupTabs.size),
                         style = MaterialTheme.typography.labelSmall,

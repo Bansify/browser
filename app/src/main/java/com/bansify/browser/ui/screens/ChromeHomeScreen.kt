@@ -2,6 +2,7 @@ package com.bansify.browser.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,18 +11,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.outlined.DataSaverOn
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,61 +34,39 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bansify.browser.R
-import com.bansify.browser.browser.AdBlocker
-import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
-import com.bansify.browser.data.DownloadEntity
-import com.bansify.browser.data.HistoryEntity
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
-import com.bansify.browser.data.ReadingListEntity
+import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.data.SearchBarPosition
 import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
-import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
 /**
- * Bansify Browser Home / New Tab Page — implementing the Bansify Expressive Design System:
- * - Full-page scrolling layout (top flower action bar scrolls cleanly with the page, just like Settings)
- * - Centered "Bansify Browser" wordmark + "Made In India ❤️ Made For India" tagline
- * - Clean Omnibox search pill with Indigo search icon & Voice button
- * - 6-Card Expressive Pastel Bento Grid (Bookmarks, Reading list, Incognito / Ads blocked, Data saved, QR scanner)
- * - Most Visited rounded 24.dp card with 5-column pastel shortcut grid & Edit/Add dialog
- * - Grouped 20.dp/4.dp feed sections (Recently visited, Bookmarks, Downloads, Reading list)
+ * Bansify Browser Home / New Tab Page:
+ * 1. Top header row (Home, Profile, Tabs, 3-dot Overflow) + "Bansify Browser" wordmark
+ * 2. Search bar (at the top under wordmark, or pinned at the bottom above the system navigation bar)
+ * 3. One thin quick-action icon row (6 icons: Bookmarks, Reading List, History, Downloads, Safe Browsing, Incognito)
+ * 4. One horizontally scrollable Most Visited row
+ * 5. One horizontally scrollable Recently Opened Tabs row with tab preview thumbnails
  */
 @Composable
 fun ChromeHomeScreen(
     isIncognito: Boolean,
     settings: BrowserSettings,
     shortcuts: List<ShortcutEntity>,
-    recentBookmarks: List<BookmarkEntity>,
-    recentHistory: List<HistoryEntity>,
-    recentDownloads: List<DownloadEntity> = emptyList(),
-    readingList: List<ReadingListEntity> = emptyList(),
-    adBlockedCount: Long = 0L,
-    adBlockedBytesSaved: Long = 0L,
+    recentTabs: List<BrowserTab> = emptyList(),
     topHeaderBar: (@Composable () -> Unit)? = null,
     onSearchClick: () -> Unit,
     onVoiceSearchClick: () -> Unit,
-    onQrScannerClick: () -> Unit = {},
-    onShieldClick: () -> Unit = {},
-    onNewTabClick: () -> Unit,
     onNewIncognitoTabClick: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onAddShortcut: (title: String, url: String) -> Unit,
@@ -96,8 +77,10 @@ fun ChromeHomeScreen(
     onOpenHistory: () -> Unit,
     onOpenDownloads: () -> Unit = {},
     onOpenReadingList: () -> Unit = {},
-    onOpenReadingListItem: (ReadingListEntity) -> Unit = { onOpenUrl(it.url) },
+    onOpenSafeBrowsing: () -> Unit = {},
     onOpenService: (ServiceId) -> Unit = {},
+    onSelectTab: (String) -> Unit = {},
+    onCloseTab: (String) -> Unit = {},
     onSelectSearchEngine: (com.bansify.browser.data.SearchEngine) -> Unit = {},
 ) {
     val dark = LocalIsDarkBrowserTheme.current
@@ -107,15 +90,12 @@ fun ChromeHomeScreen(
         com.bansify.browser.ui.components.expressiveCanvasColor()
     }
 
-    var expandHistoryFeed by remember { mutableStateOf(false) }
     var showAddShortcutDialog by remember { mutableStateOf(false) }
     var editingShortcut by remember { mutableStateOf<ShortcutEntity?>(null) }
 
-    val formattedDataSaved = remember(adBlockedBytesSaved) {
-        AdBlocker.formatSavedData(adBlockedBytesSaved)
-    }
+    val isBottomSearchBar = settings.searchBarPosition == SearchBarPosition.BOTTOM
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(background)
@@ -128,179 +108,117 @@ fun ChromeHomeScreen(
                     )
                 }
             }
-            .stepScrollSound()
-            .testTag("ntp_feed_lazy_column"),
-        contentPadding = PaddingValues(bottom = 32.dp),
     ) {
-        if (topHeaderBar != null) {
-            item(key = "ntp_top_bar", contentType = "top_bar") {
-                topHeaderBar()
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .stepScrollSound()
+                .testTag("ntp_feed_lazy_column"),
+            contentPadding = PaddingValues(bottom = if (isBottomSearchBar) 16.dp else 32.dp),
+        ) {
+            if (topHeaderBar != null) {
+                item(key = "ntp_top_bar", contentType = "top_bar") {
+                    topHeaderBar()
+                }
+            }
+
+            item(key = "ntp_header", contentType = "header") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (topHeaderBar == null) {
+                                Modifier.padding(top = 8.dp)
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
+                    Spacer(
+                        Modifier.height(
+                            if (topHeaderBar != null) 14.dp else if (isIncognito) 24.dp else 28.dp
+                        )
+                    )
+                    Wordmark(isIncognito = isIncognito)
+                    if (!isBottomSearchBar) {
+                        Spacer(Modifier.height(18.dp))
+                        SearchPill(
+                            isIncognito = isIncognito,
+                            currentSearchEngine = settings.searchEngine,
+                            onSelectSearchEngine = onSelectSearchEngine,
+                            onSearchClick = onSearchClick,
+                            onVoiceSearchClick = onVoiceSearchClick,
+                        )
+                    }
+                }
+            }
+
+            if (isIncognito) {
+                item(key = "ntp_incognito_card") {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Spacer(Modifier.height(20.dp))
+                        IncognitoCard(
+                            blockThirdParty = settings.thirdPartyCookiePolicy != ThirdPartyCookiePolicy.ALLOW,
+                            onToggle = onToggleIncognitoBlockThirdParty,
+                        )
+                    }
+                }
+                return@LazyColumn
+            }
+
+            item(key = "ntp_quick_actions_and_rows") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(14.dp))
+
+                    // Item 4: One thin quick-action icon row (6 icons, no labels)
+                    QuickActionIconRow(
+                        onOpenBookmarks = onOpenBookmarks,
+                        onOpenReadingList = onOpenReadingList,
+                        onOpenHistory = onOpenHistory,
+                        onOpenDownloads = onOpenDownloads,
+                        onOpenSafeBrowsing = onOpenSafeBrowsing,
+                        onNewIncognitoTabClick = onNewIncognitoTabClick
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    // Item 5: Single horizontally scrollable Most Visited row
+                    MostVisitedSingleRow(
+                        shortcuts = shortcuts,
+                        onOpenUrl = onOpenUrl,
+                        onOpenService = onOpenService,
+                        onAddClick = { showAddShortcutDialog = true },
+                        onEditShortcut = { editingShortcut = it }
+                    )
+
+                    if (recentTabs.isNotEmpty()) {
+                        Spacer(Modifier.height(18.dp))
+
+                        // Item 6: Second row — recently opened tabs with previews
+                        RecentTabsPreviewRow(
+                            recentTabs = recentTabs,
+                            onSelectTab = onSelectTab,
+                            onCloseTab = onCloseTab
+                        )
+                    }
+                }
             }
         }
 
-        item(key = "ntp_header", contentType = "header") {
-            Column(
+        if (isBottomSearchBar) {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (topHeaderBar == null) {
-                            Modifier.padding(top = 8.dp)
-                        } else {
-                            Modifier
-                        }
-                    )
+                    .testTag("ntp_bottom_search_bar_container")
+                    .padding(top = 6.dp, bottom = 10.dp)
             ) {
-                Spacer(Modifier.height(if (topHeaderBar != null) 14.dp else if (isIncognito) 24.dp else 28.dp))
-                Wordmark(isIncognito = isIncognito)
-                Spacer(Modifier.height(18.dp))
                 SearchPill(
                     isIncognito = isIncognito,
                     currentSearchEngine = settings.searchEngine,
                     onSelectSearchEngine = onSelectSearchEngine,
                     onSearchClick = onSearchClick,
                     onVoiceSearchClick = onVoiceSearchClick,
-                )
-            }
-        }
-
-        if (isIncognito) {
-            item(key = "ntp_incognito_card") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(20.dp))
-                    IncognitoCard(
-                        blockThirdParty = settings.thirdPartyCookiePolicy != ThirdPartyCookiePolicy.ALLOW,
-                        onToggle = onToggleIncognitoBlockThirdParty,
-                    )
-                }
-            }
-            return@LazyColumn
-        }
-
-        item(key = "ntp_quick_pills_and_shortcuts") {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(Modifier.height(14.dp))
-
-                // Row 1 of 6-Card Bento Grid: Bookmarks, Reading list, Incognito
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ExpressiveBentoQuickTile(
-                        icon = Icons.Filled.BookmarkBorder,
-                        label = stringResource(R.string.bookmarks),
-                        badgeText = recentBookmarks.size.toString(),
-                        pastel = BansifyPastelPalette.Purple,
-                        modifier = Modifier.weight(1f),
-                        testTag = "ntp_bookmarks_tile",
-                        onClick = onOpenBookmarks,
-                    )
-                    ExpressiveBentoQuickTile(
-                        icon = Icons.Outlined.MenuBook,
-                        label = stringResource(R.string.reading_list_title),
-                        badgeText = readingList.size.toString(),
-                        pastel = BansifyPastelPalette.Blue,
-                        modifier = Modifier.weight(1f),
-                        testTag = "ntp_reading_list_tile",
-                        onClick = onOpenReadingList,
-                    )
-                    ExpressiveBentoQuickTile(
-                        icon = Icons.Outlined.VisibilityOff,
-                        label = stringResource(R.string.incognito_label),
-                        badgeText = "Safe",
-                        pastel = BansifyPastelPalette.Mint,
-                        modifier = Modifier.weight(1f),
-                        testTag = "ntp_incognito_tile",
-                        onClick = onNewIncognitoTabClick,
-                    )
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                // Row 2 of 6-Card Bento Grid: Ads blocked (below Bookmarks), Data saved, QR scanner (right)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ExpressiveBentoQuickTile(
-                        icon = Icons.Outlined.Shield,
-                        label = stringResource(R.string.home_card_ads_blocked),
-                        badgeText = adBlockedCount.toString(),
-                        pastel = BansifyPastelPalette.Rose,
-                        modifier = Modifier.weight(1f),
-                        testTag = "ntp_ads_blocked_card",
-                        onClick = onShieldClick,
-                    )
-                    ExpressiveBentoQuickTile(
-                        icon = Icons.Outlined.DataSaverOn,
-                        label = stringResource(R.string.home_card_data_saved),
-                        badgeText = formattedDataSaved,
-                        pastel = BansifyPastelPalette.Cyan,
-                        modifier = Modifier.weight(1f),
-                        testTag = "ntp_data_saved_card",
-                        onClick = onShieldClick,
-                    )
-                    ExpressiveBentoQuickTile(
-                        icon = Icons.Outlined.QrCodeScanner,
-                        label = stringResource(R.string.home_card_qr_scanner),
-                        badgeText = stringResource(R.string.home_card_scan_badge),
-                        pastel = BansifyPastelPalette.Peach,
-                        modifier = Modifier.weight(1f),
-                        testTag = "ntp_qr_button",
-                        onClick = onQrScannerClick,
-                    )
-                }
-
-                Spacer(Modifier.height(14.dp))
-                ShortcutBentoCard(
-                    shortcuts = shortcuts,
-                    onOpenUrl = onOpenUrl,
-                    onOpenService = onOpenService,
-                    onAddClick = { showAddShortcutDialog = true },
-                    onEditShortcut = { editingShortcut = it }
-                )
-            }
-        }
-
-        if (settings.showRecentCardsOnNtp) {
-            // Section 1: Recently visited
-            if (settings.showFeedRecentlyVisited) {
-                feedSectionRecentlyVisited(
-                    recentHistory = recentHistory,
-                    expanded = expandHistoryFeed,
-                    onToggleExpand = { expandHistoryFeed = !expandHistoryFeed },
-                    onSeeAll = onOpenHistory,
-                    onOpenUrl = onOpenUrl
-                )
-            }
-
-            // Section 2: Bookmarks
-            if (settings.showFeedBookmarks) {
-                feedSectionBookmarks(
-                    bookmarks = recentBookmarks,
-                    onSeeAll = onOpenBookmarks,
-                    onOpenUrl = onOpenUrl
-                )
-            }
-
-            // Section 3: Downloads
-            if (settings.showFeedDownloads) {
-                feedSectionDownloads(
-                    downloads = recentDownloads,
-                    onSeeAll = onOpenDownloads,
-                    onOpenUrl = onOpenUrl
-                )
-            }
-
-            // Section 4: Reading list
-            if (settings.showFeedReadingList) {
-                feedSectionReadingList(
-                    readingList = readingList,
-                    onSeeAll = onOpenReadingList,
-                    onOpenItem = onOpenReadingListItem
                 )
             }
         }
@@ -441,4 +359,3 @@ internal fun AddOrEditShortcutDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }
-

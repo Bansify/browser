@@ -1,5 +1,8 @@
 package com.bansify.browser.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,22 +25,26 @@ import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ChromeReaderMode
 import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.DesktopWindows
-import androidx.compose.material.icons.outlined.FindInPage
+import androidx.compose.material.icons.outlined.DashboardCustomize
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,95 +59,50 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
+import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
-import androidx.compose.material.icons.outlined.Memory
-import com.bansify.browser.data.BrowserEngine
-
 @Composable
-internal fun ChromeOverflowMenuPageAndAppRows(
+internal fun ChromeOverflowMenuPanel2Rows(
     isWebPage: Boolean,
-    isDesktopSite: Boolean,
     zoomPercent: Int,
     showAllowAds: Boolean,
     expressivePastel: Boolean,
     dividerColor: Color,
     onDismiss: () -> Unit,
-    onShare: () -> Unit,
-    onFindInPage: () -> Unit,
-    onPrint: () -> Unit,
-    onAllowAdsOnThisSite: () -> Unit,
-    onTranslate: () -> Unit,
-    onReadingMode: () -> Unit,
+    onReadingList: () -> Unit,
     onAddToReadingList: () -> Unit,
+    onReadingMode: () -> Unit,
+    onAddTabToNewGroup: () -> Unit,
+    onRecentTabs: () -> Unit,
+    onTranslate: () -> Unit,
     onAddToHomeScreen: () -> Unit,
+    onPrint: () -> Unit,
+    onScanQrCode: () -> Unit,
+    onDownloadPage: () -> Unit,
     onZoomChange: (Int) -> Unit,
-    onToggleDesktopSite: () -> Unit,
+    onAllowAdsOnThisSite: () -> Unit,
+    onSiteControls: () -> Unit,
     activeEngine: BrowserEngine = BrowserEngine.WEBVIEW,
     onSelectEngine: (BrowserEngine) -> Unit = {},
     onOpenEngineSettings: () -> Unit = {},
     activeProfileName: String = "Personal",
     onSwitchProfile: () -> Unit = {},
+    onDeleteBrowsingData: () -> Unit,
     onDeveloperTools: () -> Unit = {},
-    onSettings: () -> Unit,
     onHelpAndFeedback: () -> Unit
 ) {
-    UnifiedMenuRow(
-        icon = Icons.Outlined.Share,
-        label = stringResource(R.string.share),
-        pastel = BansifyPastelPalette.Blue,
-        expressivePastel = expressivePastel,
-        enabled = isWebPage,
-        testTag = "menu_share",
-        onClick = { onDismiss(); onShare() }
-    )
-    UnifiedMenuRow(
-        icon = Icons.Outlined.FindInPage,
-        label = stringResource(R.string.find_in_page),
-        pastel = BansifyPastelPalette.Cyan,
-        expressivePastel = expressivePastel,
-        enabled = isWebPage,
-        testTag = "menu_find_in_page",
-        onClick = { onDismiss(); onFindInPage() }
-    )
-    UnifiedMenuRow(
-        icon = Icons.Outlined.Print,
-        label = stringResource(R.string.menu_print),
-        pastel = BansifyPastelPalette.Purple,
-        expressivePastel = expressivePastel,
-        enabled = isWebPage,
-        testTag = "menu_print",
-        onClick = { onDismiss(); onPrint() }
-    )
-    if (showAllowAds) {
-        UnifiedMenuRow(
-            icon = Icons.Outlined.Shield,
-            label = stringResource(R.string.menu_allow_ads_on_this_site),
-            pastel = BansifyPastelPalette.Rose,
-            expressivePastel = expressivePastel,
-            testTag = "menu_allow_ads",
-            onClick = { onDismiss(); onAllowAdsOnThisSite() }
-        )
-    }
-    UnifiedMenuRow(
-        icon = Icons.Outlined.Translate,
-        label = stringResource(R.string.translate),
-        pastel = BansifyPastelPalette.Mint,
-        expressivePastel = expressivePastel,
-        enabled = isWebPage,
-        testTag = "menu_translate",
-        onClick = { onDismiss(); onTranslate() }
-    )
+    // Section 1: Reading & tabs
+    MenuSectionHeader(title = stringResource(R.string.menu_section_reading_and_tabs))
     UnifiedMenuRow(
         icon = Icons.Outlined.ChromeReaderMode,
-        label = stringResource(R.string.reading_mode_title),
-        pastel = BansifyPastelPalette.Peach,
+        label = stringResource(R.string.reading_list_title),
+        pastel = BansifyPastelPalette.Purple,
         expressivePastel = expressivePastel,
-        enabled = isWebPage,
-        testTag = "menu_reading_mode",
-        onClick = { onDismiss(); onReadingMode() }
+        testTag = "menu_reading_list",
+        onClick = { onDismiss(); onReadingList() }
     )
     UnifiedMenuRow(
         icon = Icons.Outlined.AddBox,
@@ -152,6 +114,45 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         onClick = { onDismiss(); onAddToReadingList() }
     )
     UnifiedMenuRow(
+        icon = Icons.Outlined.ChromeReaderMode,
+        label = stringResource(R.string.reading_mode_title),
+        pastel = BansifyPastelPalette.Peach,
+        expressivePastel = expressivePastel,
+        enabled = isWebPage,
+        testTag = "menu_reading_mode",
+        onClick = { onDismiss(); onReadingMode() }
+    )
+    UnifiedMenuRow(
+        icon = Icons.Outlined.DashboardCustomize,
+        label = stringResource(R.string.menu_add_tab_to_group),
+        pastel = BansifyPastelPalette.Cyan,
+        expressivePastel = expressivePastel,
+        testTag = "menu_add_tab_group",
+        onClick = { onDismiss(); onAddTabToNewGroup() }
+    )
+    UnifiedMenuRow(
+        icon = Icons.Outlined.Devices,
+        label = stringResource(R.string.recent_tabs),
+        pastel = BansifyPastelPalette.Cyan,
+        expressivePastel = expressivePastel,
+        testTag = "menu_recent_tabs",
+        onClick = { onDismiss(); onRecentTabs() }
+    )
+
+    MenuHairlineDivider(dividerColor)
+
+    // Section 2: Page tools
+    MenuSectionHeader(title = stringResource(R.string.menu_section_page_tools))
+    UnifiedMenuRow(
+        icon = Icons.Outlined.Translate,
+        label = stringResource(R.string.translate),
+        pastel = BansifyPastelPalette.Mint,
+        expressivePastel = expressivePastel,
+        enabled = isWebPage,
+        testTag = "menu_translate",
+        onClick = { onDismiss(); onTranslate() }
+    )
+    UnifiedMenuRow(
         icon = Icons.Outlined.AddToHomeScreen,
         label = stringResource(R.string.add_to_home_screen),
         pastel = BansifyPastelPalette.Purple,
@@ -160,21 +161,63 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         testTag = "menu_add_to_home_screen",
         onClick = { onDismiss(); onAddToHomeScreen() }
     )
+    UnifiedMenuRow(
+        icon = Icons.Outlined.Print,
+        label = stringResource(R.string.menu_print),
+        pastel = BansifyPastelPalette.Purple,
+        expressivePastel = expressivePastel,
+        enabled = isWebPage,
+        testTag = "menu_print",
+        onClick = { onDismiss(); onPrint() }
+    )
+    UnifiedMenuRow(
+        icon = Icons.Outlined.QrCodeScanner,
+        label = stringResource(R.string.menu_scan_qr_code),
+        pastel = BansifyPastelPalette.Mint,
+        expressivePastel = expressivePastel,
+        testTag = "menu_scan_qr",
+        onClick = { onDismiss(); onScanQrCode() }
+    )
+    UnifiedMenuRow(
+        icon = Icons.Outlined.Download,
+        label = stringResource(R.string.menu_save_page),
+        pastel = BansifyPastelPalette.Blue,
+        expressivePastel = expressivePastel,
+        enabled = isWebPage,
+        testTag = "menu_save_page",
+        onClick = { onDismiss(); onDownloadPage() }
+    )
     UnifiedMenuZoomRow(
         zoomPercent = zoomPercent,
         pastel = BansifyPastelPalette.Mint,
         expressivePastel = expressivePastel,
         onZoomChange = onZoomChange
     )
-    UnifiedMenuRow(
-        icon = Icons.Outlined.DesktopWindows,
-        label = stringResource(R.string.desktop_site),
-        pastel = BansifyPastelPalette.Cyan,
-        expressivePastel = expressivePastel,
-        toggleChecked = isDesktopSite,
-        testTag = "menu_desktop_site",
-        onClick = { onDismiss(); onToggleDesktopSite() }
-    )
+    if (showAllowAds) {
+        UnifiedMenuRow(
+            icon = Icons.Outlined.Shield,
+            label = stringResource(R.string.menu_allow_ads_on_this_site),
+            pastel = BansifyPastelPalette.Rose,
+            expressivePastel = expressivePastel,
+            testTag = "menu_allow_ads",
+            onClick = { onDismiss(); onAllowAdsOnThisSite() }
+        )
+    }
+    if (isWebPage) {
+        UnifiedMenuRow(
+            icon = Icons.Outlined.Tune,
+            label = stringResource(R.string.site_settings_title),
+            pastel = BansifyPastelPalette.Cyan,
+            expressivePastel = expressivePastel,
+            testTag = "menu_site_controls",
+            onClick = { onDismiss(); onSiteControls() }
+        )
+    }
+
+    MenuHairlineDivider(dividerColor)
+
+    // Section 3: Workspace & system
+    MenuSectionHeader(title = stringResource(R.string.menu_section_workspace_and_system))
     UnifiedMenuRow(
         icon = Icons.Outlined.Memory,
         label = "Engine: ${activeEngine.badgeLabel} (Tap to switch)",
@@ -188,9 +231,6 @@ internal fun ChromeOverflowMenuPageAndAppRows(
             onDismiss()
         }
     )
-
-    MenuHairlineDivider(dividerColor)
-
     UnifiedMenuRow(
         icon = Icons.Outlined.ManageAccounts,
         label = "Profile: $activeProfileName",
@@ -199,6 +239,14 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         showChevron = true,
         testTag = "menu_switch_profile",
         onClick = { onDismiss(); onSwitchProfile() }
+    )
+    UnifiedMenuRow(
+        icon = Icons.Outlined.DeleteOutline,
+        label = stringResource(R.string.delete_browsing_data),
+        pastel = BansifyPastelPalette.Rose,
+        expressivePastel = expressivePastel,
+        testTag = "menu_delete_browsing_data",
+        onClick = { onDismiss(); onDeleteBrowsingData() }
     )
     UnifiedMenuRow(
         icon = Icons.Outlined.Code,
@@ -210,15 +258,6 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         onClick = { onDismiss(); onDeveloperTools() }
     )
     UnifiedMenuRow(
-        icon = Icons.Outlined.Settings,
-        label = stringResource(R.string.settings),
-        pastel = BansifyPastelPalette.Purple,
-        expressivePastel = expressivePastel,
-        showChevron = true,
-        testTag = "menu_settings",
-        onClick = { onDismiss(); onSettings() }
-    )
-    UnifiedMenuRow(
         icon = Icons.Outlined.HelpOutline,
         label = stringResource(R.string.help_and_feedback),
         pastel = BansifyPastelPalette.Mint,
@@ -227,6 +266,104 @@ internal fun ChromeOverflowMenuPageAndAppRows(
         testTag = "menu_help_about",
         onClick = { onDismiss(); onHelpAndFeedback() }
     )
+}
+
+@Composable
+internal fun MenuSectionHeader(
+    title: String
+) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val textColor = if (isDark) {
+        BansifyTokens.DarkOnSurfaceVariant.copy(alpha = 0.78f)
+    } else {
+        BansifyTokens.LightOnSurfaceVariant.copy(alpha = 0.78f)
+    }
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.4.sp
+        ),
+        color = textColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
+internal fun MenuPanelDotsIndicator(
+    currentPage: Int,
+    onSelectPage: (Int) -> Unit
+) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val activeColor = MaterialTheme.colorScheme.primary
+    val inactiveColor = if (isDark) {
+        Color.White.copy(alpha = 0.25f)
+    } else {
+        Color.Black.copy(alpha = 0.22f)
+    }
+    val labelColor = if (isDark) {
+        BansifyTokens.DarkOnSurfaceVariant
+    } else {
+        BansifyTokens.LightOnSurfaceVariant
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .testTag("menu_panel_dots_indicator"),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        for (page in 0..1) {
+            val selected = currentPage == page
+            val dotWidth by animateDpAsState(
+                targetValue = if (selected) 20.dp else 8.dp,
+                animationSpec = tween(180),
+                label = "menu_dot_width_$page"
+            )
+            val dotColor by animateColorAsState(
+                targetValue = if (selected) activeColor else inactiveColor,
+                animationSpec = tween(180),
+                label = "menu_dot_color_$page"
+            )
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .height(24.dp)
+                    .clickable {
+                        BansifyFeedback.selection()
+                        onSelectPage(page)
+                    }
+                    .testTag("menu_panel_dot_${page + 1}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(dotWidth)
+                        .height(8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = if (currentPage == 0) {
+                stringResource(R.string.menu_panel_frequent)
+            } else {
+                stringResource(R.string.menu_panel_other)
+            },
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            color = labelColor
+        )
+    }
 }
 
 @Composable
@@ -328,7 +465,7 @@ internal fun UnifiedMenuRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(43.dp)
+            .height(41.dp)
             .background(rowBg)
             .clickable(enabled = enabled) {
                 BansifyFeedback.click()
@@ -428,7 +565,7 @@ internal fun UnifiedMenuZoomRow(
     val controlBorder = if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.16f)
 
     Row(
-        modifier = Modifier.fillMaxWidth().height(43.dp).testTag("menu_zoom_row").padding(horizontal = 12.dp),
+        modifier = Modifier.fillMaxWidth().height(41.dp).testTag("menu_zoom_row").padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

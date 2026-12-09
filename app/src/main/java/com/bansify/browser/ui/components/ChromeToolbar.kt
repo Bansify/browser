@@ -205,7 +205,8 @@ fun ChromeToolbar(
                         HomeFlowerToolbarButton(
                             pastel = BansifyPastelPalette.Purple,
                             onClick = onHomeClick,
-                            testTag = "toolbar_home_button"
+                            testTag = "toolbar_home_button",
+                            size = 44.dp
                         ) { tint ->
                             Icon(
                                 imageVector = Icons.Outlined.Home,
@@ -218,7 +219,8 @@ fun ChromeToolbar(
                         HomeFlowerToolbarButton(
                             pastel = BansifyPastelPalette.Purple,
                             onClick = null,
-                            testTag = "toolbar_incognito_badge"
+                            testTag = "toolbar_incognito_badge",
+                            size = 44.dp
                         ) { tint ->
                             IncognitoIcon(size = 20.dp, tint = tint)
                         }
@@ -242,14 +244,34 @@ fun ChromeToolbar(
                             pastel = BansifyPastelPalette.Blue,
                             onClick = onAccountClick,
                             onLongClick = onProfileLongClick,
-                            testTag = "ntp_account_avatar"
+                            testTag = "ntp_account_avatar",
+                            size = 44.dp
                         ) { tint ->
                             if (accountState.isSignedIn) {
-                                BansifyAvatar(accountState.avatarUrl, accountState.avatarUpdatedAt, accountState.initialLetter, Color(accountState.avatarColorHex), 26.dp, 12.5.sp)
+                                BansifyAvatar(
+                                    avatarUrl = accountState.avatarUrl,
+                                    avatarUpdatedAt = accountState.avatarUpdatedAt,
+                                    initial = accountState.initialLetter,
+                                    background = Color(accountState.avatarColorHex),
+                                    size = 20.dp,
+                                    fontSize = 10.5.sp
+                                )
                             } else if (activeProfile != null && !activeProfile.isDefault) {
-                                BansifyAvatar("", "", activeProfile.initial, Color(activeProfile.avatarColorHex), 26.dp, 12.5.sp)
+                                BansifyAvatar(
+                                    avatarUrl = "",
+                                    avatarUpdatedAt = "",
+                                    initial = activeProfile.initial,
+                                    background = Color(activeProfile.avatarColorHex),
+                                    size = 20.dp,
+                                    fontSize = 10.5.sp
+                                )
                             } else {
-                                Icon(Icons.Outlined.AccountCircle, contentDescription = stringResource(R.string.cd_bansify_account), tint = tint, modifier = Modifier.size(21.dp))
+                                Icon(
+                                    imageVector = Icons.Outlined.AccountCircle,
+                                    contentDescription = stringResource(R.string.cd_bansify_account),
+                                    tint = tint,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }
@@ -269,8 +291,9 @@ fun ChromeToolbar(
                                     onDragHighlightChange = { tabDragHighlightIndex = it },
                                     onDragSelect = handleTabDragSelect
                                 ),
-                                testTag = "tab_switcher_button"
-                            ) { tint -> ChromeTabCountBadge(count = tabCount, color = tint) }
+                                testTag = "tab_switcher_button",
+                                size = 44.dp
+                            ) { tint -> ChromeTabCountBadge(count = tabCount, color = tint, size = 20.dp) }
 
                             ChromeTabQuickMenuPopup(
                                 expanded = tabQuickMenuExpanded,
@@ -297,7 +320,8 @@ fun ChromeToolbar(
                                 onDragHighlightChange = { OverflowMenuDragCoordinator.highlightedRowIndex = it },
                                 onDragSelect = { idx -> OverflowMenuDragCoordinator.triggeredRowIndex = idx }
                             ),
-                            testTag = "overflow_menu_button"
+                            testTag = "overflow_menu_button",
+                            size = 44.dp
                         ) { tint ->
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
