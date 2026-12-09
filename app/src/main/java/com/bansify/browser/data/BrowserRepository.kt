@@ -17,50 +17,37 @@ class BrowserRepository(
 
     suspend fun ensureDefaultShortcuts() {
         val alreadySeeded = preferences.shortcutsSeededFlow.first()
-        if (!alreadySeeded && dao.getShortcutCount() == 0) {
+        val current = dao.getAllShortcuts().first()
+        val hasLegacyDefaults = current.any {
+            it.url == "https://www.wikipedia.org" || it.url == "https://developer.mozilla.org"
+        }
+        if ((!alreadySeeded && current.isEmpty()) || hasLegacyDefaults) {
+            current.forEach { dao.deleteShortcutById(it.id) }
             dao.insertShortcuts(
                 listOf(
                     ShortcutEntity(
-                        title = "Wikipedia",
-                        url = "https://www.wikipedia.org",
-                        accentColor = 0xFF3366CC,
+                        title = "Google",
+                        url = "https://www.google.com",
+                        accentColor = 0xFF4285F4,
                         sortOrder = 0
-                    ),
-                    ShortcutEntity(
-                        title = "YouTube",
-                        url = "https://m.youtube.com",
-                        accentColor = 0xFFEA4335,
-                        sortOrder = 1
                     ),
                     ShortcutEntity(
                         title = "GitHub",
                         url = "https://github.com",
                         accentColor = 0xFF24292F,
+                        sortOrder = 1
+                    ),
+                    ShortcutEntity(
+                        title = "YouTube",
+                        url = "https://m.youtube.com",
+                        accentColor = 0xFFEA4335,
                         sortOrder = 2
                     ),
                     ShortcutEntity(
-                        title = "Reddit",
-                        url = "https://www.reddit.com",
-                        accentColor = 0xFFFF4500,
+                        title = "Bansify",
+                        url = "https://bansify.com",
+                        accentColor = 0xFF6750A4,
                         sortOrder = 3
-                    ),
-                    ShortcutEntity(
-                        title = "News",
-                        url = "https://news.google.com",
-                        accentColor = 0xFF1A73E8,
-                        sortOrder = 4
-                    ),
-                    ShortcutEntity(
-                        title = "MDN Docs",
-                        url = "https://developer.mozilla.org",
-                        accentColor = 0xFF0060DF,
-                        sortOrder = 5
-                    ),
-                    ShortcutEntity(
-                        title = "Weather",
-                        url = "https://www.weather.com",
-                        accentColor = 0xFF0B8043,
-                        sortOrder = 6
                     )
                 )
             )

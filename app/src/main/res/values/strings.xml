@@ -858,6 +858,9 @@
     <string name="service_drive_subtitle">Access your Bansify cloud files and folders</string>
     <string name="service_notes">Notes</string>
     <string name="service_notes_subtitle">Capture and sync quick notes across your devices</string>
+    <string name="service_pay" translatable="false">Pay</string>
+    <string name="service_pay_subtitle" translatable="false">Send, receive, and manage payments with Bansify Pay</string>
+    <string name="service_files" translatable="false">Files</string>
     <string name="service_apps_section">Bansify apps</string>
     <string name="service_open_action">Open</string>
     <string name="service_open_in_tab">Open in tab</string>
