@@ -73,19 +73,35 @@ class BrowserRepository(
     }
 
     // Bookmarks
-    suspend fun getBookmarkByUrl(url: String): BookmarkEntity? = dao.getBookmarkByUrl(url)
+    suspend fun getBookmarkByUrl(url: String): BookmarkEntity? {
+        val normalized = com.bansify.browser.browser.UrlUtils.normalizeBookmarkUrl(url)
+        dao.getBookmarkByUrl(normalized)?.let { return it }
+        dao.getBookmarkByUrl(url)?.let { return it }
+        return bookmarks.first().firstOrNull {
+            com.bansify.browser.browser.UrlUtils.normalizeBookmarkUrl(it.url) == normalized
+        }
+    }
 
     suspend fun addBookmark(title: String, url: String, folder: String = "Mobile bookmarks"): Long {
+        val normalized = com.bansify.browser.browser.UrlUtils.normalizeBookmarkUrl(url).ifBlank { url.trim() }
         return dao.insertBookmark(
-            BookmarkEntity(title = title.ifBlank { url }, url = url, folder = folder)
+            BookmarkEntity(title = title.ifBlank { normalized }, url = normalized, folder = folder)
         )
     }
 
-    suspend fun updateBookmark(bookmark: BookmarkEntity) = dao.updateBookmark(bookmark)
+    suspend fun updateBookmark(bookmark: BookmarkEntity) = dao.updateBookmark(
+        bookmark.copy(url = com.bansify.browser.browser.UrlUtils.normalizeBookmarkUrl(bookmark.url).ifBlank { bookmark.url.trim() })
+    )
 
     suspend fun deleteBookmark(id: Long) = dao.deleteBookmarkById(id)
 
-    suspend fun deleteBookmarkByUrl(url: String) = dao.deleteBookmarkByUrl(url)
+    suspend fun deleteBookmarkByUrl(url: String) {
+        val normalized = com.bansify.browser.browser.UrlUtils.normalizeBookmarkUrl(url)
+        dao.deleteBookmarkByUrl(url)
+        if (normalized != url) {
+            dao.deleteBookmarkByUrl(normalized)
+        }
+    }
 
     // History — one row per URL (latest visit wins) and a hard cap so the table cannot grow forever.
     suspend fun recordHistory(title: String, url: String) {

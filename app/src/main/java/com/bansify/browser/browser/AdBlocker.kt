@@ -268,13 +268,30 @@ class AdBlocker(private val context: Context) {
         }
     }
 
-    fun isBlockedHost(host: String?): Boolean = matchHost(host, ensureLoaded())
+    fun isBlockedHost(
+        host: String?,
+        allowlistedHosts: Set<String> = emptySet()
+    ): Boolean = matchHost(host, ensureLoaded(), allowlistedHosts)
 
-    fun shouldBlock(url: String, isForMainFrame: Boolean): Boolean {
+    fun shouldBlock(
+        url: String,
+        isForMainFrame: Boolean,
+        allowlistedHosts: Set<String> = emptySet(),
+        pageHost: String? = null
+    ): Boolean {
         // Rule 8: The ad blocker never blocks the main frame.
         if (isForMainFrame) return false
         val host = runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: return false
-        val blockedNow = isBlockedHost(host) || isYouTubeOrVideoAdSubresource(url, host, isForMainFrame)
+        if (allowlistedHosts.isNotEmpty()) {
+            if (!pageHost.isNullOrBlank() && isHostInAllowlist(pageHost, allowlistedHosts)) {
+                return false
+            }
+            if (isHostInAllowlist(host, allowlistedHosts)) {
+                return false
+            }
+        }
+        val blockedNow = isBlockedHost(host, allowlistedHosts) ||
+            isYouTubeOrVideoAdSubresource(url, host, isForMainFrame)
         if (blockedNow) {
             val newCount = blocked.incrementAndGet()
             val addedBytes = estimateBlockedResourceBytes(url)
@@ -283,6 +300,16 @@ class AdBlocker(private val context: Context) {
             _bytesSavedFlow.update { newBytes }
         }
         return blockedNow
+    }
+
+    private fun isHostInAllowlist(host: String, allowlistedHosts: Set<String>): Boolean {
+        val normalized = host.lowercase(Locale.US).trim().trimEnd('.')
+        if (normalized.isEmpty()) return false
+        return allowlistedHosts.any { allowed ->
+            val cleanAllowed = allowed.lowercase(Locale.US).trim().trimEnd('.')
+            cleanAllowed.isNotEmpty() &&
+                (normalized == cleanAllowed || normalized.endsWith(".$cleanAllowed"))
+        }
     }
 
     /** Empty 200 that stops the request without an error dialog on the page. */

@@ -205,7 +205,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
     LaunchedEffect(adBlockAllowlist) {
         val allowed = adBlockAllowlist
-        webViewPool.adsAllowedFor = { host -> allowed.contains(host) }
+        webViewPool.adBlockAllowlistHosts = allowed
+        webViewPool.adsAllowedFor = { host -> AdBlocker.matchHost(host, allowed) }
     }
     LaunchedEffect(activeTab.id) { webViewPool.updateRendererPriorities(activeTab.id) }
 
@@ -250,7 +251,12 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     val isBookmarked = remember(bookmarks, activeTab.url) {
-        !activeTab.isNewTab && bookmarks.any { it.url == activeTab.url }
+        if (activeTab.isNewTab) {
+            false
+        } else {
+            val activeNorm = UrlUtils.normalizeBookmarkUrl(activeTab.url)
+            bookmarks.any { UrlUtils.normalizeBookmarkUrl(it.url) == activeNorm }
+        }
     }
 
     val tabCountForCurrentMode = remember(tabs, activeTab.isIncognito) {

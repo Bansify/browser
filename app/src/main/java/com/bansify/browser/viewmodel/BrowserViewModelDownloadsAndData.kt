@@ -320,16 +320,21 @@ fun BrowserViewModel.toggleBookmarkForActiveTab() {
     val tab = activeTab.value
     if (tab.isNewTab) return
     viewModelScope.launch {
-        val existing = repository.getBookmarkByUrl(tab.url)
+        val accountId = accountState.value.userId
+        val normalizedUrl = UrlUtils.normalizeBookmarkUrl(tab.url).ifBlank { tab.url.trim() }
+        val existing = repository.getBookmarkByUrl(normalizedUrl)
         if (existing != null) {
             repository.deleteBookmark(existing.id)
-            syncEngine.recordBookmarkDeleted(existing.url)
+            syncEngine.recordBookmarkDeleted(existing.url, accountId)
+            if (existing.url != normalizedUrl) {
+                syncEngine.recordBookmarkDeleted(normalizedUrl, accountId)
+            }
             BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
             showSnackbar(getString(R.string.snackbar_bookmark_removed))
         } else {
-            val id = repository.addBookmark(tab.title, tab.url)
-            syncEngine.clearPendingBookmarkDeletion(tab.url)
-            val inserted = BookmarkEntity(id = id, title = tab.title, url = tab.url)
+            val id = repository.addBookmark(tab.title, normalizedUrl)
+            syncEngine.clearPendingBookmarkDeletion(normalizedUrl, accountId)
+            val inserted = BookmarkEntity(id = id, title = tab.title, url = normalizedUrl)
             BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
             showSnackbar(
                 message = getString(R.string.snackbar_bookmarked),
@@ -344,18 +349,20 @@ fun BrowserViewModel.startEditingBookmark(bookmark: BookmarkEntity?) { _editingB
 
 fun BrowserViewModel.saveBookmark(id: Long, title: String, url: String, folder: String) {
     viewModelScope.launch {
+        val accountId = accountState.value.userId
+        val normalizedUrl = UrlUtils.normalizeBookmarkUrl(url).ifBlank { url.trim() }
         if (id == 0L) {
-            repository.addBookmark(title, url, folder)
-            syncEngine.clearPendingBookmarkDeletion(url)
+            repository.addBookmark(title, normalizedUrl, folder)
+            syncEngine.clearPendingBookmarkDeletion(normalizedUrl, accountId)
             BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
             showSnackbar(getString(R.string.snackbar_bookmark_added))
         } else {
             val previous = bookmarks.value.firstOrNull { it.id == id }
-            repository.updateBookmark(BookmarkEntity(id = id, title = title, url = url, folder = folder))
-            if (previous != null && previous.url != url) {
-                syncEngine.recordBookmarkDeleted(previous.url)
+            repository.updateBookmark(BookmarkEntity(id = id, title = title, url = normalizedUrl, folder = folder))
+            if (previous != null && UrlUtils.normalizeBookmarkUrl(previous.url) != normalizedUrl) {
+                syncEngine.recordBookmarkDeleted(previous.url, accountId)
             }
-            syncEngine.clearPendingBookmarkDeletion(url)
+            syncEngine.clearPendingBookmarkDeletion(normalizedUrl, accountId)
             showSnackbar(getString(R.string.snackbar_bookmark_updated))
         }
         _editingBookmark.value = null
@@ -364,9 +371,10 @@ fun BrowserViewModel.saveBookmark(id: Long, title: String, url: String, folder: 
 
 fun BrowserViewModel.deleteBookmark(id: Long) {
     viewModelScope.launch {
+        val accountId = accountState.value.userId
         val existing = bookmarks.value.firstOrNull { it.id == id }
         repository.deleteBookmark(id)
-        if (existing != null) syncEngine.recordBookmarkDeleted(existing.url)
+        if (existing != null) syncEngine.recordBookmarkDeleted(existing.url, accountId)
         BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
         showSnackbar(getString(R.string.snackbar_bookmark_deleted))
     }
@@ -441,6 +449,10 @@ fun BrowserViewModel.toggleIncognitoBlockThirdPartyCookies(block: Boolean) {
     }
 }
 
+/**
+ * Bulk clear across all sites for the selected [timeRange].
+ * For clearing only the active site's cookies and storage (host + path scoped), use [clearSiteDataForActiveSite].
+ */
 fun BrowserViewModel.clearBrowsingData(
     timeRange: TimeRange,
     clearHistory: Boolean,
@@ -470,18 +482,70 @@ fun BrowserViewModel.clearBrowsingData(
     }
 }
 
+/**
+ * Host- and path-scoped cookie & site storage clear for the active tab's site only.
+ * Never wipes cookies belonging to other domains.
+ */
 fun BrowserViewModel.clearSiteDataForActiveSite(onClearWebViewCache: () -> Unit) {
-    val origin = PasswordCrypto.extractOrigin(activeTab.value.url)
-    val host = runCatching { Uri.parse(activeTab.value.url).host }.getOrNull().orEmpty()
+    val activeUrl = activeTab.value.url
+    val origin = PasswordCrypto.extractOrigin(activeUrl)
+    val parsedUri = runCatching { Uri.parse(activeUrl) }.getOrNull()
+    val host = parsedUri?.host?.lowercase().orEmpty()
+    val rawPath = parsedUri?.path.orEmpty()
     val cookieManager = CookieManager.getInstance()
     if (host.isNotBlank()) {
-        listOf("https://$host/", "http://$host/").forEach { url ->
-            val cookies = cookieManager.getCookie(url).orEmpty()
-            cookies.split(';').forEach { pair ->
+        val pathPrefixes = buildSet {
+            add("/")
+            val segments = rawPath.split('/').filter { it.isNotEmpty() }
+            var acc = ""
+            for (seg in segments) {
+                acc += "/$seg"
+                add(acc)
+                add("$acc/")
+            }
+        }
+        val baseDomain = host.removePrefix("www.")
+        val domainAttributes = buildSet {
+            add("")
+            add(host)
+            add(".$host")
+            if (baseDomain != host && baseDomain.contains('.')) {
+                add(baseDomain)
+                add(".$baseDomain")
+            }
+        }
+        val probeUrls = buildSet {
+            for (p in pathPrefixes) {
+                add("https://$host$p")
+                add("http://$host$p")
+                if (baseDomain != host && baseDomain.contains('.')) {
+                    add("https://$baseDomain$p")
+                    add("http://$baseDomain$p")
+                }
+            }
+        }
+        val discoveredCookieNames = mutableSetOf<String>()
+        for (probeUrl in probeUrls) {
+            val rawCookies = cookieManager.getCookie(probeUrl).orEmpty()
+            rawCookies.split(';').forEach { pair ->
                 val name = pair.substringBefore('=', "").trim()
-                if (name.isNotEmpty()) {
-                    cookieManager.setCookie(url, "$name=; Max-Age=0; Path=/")
-                    cookieManager.setCookie(url, "$name=; Max-Age=0; Path=/; Secure")
+                if (name.isNotEmpty()) discoveredCookieNames.add(name)
+            }
+        }
+        for (probeUrl in probeUrls) {
+            for (name in discoveredCookieNames) {
+                for (pathAttr in pathPrefixes) {
+                    for (domainAttr in domainAttributes) {
+                        val domainPart = if (domainAttr.isEmpty()) "" else "; Domain=$domainAttr"
+                        cookieManager.setCookie(
+                            probeUrl,
+                            "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=$pathAttr$domainPart"
+                        )
+                        cookieManager.setCookie(
+                            probeUrl,
+                            "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=$pathAttr$domainPart; Secure"
+                        )
+                    }
                 }
             }
         }

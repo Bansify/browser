@@ -65,6 +65,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
+    internal val _showUpdateSheet = MutableStateFlow(false)
+    val showUpdateSheet: StateFlow<Boolean> = _showUpdateSheet.asStateFlow()
+
+    internal val updateCheckMutex = kotlinx.coroutines.sync.Mutex()
+    internal var updateDownloadJob: Job? = null
+    internal var connectivityCallbackRegistered: Boolean = false
+
     val autoCheckUpdates: StateFlow<Boolean> =
         updatePrefs.autoCheck
             .catch { emit(true) }
@@ -83,8 +90,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     /** Non-null while a sign-in failure should be shown; a snackbar was too easy to miss. */
     val signInError: StateFlow<String?> = _signInError.asStateFlow()
 
-    /** Tab that opened the Accounts consent page, so it can be closed when we come back. */
-    internal var pendingAuthTabId: String? = null
+    /**
+     * Tab that opened the Accounts consent page, persisted across activity/process death so
+     * returning from the OAuth deep-link always closes the temporary consent tab.
+     */
+    internal var pendingAuthTabId: String?
+        get() = preferences.getPendingAuthTabId()
+        set(value) = preferences.setPendingAuthTabId(value)
 
     internal val _isSyncing = MutableStateFlow(false)
 

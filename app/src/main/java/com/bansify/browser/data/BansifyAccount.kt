@@ -61,9 +61,8 @@ data class BansifyAccountState(
 }
 
 /**
- * Clean contract for Bansify Account authentication & cloud sync.
- * Replace DemoBansifyAccountProvider with your real Bansify API client later
- * without changing any UI or ViewModel code.
+ * Clean contract for Bansify Account authentication & cloud sync,
+ * implemented by [RealBansifyAccountProvider].
  */
 interface BansifyAccountProvider {
     val accountState: Flow<BansifyAccountState>
@@ -72,107 +71,4 @@ interface BansifyAccountProvider {
     suspend fun signOut()
     suspend fun updateSyncPreferences(transform: (BansifyAccountState) -> BansifyAccountState)
     suspend fun performSync(): Long
-}
-
-/**
- * Local demo implementation backed by Jetpack DataStore.
- * Preserves sign-in state, profile, granular sync preferences, and last sync timestamp.
- */
-class DemoBansifyAccountProvider(
-    private val context: Context
-) : BansifyAccountProvider {
-
-    private object Keys {
-        val IS_SIGNED_IN = booleanPreferencesKey("is_signed_in")
-        val USER_ID = stringPreferencesKey("user_id")
-        val DISPLAY_NAME = stringPreferencesKey("display_name")
-        val EMAIL = stringPreferencesKey("email")
-        val AVATAR_COLOR = longPreferencesKey("avatar_color")
-        val SYNC_EVERYTHING = booleanPreferencesKey("sync_everything")
-        val SYNC_BOOKMARKS = booleanPreferencesKey("sync_bookmarks")
-        val SYNC_OPEN_TABS = booleanPreferencesKey("sync_open_tabs")
-        val SYNC_SHORTCUTS = booleanPreferencesKey("sync_shortcuts")
-        val SYNC_SETTINGS = booleanPreferencesKey("sync_settings")
-        val SYNC_PASSWORDS = booleanPreferencesKey("sync_passwords")
-        val AUTOCOMPLETE_SEARCHES = booleanPreferencesKey("autocomplete_searches")
-        val IMPROVE_SUGGESTIONS = booleanPreferencesKey("improve_suggestions")
-        val USAGE_REPORTS = booleanPreferencesKey("usage_reports")
-        val LAST_SYNCED_AT = longPreferencesKey("last_synced_at")
-    }
-
-    private fun readState(prefs: Preferences): BansifyAccountState = BansifyAccountState(
-        isSignedIn = prefs[Keys.IS_SIGNED_IN] ?: false,
-        userId = prefs[Keys.USER_ID] ?: "",
-        displayName = prefs[Keys.DISPLAY_NAME] ?: "",
-        email = prefs[Keys.EMAIL] ?: "",
-        avatarColorHex = prefs[Keys.AVATAR_COLOR] ?: 0xFF1A73E8L,
-        syncEverything = prefs[Keys.SYNC_EVERYTHING] ?: true,
-        syncBookmarks = prefs[Keys.SYNC_BOOKMARKS] ?: true,
-        syncOpenTabs = prefs[Keys.SYNC_OPEN_TABS] ?: true,
-        syncShortcuts = prefs[Keys.SYNC_SHORTCUTS] ?: true,
-        syncSettings = prefs[Keys.SYNC_SETTINGS] ?: true,
-        syncPasswords = prefs[Keys.SYNC_PASSWORDS] ?: true,
-        autocompleteSearches = prefs[Keys.AUTOCOMPLETE_SEARCHES] ?: true,
-        improveSearchSuggestions = prefs[Keys.IMPROVE_SUGGESTIONS] ?: true,
-        usageReportsEnabled = prefs[Keys.USAGE_REPORTS] ?: false,
-        lastSyncedAt = prefs[Keys.LAST_SYNCED_AT] ?: 0L
-    )
-
-    override val accountState: Flow<BansifyAccountState> =
-        context.bansifyAccountDataStore.data.map(::readState)
-
-    override suspend fun signIn(displayName: String, email: String, avatarColorHex: Long) {
-        val now = System.currentTimeMillis()
-        context.bansifyAccountDataStore.edit { prefs ->
-            prefs[Keys.IS_SIGNED_IN] = true
-            prefs[Keys.USER_ID] = "bansify_${UUID.randomUUID().toString().take(8)}"
-            prefs[Keys.DISPLAY_NAME] = displayName.trim().ifBlank { "Bansify User" }
-            prefs[Keys.EMAIL] = email.trim().ifBlank { "user@bansify.com" }
-            prefs[Keys.AVATAR_COLOR] = avatarColorHex
-            prefs[Keys.LAST_SYNCED_AT] = now
-        }
-    }
-
-    override suspend fun updateProfile(displayName: String, email: String, avatarColorHex: Long) {
-        context.bansifyAccountDataStore.edit { prefs ->
-            prefs[Keys.DISPLAY_NAME] = displayName.trim().ifBlank { "Bansify User" }
-            prefs[Keys.EMAIL] = email.trim().ifBlank { "user@bansify.com" }
-            prefs[Keys.AVATAR_COLOR] = avatarColorHex
-        }
-    }
-
-    override suspend fun signOut() {
-        context.bansifyAccountDataStore.edit { prefs ->
-            prefs[Keys.IS_SIGNED_IN] = false
-            prefs[Keys.USER_ID] = ""
-            prefs[Keys.DISPLAY_NAME] = ""
-            prefs[Keys.EMAIL] = ""
-            prefs[Keys.LAST_SYNCED_AT] = 0L
-        }
-    }
-
-    override suspend fun updateSyncPreferences(transform: (BansifyAccountState) -> BansifyAccountState) {
-        context.bansifyAccountDataStore.edit { prefs ->
-            val updated = transform(readState(prefs))
-            prefs[Keys.SYNC_EVERYTHING] = updated.syncEverything
-            prefs[Keys.SYNC_BOOKMARKS] = updated.syncBookmarks
-            prefs[Keys.SYNC_OPEN_TABS] = updated.syncOpenTabs
-            prefs[Keys.SYNC_SHORTCUTS] = updated.syncShortcuts
-            prefs[Keys.SYNC_SETTINGS] = updated.syncSettings
-            prefs[Keys.SYNC_PASSWORDS] = updated.syncPasswords
-            prefs[Keys.AUTOCOMPLETE_SEARCHES] = updated.autocompleteSearches
-            prefs[Keys.IMPROVE_SUGGESTIONS] = updated.improveSearchSuggestions
-            prefs[Keys.USAGE_REPORTS] = updated.usageReportsEnabled
-        }
-    }
-
-    override suspend fun performSync(): Long {
-        // Simulated network round-trip — replace with real Bansify Sync REST call later
-        delay(550L)
-        val now = System.currentTimeMillis()
-        context.bansifyAccountDataStore.edit { prefs ->
-            prefs[Keys.LAST_SYNCED_AT] = now
-        }
-        return now
-    }
 }

@@ -1,29 +1,102 @@
 package com.bansify.browser.updater
 
-/** A newer build found on the release server. */
-data class RemoteRelease(
-    val versionName: String,
-    val apkUrl: String,
-    val sha256Url: String?,
-    val sizeBytes: Long,
-    val releasePageUrl: String
-)
+import org.json.JSONObject
 
 /**
- * Everything the "Check for updates" row can show.
- *
- * [Available.fromPlay] decides the only path that is allowed: an app installed by Google
- * Play must be updated through Play (Play policy, Device and Network Abuse), so the Play
- * path opens the listing instead of installing an APK. A sideloaded build may install the
- * verified APK itself.
+ * Metadata for a release published on GitHub, matched to the running build variant
+ * (`BansifyBrowser-v*-Debug.apk` for debug builds, `BansifyBrowser-v*-Release.apk` for release builds).
  */
+data class RemoteRelease(
+    val versionName: String,
+    val versionCode: Int,
+    val apkUrl: String,
+    val assetName: String,
+    val isDebugAsset: Boolean,
+    val sha256Url: String?,
+    val sizeBytes: Long,
+    val releaseNotes: String,
+    val publishedAt: String,
+    val releasePageUrl: String
+) {
+    /**
+     * Produces a concise "What's changed" summary from [releaseNotes] while preserving the
+     * full markdown body for the expandable notes box.
+     */
+    val whatsChangedSummary: String
+        get() {
+            val cleanedLines = releaseNotes
+                .lines()
+                .map { it.trim().removePrefix("-").removePrefix("*").removePrefix("#").trim() }
+                .filter { it.isNotBlank() && !it.startsWith("Full Changelog", ignoreCase = true) }
+            if (cleanedLines.isEmpty()) {
+                return "Performance improvements, ad-blocker updates, and stability fixes."
+            }
+            return cleanedLines.take(3).joinToString(" • ").take(240)
+        }
+
+    fun toJsonString(): String = JSONObject().apply {
+        put("versionName", versionName)
+        put("versionCode", versionCode)
+        put("apkUrl", apkUrl)
+        put("assetName", assetName)
+        put("isDebugAsset", isDebugAsset)
+        put("sha256Url", sha256Url ?: "")
+        put("sizeBytes", sizeBytes)
+        put("releaseNotes", releaseNotes)
+        put("publishedAt", publishedAt)
+        put("releasePageUrl", releasePageUrl)
+    }.toString()
+
+    companion object {
+        fun fromJsonString(raw: String?): RemoteRelease? {
+            if (raw.isNullOrBlank()) return null
+            return runCatching {
+                val obj = JSONObject(raw)
+                val versionName = obj.optString("versionName", "").trim()
+                val apkUrl = obj.optString("apkUrl", "").trim()
+                val releasePageUrl = obj.optString("releasePageUrl", "").trim()
+                if (versionName.isEmpty() || (apkUrl.isEmpty() && releasePageUrl.isEmpty())) {
+                    return null
+                }
+                RemoteRelease(
+                    versionName = versionName,
+                    versionCode = obj.optInt("versionCode", UpdateChecker.inferVersionCode(versionName)),
+                    apkUrl = apkUrl,
+                    assetName = obj.optString("assetName", ""),
+                    isDebugAsset = obj.optBoolean("isDebugAsset", false),
+                    sha256Url = obj.optString("sha256Url", "").takeIf { it.isNotBlank() },
+                    sizeBytes = obj.optLong("sizeBytes", 0L),
+                    releaseNotes = obj.optString("releaseNotes", ""),
+                    publishedAt = obj.optString("publishedAt", ""),
+                    releasePageUrl = releasePageUrl
+                )
+            }.getOrNull()
+        }
+    }
+}
+
 sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data class UpToDate(val currentVersion: String) : UpdateState
-    data class Available(val release: RemoteRelease, val fromPlay: Boolean) : UpdateState
-    data class Downloading(val progress: Float) : UpdateState
-    /** An APK is downloaded and verified but not installed yet. Survives a restart. */
-    data class ReadyToInstall(val version: String, val apkPath: String) : UpdateState
-    data class Failed(val message: String) : UpdateState
+    data class Available(
+        val release: RemoteRelease,
+        val fromPlay: Boolean,
+        val isOfflineCached: Boolean = false
+    ) : UpdateState
+    data class Downloading(
+        val progress: Float,
+        val release: RemoteRelease? = null,
+        val downloadedBytes: Long = 0L,
+        val totalBytes: Long = 0L
+    ) : UpdateState
+    data class ReadyToInstall(
+        val version: String,
+        val apkPath: String,
+        val release: RemoteRelease? = null
+    ) : UpdateState
+    data class Failed(
+        val message: String,
+        val release: RemoteRelease? = null
+    ) : UpdateState
 }

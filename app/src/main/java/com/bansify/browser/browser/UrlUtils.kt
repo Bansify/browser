@@ -96,6 +96,105 @@ object UrlUtils {
         return candidate.uppercaseChar().toString()
     }
 
+    private val TRACKING_QUERY_PARAMS = setOf(
+        "utm_source",
+        "utm_medium",
+        "utm_campaign",
+        "utm_term",
+        "utm_content",
+        "utm_id",
+        "fbclid",
+        "gclid",
+        "dclid",
+        "msclkid",
+        "mc_cid",
+        "mc_eid",
+        "igshid",
+        "ref_src"
+    )
+
+    /**
+     * Canonicalizes a bookmark URL so cosmetic variations (`https://www.example.com/page/?utm_source=x`
+     * vs `https://example.com/page`) resolve to the same bookmark:
+     * - Lowercases scheme and hostname.
+     * - Strips leading `www.` from the hostname and removes default ports (`:80` for http, `:443` for https).
+     * - Strips common analytics/tracking query parameters (`utm_*`, `fbclid`, `gclid`, etc.).
+     * - Strips trailing slashes from the path and drops empty query/fragment suffixes.
+     */
+    fun normalizeBookmarkUrl(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return ""
+        val schemeSep = trimmed.indexOf("://")
+        if (schemeSep <= 0) return trimmed.trimEnd('/')
+        val scheme = trimmed.substring(0, schemeSep).lowercase(Locale.US)
+        if (scheme != "http" && scheme != "https") return trimmed
+
+        val afterScheme = trimmed.substring(schemeSep + 3)
+        val fragmentIdx = afterScheme.indexOf('#')
+        val fragment = if (fragmentIdx >= 0) afterScheme.substring(fragmentIdx + 1) else ""
+        val withoutFragment = if (fragmentIdx >= 0) afterScheme.substring(0, fragmentIdx) else afterScheme
+
+        val queryIdx = withoutFragment.indexOf('?')
+        val rawQuery = if (queryIdx >= 0) withoutFragment.substring(queryIdx + 1) else ""
+        val authorityAndPath = if (queryIdx >= 0) withoutFragment.substring(0, queryIdx) else withoutFragment
+
+        val slashIdx = authorityAndPath.indexOf('/')
+        val rawAuthority = if (slashIdx >= 0) authorityAndPath.substring(0, slashIdx) else authorityAndPath
+        val rawPath = if (slashIdx >= 0) authorityAndPath.substring(slashIdx) else ""
+
+        if (rawAuthority.isBlank()) return trimmed
+
+        val userInfoIdx = rawAuthority.lastIndexOf('@')
+        val userInfo = if (userInfoIdx >= 0) rawAuthority.substring(0, userInfoIdx + 1) else ""
+        val hostPort = if (userInfoIdx >= 0) rawAuthority.substring(userInfoIdx + 1) else rawAuthority
+
+        val colonIdx = hostPort.lastIndexOf(':')
+        val rawHost = if (colonIdx > 0 && !hostPort.endsWith("]")) hostPort.substring(0, colonIdx) else hostPort
+        val rawPort = if (colonIdx > 0 && !hostPort.endsWith("]")) hostPort.substring(colonIdx + 1) else ""
+
+        val cleanHost = rawHost.lowercase(Locale.US).removePrefix("www.")
+        val includePort = rawPort.isNotEmpty() &&
+            !((scheme == "http" && rawPort == "80") || (scheme == "https" && rawPort == "443"))
+        val normalizedAuthority = buildString {
+            append(userInfo)
+            append(cleanHost)
+            if (includePort) {
+                append(':')
+                append(rawPort)
+            }
+        }
+
+        val normalizedPath = rawPath.trimEnd('/').takeIf { it.isNotEmpty() && it != "/" } ?: ""
+
+        val filteredQuery = if (rawQuery.isBlank()) {
+            ""
+        } else {
+            rawQuery.split('&')
+                .map { it.trim() }
+                .filter { part ->
+                    if (part.isEmpty()) return@filter false
+                    val key = part.substringBefore('=').lowercase(Locale.US)
+                    ! key.startsWith("utm_") && key !in TRACKING_QUERY_PARAMS
+                }
+                .joinToString("&")
+        }
+
+        return buildString {
+            append(scheme)
+            append("://")
+            append(normalizedAuthority)
+            append(normalizedPath)
+            if (filteredQuery.isNotEmpty()) {
+                append('?')
+                append(filteredQuery)
+            }
+            if (fragment.isNotEmpty()) {
+                append('#')
+                append(fragment)
+            }
+        }
+    }
+
     fun inferDownloadCategory(fileName: String, mimeType: String): String {
         val lowerName = fileName.lowercase(Locale.US)
         val lowerMime = mimeType.lowercase(Locale.US)

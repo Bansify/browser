@@ -174,7 +174,14 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             ) {
                 return null
             }
-            if (currentSettings.adBlockEnabled && adBlocker.shouldBlock(url, isMain)) {
+            if (currentSettings.adBlockEnabled &&
+                adBlocker.shouldBlock(
+                    url = url,
+                    isForMainFrame = isMain,
+                    allowlistedHosts = adBlockAllowlistHosts,
+                    pageHost = pageHost
+                )
+            ) {
                 return adBlocker.emptyResponse()
             }
             if (resolveEffectiveEngine(tab.id, currentSettings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW &&
@@ -182,7 +189,8 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                     url = url,
                     isMainFrame = isMain,
                     level = currentSettings.geckoEtpLevel,
-                    pageHost = pageHost
+                    pageHost = pageHost,
+                    allowlistedHosts = adBlockAllowlistHosts
                 )
             ) {
                 return adBlocker.emptyResponse()
@@ -324,7 +332,13 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                 canGoForward = wv.canGoForward()
             )
             if (!tab.isIncognito) runCatching { CookieManager.getInstance().flush() }
-            wv.postDelayed({ captureThumbnail(tab.id) }, 250L)
+            thumbnailRunnables.remove(tab.id)?.let { prev -> wv.removeCallbacks(prev) }
+            val thumbRunnable = Runnable {
+                thumbnailRunnables.remove(tab.id)
+                captureThumbnail(tab.id)
+            }
+            thumbnailRunnables[tab.id] = thumbRunnable
+            wv.postDelayed(thumbRunnable, 250L)
         }
 
         override fun onReceivedError(
@@ -419,6 +433,7 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             passwordBridges.remove(tab.id)
             videoBridges.remove(tab.id)
             webViewLastUsedMs.remove(tab.id)
+            thumbnailRunnables.remove(tab.id)?.let { r -> runCatching { view?.removeCallbacks(r) } }
             runCatching {
                 (view?.parent as? ViewGroup)?.removeView(view)
                 view?.stopLoading()

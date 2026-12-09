@@ -1,69 +1,82 @@
-# Releasing
+# Releasing Bansify Browser
 
-## Versioning
+The CI/CD pipeline is split into three focused workflows under `.github/workflows/`:
 
-`versionCode` and `versionName` come from `-PversionCode` / `-PversionName`, which the
-workflows fill in automatically:
+1. **`quality.yml` (Quality Gate — PRs & Code Pushes)**
+   - Triggered on `pull_request` and `push` to `main`/`master` whenever code changes (automatically skipped for `docs/**`, `**.md`, `web/**`, and `server/**`).
+   - Cancels superseded runs on the same branch (`concurrency`).
+   - Uses `gradle/actions/setup-gradle@v4` caching.
+   - Runs:
+     - **`rules`**: Fast `AGENTS.md` grep gate (fixed identity `com.bansify.browser`, no destructive Room migrations, no tracked keystores, main-frame adblock rule, no history in sync).
+     - **`test`**: JVM unit & Robolectric tests (`./gradlew :app:testDebugUnitTest`).
+     - **`build`**: Compiles Debug and Release (R8) without uploading APK artifacts on PRs.
+     - **`lint`**: Parallel non-blocking Android Lint job (`continue-on-error: true`).
 
-- `build_apk.yml` — `versionCode = github.run_number`, `versionName = 1.0.<run_number>`
-  unless you pass the manual inputs.
-- `release.yml` — same, except a `v*` tag supplies the name (`v1.2.0` → `1.2.0`).
+2. **`build_apk.yml` (Push APK Builder — Every Code Push to `main`/`master`)**
+   - Triggered automatically on pushes to `main`/`master` (never on tags) and via `workflow_dispatch`.
+   - Runs the `AGENTS.md` safety gate first, then builds and uploads **2 workflow artifacts only**:
+     - `BansifyBrowser-v{version}-Debug.apk`
+     - `BansifyBrowser-v{version}-Release.apk` (signed with the release keystore)
+   - Does **not** build an AAB and does **not** publish a GitHub Release.
 
-Local builds fall back to `1` / `1.0`.
+3. **`release.yml` (Manual Release — `workflow_dispatch` Only)**
+   - Triggered manually from **Actions → Publish Release (Manual Dispatch) → Run workflow**.
+   - Required inputs:
+     - `version_name`: e.g. `v1.0.221` (or `1.0.221`)
+     - `version_code`: e.g. `221`
+     - `notes`: Markdown release notes for the GitHub Release body (optional; falls back to auto-generated notes if blank)
+   - Runs the `AGENTS.md` grep gate and `./gradlew :app:testDebugUnitTest` before building.
+   - Creates and pushes the git tag `v{version_name}`.
+   - Builds, signs, checksums, and attaches all **3 release assets** to the GitHub Release:
+     - `BansifyBrowser-v{version}-Debug.apk` (+ `.sha256`)
+     - `BansifyBrowser-v{version}-Release.apk` (+ `.sha256`)
+     - `BansifyBrowser-v{version}-PlayStore.aab` (+ `.sha256`)
 
-## Signing
+---
 
-The release keystore is **never** committed. The workflows read four repository secrets:
+## Required GitHub Secrets
 
-| Secret | Meaning |
+All four secrets must be set in **Settings → Secrets and variables → Actions**. Both `build_apk.yml` and `release.yml` refuse to fall back to a temporary keystore when any of them is missing, so a release is never signed with the wrong key.
+
+| Secret | Value |
 |---|---|
-| `RELEASE_KEYSTORE_BASE64` | `base64 -w0 release.jks` |
-| `KEYSTORE_PASSWORD` | keystore password |
-| `KEY_ALIAS` | key alias inside the keystore |
-| `KEY_PASSWORD` | key password |
+| `RELEASE_KEYSTORE_BASE64` | `base64 -w0 release.keystore` |
+| `RELEASE_KEYSTORE_PASSWORD` | Keystore password |
+| `RELEASE_KEY_ALIAS` | Key alias inside the keystore |
+| `RELEASE_KEY_PASSWORD` | Password for that key alias |
 
-If `RELEASE_KEYSTORE_BASE64` is missing the workflow generates a **temporary** keystore and
-warns — useful for a smoke build, useless for the store, because every build then has a
-different signing identity. Set the four secrets before shipping anything.
+Generate the keystore once, on a trusted machine, and back it up outside git:
 
-The keystore for this app must stay the same for the whole life of the listing: Android only
-accepts an update signed by the same key. Keep a copy outside GitHub (password manager plus
-an offline backup).
+```sh
+keytool -genkeypair -v \
+  -keystore release.keystore \
+  -alias bansify \
+  -keyalg RSA -keysize 4096 -validity 9125
+base64 -w0 release.keystore > release.keystore.b64
+```
 
-## Steps for a release
+Never commit `release.keystore` or `release.keystore.b64` (`AGENTS.md` §6).
 
-1. Merge the change into `main` and confirm the `Quality Gate & Tests` run is green.
-2. Push a tag: `git tag v1.2.0 && git push origin v1.2.0` — `release.yml` builds the APK,
-   the debug APK and the AAB, signs them and publishes a GitHub Release.
-3. Download the `-Release.apk` from the release page and check the certificate:
+---
 
-   ```bash
-   apksigner verify --print-certs app-release.apk
-   ```
+## Publishing a Release
 
-   The SHA-256 must match the fingerprint kept with the keystore backup.
-4. Upload the `-PlayStore.aab` to the Play Console, or side-load the APK on a device and run
-   the checklist in [TESTING.md](TESTING.md).
-5. Update [../CHANGELOG.md](../CHANGELOG.md).
+1. Ensure `Quality Gate` and `Build APKs` are green on `main`.
+2. Open **Actions → Publish Release (Manual Dispatch) → Run workflow**.
+3. Enter:
+   - `version_name`: e.g. `v1.0.221`
+   - `version_code`: e.g. `221`
+   - `notes`: What changed in this release.
+4. Click **Run workflow**.
 
-## Current state
+---
 
-`build_apk.yml` and `release.yml` have been adapted to the single-module layout (no
-`app/common` module, no `packaging/` desktop scripts). They still expect the four signing
-secrets above; until those exist, treat their output as a smoke build only.
+## FOSS / third-party store builds
 
-`build_apk.yml` publishes a GitHub Release on every run, so it ignores paths that cannot
-change the app: `web/**` (the site), `server/**` (the sync worker), `docs/**`, `**.md` and
-`.github/**`. A push that only touches those publishes nothing. Everything else still
-builds — dependency bumps in `gradle/` and the Gradle files included, which is why this is
-an ignore list and not an `app/**` allow list.
+The in-app updater (downloading an APK from GitHub Releases) is controlled by a Gradle property that defaults to `true`:
 
-## Store checklist
+```sh
+./gradlew assembleRelease -PselfUpdateEnabled=false
+```
 
-- [ ] `applicationId` unchanged (`com.bansify.browser`)
-- [ ] `versionCode` strictly greater than the published build
-- [ ] signed with the same key as the live listing
-- [ ] target SDK meets the current Play requirement
-- [ ] privacy policy URL and data-safety answers match what the app actually does
-- [ ] screenshots and the 512×512 store icon (from the icon kit) updated
-- [ ] release notes written in [../CHANGELOG.md](../CHANGELOG.md)
+When `SELF_UPDATE_ENABLED` is `false`, `UpdateInstaller.download` refuses to run and the *About* screen opens the release page in a tab instead. Play Store installs are detected at runtime through `PackageManager.getInstallSourceInfo` and always route to the Play listing regardless of this flag.

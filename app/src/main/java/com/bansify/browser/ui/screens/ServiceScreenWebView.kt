@@ -125,6 +125,8 @@ internal class ServicePullRefreshWebView(context: Context) : WebView(context) {
     var onPullFractionChange: (Float) -> Unit = {}
     var onPullRefreshTriggered: () -> Unit = {}
     var pullEnabled: Boolean = true
+    @Volatile
+    var adBlockAllowlist: Set<String> = emptySet()
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val refreshThresholdPx = 96f * resources.displayMetrics.density
@@ -194,6 +196,7 @@ internal fun configureServiceWebView(
     webView: ServicePullRefreshWebView,
     context: Context,
     settings: BrowserSettings,
+    adBlockAllowlist: Set<String> = emptySet(),
     canvasBgArgb: Int,
     onUrlChanged: (String) -> Unit,
     onLoadingStateChange: (isLoading: Boolean, progress: Int) -> Unit,
@@ -201,6 +204,7 @@ internal fun configureServiceWebView(
     onOpenInRealTab: (String) -> Unit,
     onFileChooserRequested: ((ValueCallback<Array<Uri>>, Array<String>) -> Unit)?
 ) {
+    webView.adBlockAllowlist = adBlockAllowlist
     webView.layoutParams = ViewGroup.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.MATCH_PARENT
@@ -250,8 +254,9 @@ internal fun configureServiceWebView(
 
     webView.attachWebViewStepScrollSound()
 
-    // Same host-based ad blocker as regular tabs; main frame is never blocked.
+    // Same host-based ad blocker as regular tabs; main frame is never blocked, and user allowlist is respected.
     val serviceAdBlocker = com.bansify.browser.browser.AdBlocker(context)
+    var currentPageHost = ""
 
     webView.webViewClient = object : WebViewClient() {
         override fun shouldInterceptRequest(
@@ -261,12 +266,30 @@ internal fun configureServiceWebView(
             if (request == null) return null
             val url = request.url?.toString() ?: return null
             val host = request.url?.host.orEmpty().lowercase()
-            if (!request.isForMainFrame && (host == "localhost" || host == "127.0.0.1")) {
+            val isMain = request.isForMainFrame
+            if (isMain && host.isNotBlank()) {
+                currentPageHost = host
+            }
+            if (!isMain && (host == "localhost" || host == "127.0.0.1")) {
                 return serviceAdBlocker.emptyResponse()
             }
             if (!settings.adBlockEnabled) return null
             if (host.isNotBlank() && isBansifyServiceHost(host)) return null
-            return if (serviceAdBlocker.shouldBlock(url, request.isForMainFrame)) {
+            val allowedHosts = webView.adBlockAllowlist
+            if (allowedHosts.isNotEmpty() &&
+                ((host.isNotBlank() && com.bansify.browser.browser.AdBlocker.matchHost(host, allowedHosts)) ||
+                    (currentPageHost.isNotBlank() && com.bansify.browser.browser.AdBlocker.matchHost(currentPageHost, allowedHosts)))
+            ) {
+                return null
+            }
+            return if (
+                serviceAdBlocker.shouldBlock(
+                    url = url,
+                    isForMainFrame = isMain,
+                    allowlistedHosts = allowedHosts,
+                    pageHost = currentPageHost
+                )
+            ) {
                 serviceAdBlocker.emptyResponse()
             } else {
                 null

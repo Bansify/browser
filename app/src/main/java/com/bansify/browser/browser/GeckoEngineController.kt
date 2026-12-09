@@ -2,6 +2,7 @@ package com.bansify.browser.browser
 
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.GeckoEtpLevel
@@ -237,14 +238,23 @@ object GeckoEngineController {
         url: String,
         isMainFrame: Boolean,
         level: GeckoEtpLevel,
-        pageHost: String? = null
+        pageHost: String? = null,
+        allowlistedHosts: Set<String> = emptySet()
     ): Boolean {
         if (isMainFrame || level == GeckoEtpLevel.OFF) return false
-        if (!pageHost.isNullOrBlank() && isHostEtpBypassed(pageHost)) return false
+        if (!pageHost.isNullOrBlank() && (isHostEtpBypassed(pageHost) || isHostAllowlisted(pageHost, allowlistedHosts))) {
+            return false
+        }
 
-        val host = runCatching { Uri.parse(url).host?.lowercase()?.trimEnd('.') }.getOrNull()
+        val host = runCatching { Uri.parse(url).host?.lowercase()?.trimEnd('.') }
+            .onFailure { Log.w("GeckoEngineController", "Failed to parse URL in ETP check: $url", it) }
+            .getOrNull()
             ?: return false
-        if (host.isEmpty() || isHostEtpBypassed(host) || matchesDomainSet(host, protectedAssetCdnHosts)) {
+        if (host.isEmpty() ||
+            isHostEtpBypassed(host) ||
+            isHostAllowlisted(host, allowlistedHosts) ||
+            matchesDomainSet(host, protectedAssetCdnHosts)
+        ) {
             return false
         }
 
@@ -300,6 +310,17 @@ object GeckoEngineController {
         return headers
     }
 
+    private fun isHostAllowlisted(hostOrUrl: String, allowlistedHosts: Set<String>): Boolean {
+        if (allowlistedHosts.isEmpty()) return false
+        val normalized = normalizeHost(hostOrUrl)
+        if (normalized.isEmpty()) return false
+        return allowlistedHosts.any { allowed ->
+            val cleanAllowed = normalizeHost(allowed)
+            cleanAllowed.isNotEmpty() &&
+                (normalized == cleanAllowed || normalized.endsWith(".$cleanAllowed"))
+        }
+    }
+
     /**
      * Builds the JavaScript bridge injected into pages when running under [BrowserEngine.GECKOVIEW].
      *
@@ -320,7 +341,9 @@ object GeckoEngineController {
                 (function() {
                     try {
                         window.__bansifyEngine = 'Blink/WebView';
-                    } catch (e) {}
+                    } catch (e) {
+                        if (typeof console !== 'undefined' && console.debug) console.debug('Bansify engine tag failed', e);
+                    }
                 })();
             """.trimIndent()
         }
@@ -337,7 +360,9 @@ object GeckoEngineController {
                                 get: function() { return val; },
                                 configurable: true
                             });
-                        } catch (e) {}
+                        } catch (e) {
+                            if (typeof console !== 'undefined' && console.debug) console.debug('Gecko nav property skipped: ' + prop, e);
+                        }
                     };
                     defineNav('buildID', '20181001000000');
                     defineNav('oscpu', '$oscpuVal');
@@ -347,9 +372,13 @@ object GeckoEngineController {
                         try {
                             Object.defineProperty(screen, 'colorDepth', { get: function() { return 24; }, configurable: true });
                             Object.defineProperty(screen, 'pixelDepth', { get: function() { return 24; }, configurable: true });
-                        } catch (e) {}
+                        } catch (e) {
+                            if (typeof console !== 'undefined' && console.debug) console.debug('Gecko RFP screen property skipped', e);
+                        }
                     }
-                } catch (e) {}
+                } catch (e) {
+                    if (typeof console !== 'undefined' && console.debug) console.debug('Gecko DOM bridge error', e);
+                }
             })();
         """.trimIndent()
     }

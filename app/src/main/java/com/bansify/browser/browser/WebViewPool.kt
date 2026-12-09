@@ -21,6 +21,7 @@ import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
+import kotlinx.coroutines.cancel
 
 /**
  * Keeps live Android WebView instances alive per tab ID so switching tabs, opening Settings,
@@ -168,6 +169,11 @@ class WebViewPool(
     internal val activePageHosts = java.util.concurrent.ConcurrentHashMap<String, String>()
     internal val passwordBridges = java.util.concurrent.ConcurrentHashMap<String, TabPasswordBridge>()
     internal val videoBridges = java.util.concurrent.ConcurrentHashMap<String, TabVideoBridge>()
+    internal val incognitoTabIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    internal val thumbnailRunnables = java.util.concurrent.ConcurrentHashMap<String, Runnable>()
+    internal val poolScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate
+    )
     private var lastRemoteDebuggingState: Boolean = false
 
     fun resolveEffectiveEngine(
@@ -183,7 +189,12 @@ class WebViewPool(
     internal var currentSettings: BrowserSettings = BrowserSettings()
 
     /** Hosts the user allowed ads on; kept in sync by the UI so interception stays synchronous. */
-    var adsAllowedFor: (String) -> Boolean = { false }
+    @Volatile
+    var adBlockAllowlistHosts: Set<String> = emptySet()
+
+    var adsAllowedFor: (String) -> Boolean = { host ->
+        AdBlocker.matchHost(host, adBlockAllowlistHosts)
+    }
 
     companion object {
         /** Maximum live WebView instances kept in RAM simultaneously before oldest background tabs hibernate. */
@@ -217,6 +228,9 @@ class WebViewPool(
         currentSettings = settings
         setRemoteDebuggingEnabled(settings.isRemoteDebuggingActive)
         webViewLastUsedMs[tab.id] = System.currentTimeMillis()
+        if (tab.isIncognito) {
+            incognitoTabIds.add(tab.id)
+        }
         val existing = webViews[tab.id]
         if (existing != null) {
             applySettingsToWebView(existing, tab, settings)
@@ -252,6 +266,7 @@ class WebViewPool(
 
     private fun hibernateTabWebView(tabId: String) {
         val wv = webViews.remove(tabId) ?: return
+        thumbnailRunnables.remove(tabId)?.let { wv.removeCallbacks(it) }
         passwordBridges.remove(tabId)
         videoBridges.remove(tabId)
         runCatching {
@@ -501,6 +516,15 @@ class WebViewPool(
     }
 
     fun destroyTab(tabId: String) {
+        if (incognitoTabIds.remove(tabId)) {
+            webViews[tabId]?.let { incWv ->
+                runCatching {
+                    incWv.clearCache(false)
+                    incWv.clearFormData()
+                    incWv.clearHistory()
+                }
+            }
+        }
         defaultUserAgents.remove(tabId)
         desktopModeTabs.remove(tabId)
         tabEngineOverrides.remove(tabId)
@@ -510,6 +534,7 @@ class WebViewPool(
         webViewLastUsedMs.remove(tabId)
         hibernatedStates.remove(tabId)
         val wv = webViews.remove(tabId) ?: return
+        thumbnailRunnables.remove(tabId)?.let { wv.removeCallbacks(it) }
         (wv.parent as? ViewGroup)?.removeView(wv)
         wv.stopLoading()
         wv.loadUrl("about:blank")
@@ -519,9 +544,12 @@ class WebViewPool(
     }
 
     fun destroyAll() {
+        runCatching { poolScope.cancel() }
         webViews.keys.toList().forEach { destroyTab(it) }
         hibernatedStates.clear()
         webViewLastUsedMs.clear()
+        incognitoTabIds.clear()
+        thumbnailRunnables.clear()
         if (active === this) active = null
     }
 
@@ -540,9 +568,12 @@ class WebViewPool(
     }
 
     /**
-     * Called when the last incognito tab closes. WebView has a single process-wide cookie jar,
-     * so isolation is done by refusing cookies while browsing privately (see
-     * [applySettingsToWebView]) and then removing whatever the visited hosts still hold.
+     * Called when the last incognito tab closes.
+     *
+     * IMPORTANT (P0-2 fix): Never call `clearCache(true)` or `clearFormData()` on normal tabs'
+     * WebViews, as `clearCache(true)` wipes the global disk cache for all normal tabs. Instead,
+     * only clear cookies for [incognitoHosts] and clear memory cache/form data/history strictly
+     * on incognito WebViews tracked in [incognitoTabIds].
      */
     fun clearIncognitoData() {
         val cookieManager = CookieManager.getInstance()
@@ -557,16 +588,24 @@ class WebViewPool(
                     if (name.isNotEmpty()) {
                         cookieManager.setCookie(url, "$name=; Max-Age=0; Path=/")
                         cookieManager.setCookie(url, "$name=; Max-Age=0; Path=/; Secure")
+                        cookieManager.setCookie(url, "$name=; Max-Age=0; Domain=$host; Path=/")
+                        cookieManager.setCookie(url, "$name=; Max-Age=0; Domain=.$host; Path=/")
                     }
                 }
             }
         }
         cookieManager.flush()
-        // Cache is process-wide across all WebViews — clear it once, and clear form data per WebView.
-        webViews.values.firstOrNull()?.clearCache(true)
-        ensureWebViewCacheDirs()
-        webViews.values.forEach { wv ->
-            wv.clearFormData()
+        val remainingIncognitoIds = incognitoTabIds.toList()
+        incognitoTabIds.clear()
+        remainingIncognitoIds.forEach { tabId ->
+            hibernatedStates.remove(tabId)
+            webViews[tabId]?.let { incWv ->
+                runCatching {
+                    incWv.clearCache(false)
+                    incWv.clearFormData()
+                    incWv.clearHistory()
+                }
+            }
         }
     }
 }

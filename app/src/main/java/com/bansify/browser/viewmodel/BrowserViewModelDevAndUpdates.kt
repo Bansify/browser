@@ -1,12 +1,17 @@
 package com.bansify.browser.viewmodel
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.webkit.WebView
 import androidx.lifecycle.viewModelScope
+import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
 import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.browser.PageTranslator
@@ -17,10 +22,12 @@ import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
+import com.bansify.browser.updater.RemoteRelease
 import com.bansify.browser.updater.UpdateChecker
 import com.bansify.browser.updater.UpdateInstaller
 import com.bansify.browser.updater.UpdateState
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -277,72 +284,255 @@ fun BrowserViewModel.setShowUpdatePopup(enabled: Boolean) {
     viewModelScope.launch { updatePrefs.setShowPopup(enabled) }
 }
 
+fun BrowserViewModel.openUpdateSheet() {
+    _showUpdateSheet.value = true
+}
+
+fun BrowserViewModel.dismissUpdateSheet() {
+    _showUpdateSheet.value = false
+}
+
+fun BrowserViewModel.activeUpdateRelease(): RemoteRelease? = when (val s = _updateState.value) {
+    is UpdateState.Available -> s.release
+    is UpdateState.Downloading -> s.release
+    is UpdateState.ReadyToInstall -> s.release
+    is UpdateState.Failed -> s.release
+    else -> null
+}
+
+/**
+ * Cold-start update check with:
+ * - Single in-flight check guard (`updateCheckMutex`)
+ * - Recovery of pending downloaded APK after app restart
+ * - Cleanup of stale pending APK / cached update info when the user has already updated manually
+ * - Fresh-install skip (no update prompt on first install)
+ * - 6-hour rate-limiting between network checks & offline cached update info fallback
+ * - Respect for "Skip this version" (`skipped_version_code`) and "Remind me later" (24h snooze)
+ */
 fun BrowserViewModel.checkForUpdatesOnLaunch() {
+    registerConnectivityUpdateRetryIfNeeded()
     viewModelScope.launch {
-        val pending = updatePrefs.pendingApk()
-        if (pending != null) {
-            val (path, version) = pending
-            val apk = File(path)
-            if (apk.exists() && UpdateInstaller.verifySignature(getApplication(), apk)) {
-                _updateState.value = UpdateState.ReadyToInstall(version, path)
+        val currentName = appVersionName()
+        val currentCode = installedVersionCode().toInt()
+        val now = System.currentTimeMillis()
+
+        // 1. Recover or clean up any pending downloaded APK from a previous session
+        val pendingRec = updatePrefs.pendingApkRecord()
+        if (pendingRec != null) {
+            val apk = File(pendingRec.path)
+            val isStillNewer = UpdateChecker.compareVersions(pendingRec.versionName, currentName) > 0 &&
+                (apk.exists() && UpdateInstaller.apkVersionCode(getApplication(), apk) > currentCode)
+            if (isStillNewer && UpdateInstaller.verifySignature(getApplication(), apk)) {
+                _updateState.value = UpdateState.ReadyToInstall(
+                    version = pendingRec.versionName,
+                    apkPath = pendingRec.path,
+                    release = pendingRec.release
+                )
+                val meta = updatePrefs.readMeta()
+                val releaseObj = pendingRec.release
+                val shouldShow = showUpdatePopup.value &&
+                    !meta.isRemindLaterActive(now) &&
+                    (releaseObj == null || !meta.isVersionSkipped(releaseObj))
+                if (shouldShow) {
+                    _showUpdateSheet.value = true
+                }
                 return@launch
+            } else {
+                runCatching { if (apk.exists()) apk.delete() }
+                updatePrefs.clearPendingApk()
             }
-            updatePrefs.clearPendingApk()
         }
-        if (autoCheckUpdates.value) checkForUpdates(silent = true)
+
+        // 2. Fresh install check: record first install timestamp and do not prompt on first launch
+        if (updatePrefs.recordFirstInstallIfNeeded(now)) {
+            return@launch
+        }
+
+        val meta = updatePrefs.readMeta()
+        val cached = meta.cachedRelease
+
+        // 3. If user manually updated to or past the cached release, clear stale cache
+        if (cached != null && !isReleaseNewerThanInstalled(cached, currentName, currentCode)) {
+            updatePrefs.clearCachedUpdateInfo()
+        }
+
+        if (!autoCheckUpdates.value) return@launch
+
+        // 4. Rate-limit (6 hours) or offline fallback: use cached release if still valid
+        val online = isNetworkAvailable()
+        if (!online || meta.isRateLimited(now)) {
+            val validCached = cached?.takeIf { isReleaseNewerThanInstalled(it, currentName, currentCode) }
+            if (validCached != null) {
+                val fromPlay = UpdateInstaller.isInstalledFromPlay(getApplication())
+                _updateState.value = UpdateState.Available(
+                    release = validCached,
+                    fromPlay = fromPlay,
+                    isOfflineCached = !online
+                )
+                if (showUpdatePopup.value && !meta.isVersionSkipped(validCached) && !meta.isRemindLaterActive(now)) {
+                    _showUpdateSheet.value = true
+                }
+            }
+            return@launch
+        }
+
+        checkForUpdates(silent = true)
     }
 }
 
 fun BrowserViewModel.checkForUpdates(silent: Boolean = false) {
-    if (_updateState.value is UpdateState.Checking) return
+    if (_updateState.value is UpdateState.Checking || _updateState.value is UpdateState.Downloading) return
+    if (!updateCheckMutex.tryLock()) return
     viewModelScope.launch {
-        _updateState.value = UpdateState.Checking
-        val current = appVersionName()
-        UpdateChecker.latest(current)
-            .onSuccess { release ->
-                _updateState.value = if (release == null) {
-                    UpdateState.UpToDate(current)
+        try {
+            _updateState.value = UpdateState.Checking
+            val currentName = appVersionName()
+            val currentCode = installedVersionCode().toInt()
+            val now = System.currentTimeMillis()
+            val meta = updatePrefs.readMeta()
+
+            UpdateChecker.latest(
+                currentVersion = currentName,
+                currentVersionCode = currentCode,
+                isDebugBuild = BuildConfig.DEBUG
+            ).onSuccess { release ->
+                updatePrefs.recordCheckResult(release, now)
+                if (release == null) {
+                    _updateState.value = UpdateState.UpToDate(currentName)
+                    _showUpdateSheet.value = false
                 } else {
-                    BansifyFeedback.event(SoundEvent.UPDATE_AVAILABLE)
-                    UpdateState.Available(release, UpdateInstaller.isInstalledFromPlay(getApplication()))
+                    val fromPlay = UpdateInstaller.isInstalledFromPlay(getApplication())
+                    _updateState.value = UpdateState.Available(release = release, fromPlay = fromPlay)
+                    val shouldPrompt = if (silent) {
+                        showUpdatePopup.value &&
+                            !meta.isVersionSkipped(release) &&
+                            !meta.isRemindLaterActive(now)
+                    } else {
+                        true
+                    }
+                    if (shouldPrompt) {
+                        BansifyFeedback.event(SoundEvent.UPDATE_AVAILABLE)
+                        _showUpdateSheet.value = true
+                    }
+                }
+            }.onFailure {
+                val cached = meta.cachedRelease?.takeIf {
+                    isReleaseNewerThanInstalled(it, currentName, currentCode)
+                }
+                if (cached != null) {
+                    _updateState.value = UpdateState.Available(
+                        release = cached,
+                        fromPlay = UpdateInstaller.isInstalledFromPlay(getApplication()),
+                        isOfflineCached = true
+                    )
+                    if (!silent) {
+                        _showUpdateSheet.value = true
+                    }
+                } else {
+                    _updateState.value = if (silent) {
+                        UpdateState.Idle
+                    } else {
+                        UpdateState.Failed("Could not reach the release server")
+                    }
                 }
             }
-            .onFailure {
-                _updateState.value = if (silent) UpdateState.Idle else UpdateState.Failed("Could not reach the release server")
-            }
+        } finally {
+            updateCheckMutex.unlock()
+        }
     }
 }
 
 fun BrowserViewModel.downloadUpdate() {
-    val available = _updateState.value as? UpdateState.Available ?: return
-    if (!com.bansify.browser.BuildConfig.SELF_UPDATE_ENABLED) {
-        launchIntent(
-            Intent(Intent.ACTION_VIEW, Uri.parse(available.release.releasePageUrl))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+    val targetRelease = when (val s = _updateState.value) {
+        is UpdateState.Available -> s.release
+        is UpdateState.Failed -> s.release
+        else -> null
+    } ?: return
+
+    if (!BuildConfig.SELF_UPDATE_ENABLED || targetRelease.apkUrl.isBlank()) {
+        openUpdateOnGitHub(targetRelease.releasePageUrl)
         return
     }
-    viewModelScope.launch {
-        _updateState.value = UpdateState.Downloading(0f)
-        UpdateInstaller.download(getApplication(), available.release) { progress ->
-            _updateState.value = UpdateState.Downloading(progress)
+
+    updateDownloadJob?.cancel()
+    updateDownloadJob = viewModelScope.launch {
+        _updateState.value = UpdateState.Downloading(
+            progress = 0f,
+            release = targetRelease,
+            downloadedBytes = 0L,
+            totalBytes = targetRelease.sizeBytes
+        )
+        UpdateInstaller.download(getApplication(), targetRelease) { progress, downloaded, total ->
+            _updateState.value = UpdateState.Downloading(
+                progress = progress,
+                release = targetRelease,
+                downloadedBytes = downloaded,
+                totalBytes = total
+            )
         }.onSuccess { apk ->
+            if (targetRelease.sizeBytes > 0L && apk.length() != targetRelease.sizeBytes) {
+                apk.delete()
+                _updateState.value = UpdateState.Failed(
+                    message = "Downloaded file size mismatch (corrupt download). Tap Retry.",
+                    release = targetRelease
+                )
+                return@onSuccess
+            }
             if (!UpdateInstaller.verifySignature(getApplication(), apk)) {
                 apk.delete()
-                _updateState.value = UpdateState.Failed("The downloaded file failed its signature check")
+                _updateState.value = UpdateState.Failed(
+                    message = "The downloaded APK failed its signature check.",
+                    release = targetRelease
+                )
                 return@onSuccess
             }
             if (UpdateInstaller.apkVersionCode(getApplication(), apk) <= installedVersionCode()) {
                 apk.delete()
-                _updateState.value = UpdateState.Failed("That build is not newer than the installed one")
+                _updateState.value = UpdateState.Failed(
+                    message = "That build is not newer than the installed one.",
+                    release = targetRelease
+                )
                 return@onSuccess
             }
-            updatePrefs.rememberPendingApk(apk.absolutePath, available.release.versionName)
+            updatePrefs.rememberPendingApk(
+                path = apk.absolutePath,
+                version = targetRelease.versionName,
+                release = targetRelease
+            )
             BansifyFeedback.event(SoundEvent.UPDATE_READY)
-            _updateState.value = UpdateState.ReadyToInstall(available.release.versionName, apk.absolutePath)
-        }.onFailure {
-            _updateState.value = UpdateState.Failed("The download did not finish")
+            _updateState.value = UpdateState.ReadyToInstall(
+                version = targetRelease.versionName,
+                apkPath = apk.absolutePath,
+                release = targetRelease
+            )
+            installPendingUpdate()
+        }.onFailure { err ->
+            if (err is CancellationException) {
+                _updateState.value = UpdateState.Available(
+                    release = targetRelease,
+                    fromPlay = UpdateInstaller.isInstalledFromPlay(getApplication())
+                )
+            } else {
+                _updateState.value = UpdateState.Failed(
+                    message = err.message?.takeIf { it.isNotBlank() } ?: "The download did not finish",
+                    release = targetRelease
+                )
+            }
         }
+    }
+}
+
+fun BrowserViewModel.cancelUpdateDownload() {
+    val activeRel = activeUpdateRelease()
+    updateDownloadJob?.cancel()
+    updateDownloadJob = null
+    if (activeRel != null) {
+        _updateState.value = UpdateState.Available(
+            release = activeRel,
+            fromPlay = UpdateInstaller.isInstalledFromPlay(getApplication())
+        )
+    } else {
+        _updateState.value = UpdateState.Idle
     }
 }
 
@@ -350,7 +540,10 @@ fun BrowserViewModel.installPendingUpdate() {
     val ready = _updateState.value as? UpdateState.ReadyToInstall ?: return
     val apk = File(ready.apkPath)
     if (!apk.exists()) {
-        _updateState.value = UpdateState.Failed("The downloaded file is gone, download it again")
+        _updateState.value = UpdateState.Failed(
+            message = "The downloaded file is gone, download it again",
+            release = ready.release
+        )
         viewModelScope.launch { updatePrefs.clearPendingApk() }
         return
     }
@@ -362,9 +555,32 @@ fun BrowserViewModel.installPendingUpdate() {
                 pkgUri
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
+        showSnackbar("Allow installing updates from Bansify Browser, then tap Install Update Now")
         return
     }
     launchIntent(UpdateInstaller.installIntent(getApplication(), apk))
+}
+
+fun BrowserViewModel.skipUpdateVersion(release: RemoteRelease) {
+    _showUpdateSheet.value = false
+    viewModelScope.launch {
+        updatePrefs.skipVersion(release.versionCode, release.versionName)
+        showSnackbar("Skipped v${release.versionName.removePrefix("v")} — you'll be notified on the next release")
+    }
+}
+
+fun BrowserViewModel.remindUpdateLater() {
+    _showUpdateSheet.value = false
+    viewModelScope.launch {
+        updatePrefs.remindMeLater()
+        showSnackbar("We'll remind you about this update in 24 hours")
+    }
+}
+
+fun BrowserViewModel.openUpdateOnGitHub(releasePageUrl: String) {
+    _showUpdateSheet.value = false
+    val targetUrl = releasePageUrl.ifBlank { "https://github.com/Bansify/browser/releases" }
+    createNewTab(url = targetUrl, isIncognito = false)
 }
 
 fun BrowserViewModel.openPlayListing() {
@@ -383,15 +599,56 @@ fun BrowserViewModel.openPlayListing() {
     }
 }
 
+private fun BrowserViewModel.isReleaseNewerThanInstalled(
+    release: RemoteRelease,
+    currentName: String,
+    currentCode: Int
+): Boolean {
+    val cmp = UpdateChecker.compareVersions(release.versionName, currentName.removePrefix("v"))
+    if (cmp > 0) return true
+    if (cmp == 0 && release.versionCode > 0 && currentCode > 0 && release.versionCode > currentCode) {
+        return true
+    }
+    return false
+}
+
+private fun BrowserViewModel.isNetworkAvailable(): Boolean = runCatching {
+    val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ?: return false
+    val net = cm.activeNetwork ?: return false
+    val caps = cm.getNetworkCapabilities(net) ?: return false
+    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}.getOrDefault(false)
+
+private fun BrowserViewModel.registerConnectivityUpdateRetryIfNeeded() {
+    if (connectivityCallbackRegistered) return
+    connectivityCallbackRegistered = true
+    runCatching {
+        val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return
+        cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                viewModelScope.launch {
+                    val meta = updatePrefs.readMeta()
+                    val now = System.currentTimeMillis()
+                    if (autoCheckUpdates.value && !meta.isRateLimited(now) && _updateState.value is UpdateState.Idle) {
+                        checkForUpdates(silent = true)
+                    }
+                }
+            }
+        })
+    }
+}
+
 private fun BrowserViewModel.launchIntent(intent: Intent): Boolean =
     runCatching { getApplication<Application>().startActivity(intent) }.isSuccess
 
-private fun BrowserViewModel.appVersionName(): String = runCatching {
+internal fun BrowserViewModel.appVersionName(): String = runCatching {
     getApplication<Application>().packageManager
         .getPackageInfo(getApplication<Application>().packageName, 0).versionName
-}.getOrNull().orEmpty().ifBlank { "1.0" }
+}.getOrNull().orEmpty().ifBlank { BuildConfig.VERSION_NAME }
 
-private fun BrowserViewModel.installedVersionCode(): Long = runCatching {
+internal fun BrowserViewModel.installedVersionCode(): Long = runCatching {
     val info = getApplication<Application>().packageManager
         .getPackageInfo(getApplication<Application>().packageName, 0)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -399,4 +656,4 @@ private fun BrowserViewModel.installedVersionCode(): Long = runCatching {
     } else {
         @Suppress("DEPRECATION") info.versionCode.toLong()
     }
-}.getOrDefault(0L)
+}.getOrDefault(BuildConfig.VERSION_CODE.toLong())
