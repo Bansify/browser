@@ -1,6 +1,8 @@
 package com.bansify.browser.browser
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
@@ -8,6 +10,7 @@ import android.view.WindowManager
 import android.webkit.ConsoleMessage
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.annotation.RequiresApi
 import com.bansify.browser.BuildConfig
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -322,19 +325,7 @@ object DeveloperModeTools {
         val signatureHex = extractSignatureSha256Prefix(pm, pkgName)
         val abis = Build.SUPPORTED_ABIS?.joinToString(", ").orEmpty().ifBlank { "Unknown" }
 
-        val webViewPkgInfo = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                WebView.getCurrentWebViewPackage()
-            } else {
-                null
-            }
-        }.getOrNull() ?: runCatching {
-            @Suppress("DEPRECATION")
-            pm.getPackageInfo("com.google.android.webview", 0)
-        }.getOrNull() ?: runCatching {
-            @Suppress("DEPRECATION")
-            pm.getPackageInfo("com.android.webview", 0)
-        }.getOrNull()
+        val webViewPkgInfo = getCurrentWebViewPackageCompat(context)
 
         val webViewPkgString = if (webViewPkgInfo != null) {
             "${webViewPkgInfo.packageName} (${webViewPkgInfo.versionName ?: "unknown"})"
@@ -403,6 +394,36 @@ object DeveloperModeTools {
             proxyControllerSupported = proxySupported
         )
     }
+
+    fun getCurrentWebViewPackageCompat(context: Context): PackageInfo? {
+        val fromWebViewCompat = runCatching {
+            val clazz = Class.forName("androidx.webkit.WebViewCompat")
+            val method = clazz.getMethod("getCurrentWebViewPackage", Context::class.java)
+            method.invoke(null, context) as? PackageInfo
+        }.getOrNull()
+        if (fromWebViewCompat != null) return fromWebViewCompat
+
+        val fromFramework = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching { queryCurrentWebViewPackageApi26() }.getOrNull()
+        } else {
+            null
+        }
+        if (fromFramework != null) return fromFramework
+
+        val pm = context.packageManager
+        return runCatching {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo("com.google.android.webview", 0)
+        }.getOrNull() ?: runCatching {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo("com.android.webview", 0)
+        }.getOrNull()
+    }
+
+    @SuppressLint("WebViewApiAvailability")
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun queryCurrentWebViewPackageApi26(): PackageInfo? =
+        WebView.getCurrentWebViewPackage()
 
     private fun checkWebViewFeature(featureName: String): Boolean {
         return try {

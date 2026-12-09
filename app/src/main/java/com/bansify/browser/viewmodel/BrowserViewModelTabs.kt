@@ -2,7 +2,9 @@ package com.bansify.browser.viewmodel
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.webkit.SafeBrowsingResponse
+import androidx.annotation.RequiresApi
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
@@ -173,11 +175,36 @@ fun BrowserViewModel.onSafeBrowsingHit(
     _safeBrowsingWarning.value = SafeBrowsingWarning(tabId, url, threatType, response)
 }
 
+@RequiresApi(Build.VERSION_CODES.O_MR1)
+private fun applySafeBrowsingResponse(
+    response: SafeBrowsingResponse,
+    proceed: Boolean,
+    showInterstitial: Boolean
+) {
+    if (proceed) {
+        response.proceed(showInterstitial)
+    } else {
+        response.backToSafety(showInterstitial)
+    }
+}
+
 fun BrowserViewModel.resolveSafeBrowsing(proceed: Boolean) {
     val warning = _safeBrowsingWarning.value ?: return
     _safeBrowsingWarning.value = null
-    runCatching {
-        if (proceed) warning.response.proceed(true) else warning.response.backToSafety(true)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+        runCatching {
+            applySafeBrowsingResponse(
+                response = warning.response,
+                proceed = proceed,
+                showInterstitial = true
+            )
+        }
+    } else {
+        if (proceed) {
+            _loadUrlCommands.tryEmit(warning.tabId to warning.url)
+        } else if (warning.tabId == _activeTabId.value) {
+            openUrlInActiveTab(BrowserTab.NEW_TAB_URL)
+        }
     }
 }
 
@@ -353,7 +380,15 @@ internal fun BrowserViewModel.cleanupClosedTabState(tabId: String, isIncognito: 
     _safeBrowsingWarning.value?.let { warning ->
         if (warning.tabId == tabId) {
             _safeBrowsingWarning.value = null
-            runCatching { warning.response.backToSafety(false) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                runCatching {
+                    applySafeBrowsingResponse(
+                        response = warning.response,
+                        proceed = false,
+                        showInterstitial = false
+                    )
+                }
+            }
         }
     }
     if (!isIncognito) {

@@ -51,7 +51,8 @@ fun detectAutoDeviceFormFactor(context: Context, config: Configuration): DeviceF
         isDpadOnly
     if (isTv) return DeviceFormFactor.ANDROID_TV
 
-    val isDesktopPc = pm.hasSystemFeature(PackageManager.FEATURE_PC) ||
+    val isDesktopPc = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
+        pm.hasSystemFeature(PackageManager.FEATURE_PC)) ||
         (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             pm.hasSystemFeature("android.hardware.type.pc"))
     if (isDesktopPc || config.screenWidthDp >= 960) return DeviceFormFactor.DESKTOP

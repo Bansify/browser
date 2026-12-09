@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.webkit.WebView
+import androidx.annotation.RequiresApi
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
@@ -549,17 +550,22 @@ fun BrowserViewModel.installPendingUpdate() {
     }
     if (!UpdateInstaller.canInstallPackages(getApplication())) {
         val pkgUri = Uri.parse("package:" + getApplication<Application>().packageName)
-        launchIntent(
-            Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                pkgUri
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+        val settingsIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            buildManageUnknownAppSourcesIntent(pkgUri)
+        } else {
+            Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        launchIntent(settingsIntent)
         showSnackbar("Allow installing updates from Bansify Browser, then tap Install Update Now")
         return
     }
     launchIntent(UpdateInstaller.installIntent(getApplication(), apk))
 }
+
+@RequiresApi(Build.VERSION_CODES.O)
+private fun buildManageUnknownAppSourcesIntent(pkgUri: Uri): Intent =
+    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 fun BrowserViewModel.skipUpdateVersion(release: RemoteRelease) {
     _showUpdateSheet.value = false
