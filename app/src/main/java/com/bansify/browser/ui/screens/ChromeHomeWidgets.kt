@@ -106,12 +106,11 @@ internal data class QuickAction(
 )
 
 /**
- * 16:9 Swipeable Hero Banner Carousel with 5 promotional slides and a centered dot indicator below:
- * 1. Bansify Browser — Made in India • Made for India (`R.drawable.home_banner_browser`)
- * 2. Bansify Mail — India's Email System (`R.drawable.home_banner_mail`)
- * 3. Bansify All Is Free For Now — ₹0 / Zero Rupees (`R.drawable.home_banner_offer`)
- * 4. Building Fast For You — 5 to 10 Daily Updates (`R.drawable.home_banner_updates`)
- * 5. Help Us Improve Bansify — Fixed Within 1 to 3 Days (`R.drawable.home_banner_feedback`)
+ * 16:9 Swipeable Hero Banner Carousel placed right below the Search Bar with 3 hero slides
+ * (featuring the new main hero banner in front) and a centered 3-dot indicator below:
+ * 1. Bansify Browser Dual-Emblem Main Hero (`R.drawable.home_hero_main`)
+ * 2. Bansify Browser 3D Aurora Hero (`R.drawable.home_hero_aurora`)
+ * 3. Bansify Browser Flagship Preview (`R.drawable.home_banner_browser`)
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -124,11 +123,9 @@ internal fun Wordmark(
     val isDark = LocalIsDarkBrowserTheme.current
     val bannerImages = remember {
         listOf(
-            R.drawable.home_banner_browser,
-            R.drawable.home_banner_mail,
-            R.drawable.home_banner_offer,
-            R.drawable.home_banner_updates,
-            R.drawable.home_banner_feedback
+            R.drawable.home_hero_main,
+            R.drawable.home_hero_aurora,
+            R.drawable.home_banner_browser
         )
     }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { bannerImages.size })
@@ -227,12 +224,11 @@ internal fun Wordmark(
 }
 
 /**
- * Full-width Search Bar Pill at the top of the Home Page:
- * - Left (inside pill, no background): Magnifying glass search icon
- * - Center (inside pill): Concise `"Search"` prompt
- * - Right (inside pill, no background): Microphone voice search icon (`ntp_mic_button`)
+ * Search Bar Row at the top of the Home Page:
+ * - Left (outside pill): Search Engine Flower Button (`ntp_search_engine_picker`)
+ * - Center (`weight(1f)`): Search Bar Pill with magnifying glass search icon + `"Search"` prompt
+ * - Right (outside pill): Microphone Flower Button (`ntp_mic_button`)
  */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun SearchPill(
     isIncognito: Boolean,
@@ -248,61 +244,101 @@ internal fun SearchPill(
     } else {
         BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
     }
-    val iconTint = if (isIncognito) {
+    val searchIconTint = if (isIncognito) {
         Color(0xFFC2C0FF)
     } else if (isDark) {
         BansifyTokens.DarkPrimary
     } else {
         BansifyTokens.LightPrimary
     }
+    val micPastel = BansifyPastelPalette.Purple
+    val micFill = if (isIncognito) {
+        Color(0xFF3A3846)
+    } else if (isDark) {
+        BansifyTokens.DarkContainerHighest
+    } else {
+        micPastel.container.copy(alpha = 0.85f)
+    }
+    val micStroke = if (isIncognito) {
+        Color.White.copy(alpha = 0.16f)
+    } else if (isDark) {
+        micPastel.container.copy(alpha = 0.28f)
+    } else {
+        micPastel.onContainer.copy(alpha = 0.14f)
+    }
+    val micTint = if (isIncognito) {
+        Color(0xFFC2C0FF)
+    } else if (isDark) {
+        micPastel.container
+    } else {
+        micPastel.onContainer
+    }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(52.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(surface)
-            .border(1.dp, pillBorder, RoundedCornerShape(26.dp))
-            .drawBehind {
-                if (!isIncognito) {
-                    drawSearchBarFluidArt(isDark = isDark)
-                }
-            }
-            .clickable {
-                BansifyFeedback.click()
-                onSearchClick()
-            }
-            .testTag("ntp_search_bar")
-            .padding(start = 16.dp, end = 12.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(
-            imageVector = Icons.Outlined.Search,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(21.dp)
+        // Left (outside pill): Search Engine Flower Button (Google, DuckDuckGo, Bing, etc.)
+        com.bansify.browser.ui.components.FlowerSearchEnginePickerButton(
+            currentEngine = currentSearchEngine,
+            onSelectEngine = onSelectSearchEngine,
+            size = 52.dp,
+            isIncognito = isIncognito,
+            testTag = "ntp_search_engine_picker"
         )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = if (isIncognito) {
-                stringResource(R.string.home_search_incognito)
-            } else {
-                "Search"
-            },
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium
-            ),
-            color = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.width(8.dp))
+
+        // Center: Search Bar Pill with Search Icon inside on the left and concise "Search" label
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(52.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(surface)
+                .border(1.dp, pillBorder, RoundedCornerShape(26.dp))
+                .drawBehind {
+                    if (!isIncognito) {
+                        drawSearchBarFluidArt(isDark = isDark)
+                    }
+                }
+                .clickable {
+                    BansifyFeedback.click()
+                    onSearchClick()
+                }
+                .testTag("ntp_search_bar")
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = null,
+                tint = searchIconTint,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = if (isIncognito) {
+                    stringResource(R.string.home_search_incognito)
+                } else {
+                    "Search"
+                },
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        // Right (outside pill): Mic Flower Button
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(52.dp)
                 .clip(CircleShape)
                 .clickable {
                     BansifyFeedback.click()
@@ -311,10 +347,19 @@ internal fun SearchPill(
                 .testTag("ntp_mic_button"),
             contentAlignment = Alignment.Center
         ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val flowerPath = buildScallop12Path(this.size)
+                drawPath(path = flowerPath, color = micFill)
+                drawPath(
+                    path = flowerPath,
+                    color = micStroke,
+                    style = Stroke(width = 1.1.dp.toPx())
+                )
+            }
             Icon(
                 imageVector = Icons.Filled.Mic,
                 contentDescription = stringResource(R.string.cd_voice_search),
-                tint = iconTint,
+                tint = micTint,
                 modifier = Modifier.size(21.dp)
             )
         }
@@ -1047,6 +1092,36 @@ internal fun BansifyDiscoverFeedSection(
                             lineHeight = 18.5.sp,
                             color = bodyColor
                         )
+
+                        Spacer(Modifier.height(10.dp))
+
+                        // Subtle normal-styled pill at the bottom of the description: "Image by Bansify AI"
+                        Box(
+                            modifier = Modifier
+                                .clip(BansifyTokens.FullShape)
+                                .background(
+                                    color = if (isDark) {
+                                        BansifyTokens.DarkContainerHigh
+                                    } else {
+                                        BansifyTokens.LightSurfaceContainerLow
+                                    },
+                                    shape = BansifyTokens.FullShape
+                                )
+                                .border(
+                                    width = 0.8.dp,
+                                    color = cardBorder,
+                                    shape = BansifyTokens.FullShape
+                                )
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .testTag("ntp_discover_ai_pill_${item.id}")
+                        ) {
+                            Text(
+                                text = "Image by Bansify AI",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = bodyColor
+                            )
+                        }
                     }
                 }
             }

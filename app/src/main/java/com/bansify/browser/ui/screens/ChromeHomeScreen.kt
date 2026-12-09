@@ -145,13 +145,13 @@ fun ChromeHomeScreen(
 
             if (!isBottomSearchBar) {
                 stickyHeader(key = "ntp_header", contentType = "header") {
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(if (isSearchPinned) background else Color.Transparent)
                             .padding(
-                                top = if (isSearchPinned) 8.dp else if (topHeaderBar != null) 6.dp else 14.dp,
-                                bottom = if (isSearchPinned) 8.dp else 6.dp
+                                top = if (topHeaderBar != null || isSearchPinned) 4.dp else 10.dp,
+                                bottom = 6.dp
                             )
                     ) {
                         SearchPill(
@@ -161,13 +161,6 @@ fun ChromeHomeScreen(
                             onSearchClick = onSearchClick,
                             onVoiceSearchClick = onVoiceSearchClick,
                         )
-                        if (isSearchPinned) {
-                            Spacer(Modifier.height(8.dp))
-                            HorizontalDivider(
-                                thickness = 0.7.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                            )
-                        }
                     }
                 }
             }
@@ -175,7 +168,7 @@ fun ChromeHomeScreen(
             if (isIncognito) {
                 item(key = "ntp_incognito_card") {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(6.dp))
                         IncognitoCard(
                             blockThirdParty = settings.thirdPartyCookiePolicy != ThirdPartyCookiePolicy.ALLOW,
                             onToggle = onToggleIncognitoBlockThirdParty,
@@ -187,7 +180,17 @@ fun ChromeHomeScreen(
 
             item(key = "ntp_quick_actions_and_rows") {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
+
+                    // 0. 3-Slide 16:9 Hero Banner Carousel right below the Search Bar (with 3-dot indicator)
+                    Wordmark(
+                        isIncognito = isIncognito,
+                        currentSearchEngine = settings.searchEngine,
+                        onSelectSearchEngine = onSelectSearchEngine,
+                        onVoiceSearchClick = onVoiceSearchClick
+                    )
+
+                    Spacer(Modifier.height(10.dp))
 
                     // 1. Quick Shortcuts Dock Card (6 flower-badged actions)
                     QuickActionIconRow(
@@ -199,7 +202,7 @@ fun ChromeHomeScreen(
                         onNewIncognitoTabClick = onNewIncognitoTabClick
                     )
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
 
                     // 2. Bansify Apps Dock Card right below Quick Shortcuts (Mail, Drive, Accounts, Notes, Pay, Files)
                     BansifyWorkspaceSuiteSection(
