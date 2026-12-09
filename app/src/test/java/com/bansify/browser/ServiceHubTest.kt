@@ -16,7 +16,7 @@ class ServiceHubTest {
     @Test
     fun mailServiceIsOnlyInitialServiceWithEmbedUrl() {
         assertEquals(
-            listOf(ServiceId.MAIL, ServiceId.ACCOUNTS, ServiceId.DRIVE, ServiceId.NOTES),
+            listOf(ServiceId.MAIL, ServiceId.ACCOUNTS, ServiceId.DRIVE, ServiceId.NOTES, ServiceId.PAY),
             ServiceId.entries
         )
         assertEquals("Mail", ServiceId.MAIL.title)
@@ -27,6 +27,8 @@ class ServiceHubTest {
         assertEquals("https://drive.bansify.com/?embed=1", ServiceId.DRIVE.url)
         assertEquals("Notes", ServiceId.NOTES.title)
         assertEquals("https://notes.bansify.com/?embed=1", ServiceId.NOTES.url)
+        assertEquals("Pay", ServiceId.PAY.title)
+        assertEquals("https://pay.bansify.com/?embed=1", ServiceId.PAY.url)
         assertEquals(ServiceId.MAIL, BrowserOverlay.Service(ServiceId.MAIL).id)
     }
 

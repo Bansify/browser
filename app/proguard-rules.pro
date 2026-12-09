@@ -68,14 +68,17 @@
 -keep class kotlin.Metadata { *; }
 
 # --- Mozilla GeckoView (Phase 1.3) ------------------------------------------
-# GeckoView invokes JNI/native callbacks, Parcelables, and Binder IPC via reflection.
+# GeckoView invokes JNI/native callbacks, Parcelables, and Binder IPC via reflection,
+# and pulls in org.yaml:snakeyaml which references desktop java.beans.* classes not in android.jar.
 -keep class org.mozilla.geckoview.** { *; }
 -keep class org.mozilla.geckoview.**$* { *; }
 -keep class org.mozilla.gecko.** { *; }
 -keep class org.mozilla.gecko.**$* { *; }
 -keep class org.mozilla.geckoview.** extends android.os.Parcelable { *; }
 -keep class org.mozilla.geckoview.** extends android.os.Binder { *; }
--keepclasseswithmembernames class * {
+-keepclasseswithmembernames class org.mozilla.** {
     native <methods>;
 }
 -dontwarn org.mozilla.**
+-dontwarn org.yaml.snakeyaml.**
+-dontwarn java.beans.**
