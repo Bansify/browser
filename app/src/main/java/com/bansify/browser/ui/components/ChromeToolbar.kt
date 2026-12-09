@@ -116,6 +116,7 @@ fun ChromeToolbar(
     onPasteAndGo: (String) -> Unit = {},
     onToggleAddressBarPosition: () -> Unit = {},
     onEditUrlClick: () -> Unit = onOmniboxClick,
+    onSelectSearchEngine: (com.bansify.browser.data.SearchEngine) -> Unit = {},
     overflowMenuContent: @Composable () -> Unit
 ) {
     var tabQuickMenuExpanded by remember { mutableStateOf(false) }
@@ -236,6 +237,15 @@ fun ChromeToolbar(
                             IncognitoIcon(size = 20.dp, tint = tint)
                         }
                     }
+
+                    // Search Engine Picker flower button right next to the Home icon
+                    FlowerSearchEnginePickerButton(
+                        currentEngine = settings.searchEngine,
+                        onSelectEngine = onSelectSearchEngine,
+                        size = 44.dp,
+                        isIncognito = activeTab.isIncognito,
+                        testTag = "ntp_search_engine_picker"
+                    )
 
                     // Ad-Blocker / Shield flower button matching the Home flower icon style & 44.dp size
                     HomeFlowerToolbarButton(

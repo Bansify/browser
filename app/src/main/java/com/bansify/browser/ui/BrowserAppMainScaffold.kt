@@ -167,6 +167,9 @@ internal fun BrowserAppMainScaffold(
             onShieldClick = {
                 viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BLOCKING_PERMISSIONS))
             },
+            onSelectSearchEngine = { engine ->
+                viewModel.updateSettings { it.copy(searchEngine = engine) }
+            },
             inScrollableHome = inScrollableHome,
             overflowMenuContent = {}
         )

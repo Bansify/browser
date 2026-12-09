@@ -106,10 +106,12 @@ internal data class QuickAction(
 )
 
 /**
- * 16:9 Swipeable Hero Banner Carousel with 3 promotional slides and a centered dot indicator below:
+ * 16:9 Swipeable Hero Banner Carousel with 5 promotional slides and a centered dot indicator below:
  * 1. Bansify Browser — Made in India • Made for India (`R.drawable.home_banner_browser`)
  * 2. Bansify Mail — India's Email System (`R.drawable.home_banner_mail`)
  * 3. Bansify All Is Free For Now — ₹0 / Zero Rupees (`R.drawable.home_banner_offer`)
+ * 4. Building Fast For You — 5 to 10 Daily Updates (`R.drawable.home_banner_updates`)
+ * 5. Help Us Improve Bansify — Fixed Within 1 to 3 Days (`R.drawable.home_banner_feedback`)
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -124,7 +126,9 @@ internal fun Wordmark(
         listOf(
             R.drawable.home_banner_browser,
             R.drawable.home_banner_mail,
-            R.drawable.home_banner_offer
+            R.drawable.home_banner_offer,
+            R.drawable.home_banner_updates,
+            R.drawable.home_banner_feedback
         )
     }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { bannerImages.size })
@@ -223,13 +227,12 @@ internal fun Wordmark(
 }
 
 /**
- * Search Bar Row with:
- * - Left (outside the search bar pill): [com.bansify.browser.ui.components.FlowerSearchEnginePickerButton]
- *   showing the active search engine's multi-color vector logo (`ntp_search_engine_picker`).
- * - Center (`weight(1f)`): Search Bar Pill with magnifying glass search icon + concise
- *   `"Search <Engine>"` prompt (no `"or type URL"` suffix).
- * - Right (outside the search bar pill): Voice search Mic button (`ntp_mic_button`).
+ * Full-width Search Bar Pill at the top of the Home Page:
+ * - Left (inside pill, no background): Magnifying glass search icon
+ * - Center (inside pill): Concise `"Search"` prompt
+ * - Right (inside pill, no background): Microphone voice search icon (`ntp_mic_button`)
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun SearchPill(
     isIncognito: Boolean,
@@ -245,101 +248,61 @@ internal fun SearchPill(
     } else {
         BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
     }
-    val searchIconTint = if (isIncognito) {
+    val iconTint = if (isIncognito) {
         Color(0xFFC2C0FF)
     } else if (isDark) {
         BansifyTokens.DarkPrimary
     } else {
         BansifyTokens.LightPrimary
     }
-    val micPastel = BansifyPastelPalette.Purple
-    val micFill = if (isIncognito) {
-        Color(0xFF3A3846)
-    } else if (isDark) {
-        BansifyTokens.DarkContainerHighest
-    } else {
-        micPastel.container.copy(alpha = 0.85f)
-    }
-    val micStroke = if (isIncognito) {
-        Color.White.copy(alpha = 0.16f)
-    } else if (isDark) {
-        micPastel.container.copy(alpha = 0.28f)
-    } else {
-        micPastel.onContainer.copy(alpha = 0.14f)
-    }
-    val micTint = if (isIncognito) {
-        Color(0xFFC2C0FF)
-    } else if (isDark) {
-        micPastel.container
-    } else {
-        micPastel.onContainer
-    }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .height(52.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(surface)
+            .border(1.dp, pillBorder, RoundedCornerShape(26.dp))
+            .drawBehind {
+                if (!isIncognito) {
+                    drawSearchBarFluidArt(isDark = isDark)
+                }
+            }
+            .clickable {
+                BansifyFeedback.click()
+                onSearchClick()
+            }
+            .testTag("ntp_search_bar")
+            .padding(start = 16.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Left (outside pill): Search Engine Flower Button (Google, DuckDuckGo, Bing, etc.)
-        com.bansify.browser.ui.components.FlowerSearchEnginePickerButton(
-            currentEngine = currentSearchEngine,
-            onSelectEngine = onSelectSearchEngine,
-            size = 52.dp,
-            isIncognito = isIncognito,
-            testTag = "ntp_search_engine_picker"
+        Icon(
+            imageVector = Icons.Outlined.Search,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(21.dp)
         )
-
-        // Center: Search Bar Pill with Search Icon inside on the left
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .height(52.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(surface)
-                .border(1.dp, pillBorder, RoundedCornerShape(26.dp))
-                .drawBehind {
-                    if (!isIncognito) {
-                        drawSearchBarFluidArt(isDark = isDark)
-                    }
-                }
-                .clickable {
-                    BansifyFeedback.click()
-                    onSearchClick()
-                }
-                .testTag("ntp_search_bar")
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = null,
-                tint = searchIconTint,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = if (isIncognito) {
-                    stringResource(R.string.home_search_incognito)
-                } else {
-                    "Search ${currentSearchEngine.displayName}"
-                },
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                color = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        // Right (outside pill): Mic Flower Button
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = if (isIncognito) {
+                stringResource(R.string.home_search_incognito)
+            } else {
+                "Search"
+            },
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            color = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(8.dp))
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(36.dp)
                 .clip(CircleShape)
                 .clickable {
                     BansifyFeedback.click()
@@ -348,19 +311,10 @@ internal fun SearchPill(
                 .testTag("ntp_mic_button"),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val flowerPath = buildScallop12Path(this.size)
-                drawPath(path = flowerPath, color = micFill)
-                drawPath(
-                    path = flowerPath,
-                    color = micStroke,
-                    style = Stroke(width = 1.1.dp.toPx())
-                )
-            }
             Icon(
                 imageVector = Icons.Filled.Mic,
                 contentDescription = stringResource(R.string.cd_voice_search),
-                tint = micTint,
+                tint = iconTint,
                 modifier = Modifier.size(21.dp)
             )
         }
@@ -899,6 +853,200 @@ internal fun MostVisitedSingleRow(
                     val emptySlots = columnsPerRow - rowItems.size
                     repeat(emptySlots) {
                         Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal data class BansifyDiscoverFeedItem(
+    val id: String,
+    val imageRes: Int,
+    val category: String,
+    val badge: String,
+    val title: String,
+    val description: String,
+    val onClick: () -> Unit
+)
+
+/**
+ * Chrome Discover / News-style vertical feed placed right below the website shortcuts card.
+ * Showcases all 5 official Bansify 16:9 feature & announcement cards with a publisher row,
+ * bold article headline, and rich description underneath each banner image.
+ */
+@Composable
+internal fun BansifyDiscoverFeedSection(
+    onOpenUrl: (String) -> Unit,
+    onOpenService: (ServiceId) -> Unit
+) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val cardContainer = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val cardBorder = if (isDark) {
+        BansifyTokens.CardPurple.copy(alpha = 0.22f)
+    } else {
+        BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
+    }
+    val titleColor = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val bodyColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val accentColor = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
+    val badgeBg = if (isDark) {
+        BansifyTokens.DarkContainerHighest
+    } else {
+        BansifyPastelPalette.Purple.container.copy(alpha = 0.75f)
+    }
+
+    val feedItems = remember(onOpenUrl, onOpenService) {
+        listOf(
+            BansifyDiscoverFeedItem(
+                id = "browser_next_gen",
+                imageRes = R.drawable.home_banner_browser,
+                category = "Flagship Release",
+                badge = "Made in India",
+                title = "Bansify Browser: The Next-Gen Browser Built in India, for India",
+                description = "Experience a faster, smarter, and seamless web experience with built-in privacy protection, expressive Material design, and deep integration across the Bansify ecosystem.",
+                onClick = { onOpenUrl("https://bansify.com") }
+            ),
+            BansifyDiscoverFeedItem(
+                id = "bansify_mail",
+                imageRes = R.drawable.home_banner_mail,
+                category = "Bansify Ecosystem",
+                badge = "Encrypted",
+                title = "Bansify Mail: India's Secure & End-to-End Encrypted Email System",
+                description = "Upgrade to a zero-spam smart inbox with lightning-fast delivery, end-to-end encryption, and multi-language Indian support crafted for privacy-first communication.",
+                onClick = { onOpenService(ServiceId.MAIL) }
+            ),
+            BansifyDiscoverFeedItem(
+                id = "launch_offer_free",
+                imageRes = R.drawable.home_banner_offer,
+                category = "Limited-Time Offer",
+                badge = "₹0 Free",
+                title = "All Is Free for Now: Unlock Lifetime Pro Access & Verified Blue Tick at ₹0",
+                description = "Early users get unlimited cloud storage, a verified Blue Tick on Bansify accounts, and lifetime Pro membership benefits at zero rupees with no hidden charges.",
+                onClick = { onOpenService(ServiceId.ACCOUNTS) }
+            ),
+            BansifyDiscoverFeedItem(
+                id = "building_fast_updates",
+                imageRes = R.drawable.home_banner_updates,
+                category = "Rapid Engineering",
+                badge = "5–10x Daily",
+                title = "Building Fast for You: 5 to 10 Daily Updates & Non-Stop New Features",
+                description = "Our developers push 5–10 live updates every day to bring you instant speed boosts, audio upgrades, and fresh interface polish. Thank you for your support as we craft India's browser!",
+                onClick = { onOpenUrl("https://bansify.com") }
+            ),
+            BansifyDiscoverFeedItem(
+                id = "help_us_improve",
+                imageRes = R.drawable.home_banner_feedback,
+                category = "Community & Support",
+                badge = "1–3 Days Fix",
+                title = "Help Us Improve Bansify: Report Bugs & Get Fixes Within 1 to 3 Days",
+                description = "Found a bug or have a feature idea? Submit a report via Menu > Help & Feedback with optional screenshots and our team will resolve it within 24 to 72 hours.",
+                onClick = { onOpenUrl("https://bansify.com") }
+            )
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .testTag("ntp_discover_feed_section"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        feedItems.forEach { item ->
+            val cardShape = RoundedCornerShape(24.dp)
+            Surface(
+                shape = cardShape,
+                color = cardContainer,
+                tonalElevation = 1.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .border(1.dp, cardBorder, cardShape)
+                    .clickable {
+                        BansifyFeedback.click()
+                        item.onClick()
+                    }
+                    .testTag("ntp_discover_card_${item.id}")
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Top 16:9 Discover Article Image
+                    Image(
+                        painter = painterResource(id = item.imageRes),
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                    )
+
+                    // Bottom Article Metadata, Headline & Description
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.bansify_logo),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(RoundedCornerShape(5.dp))
+                                )
+                                Text(
+                                    text = "Bansify • ${item.category}",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = accentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .clip(BansifyTokens.FullShape)
+                                    .background(badgeBg, BansifyTokens.FullShape)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = item.badge,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+
+                        Text(
+                            text = item.title,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 21.sp,
+                            color = titleColor
+                        )
+
+                        Spacer(Modifier.height(6.dp))
+
+                        Text(
+                            text = item.description,
+                            fontSize = 13.sp,
+                            lineHeight = 18.5.sp,
+                            color = bodyColor
+                        )
                     }
                 }
             }
