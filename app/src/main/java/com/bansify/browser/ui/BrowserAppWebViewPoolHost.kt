@@ -200,6 +200,14 @@ internal fun rememberBrowserWebViewPool(
                 ) {
                     viewModel.onDevErrorLogged(tabId, type, url, code, description, isMainFrame)
                 }
+
+                override fun onVideoDetected(
+                    tabId: String,
+                    videoUrl: String,
+                    videoTitle: String
+                ) {
+                    viewModel.onWebVideoDetected(tabId, videoUrl, videoTitle)
+                }
             }
         )
     }

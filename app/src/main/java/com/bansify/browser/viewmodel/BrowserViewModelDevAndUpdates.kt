@@ -220,7 +220,11 @@ fun BrowserViewModel.onDevErrorLogged(
     isMainFrame: Boolean
 ) {
     val tabTitle = _tabs.value.firstOrNull { it.id == tabId }?.title.orEmpty()
-    val fullDescription = if (type == DeveloperModeTools.DevErrorType.CRASH && tabTitle.isNotBlank()) {
+    val fullDescription = if (
+        type == DeveloperModeTools.DevErrorType.CRASH &&
+        tabTitle.isNotBlank() &&
+        !description.contains(tabTitle)
+    ) {
         "$description ($tabTitle)"
     } else {
         description

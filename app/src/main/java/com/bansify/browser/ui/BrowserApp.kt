@@ -459,6 +459,11 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 signInError = signInError,
                 readingMode = readingMode,
                 customFullscreenView = customFullscreenView,
+                onCloseCustomFullscreen = {
+                    customFullscreenCallback?.onCustomViewHidden()
+                    customFullscreenView = null
+                    customFullscreenCallback = null
+                },
                 showPageInfo = showPageInfo,
                 showTranslate = showTranslate,
                 translationState = translationState,

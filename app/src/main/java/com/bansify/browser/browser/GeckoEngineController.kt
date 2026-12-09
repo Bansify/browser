@@ -62,6 +62,29 @@ object GeckoEngineController {
     private val _bypassedHostsFlow = MutableStateFlow<Set<String>>(emptySet())
     val bypassedHostsFlow: StateFlow<Set<String>> = _bypassedHostsFlow.asStateFlow()
 
+    /**
+     * First-party and static asset/avatar CDNs that must never be blocked by ETP in any mode
+     * (ensuring GitHub profile pictures, repo images, Google avatars, and web assets always load).
+     */
+    private val protectedAssetCdnHosts = setOf(
+        "github.com",
+        "githubusercontent.com",
+        "githubassets.com",
+        "ghcr.io",
+        "google.com",
+        "googleusercontent.com",
+        "gstatic.com",
+        "ggpht.com",
+        "ytimg.com",
+        "googleapis.com",
+        "cloudflare.com",
+        "fastly.net",
+        "jsdelivr.net",
+        "unpkg.com",
+        "akamaihd.net",
+        "bansify.com"
+    )
+
     private val cryptominerHosts = setOf(
         "coinhive.com",
         "authedmine.com",
@@ -221,7 +244,9 @@ object GeckoEngineController {
 
         val host = runCatching { Uri.parse(url).host?.lowercase()?.trimEnd('.') }.getOrNull()
             ?: return false
-        if (host.isEmpty() || isHostEtpBypassed(host)) return false
+        if (host.isEmpty() || isHostEtpBypassed(host) || matchesDomainSet(host, protectedAssetCdnHosts)) {
+            return false
+        }
 
         val category = when {
             matchesDomainSet(host, cryptominerHosts) -> 1
@@ -263,23 +288,27 @@ object GeckoEngineController {
     }
 
     /**
-     * Builds authentic Gecko HTTP headers when [BrowserEngine.GECKOVIEW] is active.
+     * Builds the Gecko HTTP privacy headers when [BrowserEngine.GECKOVIEW] is active.
+     * Avoids sending `Upgrade-Insecure-Requests: 1` unconditionally so passive third-party images
+     * and badges on HTTPS pages (such as GitHub READMEs) are never broken by failed HTTPS upgrades.
      */
     fun buildGeckoRequestHeaders(settings: BrowserSettings): Map<String, String> {
         val headers = mutableMapOf<String, String>()
         if (settings.geckoEtpLevel != GeckoEtpLevel.OFF || settings.doNotTrackEnabled) {
             headers["Sec-GPC"] = "1"
         }
-        if (settings.geckoHttpsOnlyMode) {
-            headers["Upgrade-Insecure-Requests"] = "1"
-        }
         return headers
     }
 
     /**
-     * Builds the JavaScript bridge injected into pages when running under [BrowserEngine.GECKOVIEW]
-     * so DOM feature detection, Gecko navigator tokens, Client-Hints stripping, and optional
-     * fingerprinting resistance behave like Mozilla GeckoView Quantum.
+     * Builds the JavaScript bridge injected into pages when running under [BrowserEngine.GECKOVIEW].
+     *
+     * IMPORTANT FOR WEB COMPATIBILITY (Google, GitHub, Cloudflare, YouTube):
+     * Because the underlying rendering compositor is Blink/WebView, this script MUST NOT delete
+     * `window.chrome`, MUST NOT empty `navigator.vendor`, MUST NOT delete `navigator.userAgentData`,
+     * and MUST NOT define `window.InstallTrigger` on real websites — doing so tricks Google Closure,
+     * GitHub Catalyst/Primer Web Components, and lazy-image loaders into taking Gecko-only code paths
+     * that fail in Blink and prevent profile pictures, images, and search cards from rendering.
      */
     fun buildEngineDomBridgeJs(
         engine: BrowserEngine,
@@ -296,7 +325,6 @@ object GeckoEngineController {
             """.trimIndent()
         }
         val oscpuVal = if (isDesktop) "Linux x86_64" else "Linux armv8l"
-        val platformVal = if (isDesktop) "Linux x86_64" else "Linux armv8l"
         return """
             (function() {
                 try {
@@ -311,57 +339,14 @@ object GeckoEngineController {
                             });
                         } catch (e) {}
                     };
-                    defineNav('productSub', '20100101');
-                    defineNav('vendor', '');
-                    defineNav('vendorSub', '');
                     defineNav('buildID', '20181001000000');
                     defineNav('oscpu', '$oscpuVal');
-                    defineNav('platform', '$platformVal');
                     defineNav('globalPrivacyControl', true);
-                    defineNav('userAgentData', undefined);
-                    try {
-                        Object.defineProperty(Navigator.prototype, 'userAgentData', {
-                            get: function() { return undefined; },
-                            configurable: true
-                        });
-                    } catch (e) {}
-                    try {
-                        delete window.chrome;
-                    } catch (e) {}
-                    if (typeof window.InstallTrigger === 'undefined') {
-                        try {
-                            Object.defineProperty(window, 'InstallTrigger', {
-                                value: null,
-                                configurable: true
-                            });
-                        } catch (e) {}
-                    }
-                    if (typeof window.mozInnerScreenX === 'undefined') {
-                        try {
-                            Object.defineProperty(window, 'mozInnerScreenX', { get: function() { return 0; }, configurable: true });
-                            Object.defineProperty(window, 'mozInnerScreenY', { get: function() { return 0; }, configurable: true });
-                        } catch (e) {}
-                    }
                     if ($resistFingerprinting) {
                         defineNav('hardwareConcurrency', 4);
-                        defineNav('deviceMemory', undefined);
                         try {
                             Object.defineProperty(screen, 'colorDepth', { get: function() { return 24; }, configurable: true });
                             Object.defineProperty(screen, 'pixelDepth', { get: function() { return 24; }, configurable: true });
-                        } catch (e) {}
-                        try {
-                            var wrapWebGl = function(proto) {
-                                if (!proto || !proto.getParameter || proto.__bansifyRfpWrapped) return;
-                                var origGetParam = proto.getParameter;
-                                proto.getParameter = function(p) {
-                                    if (p === 37445) return 'Mozilla';
-                                    if (p === 37446) return 'Mozilla Gecko WebGL';
-                                    return origGetParam.apply(this, arguments);
-                                };
-                                proto.__bansifyRfpWrapped = true;
-                            };
-                            if (typeof WebGLRenderingContext !== 'undefined') wrapWebGl(WebGLRenderingContext.prototype);
-                            if (typeof WebGL2RenderingContext !== 'undefined') wrapWebGl(WebGL2RenderingContext.prototype);
                         } catch (e) {}
                     }
                 } catch (e) {}

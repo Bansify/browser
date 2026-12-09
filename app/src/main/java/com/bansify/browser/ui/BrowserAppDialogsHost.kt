@@ -59,6 +59,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
     signInError: String?,
     readingMode: ReadingModeContent?,
     customFullscreenView: View?,
+    onCloseCustomFullscreen: () -> Unit = {},
     showPageInfo: Boolean,
     showTranslate: Boolean,
     translationState: PageTranslationState,
@@ -126,22 +127,26 @@ internal fun BrowserAppDialogsAndSheetsHost(
         )
     }
 
-    customFullscreenView?.let { fsView ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-        ) {
-            AndroidView(
-                factory = { ctx ->
-                    FrameLayout(ctx).apply {
-                        (fsView.parent as? ViewGroup)?.removeView(fsView)
-                        addView(fsView)
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+    val activeNativeVideo = viewModel.activeNativeVideoPlayer.collectAsState().value
+    if (customFullscreenView != null || activeNativeVideo != null) {
+        val activeWebView = webViewPool.getWebViewIfExists(activeTab.id)
+        com.bansify.browser.ui.components.NativeVideoPlayerOverlay(
+            title = activeNativeVideo?.title?.ifBlank { activeTab.title } ?: activeTab.title,
+            directVideoUrl = activeNativeVideo?.videoUrl,
+            customFullscreenView = customFullscreenView,
+            activeWebView = activeWebView,
+            userAgent = webViewPool.getEffectiveUserAgent(activeTab, settings),
+            onClose = {
+                if (customFullscreenView != null) {
+                    activeWebView?.evaluateJavascript(
+                        "(function(){try{if(document.fullscreenElement)document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen();}catch(_){}})();",
+                        null
+                    )
+                }
+                viewModel.closeNativeVideoPlayer()
+                onCloseCustomFullscreen()
+            }
+        )
     }
 
     if (showPageInfo && !activeTab.isNewTab) {

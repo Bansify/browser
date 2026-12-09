@@ -388,7 +388,12 @@ private fun handleTvRemoteKeyEvent(
                 controller.dispatchScroll(activity, webViewPool, viewModel, 0f, channelScrollPx)
                 return true
             }
-            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_NAVIGATE_PREVIOUS -> {
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_NAVIGATE_PREVIOUS, KeyEvent.KEYCODE_BUTTON_B -> {
+                if (viewModel.overlay.value is BrowserOverlay.Service &&
+                    com.bansify.browser.ui.screens.ServiceBackDispatcher.activeBackHandler?.invoke() == true
+                ) {
+                    return true
+                }
                 onNavigateBackInCurrentTab()
                 return true
             }

@@ -131,8 +131,12 @@ private fun handleBrowserKeyEvent(
 
     // 1. Function keys & Escape (without modifiers)
     when (keyCode) {
-        KeyEvent.KEYCODE_ESCAPE -> {
+        KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
             when {
+                viewModel.activeNativeVideoPlayer.value != null -> {
+                    viewModel.closeNativeVideoPlayer()
+                    return true
+                }
                 overflowMenuExpanded -> {
                     onOverflowMenuChange(false)
                     return true
@@ -142,11 +146,18 @@ private fun handleBrowserKeyEvent(
                     viewModel.setFindInPageActive(false)
                     return true
                 }
+                overlay is BrowserOverlay.Service -> {
+                    if (com.bansify.browser.ui.screens.ServiceBackDispatcher.activeBackHandler?.invoke() == true) {
+                        return true
+                    }
+                    viewModel.closeOverlay()
+                    return true
+                }
                 overlay != BrowserOverlay.None -> {
                     viewModel.closeOverlay()
                     return true
                 }
-                activeTab.isLoading -> {
+                keyCode == KeyEvent.KEYCODE_ESCAPE && activeTab.isLoading -> {
                     webViewPool.stopLoading(activeTab.id)
                     return true
                 }
