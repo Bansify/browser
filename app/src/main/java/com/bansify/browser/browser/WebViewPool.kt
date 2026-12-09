@@ -36,6 +36,14 @@ class WebViewPool(
 
     init {
         active = this
+        ensureWebViewCacheDirs()
+    }
+
+    private fun ensureWebViewCacheDirs() {
+        runCatching {
+            java.io.File(context.cacheDir, "WebView/Default/HTTP Cache/Code Cache/js").mkdirs()
+            java.io.File(context.cacheDir, "WebView/Default/HTTP Cache/Code Cache/wasm").mkdirs()
+        }
     }
 
     fun adBlockerInstance(): AdBlocker = adBlocker
@@ -143,13 +151,23 @@ class WebViewPool(
             description: String,
             isMainFrame: Boolean
         ) {}
+
+        fun onVideoDetected(
+            tabId: String,
+            videoUrl: String,
+            videoTitle: String
+        ) {}
     }
 
     internal val webViews = mutableMapOf<String, WebView>()
+    internal val webViewLastUsedMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    internal val hibernatedStates = java.util.concurrent.ConcurrentHashMap<String, Bundle>()
     internal val defaultUserAgents = mutableMapOf<String, String>()
     internal val desktopModeTabs = mutableMapOf<String, Boolean>()
     internal val tabEngineOverrides = java.util.concurrent.ConcurrentHashMap<String, com.bansify.browser.data.BrowserEngine>()
     internal val activePageHosts = java.util.concurrent.ConcurrentHashMap<String, String>()
+    internal val passwordBridges = java.util.concurrent.ConcurrentHashMap<String, TabPasswordBridge>()
+    internal val videoBridges = java.util.concurrent.ConcurrentHashMap<String, TabVideoBridge>()
     private var lastRemoteDebuggingState: Boolean = false
 
     fun resolveEffectiveEngine(
@@ -168,6 +186,9 @@ class WebViewPool(
     var adsAllowedFor: (String) -> Boolean = { false }
 
     companion object {
+        /** Maximum live WebView instances kept in RAM simultaneously before oldest background tabs hibernate. */
+        internal const val MAX_LIVE_WEBVIEWS = 5
+
         /** Live pool for the process, so the activity can save WebView state on rotation/kill. */
         @Volatile
         var active: WebViewPool? = null
@@ -195,18 +216,58 @@ class WebViewPool(
     fun getOrCreateWebView(tab: BrowserTab, settings: BrowserSettings): WebView {
         currentSettings = settings
         setRemoteDebuggingEnabled(settings.isRemoteDebuggingActive)
+        webViewLastUsedMs[tab.id] = System.currentTimeMillis()
         val existing = webViews[tab.id]
         if (existing != null) {
             applySettingsToWebView(existing, tab, settings)
             return existing
         }
 
+        trimBackgroundWebViews(activeTabId = tab.id)
+
         val webView = createWebView(tab, settings)
         webViews[tab.id] = webView
-        if (!tab.isNewTab) {
+        val hibernated = hibernatedStates.remove(tab.id)
+        if (hibernated != null) {
+            val restored = runCatching { webView.restoreState(hibernated) }.getOrNull()
+            if (restored == null && !tab.isNewTab) {
+                loadUrl(tab.id, tab.url, settings)
+            }
+        } else if (!tab.isNewTab) {
             loadUrl(tab.id, tab.url, settings)
         }
         return webView
+    }
+
+    private fun trimBackgroundWebViews(activeTabId: String?) {
+        if (webViews.size < MAX_LIVE_WEBVIEWS) return
+        val candidates = webViews.keys
+            .filter { it != activeTabId }
+            .sortedBy { webViewLastUsedMs[it] ?: 0L }
+        val toHibernateCount = (webViews.size - MAX_LIVE_WEBVIEWS + 1).coerceAtLeast(1)
+        candidates.take(toHibernateCount).forEach { bgTabId ->
+            hibernateTabWebView(bgTabId)
+        }
+    }
+
+    private fun hibernateTabWebView(tabId: String) {
+        val wv = webViews.remove(tabId) ?: return
+        passwordBridges.remove(tabId)
+        videoBridges.remove(tabId)
+        runCatching {
+            val state = Bundle()
+            wv.saveState(state)
+            if (!state.isEmpty) {
+                hibernatedStates[tabId] = state
+            }
+        }
+        runCatching {
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            wv.stopLoading()
+            wv.onPause()
+            wv.removeAllViews()
+            wv.destroy()
+        }
     }
 
     fun getWebViewIfExists(tabId: String): WebView? = webViews[tabId]
@@ -433,7 +494,10 @@ class WebViewPool(
     }
 
     fun clearAllCaches() {
-        webViews.values.forEach { it.clearCache(true) }
+        // WebView.clearCache(true) clears the application-wide cache directory; calling it
+        // once avoids concurrent directory deletion races in Chromium's Simple Cache Backend.
+        webViews.values.firstOrNull()?.clearCache(true)
+        ensureWebViewCacheDirs()
     }
 
     fun destroyTab(tabId: String) {
@@ -441,6 +505,10 @@ class WebViewPool(
         desktopModeTabs.remove(tabId)
         tabEngineOverrides.remove(tabId)
         activePageHosts.remove(tabId)
+        passwordBridges.remove(tabId)
+        videoBridges.remove(tabId)
+        webViewLastUsedMs.remove(tabId)
+        hibernatedStates.remove(tabId)
         val wv = webViews.remove(tabId) ?: return
         (wv.parent as? ViewGroup)?.removeView(wv)
         wv.stopLoading()
@@ -452,11 +520,16 @@ class WebViewPool(
 
     fun destroyAll() {
         webViews.keys.toList().forEach { destroyTab(it) }
+        hibernatedStates.clear()
+        webViewLastUsedMs.clear()
         if (active === this) active = null
     }
 
     /** Writes every live WebView's navigation state into [outState] for a later restore. */
     fun saveStateTo(outState: Bundle) {
+        hibernatedStates.forEach { (tabId, savedBundle) ->
+            outState.putBundle("wv_state_$tabId", savedBundle)
+        }
         webViews.forEach { (tabId, webView) ->
             runCatching {
                 val state = Bundle()
@@ -489,11 +562,10 @@ class WebViewPool(
             }
         }
         cookieManager.flush()
-        // Cache/form data are process-wide for these instances — clear them everywhere.
-        // History must NOT be wiped on live normal tabs (they keep back/forward lists);
-        // incognito history is session-scoped and dies with the incognito WebViews.
+        // Cache is process-wide across all WebViews — clear it once, and clear form data per WebView.
+        webViews.values.firstOrNull()?.clearCache(true)
+        ensureWebViewCacheDirs()
         webViews.values.forEach { wv ->
-            wv.clearCache(true)
             wv.clearFormData()
         }
     }

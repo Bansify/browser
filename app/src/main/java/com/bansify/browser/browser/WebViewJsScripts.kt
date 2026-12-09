@@ -360,9 +360,10 @@ internal fun WebViewPool.applySettingsToWebView(
 ) {
     val ws = webView.settings
     ws.javaScriptEnabled = settings.javascriptEnabled
-    ws.domStorageEnabled = !tab.isIncognito
-    ws.databaseEnabled = !tab.isIncognito
+    ws.domStorageEnabled = true
+    ws.databaseEnabled = true
     ws.loadsImagesAutomatically = settings.loadImagesEnabled
+    ws.blockNetworkImage = !settings.loadImagesEnabled
     ws.javaScriptCanOpenWindowsAutomatically = settings.popupsAllowed
     ws.mediaPlaybackRequiresUserGesture = !settings.mediaAutoplayEnabled
     ws.textZoom = settings.textZoomPercent.coerceIn(50, 200)
@@ -371,7 +372,7 @@ internal fun WebViewPool.applySettingsToWebView(
     ws.setSupportZoom(true)
     ws.allowFileAccess = false
     ws.allowContentAccess = true
-    ws.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+    ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
     ws.cacheMode = if (tab.isIncognito) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
     ws.setSupportMultipleWindows(true)
     ws.setGeolocationEnabled(true)
@@ -385,7 +386,6 @@ internal fun WebViewPool.applySettingsToWebView(
     } else {
         tabEngineOverrides.remove(tab.id)
     }
-    val activeEngine = tab.effectiveEngine(settings)
     val deviceUa = defaultUserAgents[tab.id]
         ?: UserAgentUtils.normalize(ws.userAgentString)
     val wantDesktop: Boolean
@@ -403,9 +403,10 @@ internal fun WebViewPool.applySettingsToWebView(
         wantDesktop = tab.isDesktopSite ||
             settings.defaultDesktopSite ||
             (isTvModeActive && settings.tvForceDesktopSite)
-        desiredUa = if (activeEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-            GeckoEngineController.buildGeckoUserAgent(isDesktop = wantDesktop)
-        } else if (wantDesktop) {
+        // Keep the HTTP User-Agent aligned with the underlying Blink/WebKit engine and its
+        // Sec-CH-UA client-hint headers (Rule 7) so Google Search, GitHub, and Cloudflare
+        // always serve full modern layouts and images instead of legacy fallback pages.
+        desiredUa = if (wantDesktop) {
             UserAgentUtils.toDesktop(deviceUa).takeIf { it != deviceUa } ?: WebViewPool.DESKTOP_USER_AGENT
         } else {
             deviceUa
@@ -415,20 +416,17 @@ internal fun WebViewPool.applySettingsToWebView(
     if (ws.userAgentString != desiredUa) {
         ws.userAgentString = desiredUa
     }
-    ws.useWideViewPort = wantDesktop
-    ws.loadWithOverviewMode = wantDesktop
-    ws.layoutAlgorithm = if (wantDesktop) {
-        WebSettings.LayoutAlgorithm.NORMAL
-    } else {
-        WebSettings.LayoutAlgorithm.NARROW_COLUMNS
-    }
+    ws.useWideViewPort = true
+    ws.loadWithOverviewMode = true
+    ws.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
 
     val cookieManager = CookieManager.getInstance()
     cookieManager.setAcceptCookie(settings.cookiesEnabled)
+    // Driven strictly by the user's cookie policy (Rule 7). Never force third-party cookies
+    // off in GeckoView mode because Android WebView's setAcceptThirdPartyCookies(false) blocks
+    // cross-domain image/avatar CDNs (avatars.githubusercontent.com, lh3.googleusercontent.com).
     val allowThirdParty = when {
         !settings.cookiesEnabled -> false
-        activeEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW &&
-            settings.geckoTotalCookieProtection -> false
         settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_ALL -> false
         settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO && tab.isIncognito -> false
         else -> true
@@ -452,51 +450,162 @@ fun isInternalBridgeAllowedOrigin(url: String?): Boolean {
     return authorityPart.substringBefore(':').trim().isNotEmpty()
 }
 
+internal class TabPasswordBridge(
+    private val pool: WebViewPool,
+    private val webView: WebView,
+    private val tabId: String,
+    @Volatile var currentPageOrigin: String
+) {
+    @JavascriptInterface
+    fun onCredentialsSubmitted(origin: String, username: String, password: String) {
+        val activeOrigin = currentPageOrigin
+        if (activeOrigin.isBlank() || !pool.currentSettings.saveFormDataEnabled || !isInternalBridgeAllowedOrigin(origin)) return
+        val claimed = PasswordCrypto.extractOrigin(origin)
+        if (claimed != activeOrigin || claimed.isBlank() || password.isBlank()) return
+        webView.post {
+            pool.callbacks.onPasswordCaptureSubmitted(
+                tabId = tabId,
+                origin = claimed,
+                username = username.trim(),
+                plainPassword = password
+            )
+        }
+    }
+
+    @JavascriptInterface
+    fun onPasswordFieldDetected(origin: String, hasPasswordField: Boolean) {
+        val activeOrigin = currentPageOrigin
+        if (activeOrigin.isBlank() || !pool.currentSettings.saveFormDataEnabled || !isInternalBridgeAllowedOrigin(origin)) return
+        val claimed = PasswordCrypto.extractOrigin(origin)
+        if (claimed != activeOrigin) return
+        webView.post {
+            pool.callbacks.onPasswordFieldDetected(
+                tabId = tabId,
+                origin = claimed,
+                hasPasswordField = hasPasswordField
+            )
+        }
+    }
+}
+
 @SuppressLint("JavascriptInterface")
+internal fun WebViewPool.attachPasswordBridge(
+    webView: WebView,
+    tab: BrowserTab
+) {
+    if (tab.isIncognito) return
+    val initialOrigin = if (isInternalBridgeAllowedOrigin(tab.url)) {
+        PasswordCrypto.extractOrigin(tab.url)
+    } else {
+        ""
+    }
+    val bridge = TabPasswordBridge(
+        pool = this,
+        webView = webView,
+        tabId = tab.id,
+        currentPageOrigin = initialOrigin
+    )
+    passwordBridges[tab.id] = bridge
+    webView.addJavascriptInterface(bridge, PASSWORD_BRIDGE_NAME)
+}
+
 internal fun WebViewPool.syncPasswordBridgeForOrigin(
     webView: WebView,
     tab: BrowserTab,
     url: String?
 ) {
-    val pageOrigin = PasswordCrypto.extractOrigin(url.orEmpty())
-    if (!tab.isIncognito && isInternalBridgeAllowedOrigin(url)) {
-        webView.addJavascriptInterface(
-            object {
-                @JavascriptInterface
-                fun onCredentialsSubmitted(origin: String, username: String, password: String) {
-                    if (!currentSettings.saveFormDataEnabled || !isInternalBridgeAllowedOrigin(origin)) return
-                    val claimed = PasswordCrypto.extractOrigin(origin)
-                    if (claimed != pageOrigin || claimed.isBlank() || password.isBlank()) return
-                    webView.post {
-                        callbacks.onPasswordCaptureSubmitted(
-                            tabId = tab.id,
-                            origin = claimed,
-                            username = username.trim(),
-                            plainPassword = password
-                        )
-                    }
-                }
-
-                @JavascriptInterface
-                fun onPasswordFieldDetected(origin: String, hasPasswordField: Boolean) {
-                    if (!currentSettings.saveFormDataEnabled || !isInternalBridgeAllowedOrigin(origin)) return
-                    val claimed = PasswordCrypto.extractOrigin(origin)
-                    if (claimed != pageOrigin) return
-                    webView.post {
-                        callbacks.onPasswordFieldDetected(
-                            tabId = tab.id,
-                            origin = claimed,
-                            hasPasswordField = hasPasswordField
-                        )
-                    }
-                }
-            },
-            PASSWORD_BRIDGE_NAME
-        )
+    if (tab.isIncognito) return
+    val bridge = passwordBridges[tab.id] ?: return
+    bridge.currentPageOrigin = if (isInternalBridgeAllowedOrigin(url)) {
+        PasswordCrypto.extractOrigin(url.orEmpty())
     } else {
-        webView.removeJavascriptInterface(PASSWORD_BRIDGE_NAME)
+        ""
     }
 }
+
+internal const val VIDEO_BRIDGE_NAME = "BansifyVideoBridge"
+
+internal class TabVideoBridge(
+    private val pool: WebViewPool,
+    private val webView: WebView,
+    private val tabId: String
+) {
+    @JavascriptInterface
+    fun onVideoSourceDetected(videoUrl: String, pageTitle: String) {
+        val cleanUrl = videoUrl.trim()
+        if (cleanUrl.isBlank()) return
+        webView.post {
+            pool.callbacks.onVideoDetected(
+                tabId = tabId,
+                videoUrl = cleanUrl,
+                videoTitle = pageTitle.trim()
+            )
+        }
+    }
+}
+
+@SuppressLint("JavascriptInterface")
+internal fun WebViewPool.attachVideoBridge(
+    webView: WebView,
+    tab: BrowserTab
+) {
+    val bridge = TabVideoBridge(
+        pool = this,
+        webView = webView,
+        tabId = tab.id
+    )
+    videoBridges[tab.id] = bridge
+    webView.addJavascriptInterface(bridge, VIDEO_BRIDGE_NAME)
+}
+
+internal val VIDEO_DETECTION_JS: String = """
+    (function() {
+        if (window.__bansifyVideoHooked) return;
+        window.__bansifyVideoHooked = true;
+        function resolveBestVideoUrl(v) {
+            if (!v) return '';
+            var src = v.currentSrc || v.src || '';
+            if (!src || src.indexOf('blob:') === 0) {
+                var sourceEl = v.querySelector('source[src]');
+                if (sourceEl && sourceEl.src && sourceEl.src.indexOf('blob:') !== 0) {
+                    src = sourceEl.src;
+                }
+            }
+            if (src && (src.indexOf('http://') === 0 || src.indexOf('https://') === 0)) {
+                return src;
+            }
+            return 'bansify://dom-video';
+        }
+        function notifyVideo(v) {
+            try {
+                if (!window.BansifyVideoBridge || !v) return;
+                var player = document.querySelector('.html5-video-player');
+                if (player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'))) {
+                    return;
+                }
+                var url = resolveBestVideoUrl(v);
+                if (url) {
+                    window.BansifyVideoBridge.onVideoSourceDetected(url, document.title || '');
+                }
+            } catch (_) {}
+        }
+        document.addEventListener('play', function(e) {
+            if (e && e.target && e.target.tagName === 'VIDEO') {
+                notifyVideo(e.target);
+            }
+        }, true);
+        document.addEventListener('loadedmetadata', function(e) {
+            if (e && e.target && e.target.tagName === 'VIDEO') {
+                notifyVideo(e.target);
+            }
+        }, true);
+        var existing = document.querySelector('video');
+        if (existing && (existing.currentSrc || existing.src || !existing.paused)) {
+            notifyVideo(existing);
+        }
+    })();
+""".trimIndent()
+
 
 
 

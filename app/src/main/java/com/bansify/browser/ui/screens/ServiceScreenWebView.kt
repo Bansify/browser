@@ -214,6 +214,7 @@ internal fun configureServiceWebView(
     ws.domStorageEnabled = true
     ws.databaseEnabled = true
     ws.loadsImagesAutomatically = settings.loadImagesEnabled
+    ws.blockNetworkImage = !settings.loadImagesEnabled
     ws.javaScriptCanOpenWindowsAutomatically = settings.popupsAllowed
     ws.mediaPlaybackRequiresUserGesture = !settings.mediaAutoplayEnabled
     ws.textZoom = settings.textZoomPercent.coerceIn(50, 200)
@@ -222,11 +223,11 @@ internal fun configureServiceWebView(
     ws.setSupportZoom(true)
     ws.allowFileAccess = false
     ws.allowContentAccess = true
-    ws.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+    ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
     ws.cacheMode = WebSettings.LOAD_DEFAULT
     ws.setSupportMultipleWindows(true)
-    ws.useWideViewPort = false
-    ws.loadWithOverviewMode = false
+    ws.useWideViewPort = true
+    ws.loadWithOverviewMode = true
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         ws.safeBrowsingEnabled = settings.safeBrowsingLevel != SafeBrowsingLevel.NONE
@@ -257,9 +258,13 @@ internal fun configureServiceWebView(
             view: WebView?,
             request: WebResourceRequest?
         ): WebResourceResponse? {
-            if (request == null || !settings.adBlockEnabled) return null
+            if (request == null) return null
             val url = request.url?.toString() ?: return null
-            val host = request.url?.host.orEmpty()
+            val host = request.url?.host.orEmpty().lowercase()
+            if (!request.isForMainFrame && (host == "localhost" || host == "127.0.0.1")) {
+                return serviceAdBlocker.emptyResponse()
+            }
+            if (!settings.adBlockEnabled) return null
             if (host.isNotBlank() && isBansifyServiceHost(host)) return null
             return if (serviceAdBlocker.shouldBlock(url, request.isForMainFrame)) {
                 serviceAdBlocker.emptyResponse()

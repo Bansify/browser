@@ -335,6 +335,22 @@ internal fun BrowserAppMainScaffold(
                     )
                 }
 
+                if (!activeTab.isNewTab) {
+                    val detectedVideo by viewModel.activeTabDetectedVideo.collectAsState()
+                    val activeNativeVideo by viewModel.activeNativeVideoPlayer.collectAsState()
+                    val video = detectedVideo
+                    if (video != null && activeNativeVideo == null && pageError == null) {
+                        com.bansify.browser.ui.components.FloatingNativeVideoPill(
+                            video = video,
+                            onOpenNativePlayer = { viewModel.openNativeVideoPlayer(video) },
+                            onDismiss = { viewModel.dismissDetectedVideoForTab(activeTab.id) },
+                            modifier = Modifier
+                                .align(androidx.compose.ui.Alignment.BottomEnd)
+                                .padding(end = 16.dp, bottom = 16.dp)
+                        )
+                    }
+                }
+
                 if (pageError != null && pageError.tabId == activeTab.id) {
                     PageErrorOverlay(
                         error = pageError,

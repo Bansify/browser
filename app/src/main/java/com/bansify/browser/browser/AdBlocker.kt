@@ -114,6 +114,138 @@ class AdBlocker(private val context: Context) {
                 candidate = candidate.substring(dot + 1)
             }
         }
+
+        private val YOUTUBE_AD_PATH_MARKERS = listOf(
+            "/api/stats/ads",
+            "/pagead/",
+            "/ptracking",
+            "/get_midroll_info",
+            "/ad_data_204",
+            "/youtubei/v1/player/ad_break",
+            "&adformat=",
+            "?adformat=",
+            "&ad_type=",
+            "?ad_type=",
+            "/pcs/activeview",
+            "/gampad/ads"
+        )
+
+        /**
+         * Returns true when a subresource URL is a YouTube / Google Video ad beacon, VAST payload,
+         * or midroll metadata endpoint. Main video streams (`googlevideo.com/videoplayback` without
+         * ad markers) and main-frame navigations are never matched.
+         */
+        fun isYouTubeOrVideoAdSubresource(url: String, host: String, isForMainFrame: Boolean): Boolean {
+            if (isForMainFrame) return false
+            val lowerHost = host.lowercase(Locale.US)
+            val lowerUrl = url.lowercase(Locale.US)
+            if (lowerHost == "imasdk.googleapis.com" ||
+                lowerHost.endsWith(".doubleclick.net") ||
+                lowerHost == "googleads.g.doubleclick.net" ||
+                lowerHost == "pagead2.googlesyndication.com" ||
+                lowerHost == "adservice.google.com" ||
+                lowerHost == "s0.2mdn.net" ||
+                lowerHost == "static.doubleclick.net"
+            ) {
+                return true
+            }
+            val isYouTubeFamily = lowerHost == "youtube.com" ||
+                lowerHost.endsWith(".youtube.com") ||
+                lowerHost.endsWith(".googlevideo.com") ||
+                lowerHost.endsWith(".ytimg.com")
+            if (!isYouTubeFamily) return false
+            // Never block non-ad googlevideo.com/videoplayback media chunks
+            if (lowerHost.endsWith(".googlevideo.com") &&
+                lowerUrl.contains("/videoplayback") &&
+                !lowerUrl.contains("ctier=l") &&
+                !lowerUrl.contains("&oad=") &&
+                !lowerUrl.contains("&adformat=")
+            ) {
+                return false
+            }
+            return YOUTUBE_AD_PATH_MARKERS.any { marker -> lowerUrl.contains(marker) }
+        }
+
+        /**
+         * Cosmetic CSS + YouTube DOM Ad-Skipper script injected into pages when AdBlocker is active.
+         * - Hides YouTube mobile (`m.youtube.com`) and desktop (`www.youtube.com`) ad slots,
+         *   companion banners, masthead ads, and promoted feed cards.
+         * - Automatically clicks "Skip Ad" buttons and fast-forwards unskippable video ad breaks
+         *   while preserving the user's normal video mute/playback state.
+         */
+        val YOUTUBE_AND_COSMETIC_ADBLOCK_JS: String = """
+            (function() {
+                if (window.__bansifyAdShieldActive) return;
+                window.__bansifyAdShieldActive = true;
+                try {
+                    var styleId = '__bansify_adblock_css__';
+                    if (!document.getElementById(styleId)) {
+                        var style = document.createElement('style');
+                        style.id = styleId;
+                        style.textContent = [
+                            'ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-banner-promo-renderer,',
+                            'ytd-promoted-sparkles-web-renderer, ytd-promoted-video-renderer, ytd-compact-promoted-video-renderer,',
+                            'ytd-display-ad-renderer, ytd-statement-banner-renderer, ytd-masthead-ad-v3-renderer,',
+                            'ytm-promoted-sparkles-web-renderer, ytm-companion-ad-renderer, ytm-promoted-video-renderer,',
+                            'ytm-in-feed-ad-layout-renderer, ytm-ad-slot-renderer, .ytp-ad-overlay-container,',
+                            '.ytp-ad-message-container, .ytp-ad-image-overlay, .ytp-ad-text-overlay,',
+                            '#masthead-ad, #player-ads, #panels > ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"],',
+                            'ins.adsbygoogle, [id^="google_ads_iframe_"], [data-ad-client], .ad-showing > .ytp-ad-module {',
+                            '  display: none !important; visibility: hidden !important; height: 0 !important; min-height: 0 !important; pointer-events: none !important;',
+                            '}'
+                        ].join('\n');
+                        (document.head || document.documentElement).appendChild(style);
+                    }
+                } catch (_) {}
+
+                var host = (location.hostname || '').toLowerCase();
+                if (host === 'youtube.com' || host.endsWith('.youtube.com')) {
+                    var wasMutedBeforeAd = null;
+                    var savedPlaybackRate = 1;
+                    function handleYouTubeAds() {
+                        try {
+                            var skipSelectors = [
+                                '.ytp-ad-skip-button',
+                                '.ytp-ad-skip-button-modern',
+                                '.ytp-skip-ad-button',
+                                '.ytp-ad-skip-button-slot button',
+                                'button.ytp-ad-overlay-close-button'
+                            ];
+                            for (var i = 0; i < skipSelectors.length; i++) {
+                                var btn = document.querySelector(skipSelectors[i]);
+                                if (btn && typeof btn.click === 'function') {
+                                    btn.click();
+                                }
+                            }
+                            var player = document.querySelector('.html5-video-player');
+                            var isAdShowing = player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'));
+                            var video = document.querySelector('video.html5-main-video') || document.querySelector('video');
+                            if (isAdShowing && video) {
+                                if (wasMutedBeforeAd === null) {
+                                    wasMutedBeforeAd = video.muted;
+                                    savedPlaybackRate = video.playbackRate || 1;
+                                }
+                                video.muted = true;
+                                if (isFinite(video.duration) && video.duration > 0.5 && video.currentTime < video.duration - 0.15) {
+                                    video.currentTime = video.duration;
+                                } else {
+                                    video.playbackRate = 16;
+                                }
+                            } else if (!isAdShowing && video && wasMutedBeforeAd !== null) {
+                                video.muted = wasMutedBeforeAd;
+                                video.playbackRate = savedPlaybackRate;
+                                wasMutedBeforeAd = null;
+                            }
+                        } catch (_) {}
+                    }
+                    setInterval(handleYouTubeAds, 300);
+                    try {
+                        var obs = new MutationObserver(handleYouTubeAds);
+                        obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+                    } catch (_) {}
+                }
+            })();
+        """.trimIndent()
     }
 
     private val loadLock = Any()
@@ -139,9 +271,10 @@ class AdBlocker(private val context: Context) {
     fun isBlockedHost(host: String?): Boolean = matchHost(host, ensureLoaded())
 
     fun shouldBlock(url: String, isForMainFrame: Boolean): Boolean {
+        // Rule 8: The ad blocker never blocks the main frame.
         if (isForMainFrame) return false
         val host = runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: return false
-        val blockedNow = isBlockedHost(host)
+        val blockedNow = isBlockedHost(host) || isYouTubeOrVideoAdSubresource(url, host, isForMainFrame)
         if (blockedNow) {
             val newCount = blocked.incrementAndGet()
             val addedBytes = estimateBlockedResourceBytes(url)

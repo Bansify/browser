@@ -218,14 +218,28 @@ fun BrowserViewModel.dismissPageError() {
 
 fun BrowserViewModel.onRendererGone(tabId: String, didCrash: Boolean) {
     if (_pageError.value?.tabId == tabId) _pageError.value = null
-    closeTab(tabId, allowUndo = false)
-    showSnackbar(
-        message = if (didCrash) {
-            getString(R.string.snackbar_tab_crashed)
-        } else {
-            getString(R.string.snackbar_tab_out_of_memory)
-        }
-    )
+    val targetTab = _tabs.value.firstOrNull { it.id == tabId } ?: return
+    val isActive = _activeTabId.value == tabId
+    updateTab(tabId) {
+        it.copy(
+            isLoading = isActive && !it.isNewTab,
+            progress = if (isActive && !it.isNewTab) 15 else 0
+        )
+    }
+    if (isActive && !targetTab.isNewTab) {
+        _loadUrlCommands.tryEmit(targetTab.id to targetTab.url)
+    }
+    val now = System.currentTimeMillis()
+    if (isActive || now - lastOomSnackbarMs > 2_500L) {
+        lastOomSnackbarMs = now
+        showSnackbar(
+            message = if (didCrash) {
+                getString(R.string.snackbar_tab_crashed)
+            } else {
+                getString(R.string.snackbar_tab_out_of_memory)
+            }
+        )
+    }
 }
 
 fun BrowserViewModel.createNewTab(url: String = BrowserTab.NEW_TAB_URL, isIncognito: Boolean = false) {
@@ -323,6 +337,10 @@ fun BrowserViewModel.switchAdjacentTab(direction: Int) {
 internal fun BrowserViewModel.cleanupClosedTabState(tabId: String, isIncognito: Boolean) {
     clearTranslationState(tabId)
     _passwordFieldOrigins.update { it - tabId }
+    _detectedVideos.update { it - tabId }
+    if (_activeNativeVideoPlayer.value?.tabId == tabId) {
+        _activeNativeVideoPlayer.value = null
+    }
     if (_pageError.value?.tabId == tabId) {
         _pageError.value = null
     }
@@ -445,6 +463,7 @@ fun BrowserViewModel.toggleDesktopSiteForActiveTab(): Boolean {
 
 fun BrowserViewModel.onWebPageStarted(tabId: String, url: String) {
     clearTranslationState(tabId)
+    _detectedVideos.update { it - tabId }
     if (_pageError.value?.tabId == tabId) {
         _pageError.value = null
     }

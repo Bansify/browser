@@ -240,6 +240,42 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _readingModeContent = MutableStateFlow<ReadingModeContent?>(null)
     val readingModeContent: StateFlow<ReadingModeContent?> = _readingModeContent.asStateFlow()
 
+    internal val _detectedVideos = MutableStateFlow<Map<String, com.bansify.browser.ui.components.DetectedWebVideo>>(emptyMap())
+    val activeTabDetectedVideo: StateFlow<com.bansify.browser.ui.components.DetectedWebVideo?> = combine(
+        _detectedVideos,
+        _activeTabId
+    ) { map, tabId ->
+        map[tabId]
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = null
+    )
+
+    internal val _activeNativeVideoPlayer = MutableStateFlow<com.bansify.browser.ui.components.DetectedWebVideo?>(null)
+    val activeNativeVideoPlayer: StateFlow<com.bansify.browser.ui.components.DetectedWebVideo?> = _activeNativeVideoPlayer.asStateFlow()
+
+    fun onWebVideoDetected(tabId: String, videoUrl: String, title: String) {
+        val cleanUrl = videoUrl.trim()
+        if (cleanUrl.isBlank()) return
+        val tabTitle = title.ifBlank { _tabs.value.firstOrNull { it.id == tabId }?.title.orEmpty() }
+        _detectedVideos.update { current ->
+            current + (tabId to com.bansify.browser.ui.components.DetectedWebVideo(tabId, cleanUrl, tabTitle))
+        }
+    }
+
+    fun dismissDetectedVideoForTab(tabId: String) {
+        _detectedVideos.update { it - tabId }
+    }
+
+    fun openNativeVideoPlayer(video: com.bansify.browser.ui.components.DetectedWebVideo) {
+        _activeNativeVideoPlayer.value = video
+    }
+
+    fun closeNativeVideoPlayer() {
+        _activeNativeVideoPlayer.value = null
+    }
+
     internal val _editingBookmark = MutableStateFlow<BookmarkEntity?>(null)
     val editingBookmark: StateFlow<BookmarkEntity?> = _editingBookmark.asStateFlow()
 
@@ -338,6 +374,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val downloadChipSavedVisible: StateFlow<Boolean> = _downloadChipSavedVisible.asStateFlow()
     internal var savedChipDismissJob: Job? = null
 
+    @Volatile
+    internal var isInitialTabsRestored: Boolean = false
+
+    @Volatile
+    internal var lastOomSnackbarMs: Long = 0L
+
     init {
         runCatching { com.bansify.browser.browser.BansifyCrashGuardian.install(application) }
         runCatching { BansifyFeedback.init(application) }
@@ -348,6 +390,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
             val safeBootActive = com.bansify.browser.browser.BansifyCrashGuardian.consumeSafeRecoveryBootFlag()
             if (safeBootActive) {
+                isInitialTabsRestored = true
                 showSnackbar("Safe Recovery Mode: started with a clean tab after previous crash")
                 return@launch
             }
@@ -355,25 +398,44 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val saved = runCatching { repository.loadSavedTabs() }
                 .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("LOAD_SAVED_TABS", it, application) }
                 .getOrDefault(emptyList())
-            if (saved.isNotEmpty()) {
-                val restored = saved.map {
-                    BrowserTab(
-                        id = it.tabId,
-                        url = it.url,
-                        title = it.title,
-                        isIncognito = false,
-                        isDesktopSite = it.isDesktopSite,
-                        groupName = it.groupName,
-                        groupColor = it.groupColor,
-                        isSecure = it.url.startsWith("https://", ignoreCase = true),
-                        lastAccessedAt = it.lastAccessedAt
-                    )
+
+            val restoredFromRoom = saved.map {
+                BrowserTab(
+                    id = it.tabId,
+                    url = it.url,
+                    title = it.title,
+                    isIncognito = false,
+                    isDesktopSite = it.isDesktopSite,
+                    groupName = it.groupName,
+                    groupColor = it.groupColor,
+                    isSecure = it.url.startsWith("https://", ignoreCase = true),
+                    lastAccessedAt = it.lastAccessedAt
+                )
+            }
+
+            val restored = if (restoredFromRoom.isNotEmpty()) {
+                restoredFromRoom
+            } else {
+                runCatching {
+                    profileStore.loadTabsForProfile(activeProfile.value.id)
+                        .filter { !it.isIncognito }
+                }.getOrDefault(emptyList())
+            }
+
+            if (restored.isNotEmpty()) {
+                val restoredIds = restored.map { it.id }.toSet()
+                val startupExtraTabs = _tabs.value.filter { tab ->
+                    tab.id !in restoredIds && (!tab.isNewTab || tab.isIncognito)
                 }
-                _tabs.value = restored
-                _activeTabId.value = restored.maxByOrNull { it.lastAccessedAt }?.id
+                val merged = restored + startupExtraTabs
+                _tabs.value = merged
+                _activeTabId.value = startupExtraTabs.lastOrNull()?.id
+                    ?: restored.maxByOrNull { it.lastAccessedAt }?.id
                     ?: restored.last().id
+                isInitialTabsRestored = true
+                persistNormalTabs()
                 launch(Dispatchers.IO) {
-                    val thumbMap = restored.associate { tab ->
+                    val thumbMap = merged.associate { tab ->
                         tab.id to runCatching { thumbnails.load(tab.id) }.getOrNull()
                     }
                     _tabs.update { current ->
@@ -382,8 +444,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                             if (bmp != null && tab.thumbnail == null) tab.copy(thumbnail = bmp) else tab
                         }
                     }
-                    runCatching { thumbnails.prune(restored.map { it.id }.toSet()) }
+                    runCatching { thumbnails.prune(merged.map { it.id }.toSet()) }
                 }
+            } else {
+                isInitialTabsRestored = true
             }
         }
     }
@@ -400,6 +464,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     internal fun persistNormalTabs() {
+        if (!isInitialTabsRestored) return
         val current = _tabs.value
         runCatching { profileStore.saveTabsForProfile(activeProfile.value.id, current) }
         viewModelScope.launch {

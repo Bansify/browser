@@ -78,7 +78,8 @@ internal fun WebViewPool.createWebView(tab: BrowserTab, settings: BrowserSetting
     applySettingsToWebView(webView, tab, settings)
     webView.attachWebViewStepScrollSound()
 
-    syncPasswordBridgeForOrigin(webView, tab, tab.url)
+    attachPasswordBridge(webView, tab)
+    attachVideoBridge(webView, tab)
 
     webView.setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
         callbacks.onFindResults(
@@ -150,14 +151,25 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             if (request == null) return null
             val url = request.url?.toString() ?: return null
             val host = request.url?.host.orEmpty()
+            val lowerHost = host.lowercase()
             val isMain = request.isForMainFrame
-            if (isMain && host.isNotBlank()) {
-                activePageHosts[tab.id] = host.lowercase()
+            if (isMain && lowerHost.isNotBlank()) {
+                activePageHosts[tab.id] = lowerHost
             }
             val pageHost = activePageHosts[tab.id].orEmpty().ifBlank {
                 runCatching { Uri.parse(tab.url).host?.lowercase() }.getOrNull().orEmpty()
             }
-            if ((host.isNotBlank() && adsAllowedFor(host)) ||
+            // Prevent stray localhost widget scripts embedded on remote pages (e.g. localhost:3000/widget/account-menu.js)
+            // from triggering net::ERR_CONNECTION_REFUSED in WebView.
+            if (!isMain &&
+                (lowerHost == "localhost" || lowerHost == "127.0.0.1") &&
+                pageHost.isNotBlank() &&
+                pageHost != "localhost" &&
+                pageHost != "127.0.0.1"
+            ) {
+                return adBlocker.emptyResponse()
+            }
+            if ((lowerHost.isNotBlank() && adsAllowedFor(lowerHost)) ||
                 (pageHost.isNotBlank() && adsAllowedFor(pageHost))
             ) {
                 return null
@@ -254,6 +266,13 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                     null
                 )
             }
+            val pageHost = activePageHosts[tab.id].orEmpty()
+            if (currentSettings.adBlockEnabled &&
+                currentSettings.javascriptEnabled &&
+                (pageHost.isBlank() || !adsAllowedFor(pageHost))
+            ) {
+                wv.evaluateJavascript(AdBlocker.YOUTUBE_AND_COSMETIC_ADBLOCK_JS, null)
+            }
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
@@ -271,6 +290,21 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                         resistFingerprinting = currentSettings.geckoResistFingerprinting
                     ),
                     null
+                )
+                val pageHost = activePageHosts[tab.id].orEmpty()
+                if (currentSettings.adBlockEnabled && (pageHost.isBlank() || !adsAllowedFor(pageHost))) {
+                    wv.evaluateJavascript(AdBlocker.YOUTUBE_AND_COSMETIC_ADBLOCK_JS, null)
+                }
+                wv.evaluateJavascript(VIDEO_DETECTION_JS, null)
+            }
+            val lowerActual = actualUrl.lowercase()
+            if (lowerActual.endsWith(".mp4") || lowerActual.endsWith(".webm") || lowerActual.endsWith(".m3u8") ||
+                lowerActual.contains(".mp4?") || lowerActual.contains(".m3u8?")
+            ) {
+                callbacks.onVideoDetected(
+                    tabId = tab.id,
+                    videoUrl = actualUrl,
+                    videoTitle = wv.title?.takeIf { it.isNotBlank() } ?: UrlUtils.extractDisplayHost(actualUrl)
                 )
             }
             if (!tab.isIncognito && currentSettings.saveFormDataEnabled && currentSettings.javascriptEnabled) {
@@ -303,7 +337,13 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             val description = error?.description?.toString().orEmpty()
                 .ifBlank { "The page could not be loaded" }
             val isMainFrame = request?.isForMainFrame == true
-            if (reqUrl.isNotBlank() && reqUrl != "about:blank") {
+            val reqHost = request?.url?.host.orEmpty().lowercase()
+            val isBenignSubresourceNoise = !isMainFrame && (
+                description.contains("ERR_BLOCKED_BY_ORB", ignoreCase = true) ||
+                    reqHost == "localhost" ||
+                    reqHost == "127.0.0.1"
+                )
+            if (reqUrl.isNotBlank() && reqUrl != "about:blank" && !isBenignSubresourceNoise) {
                 callbacks.onDevErrorLogged(
                     tabId = tab.id,
                     type = DeveloperModeTools.DevErrorType.NETWORK,
@@ -376,6 +416,9 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             desktopModeTabs.remove(tab.id)
             tabEngineOverrides.remove(tab.id)
             activePageHosts.remove(tab.id)
+            passwordBridges.remove(tab.id)
+            videoBridges.remove(tab.id)
+            webViewLastUsedMs.remove(tab.id)
             runCatching {
                 (view?.parent as? ViewGroup)?.removeView(view)
                 view?.stopLoading()

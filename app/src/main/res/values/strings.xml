@@ -852,6 +852,12 @@
     <!-- Bansify Services Hub -->
     <string name="service_mail">Mail</string>
     <string name="service_mail_subtitle">Open your Bansify inbox inside the browser</string>
+    <string name="service_accounts">Accounts</string>
+    <string name="service_accounts_subtitle">Manage your Bansify account, security, and identity</string>
+    <string name="service_drive">Drive</string>
+    <string name="service_drive_subtitle">Access your Bansify cloud files and folders</string>
+    <string name="service_notes">Notes</string>
+    <string name="service_notes_subtitle">Capture and sync quick notes across your devices</string>
     <string name="service_apps_section">Bansify apps</string>
     <string name="service_open_action">Open</string>
     <string name="service_open_in_tab">Open in tab</string>
@@ -860,5 +866,15 @@
     <string name="service_error_body">Check your internet connection and try again.</string>
     <string name="service_retry">Retry</string>
     <string name="cd_service_refresh">Refresh</string>
+
+    <!-- Native Video Player -->
+    <string name="native_video_play_pill">Native Player</string>
+    <string name="native_video_player_title">Bansify Native Player</string>
+    <string name="cd_native_video_close">Close native video player</string>
+    <string name="cd_native_video_play_pause">Play or pause video</string>
+    <string name="cd_native_video_rewind">Rewind 10 seconds</string>
+    <string name="cd_native_video_forward">Forward 10 seconds</string>
+    <string name="cd_native_video_mute">Mute or unmute audio</string>
+    <string name="cd_native_video_rotate">Toggle screen orientation</string>
 </resources>
 

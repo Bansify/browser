@@ -23,22 +23,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.MailOutline
-import androidx.compose.material.icons.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,37 +60,53 @@ import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.BansifyPastelPalette
-import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.LocalExpressiveSurfacePastel
-import com.bansify.browser.ui.components.buildPolarFlowerPath
-import com.bansify.browser.ui.components.buildScallop12Path
-import com.bansify.browser.ui.components.buildWaveRibbonPath
-import com.bansify.browser.ui.components.companionPastelPair
-import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import kotlin.math.roundToInt
 
+/**
+ * Dispatches back/escape actions into the currently active [ServiceScreen] so hardware keyboard
+ * Escape, Android TV remote Back/B buttons, and system Back gestures navigate inside the service
+ * WebView history first and close the service container when at the root page.
+ */
+object ServiceBackDispatcher {
+    @Volatile
+    var activeBackHandler: (() -> Boolean)? = null
+}
+
 fun ServiceId.icon(): ImageVector = when (this) {
     ServiceId.MAIL -> Icons.Outlined.MailOutline
+    ServiceId.ACCOUNTS -> Icons.Outlined.AccountCircle
+    ServiceId.DRIVE -> Icons.Outlined.CloudQueue
+    ServiceId.NOTES -> Icons.Outlined.Description
 }
 
 fun ServiceId.pastel(): BansifyPastelPair = when (this) {
     ServiceId.MAIL -> BansifyPastelPalette.Cyan
+    ServiceId.ACCOUNTS -> BansifyPastelPalette.Purple
+    ServiceId.DRIVE -> BansifyPastelPalette.Mint
+    ServiceId.NOTES -> BansifyPastelPalette.Peach
 }
 
 fun ServiceId.labelRes(): Int = when (this) {
     ServiceId.MAIL -> R.string.service_mail
+    ServiceId.ACCOUNTS -> R.string.service_accounts
+    ServiceId.DRIVE -> R.string.service_drive
+    ServiceId.NOTES -> R.string.service_notes
 }
 
 fun ServiceId.subtitleRes(): Int = when (this) {
     ServiceId.MAIL -> R.string.service_mail_subtitle
+    ServiceId.ACCOUNTS -> R.string.service_accounts_subtitle
+    ServiceId.DRIVE -> R.string.service_drive_subtitle
+    ServiceId.NOTES -> R.string.service_notes_subtitle
 }
 
 /**
- * Chrome-less container that hosts first-party Bansify web services (Mail first, structured for
- * Drive and Notes via [ServiceId]) with native top bar, pull-to-refresh, canvas skeleton loading,
- * native error card, and zero address bar or tab strip.
+ * Chrome-less container that hosts first-party Bansify web services (Mail, Accounts, Drive, Notes)
+ * with zero native top header bar, address bar, or tab strip. Navigation and exit are driven
+ * cleanly by Android system back, TV remote back, or keyboard Escape.
  */
 @Composable
 fun ServiceScreen(
@@ -106,7 +119,6 @@ fun ServiceScreen(
     val context = LocalContext.current
     val isDark = LocalIsDarkBrowserTheme.current
     val pastel = serviceId.pastel()
-    val companion = companionPastelPair(pastel)
     val canvasBg = if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
     val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
     val serviceTitle = stringResource(serviceId.labelRes())
@@ -117,7 +129,6 @@ fun ServiceScreen(
     var loadProgress by remember(serviceId) { mutableIntStateOf(0) }
     var hasError by remember(serviceId) { mutableStateOf(false) }
     var pullFraction by remember(serviceId) { mutableFloatStateOf(0f) }
-    var overflowExpanded by remember(serviceId) { mutableStateOf(false) }
 
     val webView = remember(serviceId) {
         ServicePullRefreshWebView(context).also { wv ->
@@ -167,23 +178,27 @@ fun ServiceScreen(
     webView.onPullFractionChange = { pullFraction = it }
     webView.onPullRefreshTriggered = { triggerReload() }
 
-    DisposableEffect(webView) {
-        onDispose { destroyServiceWebView(webView) }
-    }
-
-    fun handleBack() {
+    fun handleBack(): Boolean {
         if (!hasError && webView.canGoBack()) {
             webView.goBack()
         } else {
             onClose()
         }
+        return true
+    }
+
+    SideEffect {
+        ServiceBackDispatcher.activeBackHandler = { handleBack() }
+    }
+
+    DisposableEffect(webView) {
+        onDispose {
+            ServiceBackDispatcher.activeBackHandler = null
+            destroyServiceWebView(webView)
+        }
     }
 
     BackHandler { handleBack() }
-
-    val actionFill = if (isDark) BansifyTokens.DarkContainerHighest else companion.container.copy(alpha = 0.78f)
-    val actionStroke = if (isDark) companion.container.copy(alpha = 0.28f) else companion.onContainer.copy(alpha = 0.14f)
-    val actionTint = if (isDark) companion.container else companion.onContainer
 
     CompositionLocalProvider(LocalExpressiveSurfacePastel provides pastel) {
         Scaffold(
@@ -191,86 +206,14 @@ fun ServiceScreen(
             containerColor = canvasBg,
             modifier = Modifier
                 .fillMaxSize()
-                .testTag("service_screen_${serviceId.name.lowercase()}"),
-            topBar = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(canvasBg)
-                ) {
-                    ExpressiveTopHeader(
-                        title = serviceTitle,
-                        onBack = { handleBack() },
-                        backTestTag = "service_back_button",
-                        actions = {
-                            ServiceScallopActionButton(
-                                icon = Icons.Outlined.Refresh,
-                                contentDescription = stringResource(R.string.cd_service_refresh),
-                                fill = actionFill,
-                                stroke = actionStroke,
-                                tint = actionTint,
-                                testTag = "service_refresh_button",
-                                onClick = { triggerReload() }
-                            )
-                            Box {
-                                ServiceScallopActionButton(
-                                    icon = Icons.Default.MoreVert,
-                                    contentDescription = stringResource(R.string.cd_more_options),
-                                    fill = actionFill,
-                                    stroke = actionStroke,
-                                    tint = actionTint,
-                                    testTag = "service_overflow_button",
-                                    onClick = { overflowExpanded = true }
-                                )
-                                DropdownMenu(
-                                    expanded = overflowExpanded,
-                                    onDismissRequest = { overflowExpanded = false },
-                                    shape = RoundedCornerShape(18.dp),
-                                    containerColor = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.service_open_in_tab)) },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.OpenInNew,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(19.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            overflowExpanded = false
-                                            BansifyFeedback.click()
-                                            onOpenInRealTab(stripServiceEmbedParam(currentUrl.ifBlank { serviceId.url }))
-                                        },
-                                        modifier = Modifier.testTag("service_menu_open_in_tab")
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.service_reload)) },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Refresh,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(19.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            overflowExpanded = false
-                                            triggerReload()
-                                        },
-                                        modifier = Modifier.testTag("service_menu_reload")
-                                    )
-                                }
-                            }
-                        }
-                    )
-                }
-            }
+                .testTag("service_screen_${serviceId.name.lowercase()}")
         ) { innerPadding ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(canvasBg)
                     .padding(innerPadding)
+                    .statusBarsPadding()
                     .navigationBarsPadding()
                     .imePadding()
             ) {
