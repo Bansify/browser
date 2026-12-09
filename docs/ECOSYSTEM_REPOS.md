@@ -218,33 +218,27 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
   host-list ad blocker, reading mode, bookmarks/history/downloads (Room),
   password vault (Keystore AES-GCM), reading list, ML Kit QR + on-device translation,
   OAuth sign-in + sync of bookmarks/tabs/credentials (**never history**).
-- **Backend:** Worker `browser` → `https://api.browser.bansify.com` (source lives in
-  **`Bansify/browserweb` → `worker/`**, NOT this repo). D1 `browser`
-  `9fdaa39c-e02b-4987-95b8-4be8d68b2e32`.
+- **Backend:** Worker `browser` → `https://api.browser.bansify.com` (source lives in this
+  repo, **`web/worker/`**). D1 `browser` `9fdaa39c-e02b-4987-95b8-4be8d68b2e32`.
+- **Site:** `web/` — React + Vite marketing/download site for `browser.bansify.com`
+  (Pages project `browserweb`).
 - **Remember:**
   - AGENTS.md is binding: identity fixed, no workflow edits without permission,
     real Room migrations, secrets never committed, UA/cookie/viewport bot-verification
     rules, ad blocker never blocks main frame, **history never synced**.
   - OAuth client_id `browser`; redirect `com.bansify.browser:/oauth/callback`
     (**single slash, no authority** — intent filter must use `scheme` + `pathPrefix`).
-  - Deploy workers only through GitHub (Workers Builds on `browserweb`), never API/
+  - Deploy workers only through GitHub (Workers Builds on `web/worker/`), never API/
     dashboard (AGENTS.md rule 1).
   - Full local docs: [ARCHITECTURE.md](ARCHITECTURE.md), [BUILD.md](BUILD.md),
     [INFRASTRUCTURE.md](INFRASTRUCTURE.md), [TESTING.md](TESTING.md).
 
-### `browserweb` — Browser site + sync worker source
+### `browserweb` — retired
 
-- **Stack:** React + Vite SPA; `worker/` = sync API source for Cloudflare Workers Builds.
-- **Live:** `browser.bansify.com` (Pages project `browserweb`).
-- **What:** Marketing/download site that reads the **latest GitHub release** of
-  `Bansify/browser` at load time (APK, .deb, .tar.gz, Windows/macOS zips) — never stale.
-  FAQPage JSON-LD, sitemap, PWA manifest.
-- **Remember:**
-  - **This repo holds the `browser` worker source** (`worker/`) — the sync API.
-  - Never create a second worker named `browserweb` (it once overwrote the sync API).
-  - Deploy: `npm run build && npx wrangler pages deploy dist --project-name=browserweb`;
-    worker deploys via Workers Builds on push to this repo.
-  - Verify sync: `curl https://api.browser.bansify.com/health`.
+- **Retired.** The site and the sync worker now live in `Bansify/browser` under `web/`
+  (site at `web/`, worker at `web/worker/`). Nothing deploys from this repository any more.
+- **Keep in mind:** never recreate a worker named `browserweb` — it once overwrote the
+  sync API, which is the worker named `browser`.
 
 ### `computer` — Bansify Computer
 

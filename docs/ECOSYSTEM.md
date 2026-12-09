@@ -20,7 +20,7 @@ file is the map.
 | Every repo in one line | [ECOSYSTEM_REPOS.md](ECOSYSTEM_REPOS.md) |
 | Browser app source (this repo) | repository root, [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Browser sync API + D1 schema | [INFRASTRUCTURE.md](INFRASTRUCTURE.md) |
-| Browser marketing site | `Bansify/browserweb` → `browser.bansify.com` |
+| Browser marketing site + sync worker | `Bansify/browser` → `web/` → `browser.bansify.com` |
 | Webmail + Mail worker | `Bansify/mail` → `mail.bansify.com` |
 | Android mail client | `Bansify/mailapp` |
 | Cloud storage on Telegram MTProto | `Bansify/drive` → `drive.bansify.com` |
@@ -68,7 +68,7 @@ file is the map.
 
 | Product | Repo(s) | Surface | Notes |
 |---|---|---|---|
-| **Bansify Browser** | `browser` (**this repo**), `browserweb` (site) | `browser.bansify.com` | Privacy-first Android browser. Sync worker: `api.browser.bansify.com`. |
+| **Bansify Browser** | `browser` (**this repo**: app, plus `web/` site and sync worker) | `browser.bansify.com` | Privacy-first Android browser. Sync worker: `api.browser.bansify.com`. |
 | **Bansify Computer** | `computer` | Android TV launcher | Windows 11-style desktop for TVs/set-top boxes. Keyboard + mouse required. |
 | **Bansify Launcher** | `launcher` | Android TV launcher | Lightweight Compose TV launcher, minSdk 21. |
 | **Gothwad Remote Desktop** | `remotedesk` | `remotedesktop.gothwadtech.com` | WebRTC P2P remote desktop to Windows 11, Chrome Remote Desktop style. |
@@ -104,8 +104,8 @@ file is the map.
 | `bansify.com` | Official website | `Bansify/bansify` (Pages) |
 | `accounts.bansify.com` | Sign-in, OAuth, account menu widget | `Bansify/accounts` |
 | `api.bansify.com` | Accounts API host used by some workers (`/api/auth/me`, `/oauth/userinfo`) | Accounts worker routes |
-| `browser.bansify.com` | Browser download site | `Bansify/browserweb` (Pages) |
-| `api.browser.bansify.com` | Browser sync API | Worker `browser` (source: `Bansify/browserweb` → `worker/`) |
+| `browser.bansify.com` | Browser download site | `Bansify/browser` → `web/` (Pages) |
+| `api.browser.bansify.com` | Browser sync API | Worker `browser` (source: `Bansify/browser` → `web/worker/`) |
 | `mail.bansify.com` | Webmail | `Bansify/mail` (Pages + Worker) |
 | `drive.bansify.com` | Drive SPA + `/api/*` | `Bansify/drive` (Pages + Worker `drive`) |
 | `notes.bansify.com` | Notes SPA | `Bansify/notes` (Pages `bansifynotes`) |
