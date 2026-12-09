@@ -244,7 +244,7 @@ internal fun BrowserAppMainScaffold(
                 }
                 if (!hideChromeForWebApp && !isBottomAddressBar && !activeTab.isNewTab) {
                     toolbarComposable(false)
-                } else if (!isTabletLayout && (isBottomAddressBar || hideChromeForWebApp)) {
+                } else if (!isTabletLayout && (isBottomAddressBar || hideChromeForWebApp || activeTab.isNewTab)) {
                     // Dedicated status-bar + display-cutout shield so webpages and Home never bleed into phone top header
                     Box(
                         modifier = Modifier
