@@ -82,22 +82,36 @@ jobs:
 
       - name: Prepare Keystore & Sign Release APK
         env:
-          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD }}
           V_NAME: ${{ steps.version.outputs.name }}
         run: |
           set -e
           mkdir -p output_apks
 
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KS_PASS" ]; then
             echo "Using repository release keystore from GitHub Secrets..."
-            echo "$KEYSTORE_BASE64" | base64 --decode > release.keystore
+            echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > release.keystore
           else
-            echo "::error::Release signing secrets (RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD) are missing."
-            exit 1
+            echo "::warning::No keystore secret (ANDROID_KEYSTORE_BASE64) found - generating a temporary keystore for this build. Add the signing secrets for a stable release signature."
+            KS_PASS="${KS_PASS:-bansify_temp_pass}"
+            KEY_PASS="${KEY_PASS:-$KS_PASS}"
+            keytool -genkeypair -v -keystore release.keystore -storetype PKCS12 \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -alias "${KEY_ALIAS:-bansify_key}" \
+              -dname "CN=Bansify Browser, O=Bansify, C=IN" \
+              -storepass "$KS_PASS" -keypass "$KEY_PASS"
           fi
+
+          KEY_PASS="${KEY_PASS:-$KS_PASS}"
+          if [ -z "$KEY_ALIAS" ]; then
+            KEY_ALIAS=$(keytool -list -keystore release.keystore -storepass "$KS_PASS" 2>/dev/null \
+              | grep -i "PrivateKeyEntry" | head -n 1 | sed 's/,.*//' | xargs)
+          fi
+          KEY_ALIAS="${KEY_ALIAS:-bansify_key}"
+          echo "Using keystore alias: $KEY_ALIAS"
 
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
           echo "Using Android build-tools: $BUILD_TOOLS_DIR"
