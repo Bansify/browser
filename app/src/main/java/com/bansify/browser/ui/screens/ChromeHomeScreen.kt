@@ -126,31 +126,24 @@ fun ChromeHomeScreen(
                 }
             }
 
-            item(key = "ntp_header", contentType = "header") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (topHeaderBar == null) {
-                                Modifier.padding(top = 8.dp)
-                            } else {
-                                Modifier
-                            }
+            if (!isBottomSearchBar) {
+                item(key = "ntp_header", contentType = "header") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (topHeaderBar == null) {
+                                    Modifier.padding(top = 8.dp)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    ) {
+                        Spacer(
+                            Modifier.height(
+                                if (topHeaderBar != null) 8.dp else 16.dp
+                            )
                         )
-                ) {
-                    Spacer(
-                        Modifier.height(
-                            if (topHeaderBar != null) 8.dp else 16.dp
-                        )
-                    )
-                    Wordmark(
-                        isIncognito = isIncognito,
-                        currentSearchEngine = settings.searchEngine,
-                        onSelectSearchEngine = onSelectSearchEngine,
-                        onVoiceSearchClick = onVoiceSearchClick
-                    )
-                    if (!isBottomSearchBar) {
-                        Spacer(Modifier.height(12.dp))
                         SearchPill(
                             isIncognito = isIncognito,
                             currentSearchEngine = settings.searchEngine,
@@ -206,6 +199,14 @@ fun ChromeHomeScreen(
                         onOpenService = onOpenService,
                         onAddClick = { showAddShortcutDialog = true },
                         onEditShortcut = { editingShortcut = it }
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    // 4. Chrome Discover / News-style Bansify Feature & Announcement Feed below shortcuts
+                    BansifyDiscoverFeedSection(
+                        onOpenUrl = onOpenUrl,
+                        onOpenService = onOpenService
                     )
                 }
             }
