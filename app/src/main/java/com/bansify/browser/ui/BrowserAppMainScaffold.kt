@@ -109,6 +109,9 @@ internal fun BrowserAppMainScaffold(
             onOmniboxClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },
             onVoiceSearchClick = onLaunchVoiceSearch,
             onQrScannerClick = { viewModel.setQrScannerVisible(true) },
+            onOpenMailClick = {
+                viewModel.openOverlay(BrowserOverlay.Service( com.bansify.browser.data.ServiceId.MAIL ))
+            },
             downloadChipState = downloadChipState,
             onDownloadChipClick = { viewModel.openOverlay(BrowserOverlay.Downloads) },
             onPageInfoClick = { viewModel.setPageInfoVisible(true) },

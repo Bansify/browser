@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,6 +54,7 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.ToolbarShortcut
+import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
@@ -83,6 +88,7 @@ fun ChromeToolbar(
     onOmniboxClick: () -> Unit,
     onVoiceSearchClick: () -> Unit = {},
     onQrScannerClick: () -> Unit = {},
+    onOpenMailClick: () -> Unit = {},
     downloadChipState: ToolbarDownloadChipState = ToolbarDownloadChipState.Hidden,
     onDownloadChipClick: () -> Unit = {},
     onPageInfoClick: () -> Unit,
@@ -192,27 +198,30 @@ fun ChromeToolbar(
                     onClose = onCloseFindInPage
                 )
             } else if (activeTab.isNewTab) {
-                // Home Screen Header Row with 12-petal scallop flower buttons matching Settings
+                // Home Screen Header Row:
+                // - All buttons share the exact 52.dp size of the Settings header back button (with 22.dp inner icon).
+                // - Home, Mail, QR Scanner, Tabs, and 3-dot use the 12-petal scallop flower background.
+                // - Profile uses a simple 52.dp CircleShape (not flower).
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(60.dp)
-                        .padding(horizontal = 14.dp),
+                        .height(68.dp)
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (settings.homepageEnabled) {
                         HomeFlowerToolbarButton(
                             pastel = BansifyPastelPalette.Purple,
                             onClick = onHomeClick,
                             testTag = "toolbar_home_button",
-                            size = 44.dp
+                            size = 52.dp
                         ) { tint ->
                             Icon(
                                 imageVector = Icons.Outlined.Home,
                                 contentDescription = stringResource(R.string.cd_home),
                                 tint = tint,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     } else if (activeTab.isIncognito) {
@@ -220,15 +229,15 @@ fun ChromeToolbar(
                             pastel = BansifyPastelPalette.Purple,
                             onClick = null,
                             testTag = "toolbar_incognito_badge",
-                            size = 44.dp
+                            size = 52.dp
                         ) { tint ->
-                            IncognitoIcon(size = 20.dp, tint = tint)
+                            IncognitoIcon(size = 22.dp, tint = tint)
                         }
                     }
 
                     if (activeTab.isIncognito && settings.homepageEnabled) {
                         IncognitoIcon(
-                            size = 20.dp,
+                            size = 22.dp,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -240,21 +249,80 @@ fun ChromeToolbar(
                     }
 
                     if (!activeTab.isIncognito) {
+                        // Mail icon in the top header (52.dp flower button, matching Settings back button)
                         HomeFlowerToolbarButton(
-                            pastel = BansifyPastelPalette.Blue,
-                            onClick = onAccountClick,
-                            onLongClick = onProfileLongClick,
-                            testTag = "ntp_account_avatar",
-                            size = 44.dp
+                            pastel = BansifyPastelPalette.Rose,
+                            onClick = onOpenMailClick,
+                            testTag = "toolbar_mail_button",
+                            size = 52.dp
                         ) { tint ->
+                            Icon(
+                                imageVector = Icons.Outlined.MailOutline,
+                                contentDescription = stringResource(R.string.service_mail),
+                                tint = tint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        // QR Scanner icon in the top header (52.dp flower button)
+                        HomeFlowerToolbarButton(
+                            pastel = BansifyPastelPalette.Mint,
+                            onClick = onQrScannerClick,
+                            testTag = "toolbar_qr_button",
+                            size = 52.dp
+                        ) { tint ->
+                            Icon(
+                                imageVector = Icons.Outlined.QrCodeScanner,
+                                contentDescription = stringResource(R.string.menu_scan_qr_code),
+                                tint = tint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        // Profile picture button: exact same 52.dp size, simple CircleShape (NOT flower)
+                        val profileCircleBg = if (isDark) {
+                            BansifyTokens.DarkContainerHighest
+                        } else {
+                            BansifyPastelPalette.Blue.container.copy(alpha = 0.86f)
+                        }
+                        val profileCircleBorder = if (isDark) {
+                            BansifyPastelPalette.Blue.container.copy(alpha = 0.30f)
+                        } else {
+                            BansifyPastelPalette.Blue.onContainer.copy(alpha = 0.16f)
+                        }
+                        val profileIconTint = if (isDark) {
+                            BansifyPastelPalette.Blue.container
+                        } else {
+                            BansifyPastelPalette.Blue.onContainer
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(profileCircleBg, CircleShape)
+                                .border(1.2.dp, profileCircleBorder, CircleShape)
+                                .combinedClickable(
+                                    onClick = {
+                                        BansifyFeedback.click()
+                                        onAccountClick()
+                                    },
+                                    onLongClick = {
+                                        BansifyFeedback.selection()
+                                        onProfileLongClick()
+                                    }
+                                )
+                                .testTag("ntp_account_avatar"),
+                            contentAlignment = Alignment.Center
+                        ) {
                             if (accountState.isSignedIn) {
                                 BansifyAvatar(
                                     avatarUrl = accountState.avatarUrl,
                                     avatarUpdatedAt = accountState.avatarUpdatedAt,
                                     initial = accountState.initialLetter,
                                     background = Color(accountState.avatarColorHex),
-                                    size = 20.dp,
-                                    fontSize = 10.5.sp
+                                    size = 52.dp,
+                                    fontSize = 18.sp
                                 )
                             } else if (activeProfile != null && !activeProfile.isDefault) {
                                 BansifyAvatar(
@@ -262,15 +330,15 @@ fun ChromeToolbar(
                                     avatarUpdatedAt = "",
                                     initial = activeProfile.initial,
                                     background = Color(activeProfile.avatarColorHex),
-                                    size = 20.dp,
-                                    fontSize = 10.5.sp
+                                    size = 52.dp,
+                                    fontSize = 18.sp
                                 )
                             } else {
                                 Icon(
                                     imageVector = Icons.Outlined.AccountCircle,
                                     contentDescription = stringResource(R.string.cd_bansify_account),
-                                    tint = tint,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = profileIconTint,
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                         }
@@ -292,8 +360,8 @@ fun ChromeToolbar(
                                     onDragSelect = handleTabDragSelect
                                 ),
                                 testTag = "tab_switcher_button",
-                                size = 44.dp
-                            ) { tint -> ChromeTabCountBadge(count = tabCount, color = tint, size = 20.dp) }
+                                size = 52.dp
+                            ) { tint -> ChromeTabCountBadge(count = tabCount, color = tint, size = 22.dp) }
 
                             ChromeTabQuickMenuPopup(
                                 expanded = tabQuickMenuExpanded,
@@ -321,13 +389,13 @@ fun ChromeToolbar(
                                 onDragSelect = { idx -> OverflowMenuDragCoordinator.triggeredRowIndex = idx }
                             ),
                             testTag = "overflow_menu_button",
-                            size = 44.dp
+                            size = 52.dp
                         ) { tint ->
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
                                 contentDescription = stringResource(R.string.cd_more_options),
                                 tint = tint,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                         overflowMenuContent()
