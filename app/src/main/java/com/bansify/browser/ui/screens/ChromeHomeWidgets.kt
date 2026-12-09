@@ -1,5 +1,6 @@
 package com.bansify.browser.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -45,8 +46,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -64,15 +67,21 @@ import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.ui.components.BansifyPastelPair
+import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.IncognitoIcon
 import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.bansifyPastelPairForKey
+import com.bansify.browser.ui.components.buildPolarFlowerPath
+import com.bansify.browser.ui.components.buildScallop12Path
+import com.bansify.browser.ui.components.buildWaveRibbonPath
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
 internal data class QuickAction(
     val icon: ImageVector? = null,
     val isIncognitoIcon: Boolean = false,
+    val pastel: BansifyPastelPair,
     val contentDescription: String,
     val testTag: String,
     val onClick: () -> Unit
@@ -80,7 +89,29 @@ internal data class QuickAction(
 
 @Composable
 internal fun Wordmark(isIncognito: Boolean) {
-    val dark = LocalIsDarkBrowserTheme.current
+    val isDark = LocalIsDarkBrowserTheme.current
+    val container = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val bigPillBorder = if (isDark) {
+        BansifyTokens.CardPurple.copy(alpha = 0.22f)
+    } else {
+        BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
+    }
+    val subPillBg = if (isDark) {
+        BansifyTokens.DarkContainerHighest
+    } else {
+        BansifyPastelPalette.Peach.container.copy(alpha = 0.78f)
+    }
+    val subPillBorder = if (isDark) {
+        BansifyPastelPalette.Peach.container.copy(alpha = 0.28f)
+    } else {
+        BansifyPastelPalette.Peach.onContainer.copy(alpha = 0.16f)
+    }
+    val subPillText = if (isDark) {
+        BansifyPastelPalette.Peach.container
+    } else {
+        BansifyPastelPalette.Peach.onContainer
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -88,19 +119,29 @@ internal fun Wordmark(isIncognito: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (isIncognito) {
-            Text(
-                text = stringResource(R.string.incognito_label),
-                fontSize = 36.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = (-1.1).sp,
-                color = if (dark) Color(0xFFC2C0FF) else Color(0xFF4B46C8),
-                maxLines = 1
-            )
+            Box(
+                modifier = Modifier
+                    .height(52.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(container, BansifyTokens.FullShape)
+                    .border(1.dp, bigPillBorder, BansifyTokens.FullShape)
+                    .padding(horizontal = 28.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.incognito_label),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.6).sp,
+                    color = if (isDark) Color(0xFFC2C0FF) else Color(0xFF4B46C8),
+                    maxLines = 1
+                )
+            }
         } else {
             val brandTitle = buildAnnotatedString {
                 withStyle(
                     SpanStyle(
-                        color = MaterialTheme.colorScheme.onBackground,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.SemiBold
                     )
                 ) {
@@ -109,30 +150,97 @@ internal fun Wordmark(isIncognito: Boolean) {
                 withStyle(
                     SpanStyle(
                         color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.SemiBold
                     )
                 ) {
                     append("Browser")
                 }
             }
-            Text(
-                text = brandTitle,
-                fontSize = 32.sp,
-                letterSpacing = (-0.9).sp,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.home_tagline_india),
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+
+            // Big Pill: "Bansify Browser" with Settings-style wave ribbon & 12-petal flower artwork
+            Box(
+                modifier = Modifier
+                    .height(54.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(container, BansifyTokens.FullShape)
+                    .border(1.dp, bigPillBorder, BansifyTokens.FullShape)
+                    .drawBehind {
+                        val pillFlowerColor = if (isDark) {
+                            BansifyTokens.CardPurple.copy(alpha = 0.14f)
+                        } else {
+                            BansifyTokens.CardPurple.copy(alpha = 0.72f)
+                        }
+                        val pillWaveColor = if (isDark) {
+                            BansifyTokens.CardBlue.copy(alpha = 0.10f)
+                        } else {
+                            BansifyTokens.CardBlue.copy(alpha = 0.55f)
+                        }
+                        val pillOutlineColor = if (isDark) {
+                            BansifyTokens.CardPurple.copy(alpha = 0.22f)
+                        } else {
+                            BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
+                        }
+                        drawPath(
+                            path = buildWaveRibbonPath(
+                                width = size.width,
+                                height = size.height,
+                                startXRatio = 0.35f,
+                                crestRatio = 0.32f
+                            ),
+                            color = pillWaveColor
+                        )
+                        val rightFlower = buildPolarFlowerPath(
+                            cx = size.width - 22.dp.toPx(),
+                            cy = size.height * 0.5f,
+                            baseRadius = 14.dp.toPx(),
+                            amplitude = 2.5.dp.toPx(),
+                            petals = 12,
+                            phaseRad = 0.2f
+                        )
+                        drawPath(path = rightFlower, color = pillFlowerColor)
+                        drawPath(
+                            path = rightFlower,
+                            color = pillOutlineColor,
+                            style = Stroke(width = 1.dp.toPx())
+                        )
+                    }
+                    .padding(horizontal = 30.dp)
+                    .testTag("ntp_brand_big_pill"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = brandTitle,
+                    fontSize = 24.sp,
+                    letterSpacing = (-0.5).sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Smaller Pill right below the big pill: "Made in India"
+            Box(
+                modifier = Modifier
+                    .height(30.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(subPillBg, BansifyTokens.FullShape)
+                    .border(1.dp, subPillBorder, BansifyTokens.FullShape)
+                    .padding(horizontal = 16.dp)
+                    .testTag("ntp_made_in_india_pill"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.home_tagline_india),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = subPillText,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -212,7 +320,9 @@ internal fun SearchPill(
 }
 
 /**
- * Single horizontal row of 6 quick-action icons (no labels, no card background, no badge text):
+ * Single horizontal row of 6 quick-action icons below the search bar, styled with the exact
+ * same 12-petal scallop flower background ([buildScallop12Path]) and pastel colors as the top
+ * header flower buttons:
  * 1. Bookmarks, 2. Reading List, 3. History, 4. Downloads, 5. Safe Browsing, 6. Incognito.
  */
 @Composable
@@ -224,39 +334,46 @@ internal fun QuickActionIconRow(
     onOpenSafeBrowsing: () -> Unit,
     onNewIncognitoTabClick: () -> Unit
 ) {
+    val isDark = LocalIsDarkBrowserTheme.current
     val actions = listOf(
         QuickAction(
             icon = Icons.Filled.BookmarkBorder,
+            pastel = BansifyPastelPalette.Peach,
             contentDescription = stringResource(R.string.bookmarks),
             testTag = "ntp_bookmarks_tile",
             onClick = onOpenBookmarks
         ),
         QuickAction(
             icon = Icons.Outlined.MenuBook,
+            pastel = BansifyPastelPalette.Purple,
             contentDescription = stringResource(R.string.reading_list_title),
             testTag = "ntp_reading_list_tile",
             onClick = onOpenReadingList
         ),
         QuickAction(
             icon = Icons.Outlined.History,
+            pastel = BansifyPastelPalette.Mint,
             contentDescription = stringResource(R.string.history),
             testTag = "ntp_history_tile",
             onClick = onOpenHistory
         ),
         QuickAction(
             icon = Icons.Outlined.Download,
+            pastel = BansifyPastelPalette.Blue,
             contentDescription = stringResource(R.string.downloads),
             testTag = "ntp_downloads_tile",
             onClick = onOpenDownloads
         ),
         QuickAction(
             icon = Icons.Outlined.Shield,
+            pastel = BansifyPastelPalette.Cyan,
             contentDescription = stringResource(R.string.home_quick_action_safe_browsing),
             testTag = "ntp_safe_browsing_tile",
             onClick = onOpenSafeBrowsing
         ),
         QuickAction(
             isIncognitoIcon = true,
+            pastel = BansifyPastelPalette.Rose,
             contentDescription = stringResource(R.string.incognito_label),
             testTag = "ntp_incognito_tile",
             onClick = onNewIncognitoTabClick
@@ -266,15 +383,31 @@ internal fun QuickActionIconRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = 14.dp)
             .testTag("ntp_quick_action_icon_row"),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         actions.forEach { action ->
+            val fill = if (isDark) {
+                BansifyTokens.DarkContainerHighest
+            } else {
+                action.pastel.container.copy(alpha = 0.86f)
+            }
+            val stroke = if (isDark) {
+                action.pastel.container.copy(alpha = 0.28f)
+            } else {
+                action.pastel.onContainer.copy(alpha = 0.14f)
+            }
+            val iconTint = if (isDark) {
+                action.pastel.container
+            } else {
+                action.pastel.onContainer
+            }
+
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .clickable {
                         BansifyFeedback.click()
@@ -283,17 +416,26 @@ internal fun QuickActionIconRow(
                     .testTag(action.testTag),
                 contentAlignment = Alignment.Center
             ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val flowerPath = buildScallop12Path(this.size)
+                    drawPath(path = flowerPath, color = fill)
+                    drawPath(
+                        path = flowerPath,
+                        color = stroke,
+                        style = Stroke(width = 1.15.dp.toPx())
+                    )
+                }
                 if (action.isIncognitoIcon) {
                     IncognitoIcon(
-                        size = 24.dp,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        size = 21.dp,
+                        tint = iconTint
                     )
                 } else if (action.icon != null) {
                     Icon(
                         imageVector = action.icon,
                         contentDescription = action.contentDescription,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp)
+                        tint = iconTint,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
@@ -303,7 +445,8 @@ internal fun QuickActionIconRow(
 
 /**
  * Most visited sites rendered as a single horizontally scrollable row ([LazyRow]) —
- * never two rows or a wrapping grid.
+ * never two rows or a wrapping grid. Mail lives in the top header, so only non-Mail services
+ * and shortcuts appear here.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -315,7 +458,7 @@ internal fun MostVisitedSingleRow(
     onEditShortcut: (ShortcutEntity) -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val serviceEntries = ServiceId.entries
+    val serviceEntries = remember { ServiceId.entries.filter { it != ServiceId.MAIL } }
 
     Column(
         modifier = Modifier
