@@ -28,12 +28,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.HealthAndSafety
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -66,11 +68,16 @@ import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.BansifyPillSwitch
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
+import com.bansify.browser.ui.components.ExpressivePastelIconBadge
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
+/**
+ * Website Network, HTTP & SSL Error Log screen inside Website Developer Options.
+ * Strictly displays website loading errors (no app crash logs or crash recovery preview).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DevErrorLogScreen(
@@ -82,23 +89,17 @@ internal fun DevErrorLogScreen(
     val canvasBg = expressiveCanvasColor()
     val context = LocalContext.current
     val expandedIds = remember { mutableStateListOf<Long>() }
-    val expandedCrashIds = remember { mutableStateListOf<Long>() }
-    val crashReports by BansifyCrashGuardian.reportsFlow.collectAsState()
 
     val copiedAllMsg = stringResource(R.string.dev_error_log_copied_all)
     val clearedMsg = stringResource(R.string.dev_error_log_cleared)
-    val hasAnyLogs = entries.isNotEmpty() || crashReports.isNotEmpty()
+    val hasAnyLogs = entries.isNotEmpty()
 
     fun copyAll() {
         val webErrorsText = entries.joinToString("\n") { e ->
             val ts = DeveloperModeTools.formatTimestamp(e.timestampMs)
             "[$ts] [${e.type.badgeLabel}] ${e.code} (${e.description}) - ${e.url}"
         }
-        val crashText = crashReports.joinToString("\n\n") { it.formatFullReport() }
-        val combined = listOf(crashText, webErrorsText)
-            .filter { it.isNotBlank() }
-            .joinToString("\n\n")
-        copyTextToClipboard(context, "dev_error_log", combined)
+        copyTextToClipboard(context, "dev_error_log", webErrorsText)
         onShowSnackbar(copiedAllMsg)
     }
 
@@ -106,16 +107,9 @@ internal fun DevErrorLogScreen(
         containerColor = canvasBg,
         topBar = {
             ExpressiveTopHeader(
-                title = stringResource(R.string.dev_row_error_log_title),
+                title = "Website network & SSL log",
                 onBack = onBack,
                 actions = {
-                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.Visibility,
-                        contentDescription = "Preview Crash Recovery Screen",
-                        onClick = { BansifyCrashGuardian.launchPreviewCrashScreen(context) },
-                        enabled = true,
-                        modifier = Modifier.testTag("dev_error_log_preview_crash_screen")
-                    )
                     com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
                         icon = Icons.Outlined.ContentCopy,
                         contentDescription = stringResource(R.string.dev_action_copy_all),
@@ -128,7 +122,6 @@ internal fun DevErrorLogScreen(
                         contentDescription = stringResource(R.string.dev_action_clear),
                         onClick = {
                             onClearErrors()
-                            BansifyCrashGuardian.clearAllReports(context)
                             onShowSnackbar(clearedMsg)
                         },
                         enabled = hasAnyLogs,
@@ -148,22 +141,11 @@ internal fun DevErrorLogScreen(
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.dev_error_log_empty),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    CrashGuardianStatusCard(
-                        crashCount = 0,
-                        onPreviewCrashScreen = {
-                            BansifyCrashGuardian.launchPreviewCrashScreen(context)
-                        }
-                    )
-                }
+                Text(
+                    text = "No website network or SSL errors recorded",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         } else {
             LazyColumn(
@@ -174,73 +156,16 @@ internal fun DevErrorLogScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                item(key = "crash_guardian_status_card") {
-                    CrashGuardianStatusCard(
-                        crashCount = crashReports.size,
-                        onPreviewCrashScreen = {
-                            BansifyCrashGuardian.launchPreviewCrashScreen(context)
-                        }
+                item(key = "web_errors_section_title") {
+                    Text(
+                        text = "WEBSITE NETWORK / SSL / HTTP LOGS (${entries.size})",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
                     )
-                }
-
-                if (crashReports.isNotEmpty()) {
-                    item(key = "crash_reports_section_title") {
-                        Text(
-                            text = "APP CRASH & RUNTIME GUARDIAN REPORTS (${crashReports.size})",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                        )
-                    }
-                    items(crashReports, key = { "crash_${it.id}" }) { report ->
-                        val isExpanded = expandedCrashIds.contains(report.id)
-                        CrashReportItemCard(
-                            report = report,
-                            isExpanded = isExpanded,
-                            onToggleExpand = {
-                                if (isExpanded) {
-                                    expandedCrashIds.remove(report.id)
-                                } else {
-                                    expandedCrashIds.add(report.id)
-                                }
-                            },
-                            onCopyReport = {
-                                copyTextToClipboard(
-                                    context,
-                                    "bansify_crash_report",
-                                    report.formatFullReport()
-                                )
-                                onShowSnackbar("Crash report copied to clipboard")
-                            },
-                            onReportGitHub = {
-                                val url = BansifyCrashGuardian.buildGitHubIssueUrl(report)
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        }
-                                    )
-                                }
-                            }
-                        )
-                    }
-                }
-
-                if (entries.isNotEmpty()) {
-                    item(key = "web_errors_section_title") {
-                        Text(
-                            text = "WEBVIEW NETWORK / SSL / RENDERER LOGS (${entries.size})",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                        )
-                    }
                 }
 
                 items(entries, key = { it.id }) { entry ->
@@ -309,6 +234,190 @@ internal fun DevErrorLogScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Separated App Crash Logs & Runtime Diagnostics screen (completely independent from Website
+ * Developer Options). Displays Bansify Crash Guardian status, captured app crash stack traces,
+ * Crash Recovery Screen preview, and a link to Device & Engine runtime diagnostics.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AppCrashLogScreen(
+    onBack: () -> Unit,
+    onOpenDeviceInfo: () -> Unit,
+    onShowSnackbar: (String) -> Unit
+) {
+    val canvasBg = expressiveCanvasColor()
+    val context = LocalContext.current
+    val expandedCrashIds = remember { mutableStateListOf<Long>() }
+    val crashReports by BansifyCrashGuardian.reportsFlow.collectAsState()
+
+    val copiedAllMsg = stringResource(R.string.dev_error_log_copied_all)
+    val clearedMsg = stringResource(R.string.dev_error_log_cleared)
+    val hasAnyLogs = crashReports.isNotEmpty()
+
+    fun copyAll() {
+        val crashText = crashReports.joinToString("\n\n") { it.formatFullReport() }
+        copyTextToClipboard(context, "app_crash_log", crashText)
+        onShowSnackbar(copiedAllMsg)
+    }
+
+    Scaffold(
+        containerColor = canvasBg,
+        topBar = {
+            ExpressiveTopHeader(
+                title = "Crash logs & diagnostics",
+                onBack = onBack,
+                actions = {
+                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        icon = Icons.Outlined.Visibility,
+                        contentDescription = "Preview Crash Recovery Screen",
+                        onClick = { BansifyCrashGuardian.launchPreviewCrashScreen(context) },
+                        enabled = true,
+                        modifier = Modifier.testTag("dev_error_log_preview_crash_screen")
+                    )
+                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        icon = Icons.Outlined.ContentCopy,
+                        contentDescription = stringResource(R.string.dev_action_copy_all),
+                        onClick = { copyAll() },
+                        enabled = hasAnyLogs,
+                        modifier = Modifier.testTag("app_crash_log_copy_all")
+                    )
+                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        icon = Icons.Outlined.DeleteOutline,
+                        contentDescription = stringResource(R.string.dev_action_clear),
+                        onClick = {
+                            BansifyCrashGuardian.clearAllReports(context)
+                            onShowSnackbar(clearedMsg)
+                        },
+                        enabled = hasAnyLogs,
+                        modifier = Modifier.testTag("app_crash_log_clear"),
+                        pastel = BansifyPastelPalette.Rose
+                    )
+                }
+            )
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(canvasBg)
+                .padding(innerPadding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item(key = "crash_guardian_status_card") {
+                CrashGuardianStatusCard(
+                    crashCount = crashReports.size,
+                    onPreviewCrashScreen = {
+                        BansifyCrashGuardian.launchPreviewCrashScreen(context)
+                    }
+                )
+            }
+
+            item(key = "device_runtime_info_card") {
+                ExpressiveGroupedCard(index = 0, totalCount = 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenDeviceInfo() }
+                            .testTag("app_crash_open_device_info")
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressivePastelIconBadge(
+                            icon = Icons.Outlined.Devices,
+                            pastel = BansifyPastelPalette.Cyan
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.dev_row_device_info_title),
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.dev_row_device_info_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (crashReports.isEmpty()) {
+                item(key = "no_crashes_empty") {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "No uncaught app crashes recorded on this device.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(18.dp)
+                        )
+                    }
+                }
+            } else {
+                item(key = "crash_reports_section_title") {
+                    Text(
+                        text = "APP CRASH & RUNTIME GUARDIAN REPORTS (${crashReports.size})",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                    )
+                }
+                items(crashReports, key = { "crash_${it.id}" }) { report ->
+                    val isExpanded = expandedCrashIds.contains(report.id)
+                    CrashReportItemCard(
+                        report = report,
+                        isExpanded = isExpanded,
+                        onToggleExpand = {
+                            if (isExpanded) {
+                                expandedCrashIds.remove(report.id)
+                            } else {
+                                expandedCrashIds.add(report.id)
+                            }
+                        },
+                        onCopyReport = {
+                            copyTextToClipboard(
+                                context,
+                                "bansify_crash_report",
+                                report.formatFullReport()
+                            )
+                            onShowSnackbar("Crash report copied to clipboard")
+                        },
+                        onReportGitHub = {
+                            val url = BansifyCrashGuardian.buildGitHubIssueUrl(report)
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                )
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -490,7 +599,7 @@ private fun CrashReportItemCard(
                     }
                     TextButton(onClick = onReportGitHub) {
                         Icon(
-                            imageVector = Icons.Outlined.OpenInNew,
+                            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )

@@ -152,8 +152,8 @@ internal fun BrowserAppOverflowMenuHost(
         onSwitchProfile = {
             viewModel.setProfileSwitcherVisible(true)
         },
+        showDeveloperToolsInMenu = settings.developerOptionsEnabled && settings.showDeveloperToolsInMenu,
         onDeveloperTools = {
-            viewModel.setDeveloperOptionsMasterEnabled(true)
             viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.DEVELOPER_OPTIONS))
         },
         onSettings = {

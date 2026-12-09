@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
@@ -107,6 +108,7 @@ fun ChromeToolbar(
     onShieldClick: () -> Unit = {},
     inScrollableHome: Boolean = false,
     activeProfile: com.bansify.browser.data.BrowserProfile? = null,
+    onProfileSwitcherClick: () -> Unit = onAccountClick,
     onProfileLongClick: () -> Unit = {},
     onAddTabToNewGroupClick: () -> Unit = {},
     onSwipeSwitchTab: (direction: Int) -> Unit = {},
@@ -252,6 +254,23 @@ fun ChromeToolbar(
                             tint = tint,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+
+                    // Browser-level Profile Switcher (Personal, Work, etc.) flower button next to Ad-Blocker
+                    if (!activeTab.isIncognito) {
+                        HomeFlowerToolbarButton(
+                            pastel = BansifyPastelPalette.Peach,
+                            onClick = onProfileSwitcherClick,
+                            testTag = "toolbar_profile_switcher_button",
+                            size = 44.dp
+                        ) { tint ->
+                            Icon(
+                                imageVector = Icons.Outlined.ManageAccounts,
+                                contentDescription = activeProfile?.name ?: "Browser profile",
+                                tint = tint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.weight(1f))

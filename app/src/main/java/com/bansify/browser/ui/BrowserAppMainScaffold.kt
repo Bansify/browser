@@ -100,10 +100,13 @@ internal fun BrowserAppMainScaffold(
             onOverflowMenuChange = onOverflowMenuChange,
             onHomeClick = { viewModel.navigateHome() },
             onAccountClick = {
+                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BANSIFY_ACCOUNT))
+            },
+            onProfileSwitcherClick = {
                 viewModel.setProfileSwitcherVisible(true)
             },
             onProfileLongClick = {
-                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BANSIFY_ACCOUNT))
+                viewModel.setProfileSwitcherVisible(true)
             },
             activeProfile = activeProfile,
             onOmniboxClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },

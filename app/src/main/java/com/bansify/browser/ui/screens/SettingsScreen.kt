@@ -170,7 +170,8 @@ fun SettingsScreen(
         SettingsSubScreen.DEV_DEVICE_WEBVIEW_INFO,
         SettingsSubScreen.DEV_USER_AGENT,
         SettingsSubScreen.DEV_SITE_DATA,
-        SettingsSubScreen.DEV_ERROR_LOG -> {
+        SettingsSubScreen.DEV_ERROR_LOG,
+        SettingsSubScreen.APP_CRASH_LOGS -> {
             DeveloperOptionsScreenContent(
                 subScreen = subScreen,
                 settings = settings,
@@ -183,6 +184,9 @@ fun SettingsScreen(
                 onBack = onBack,
                 onNavigateSubScreen = onNavigateSubScreen,
                 onSetMasterEnabled = onSetDeveloperOptionsMasterEnabled,
+                onSetShowDevToolsInMenu = { enabled ->
+                    onUpdateSettings { it.copy(showDeveloperToolsInMenu = enabled) }
+                },
                 onSetRemoteDebuggingEnabled = onSetRemoteDebuggingEnabled,
                 onResetDeveloperSettings = onResetDeveloperSettings,
                 onEvaluateConsoleSnippet = onEvaluateConsoleSnippet,
