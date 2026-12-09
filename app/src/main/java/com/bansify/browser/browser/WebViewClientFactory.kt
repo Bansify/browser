@@ -30,6 +30,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.RequiresApi
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.JsDialogState
@@ -204,7 +205,7 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             threatType: Int,
             callback: SafeBrowsingResponse?
         ) {
-            if (callback == null) return
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || callback == null) return
             callbacks.onSafeBrowsingHit(tab.id, request?.url?.toString().orEmpty(), threatType, callback)
         }
 
@@ -410,11 +411,19 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             )
         }
 
+        @RequiresApi(Build.VERSION_CODES.O)
+        private fun didRendererCrashApi26(detail: RenderProcessGoneDetail?): Boolean =
+            detail?.didCrash() ?: true
+
         override fun onRenderProcessGone(
             view: WebView?,
             detail: RenderProcessGoneDetail?
         ): Boolean {
-            val didCrash = detail?.didCrash() ?: true
+            val didCrash = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                didRendererCrashApi26(detail)
+            } else {
+                true
+            }
             val lastUrl = runCatching { view?.url }.getOrNull().orEmpty().ifBlank { tab.url }
             val lastTitle = runCatching { view?.title }.getOrNull().orEmpty().ifBlank { tab.title }
             callbacks.onDevErrorLogged(

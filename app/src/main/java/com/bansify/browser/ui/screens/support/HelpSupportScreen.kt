@@ -4,7 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
-import android.webkit.WebView
+import com.bansify.browser.browser.DeveloperModeTools
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -111,11 +111,9 @@ fun HelpSupportScreen(
     var expandedFaqId by rememberSaveable { mutableStateOf<String?>("faq_adblock") }
 
     val webViewVersion = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WebView.getCurrentWebViewPackage()?.let { "${it.packageName} (${it.versionName})" } ?: "Android System WebView"
-        } else {
-            "Android System WebView"
-        }
+        DeveloperModeTools.getCurrentWebViewPackageCompat(context)
+            ?.let { "${it.packageName} (${it.versionName})" }
+            ?: "Android System WebView"
     }
 
     val faqs = remember {

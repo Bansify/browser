@@ -4,8 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
-import android.webkit.WebView
 import android.widget.Toast
+import com.bansify.browser.browser.DeveloperModeTools
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -124,11 +124,7 @@ fun SettingsSubScreenContent(
     )
 
     val webViewPkg = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WebView.getCurrentWebViewPackage()
-        } else {
-            null
-        }
+        DeveloperModeTools.getCurrentWebViewPackageCompat(context)
     }
     val defaultWebViewLabel = stringResource(R.string.about_default_webview)
     val webViewEngineDisplay = webViewPkg?.let { "${it.packageName} (${it.versionName})" } ?: defaultWebViewLabel

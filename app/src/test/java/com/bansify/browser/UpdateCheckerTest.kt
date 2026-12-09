@@ -66,7 +66,11 @@ class UpdateCheckerTest {
             }
         """.trimIndent()
 
-        val releaseVariant = UpdateChecker.parseLatestRelease(sampleJson, isDebugBuild = false)
+        val releaseVariant = UpdateChecker.parseLatestRelease(
+            rawJson = sampleJson,
+            currentVersion = "1.0.0",
+            isDebugBuild = false
+        )
         org.junit.Assert.assertNotNull(releaseVariant)
         assertEquals("1.0.221", releaseVariant!!.versionName)
         assertEquals(221, releaseVariant.versionCode)
@@ -74,7 +78,11 @@ class UpdateCheckerTest {
         assertEquals(false, releaseVariant.isDebugAsset)
         assertEquals(16500000L, releaseVariant.sizeBytes)
 
-        val debugVariant = UpdateChecker.parseLatestRelease(sampleJson, isDebugBuild = true)
+        val debugVariant = UpdateChecker.parseLatestRelease(
+            rawJson = sampleJson,
+            currentVersion = "1.0.0",
+            isDebugBuild = true
+        )
         org.junit.Assert.assertNotNull(debugVariant)
         assertEquals("1.0.221", debugVariant!!.versionName)
         assertEquals("BansifyBrowser-v1.0.221-Debug.apk", debugVariant.assetName)
