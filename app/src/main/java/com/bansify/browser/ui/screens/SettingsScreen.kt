@@ -102,11 +102,22 @@ fun SettingsScreen(
     onClearWebViewCache: () -> Unit = {},
     onShowSnackbar: (String) -> Unit = {},
     onOpenService: (ServiceId) -> Unit = {},
-    onOpenGeckoDiagnostics: () -> Unit = {}
+    onOpenGeckoDiagnostics: () -> Unit = {},
+    onBrowseAmoInGeckoTab: (String) -> Unit = {}
 ) {
     BackHandler { onBack() }
 
     when (subScreen) {
+        SettingsSubScreen.EXTENSIONS -> {
+            ExtensionsScreen(
+                settings = settings,
+                onBack = onBack,
+                onUpdateSettings = onUpdateSettings,
+                onBrowseAmoInGeckoTab = onBrowseAmoInGeckoTab,
+                onShowSnackbar = onShowSnackbar
+            )
+        }
+
         SettingsSubScreen.BANSIFY_ACCOUNT -> {
             BansifyAccountScreen(
                 accountState = accountState,

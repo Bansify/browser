@@ -334,6 +334,7 @@ enum class SettingsSubScreen(val title: String) {
     BANSIFY_ACCOUNT("Bansify Account & sync"),
     BANSIFY_SERVICES("Bansify services"),
     BROWSER_ENGINE("Browser engine"),
+    EXTENSIONS("Extensions"),
     DEVICE_DISPLAY("Device & display"),
     TV_SETTINGS("Android TV & remote"),
     SEARCH_ENGINE("Search engine"),

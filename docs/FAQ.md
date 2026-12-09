@@ -26,6 +26,13 @@ system picker does not offer it, the build is missing those filters — check
 The UI is built for touch and D-pad; a remote can drive the toolbar and page focus. TV polish
 is on the roadmap.
 
+**Does it support Firefox Extensions (Add-ons)?**
+Yes. Switch the browser engine to **GeckoView (Firefox Quantum)** in **Settings → Browser Engine**
+(or open **Overflow Menu → Extensions**). You can browse and install extensions directly from
+`addons.mozilla.org` (such as uBlock Origin, Dark Reader, and Privacy Badger) or import a local
+`.xpi` package from device storage. Extensions execute inside Mozilla GeckoView tabs; Android
+System WebView remains the default engine and does not run WebExtensions.
+
 ## Development
 
 **Which Gradle/JDK do I need?**

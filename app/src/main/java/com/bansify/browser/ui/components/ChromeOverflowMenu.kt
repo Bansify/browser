@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Memory
@@ -125,6 +126,7 @@ fun ChromeOverflowMenu(
     activeEngine: BrowserEngine = BrowserEngine.WEBVIEW,
     onSelectEngine: (BrowserEngine) -> Unit = {},
     onOpenEngineSettings: () -> Unit = {},
+    onExtensions: () -> Unit = {},
     activeProfileName: String = "Personal",
     onSwitchProfile: () -> Unit = {},
     onDeveloperTools: () -> Unit = {},
@@ -557,8 +559,8 @@ fun ChromeOverflowMenu(
                         }
                     }
 
-                    // Group 4: Engine, Privacy, optional Website Developer Tools & Settings
-                    val systemTotal = 4 + (if (showDeveloperToolsInMenu) 1 else 0)
+                    // Group 4: Engine, Extensions, Privacy, optional Website Developer Tools & Settings
+                    val systemTotal = 5 + (if (showDeveloperToolsInMenu) 1 else 0)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         var sysIdx = 0
                         MenuGroupedItemBox(
@@ -578,6 +580,21 @@ fun ChromeOverflowMenu(
                                     onSelectEngine(next)
                                     onDismiss()
                                 }
+                            )
+                        }
+                        MenuGroupedItemBox(
+                            index = sysIdx++,
+                            totalCount = systemTotal,
+                            containerColor = cardContainer
+                        ) {
+                            UnifiedMenuRow(
+                                icon = Icons.Outlined.Extension,
+                                label = "Extensions",
+                                pastel = BansifyPastelPalette.Purple,
+                                expressivePastel = expressivePastel,
+                                showChevron = true,
+                                testTag = "menu_extensions",
+                                onClick = { onDismiss(); onExtensions() }
                             )
                         }
                         MenuGroupedItemBox(
@@ -645,100 +662,6 @@ fun ChromeOverflowMenu(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun MenuTopQuickActionsCard(
-    activeTab: BrowserTab,
-    isWebPage: Boolean,
-    isBookmarked: Boolean,
-    cardContainer: Color,
-    tagSuffix: String,
-    onDismiss: () -> Unit,
-    onBack: () -> Unit,
-    onForward: () -> Unit,
-    onToggleBookmark: () -> Unit,
-    onDownloadPage: () -> Unit,
-    onReloadOrStop: () -> Unit
-) {
-    MenuGroupedItemBox(
-        index = 0,
-        totalCount = 1,
-        containerColor = cardContainer
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CompactMenuFlowerAction(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.cd_back),
-                enabled = activeTab.canGoBack || isWebPage,
-                pastel = BansifyPastelPalette.Blue,
-                highlighted = false,
-                testTag = "menu_back$tagSuffix",
-                onClick = {
-                    onDismiss()
-                    onBack()
-                }
-            )
-
-            CompactMenuFlowerAction(
-                icon = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = stringResource(R.string.cd_forward),
-                enabled = activeTab.canGoForward,
-                pastel = BansifyPastelPalette.Cyan,
-                highlighted = false,
-                testTag = "menu_forward$tagSuffix",
-                onClick = {
-                    onDismiss()
-                    onForward()
-                }
-            )
-
-            CompactMenuFlowerAction(
-                icon = if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder,
-                contentDescription = stringResource(R.string.cd_bookmark),
-                enabled = isWebPage,
-                pastel = BansifyPastelPalette.Rose,
-                highlighted = isBookmarked && isWebPage,
-                testTag = "menu_bookmark_star$tagSuffix",
-                onClick = {
-                    onDismiss()
-                    onToggleBookmark()
-                }
-            )
-
-            CompactMenuFlowerAction(
-                icon = Icons.Outlined.Download,
-                contentDescription = stringResource(R.string.cd_download_page),
-                enabled = isWebPage,
-                pastel = BansifyPastelPalette.Mint,
-                highlighted = false,
-                testTag = "menu_download_page$tagSuffix",
-                onClick = {
-                    onDismiss()
-                    onDownloadPage()
-                }
-            )
-
-            CompactMenuFlowerAction(
-                icon = if (activeTab.isLoading) Icons.Default.Close else Icons.Default.Refresh,
-                contentDescription = stringResource(if (activeTab.isLoading) R.string.cd_stop else R.string.cd_reload),
-                enabled = isWebPage,
-                pastel = BansifyPastelPalette.Purple,
-                highlighted = activeTab.isLoading,
-                testTag = "menu_reload$tagSuffix",
-                onClick = {
-                    onDismiss()
-                    onReloadOrStop()
-                }
-            )
         }
     }
 }

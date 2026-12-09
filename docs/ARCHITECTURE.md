@@ -45,6 +45,36 @@ links that arrive while the app is already running; `launchMode` is `singleTask`
 Incognito tabs are separate `WebView` instances with their own (cleared) data directory
 behaviour and are dropped when the last incognito tab closes.
 
+## Dual Engine Architecture (WebView + Mozilla GeckoView & WebExtensions)
+
+Bansify Browser supports a dual-engine architecture while keeping Android System `WebView` as
+the default engine so existing users experience zero change or startup overhead:
+
+- **`browser/engine/EngineSession.kt` & `EngineRouter.kt`**: Common reactive tab session
+  contract (`loadUrl`, `goBack`, `goForward`, `reload`, `stopLoading`, `setDesktopSite`,
+  `findInPage`, `findNext`, `clearFindResults`, `captureThumbnail`, `destroy`) backed by
+  either `WebViewEngineSession` (wrapping `WebViewPool`) or `GeckoEngineSession` (wrapping
+  `GeckoSessionRegistry`). Each tab resolves its engine via `tab.effectiveEngine(settings)`.
+- **`browser/gecko/GeckoRuntimeProvider.kt`**: Thread-safe, strictly lazy singleton for
+  Mozilla `GeckoRuntime` (`org.mozilla.geckoview:geckoview`). Never initialized during
+  `BansifyApplication.onCreate()`; created only when the first GeckoView tab or extension
+  action is opened, with graceful fallback to `WebView` if native initialization fails.
+- **`browser/gecko/GeckoSessionRegistry.kt` & `ui/gecko/GeckoViewContainer.kt`**: Manages
+  per-tab `GeckoSession` lifecycles (`NavigationDelegate`, `ContentDelegate`,
+  `ProgressDelegate`, `ContentBlocking.Delegate`, `PermissionDelegate`, and `SessionFinder`),
+  pauses background rendering via `session.setActive(false)` on hidden tabs, enforces an
+  8-session LRU background cap, and releases unattached background sessions on
+  `Application.onTrimMemory`.
+- **`browser/gecko/GeckoSessionSettingsMapper.kt`**: Maps `BrowserSettings` to live Gecko
+  `ContentBlocking` (Enhanced Tracking Protection Strict/Standard/Off, Total Cookie Protection
+  dFPI, third-party cookie policies, SafeBrowsing, per-host ETP bypasses, text zoom, and
+  `usePrivateMode(true)` for Incognito tabs).
+- **`browser/gecko/ExtensionManager.kt` & `ui/screens/ExtensionsScreen.kt`**: Wraps
+  `GeckoRuntime.webExtensionController` to support browsing and one-tap installation from
+  `addons.mozilla.org` (AMO), local `.xpi` file import with ZIP + `manifest.json` validation,
+  install permission prompt (`ExtensionInstallDialog`), enable/disable toggles, private-browsing
+  allowance, and removal.
+
 ## On-Device ML Features
 
 - **QR Code Scanner (`ui/components/QrScannerBottomSheet.kt`)**: Uses CameraX (`PreviewView` +

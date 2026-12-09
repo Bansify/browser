@@ -343,6 +343,25 @@ internal fun TabGridCard(
                     modifier = Modifier.weight(1f)
                 )
 
+                if (tab.engineOverride == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFFFF8A65).copy(alpha = 0.22f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .testTag("tab_card_gecko_badge_${tab.id}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "GECKO",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFF7043)
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.width(4.dp))
 
                 Box(

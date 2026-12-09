@@ -156,8 +156,15 @@ internal fun BrowserAppDialogsAndSheetsHost(
             globalEngine = settings.browserEngine,
             onSelectTabEngineOverride = { overrideEngine ->
                 val updated = viewModel.setEngineOverrideForActiveTab(overrideEngine)
-                webViewPool.applyEngineChange(viewModel.tabs.value, settings, reloadTabId = updated.id)
                 val effective = updated.effectiveEngine(settings)
+                if (effective == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(context, updated, settings)
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(updated.id, updated.url, settings)
+                } else {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(updated.id)
+                    webViewPool.getOrCreateWebView(updated, settings)
+                    webViewPool.applyEngineChange(viewModel.tabs.value, settings, reloadTabId = updated.id)
+                }
                 viewModel.showSnackbar(
                     if (overrideEngine == null) {
                         "Tab engine reset to default (${effective.shortLabel})"
@@ -167,7 +174,12 @@ internal fun BrowserAppDialogsAndSheetsHost(
                 )
             },
             onToggleSiteGeckoEtp = { enabled ->
-                webViewPool.reload(activeTab.id)
+                if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(viewModel.tabs.value, settings)
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
+                } else {
+                    webViewPool.reload(activeTab.id)
+                }
                 viewModel.showSnackbar(
                     if (enabled) "Gecko ETP enabled for this site" else "Gecko ETP bypassed for this site"
                 )
@@ -302,5 +314,13 @@ internal fun BrowserAppDialogsAndSheetsHost(
             onRemindMeLater = { viewModel.remindUpdateLater() },
             onDismiss = { viewModel.dismissUpdateSheet() }
         )
+    }
+
+    val pendingExtensionInstall = com.bansify.browser.browser.gecko.ExtensionManager
+        .pendingInstallPrompt
+        .collectAsState()
+        .value
+    pendingExtensionInstall?.let { prompt ->
+        com.bansify.browser.ui.components.ExtensionInstallDialog(prompt = prompt)
     }
 }
