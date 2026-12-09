@@ -8,12 +8,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,8 +47,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -99,12 +106,10 @@ internal data class QuickAction(
 )
 
 /**
- * Spacious Flagship Hero Brand Card:
- * - Multi-layered pastel background canvas (soft diagonal wash + dual wave ribbons + corner polar flower blooms)
- * - Top Centered Dual-Emblem Lockup: 58.dp rounded-square Bansify Browser Icon paired with 58.dp rounded-square
- *   official Bansify Parent Logo via an expressive capsule connector
- * - Center: Large, bold "BANSIFY BROWSER" title across the full card width
- * - Bottom: Centered "MADE IN INDIA" badge pill with tricolor accent dots
+ * 16:9 Swipeable Hero Banner Carousel with 3 promotional slides and a centered dot indicator below:
+ * 1. Bansify Browser — Made in India • Made for India (`R.drawable.home_banner_browser`)
+ * 2. Bansify Mail — India's Email System (`R.drawable.home_banner_mail`)
+ * 3. Bansify All Is Free For Now — ₹0 / Zero Rupees (`R.drawable.home_banner_offer`)
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -115,17 +120,16 @@ internal fun Wordmark(
     onVoiceSearchClick: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val pastel = BansifyPastelPalette.Purple
-    val companion = companionPastelPair(pastel)
-    val mintPastel = BansifyPastelPalette.Mint
-
-    val cardContainer = if (isIncognito) {
-        Color(0xFF211F2A)
-    } else if (isDark) {
-        BansifyTokens.DarkContainer
-    } else {
-        BansifyTokens.LightContainer
+    val bannerImages = remember {
+        listOf(
+            R.drawable.home_banner_browser,
+            R.drawable.home_banner_mail,
+            R.drawable.home_banner_offer
+        )
     }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { bannerImages.size })
+    val coroutineScope = rememberCoroutineScope()
+
     val cardBorder = if (isIncognito) {
         Color.White.copy(alpha = 0.16f)
     } else if (isDark) {
@@ -133,297 +137,85 @@ internal fun Wordmark(
     } else {
         BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
     }
-    val badgeBg = if (isIncognito) {
-        Color(0xFF2E2B3C)
+    val activeDotColor = if (isIncognito) {
+        Color(0xFFC2C0FF)
     } else if (isDark) {
-        BansifyTokens.DarkContainerHighest
+        BansifyTokens.DarkPrimary
     } else {
-        pastel.container.copy(alpha = 0.78f)
+        BansifyTokens.LightPrimary
     }
-    val badgeBorder = if (isIncognito) {
-        Color.White.copy(alpha = 0.18f)
+    val inactiveDotColor = if (isIncognito) {
+        Color.White.copy(alpha = 0.28f)
     } else if (isDark) {
-        pastel.container.copy(alpha = 0.32f)
+        BansifyTokens.DarkOnSurfaceVariant.copy(alpha = 0.35f)
     } else {
-        pastel.onContainer.copy(alpha = 0.16f)
+        BansifyTokens.LightOnSurfaceVariant.copy(alpha = 0.30f)
     }
-    val badgeText = if (isIncognito) {
-        Color(0xFFD6D3FF)
-    } else if (isDark) {
-        pastel.container
-    } else {
-        pastel.onContainer
-    }
-    val heroShape = RoundedCornerShape(28.dp)
+    val heroShape = RoundedCornerShape(24.dp)
 
-    Surface(
-        shape = heroShape,
-        color = cardContainer,
-        tonalElevation = 2.dp,
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(heroShape)
-            .border(1.2.dp, cardBorder, heroShape)
-            .drawBehind {
-                if (!isIncognito) {
-                    val washStart = if (isDark) {
-                        BansifyTokens.CardPurple.copy(alpha = 0.12f)
-                    } else {
-                        BansifyTokens.CardPurple.copy(alpha = 0.34f)
-                    }
-                    val washEnd = if (isDark) {
-                        mintPastel.container.copy(alpha = 0.08f)
-                    } else {
-                        mintPastel.container.copy(alpha = 0.28f)
-                    }
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(washStart, Color.Transparent, washEnd)
-                        )
-                    )
-                }
-
-                val waveColor = if (isDark) {
-                    BansifyTokens.CardPurple.copy(alpha = 0.10f)
-                } else {
-                    BansifyTokens.CardPurple.copy(alpha = 0.48f)
-                }
-                drawPath(
-                    path = buildWaveRibbonPath(
-                        width = size.width,
-                        height = size.height,
-                        startXRatio = 0.22f,
-                        crestRatio = 0.34f
-                    ),
-                    color = waveColor
-                )
-
-                val topLeftBloom = buildPolarFlowerPath(
-                    cx = 28.dp.toPx(),
-                    cy = 28.dp.toPx(),
-                    baseRadius = 34.dp.toPx(),
-                    amplitude = 5.dp.toPx(),
-                    petals = 12,
-                    phaseRad = 0.15f
-                )
-                drawPath(
-                    path = topLeftBloom,
-                    color = if (isDark) {
-                        pastel.container.copy(alpha = 0.10f)
-                    } else {
-                        pastel.container.copy(alpha = 0.45f)
-                    }
-                )
-
-                val bottomRightBloom = buildPolarFlowerPath(
-                    cx = size.width - 26.dp.toPx(),
-                    cy = size.height - 26.dp.toPx(),
-                    baseRadius = 38.dp.toPx(),
-                    amplitude = 5.5.dp.toPx(),
-                    petals = 12,
-                    phaseRad = 0.28f
-                )
-                drawPath(
-                    path = bottomRightBloom,
-                    color = if (isDark) {
-                        companion.container.copy(alpha = 0.12f)
-                    } else {
-                        companion.container.copy(alpha = 0.52f)
-                    }
-                )
-            }
+            .testTag("ntp_brand_big_pill"),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
+        Surface(
+            shape = heroShape,
+            color = Color(0xFF0B111E),
+            shadowElevation = 3.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .aspectRatio(16f / 9f)
+                .clip(heroShape)
+                .border(1.1.dp, cardBorder, heroShape)
         ) {
-            // Tier 1: Centered Dual-Emblem Lockup (Bansify Browser Logo + Capsule Connector + Bansify Parent Brand Logo)
-            val logoCornerShape = RoundedCornerShape(18.dp)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                // Left Emblem: Bansify Browser App Logo (58.dp rounded-square)
-                Surface(
-                    shape = logoCornerShape,
-                    color = if (isIncognito) Color(0xFF2E2B3C) else Color.White,
-                    shadowElevation = 5.dp,
-                    modifier = Modifier
-                        .size(58.dp)
-                        .border(1.2.dp, cardBorder, logoCornerShape)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(logoCornerShape)
-                            .background(if (isIncognito) Color(0xFF2E2B3C) else Color.White),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isIncognito) {
-                            IncognitoIcon(
-                                size = 30.dp,
-                                tint = Color(0xFFC2C0FF)
-                            )
-                        } else {
-                            Image(
-                                painter = painterResource(id = R.mipmap.ic_launcher_foreground),
-                                contentDescription = stringResource(R.string.app_name),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .scale(1.36f)
-                            )
-                        }
-                    }
-                }
-
-                // Center Emblem Connector Pill
-                Row(
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .height(24.dp)
-                        .clip(BansifyTokens.FullShape)
-                        .background(badgeBg.copy(alpha = 0.85f), BansifyTokens.FullShape)
-                        .border(0.9.dp, badgeBorder, BansifyTokens.FullShape)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(badgeText.copy(alpha = 0.75f))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(12.dp)
-                            .height(2.dp)
-                            .clip(BansifyTokens.FullShape)
-                            .background(badgeText.copy(alpha = 0.45f))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF0095FF))
-                    )
-                }
-
-                // Right Emblem: Bansify Parent Brand Logo (58.dp rounded-square)
-                Surface(
-                    shape = logoCornerShape,
-                    color = Color(0xFF0095FF),
-                    shadowElevation = 5.dp,
-                    modifier = Modifier
-                        .size(58.dp)
-                        .border(1.2.dp, cardBorder, logoCornerShape)
-                        .testTag("ntp_bansify_parent_logo")
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.bansify_logo),
-                        contentDescription = "Bansify",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(logoCornerShape)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-
-            // Tier 2: Full-width Centered Brand Title ("BANSIFY BROWSER")
-            if (isIncognito) {
-                Text(
-                    text = stringResource(R.string.incognito_label).uppercase(),
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.8.sp,
-                    color = if (isDark) Color(0xFFC2C0FF) else Color(0xFF4B46C8),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("ntp_brand_big_pill")
-                )
-            } else {
-                val brandTitle = buildAnnotatedString {
-                    withStyle(
-                        SpanStyle(
-                            color = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    ) {
-                        append("BANSIFY ")
-                    }
-                    withStyle(
-                        SpanStyle(
-                            color = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    ) {
-                        append("BROWSER")
-                    }
-                }
-
-                Text(
-                    text = brandTitle,
-                    fontSize = 22.sp,
-                    letterSpacing = 0.9.sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("ntp_brand_big_pill")
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // Tier 3: Centered "MADE IN INDIA" Tagline Badge Pill
-            Row(
+            HorizontalPager(
+                state = pagerState,
                 modifier = Modifier
-                    .height(26.dp)
-                    .clip(BansifyTokens.FullShape)
-                    .background(badgeBg, BansifyTokens.FullShape)
-                    .border(1.dp, badgeBorder, BansifyTokens.FullShape)
-                    .padding(horizontal = 14.dp)
-                    .testTag("ntp_made_in_india_pill"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.5.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFFF9933))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(badgeText)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF138808))
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.home_tagline_india).uppercase(),
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.1.sp,
-                    color = badgeText,
-                    maxLines = 1
+                    .fillMaxSize()
+                    .testTag("ntp_banner_pager")
+            ) { page ->
+                Image(
+                    painter = painterResource(id = bannerImages[page]),
+                    contentDescription = stringResource(R.string.app_name),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(heroShape)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Centered 3-dot page indicator below the 16:9 banner
+        Row(
+            modifier = Modifier
+                .testTag("ntp_made_in_india_pill")
+                .padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            repeat(bannerImages.size) { index ->
+                val isSelected = pagerState.currentPage == index
+                val dotWidth by animateDpAsState(
+                    targetValue = if (isSelected) 20.dp else 7.dp,
+                    label = "banner_dot_width"
+                )
+                Box(
+                    modifier = Modifier
+                        .width(dotWidth)
+                        .height(7.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) activeDotColor else inactiveDotColor)
+                        .clickable {
+                            BansifyFeedback.click()
+                            coroutineScope.launch {
+                                pagerState.animateScrollToPage(index)
+                            }
+                        }
+                        .testTag("ntp_banner_dot_$index")
                 )
             }
         }
