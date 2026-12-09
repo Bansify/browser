@@ -328,9 +328,10 @@ internal fun Wordmark(
 
 /**
  * Search Bar Row with:
- * - Left (`weight(1f)`): Search Bar Pill containing [com.bansify.browser.ui.components.QuickSearchEngineBadgePicker]
- *   (active search engine's multi-color vector logo + dropdown arrow) inside on the left and the search prompt
- *   (no magnifying glass search icon).
+ * - Left (outside the search bar pill): [com.bansify.browser.ui.components.FlowerSearchEnginePickerButton]
+ *   showing the active search engine's multi-color vector logo (`ntp_search_engine_picker`).
+ * - Center (`weight(1f)`): Clean Search Bar Pill with NO magnifying glass search icon and concise
+ *   `"Search <Engine>"` prompt (no `"or type URL"` suffix).
  * - Right (outside the search bar pill): Voice search Mic button (`ntp_mic_button`).
  */
 @Composable
@@ -378,7 +379,16 @@ internal fun SearchPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Search Bar Pill (with search engine logo + dropdown arrow inside on the left)
+        // Left (outside pill): Search Engine Flower Button (Google, DuckDuckGo, Bing, etc.)
+        com.bansify.browser.ui.components.FlowerSearchEnginePickerButton(
+            currentEngine = currentSearchEngine,
+            onSelectEngine = onSelectSearchEngine,
+            size = 52.dp,
+            isIncognito = isIncognito,
+            testTag = "ntp_search_engine_picker"
+        )
+
+        // Center: Clean Search Bar Pill (no search icon, no "or type URL")
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -396,21 +406,14 @@ internal fun SearchPill(
                     onSearchClick()
                 }
                 .testTag("ntp_search_bar")
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            com.bansify.browser.ui.components.QuickSearchEngineBadgePicker(
-                currentEngine = currentSearchEngine,
-                onSelectEngine = onSelectSearchEngine,
-                isIncognito = isIncognito,
-                testTag = "ntp_search_engine_picker"
-            )
-            Spacer(Modifier.width(12.dp))
             Text(
                 text = if (isIncognito) {
                     stringResource(R.string.home_search_incognito)
                 } else {
-                    "Search ${currentSearchEngine.displayName} or type URL"
+                    "Search ${currentSearchEngine.displayName}"
                 },
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontSize = 15.sp,
@@ -423,7 +426,7 @@ internal fun SearchPill(
             )
         }
 
-        // Outside Mic Button on the right
+        // Right (outside pill): Mic Flower Button
         Box(
             modifier = Modifier
                 .size(52.dp)

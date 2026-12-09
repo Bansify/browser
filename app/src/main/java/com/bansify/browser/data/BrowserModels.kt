@@ -208,6 +208,7 @@ data class BrowserSettings(
     /** Developer Mode state persisted in DataStore. Off by default; unlocked via 7-tap About. */
     val developerModeUnlocked: Boolean = false,
     val developerOptionsEnabled: Boolean = false,
+    val showDeveloperToolsInMenu: Boolean = false,
     val remoteDebuggingEnabled: Boolean = false,
     /** Sound & Haptics engine controls persisted in DataStore. */
     val soundEnabled: Boolean = true,
@@ -366,7 +367,8 @@ enum class SettingsSubScreen(val title: String) {
     DEV_DEVICE_WEBVIEW_INFO("Device and WebView info"),
     DEV_USER_AGENT("User agent"),
     DEV_SITE_DATA("Site data"),
-    DEV_ERROR_LOG("Error log")
+    DEV_ERROR_LOG("Website error log"),
+    APP_CRASH_LOGS("Crash logs & diagnostics")
 }
 
 enum class ServiceId(val title: String, val url: String) {

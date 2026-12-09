@@ -211,11 +211,17 @@ fun BansifySettingsHome(
                 pastel = BansifyPastelPalette.Peach,
                 artSeed = 5,
                 rows = buildList {
-                    if (settings.developerModeUnlocked && settings.developerOptionsEnabled) {
-                        add(
-                            SettingsRow("Developer options", "Console, remote debugging, tools", SettingsSubScreen.DEVELOPER_OPTIONS, Icons.Outlined.Code, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_developer_options")
-                        )
+                    val devSub = if (settings.developerOptionsEnabled) {
+                        "On • Website console, inspect & remote debugging"
+                    } else {
+                        "Off • Website console, inspect & remote debugging"
                     }
+                    add(
+                        SettingsRow("Developer options", devSub, SettingsSubScreen.DEVELOPER_OPTIONS, Icons.Outlined.Code, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_developer_options")
+                    )
+                    add(
+                        SettingsRow("Crash logs & diagnostics", "App crash reports, guardian status & device info", SettingsSubScreen.APP_CRASH_LOGS, Icons.Outlined.BugReport, BansifyTokens.CardRose, BansifyTokens.OnCardRose, "settings_app_crash_logs")
+                    )
                     add(
                         SettingsRow("Show onboarding again", "Replay the 4-step welcome guide", SettingsSubScreen.MAIN, Icons.Outlined.CheckCircle, BansifyTokens.CardMint, BansifyTokens.OnCardMint, "settings_show_onboarding_again")
                     )

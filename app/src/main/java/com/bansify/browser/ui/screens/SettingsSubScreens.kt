@@ -388,7 +388,8 @@ fun SettingsSubScreenContent(
                     SettingsSubScreen.DEV_DEVICE_WEBVIEW_INFO,
                     SettingsSubScreen.DEV_USER_AGENT,
                     SettingsSubScreen.DEV_SITE_DATA,
-                    SettingsSubScreen.DEV_ERROR_LOG -> Unit
+                    SettingsSubScreen.DEV_ERROR_LOG,
+                    SettingsSubScreen.APP_CRASH_LOGS -> Unit
                 }
 
                 item { Spacer(modifier = Modifier.height(28.dp)) }

@@ -70,15 +70,12 @@ fun BrowserViewModel.setDeveloperOptionsMasterEnabled(enabled: Boolean) {
         errorBuffer.clear()
         _consoleEntries.value = emptyList()
         _devErrorEntries.value = emptyList()
-        unlockCounter.reset()
         updateSettings {
             it.copy(
                 developerOptionsEnabled = false,
-                developerModeUnlocked = false,
                 remoteDebuggingEnabled = false
             )
         }
-        _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.MAIN)
         showSnackbar(getString(R.string.dev_options_turned_off_snackbar))
     } else {
         updateSettings {
@@ -90,8 +87,14 @@ fun BrowserViewModel.setDeveloperOptionsMasterEnabled(enabled: Boolean) {
     }
 }
 
+fun BrowserViewModel.setShowDeveloperToolsInMenu(show: Boolean) {
+    updateSettings {
+        it.copy(showDeveloperToolsInMenu = show)
+    }
+}
+
 fun BrowserViewModel.setRemoteDebuggingEnabled(enabled: Boolean) {
-    val allowed = enabled && settings.value.developerModeUnlocked && settings.value.developerOptionsEnabled
+    val allowed = enabled && settings.value.developerOptionsEnabled
     runCatching { WebView.setWebContentsDebuggingEnabled(allowed) }
     updateSettings { it.copy(remoteDebuggingEnabled = allowed) }
 }
@@ -121,6 +124,7 @@ fun BrowserViewModel.resetDeveloperSettings(onResetUserAgents: (List<BrowserTab>
         it.copy(
             developerModeUnlocked = false,
             developerOptionsEnabled = false,
+            showDeveloperToolsInMenu = false,
             remoteDebuggingEnabled = false
         )
     }

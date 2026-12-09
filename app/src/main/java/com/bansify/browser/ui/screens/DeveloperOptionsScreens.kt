@@ -1,8 +1,5 @@
 package com.bansify.browser.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,15 +20,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Cookie
-import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -52,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -92,6 +87,7 @@ fun DeveloperOptionsScreenContent(
     onBack: () -> Unit,
     onNavigateSubScreen: (SettingsSubScreen) -> Unit,
     onSetMasterEnabled: (Boolean) -> Unit,
+    onSetShowDevToolsInMenu: (Boolean) -> Unit = {},
     onSetRemoteDebuggingEnabled: (Boolean) -> Unit,
     onResetDeveloperSettings: () -> Unit,
     onEvaluateConsoleSnippet: (String) -> Unit,
@@ -108,6 +104,7 @@ fun DeveloperOptionsScreenContent(
                 onBack = onBack,
                 onNavigateSubScreen = onNavigateSubScreen,
                 onSetMasterEnabled = onSetMasterEnabled,
+                onSetShowDevToolsInMenu = onSetShowDevToolsInMenu,
                 onResetDeveloperSettings = onResetDeveloperSettings
             )
         }
@@ -172,6 +169,13 @@ fun DeveloperOptionsScreenContent(
                 onShowSnackbar = onShowSnackbar
             )
         }
+        SettingsSubScreen.APP_CRASH_LOGS -> {
+            AppCrashLogScreen(
+                onBack = onBack,
+                onOpenDeviceInfo = { onNavigateSubScreen(SettingsSubScreen.DEV_DEVICE_WEBVIEW_INFO) },
+                onShowSnackbar = onShowSnackbar
+            )
+        }
         else -> Unit
     }
 }
@@ -184,6 +188,14 @@ private data class DevOptionMenuRow(
     val testTag: String
 )
 
+/**
+ * Website Developer Options screen:
+ * - Toggle 1: "Use developer options" (enable/disable website developer tools anytime)
+ * - Toggle 2: "Show shortcut in browser menu" (off by default; adds "Developer tools" to 3-dot menu)
+ * - Website-only tools: JavaScript console, View page source, Site data inspector, User-Agent override,
+ *   Website network & SSL log, and Remote debugging (`chrome://inspect`).
+ * - App-level crash logs & device diagnostics are separated into [AppCrashLogScreen].
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DeveloperOptionsMainScreen(
@@ -191,19 +203,13 @@ private fun DeveloperOptionsMainScreen(
     onBack: () -> Unit,
     onNavigateSubScreen: (SettingsSubScreen) -> Unit,
     onSetMasterEnabled: (Boolean) -> Unit,
+    onSetShowDevToolsInMenu: (Boolean) -> Unit,
     onResetDeveloperSettings: () -> Unit
 ) {
     val canvasBg = expressiveCanvasColor()
     var showResetConfirm by remember { mutableStateOf(false) }
 
     val rows = listOf(
-        DevOptionMenuRow(
-            icon = Icons.Outlined.BugReport,
-            title = stringResource(R.string.dev_row_remote_debugging_title),
-            description = stringResource(R.string.dev_row_remote_debugging_desc),
-            target = SettingsSubScreen.DEV_REMOTE_DEBUGGING,
-            testTag = "dev_row_remote_debugging"
-        ),
         DevOptionMenuRow(
             icon = Icons.Outlined.Terminal,
             title = stringResource(R.string.dev_row_js_console_title),
@@ -219,11 +225,11 @@ private fun DeveloperOptionsMainScreen(
             testTag = "dev_row_page_source"
         ),
         DevOptionMenuRow(
-            icon = Icons.Outlined.Devices,
-            title = stringResource(R.string.dev_row_device_info_title),
-            description = stringResource(R.string.dev_row_device_info_desc),
-            target = SettingsSubScreen.DEV_DEVICE_WEBVIEW_INFO,
-            testTag = "dev_row_device_info"
+            icon = Icons.Outlined.Cookie,
+            title = stringResource(R.string.dev_row_site_data_title),
+            description = stringResource(R.string.dev_row_site_data_desc),
+            target = SettingsSubScreen.DEV_SITE_DATA,
+            testTag = "dev_row_site_data"
         ),
         DevOptionMenuRow(
             icon = Icons.Outlined.Public,
@@ -233,22 +239,24 @@ private fun DeveloperOptionsMainScreen(
             testTag = "dev_row_user_agent"
         ),
         DevOptionMenuRow(
-            icon = Icons.Outlined.Cookie,
-            title = stringResource(R.string.dev_row_site_data_title),
-            description = stringResource(R.string.dev_row_site_data_desc),
-            target = SettingsSubScreen.DEV_SITE_DATA,
-            testTag = "dev_row_site_data"
-        ),
-        DevOptionMenuRow(
             icon = Icons.Outlined.ErrorOutline,
-            title = stringResource(R.string.dev_row_error_log_title),
-            description = stringResource(R.string.dev_row_error_log_desc),
+            title = "Website network & SSL log",
+            description = "Inspect HTTP status errors, SSL certificate failures & blocked requests",
             target = SettingsSubScreen.DEV_ERROR_LOG,
             testTag = "dev_row_error_log"
+        ),
+        DevOptionMenuRow(
+            icon = Icons.Outlined.BugReport,
+            title = stringResource(R.string.dev_row_remote_debugging_title),
+            description = stringResource(R.string.dev_row_remote_debugging_desc),
+            target = SettingsSubScreen.DEV_REMOTE_DEBUGGING,
+            testTag = "dev_row_remote_debugging"
         )
     )
 
     val isDarkDevMain = LocalIsDarkBrowserTheme.current
+    val toolsEnabled = settings.developerOptionsEnabled
+
     Scaffold(
         containerColor = canvasBg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
@@ -273,7 +281,7 @@ private fun DeveloperOptionsMainScreen(
             item(key = "dev_header") {
                 ExpressivePastelHeroHeader(
                     title = stringResource(R.string.dev_options_title),
-                    subtitle = stringResource(R.string.dev_options_settings_subtitle),
+                    subtitle = "Website inspection, JS console, DOM source, cookies & remote debugging",
                     icon = Icons.Outlined.Code,
                     pastel = BansifyPastelPalette.Cyan,
                     badgeText = stringResource(if (settings.developerOptionsEnabled) R.string.state_on else R.string.state_off),
@@ -314,51 +322,92 @@ private fun DeveloperOptionsMainScreen(
                 }
             }
 
-            // Master switch
+            // Master switch + Browser menu shortcut toggle (off by default)
             item(key = "dev_master_switch") {
-                ExpressiveGroupedCard(index = 0, totalCount = 1) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSetMasterEnabled(!settings.developerOptionsEnabled) }
-                            .testTag("dev_master_switch")
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.dev_options_master_switch_title),
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = stringResource(R.string.dev_options_master_switch_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ExpressiveGroupedCard(index = 0, totalCount = 2) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSetMasterEnabled(!settings.developerOptionsEnabled) }
+                                .testTag("dev_master_switch")
+                                .padding(horizontal = 20.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.dev_options_master_switch_title),
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Enable website developer tools (JS console, page source, cookies & UA)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            BansifyPillSwitch(
+                                checked = settings.developerOptionsEnabled,
+                                onCheckedChange = { onSetMasterEnabled(it) }
                             )
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        BansifyPillSwitch(
-                            checked = settings.developerOptionsEnabled,
-                            onCheckedChange = { onSetMasterEnabled(it) }
-                        )
+                    }
+
+                    ExpressiveGroupedCard(index = 1, totalCount = 2) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .alpha(if (toolsEnabled) 1f else 0.5f)
+                                .clickable(enabled = toolsEnabled) {
+                                    onSetShowDevToolsInMenu(!settings.showDeveloperToolsInMenu)
+                                }
+                                .testTag("dev_menu_shortcut_switch")
+                                .padding(horizontal = 20.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Show shortcut in browser menu",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Show Developer tools option inside the 3-dot browser menu (off by default)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            BansifyPillSwitch(
+                                checked = settings.showDeveloperToolsInMenu,
+                                onCheckedChange = {
+                                    if (toolsEnabled) {
+                                        onSetShowDevToolsInMenu(it)
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(14.dp))
             }
 
-            // 7 Developer tool rows in exact required order
+            // Website Developer tool rows
             itemsIndexed(rows, key = { _, item -> item.testTag }) { index, row ->
                 ExpressiveGroupedCard(
                     index = index,
                     totalCount = rows.size,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(if (toolsEnabled) 1f else 0.45f)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onNavigateSubScreen(row.target) }
+                            .clickable(enabled = toolsEnabled) { onNavigateSubScreen(row.target) }
                             .testTag(row.testTag)
                             .padding(horizontal = 18.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -473,4 +522,3 @@ private fun DeveloperOptionsMainScreen(
         )
     }
 }
-

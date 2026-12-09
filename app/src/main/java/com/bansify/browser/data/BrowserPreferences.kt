@@ -162,6 +162,7 @@ class BrowserPreferences(private val context: Context) {
         val SHOW_FEED_READING_LIST = booleanPreferencesKey("show_feed_reading_list")
         val DEVELOPER_MODE_UNLOCKED = booleanPreferencesKey("developer_mode_unlocked")
         val DEVELOPER_OPTIONS_ENABLED = booleanPreferencesKey("developer_options_enabled")
+        val SHOW_DEV_TOOLS_IN_MENU = booleanPreferencesKey("show_dev_tools_in_menu")
         val REMOTE_DEBUGGING_ENABLED = booleanPreferencesKey("remote_debugging_enabled")
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         val SOUND_VOLUME = floatPreferencesKey("sound_volume")
@@ -272,6 +273,7 @@ class BrowserPreferences(private val context: Context) {
             showFeedReadingList = prefs[Keys.SHOW_FEED_READING_LIST] ?: true,
             developerModeUnlocked = prefs[Keys.DEVELOPER_MODE_UNLOCKED] ?: false,
             developerOptionsEnabled = prefs[Keys.DEVELOPER_OPTIONS_ENABLED] ?: false,
+            showDeveloperToolsInMenu = prefs[Keys.SHOW_DEV_TOOLS_IN_MENU] ?: false,
             remoteDebuggingEnabled = prefs[Keys.REMOTE_DEBUGGING_ENABLED] ?: false,
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
             soundVolume = (prefs[Keys.SOUND_VOLUME] ?: 0.1f).coerceIn(0f, 1f),
@@ -389,6 +391,7 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.SHOW_FEED_READING_LIST] = updated.showFeedReadingList
         prefs[Keys.DEVELOPER_MODE_UNLOCKED] = updated.developerModeUnlocked
         prefs[Keys.DEVELOPER_OPTIONS_ENABLED] = updated.developerOptionsEnabled
+        prefs[Keys.SHOW_DEV_TOOLS_IN_MENU] = updated.showDeveloperToolsInMenu
         prefs[Keys.REMOTE_DEBUGGING_ENABLED] = updated.remoteDebuggingEnabled
         prefs[Keys.SOUND_ENABLED] = updated.soundEnabled
         prefs[Keys.SOUND_VOLUME] = updated.soundVolume.coerceIn(0f, 1f)
