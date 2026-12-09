@@ -1,6 +1,7 @@
 # Deploy target for the browser sync worker (Worker name: `browser`).
-# Source lives here, in Bansify/browser -> web/worker/. Deploy from this folder:
-#   cd web/worker && npx wrangler deploy
+# Source lives here, in Bansify/browser -> server/. Deployed by Cloudflare Workers
+# Builds on push to main; to deploy by hand run from this folder:
+#   cd server && npx wrangler deploy
 name = "browser"
 main = "worker.js"
 compatibility_date = "2026-11-01"

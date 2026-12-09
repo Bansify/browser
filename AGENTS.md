@@ -5,9 +5,10 @@ looks, and however much time it saves.
 
 ## 1. Deploy workers through GitHub — never from the API or the dashboard
 
-Worker code lives in **`web/worker/`** in this repository (moved here from the retired
-`Bansify/browserweb` repository) and is deployed by **Cloudflare Workers Builds** on push,
-or by hand with `cd web/worker && npx wrangler deploy` until Builds is connected.
+Worker code lives in **`server/`** at the root of this repository (moved here from the
+retired `Bansify/browserweb` repository) and is deployed by **Cloudflare Workers Builds**
+on push to `main`, with root directory `server`. The site in `web/` is unrelated and
+deploys separately through Pages.
 
 - Do **not** upload a worker with the Cloudflare API, `wrangler deploy` from a laptop, or the
   dashboard editor.

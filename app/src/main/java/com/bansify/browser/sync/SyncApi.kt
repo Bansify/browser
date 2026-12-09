@@ -9,7 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Bansify Browser sync API — Cloudflare Worker `browser` (source: `web/worker/`) on top of D1 `browser`.
+ * Bansify Browser sync API — Cloudflare Worker `browser` (source: `server/`) on top of D1 `browser`.
  *
  * Only three things ever leave the device: bookmarks, open tabs, and credentials that are
  * already encrypted with the device key. History is never sent, by design.

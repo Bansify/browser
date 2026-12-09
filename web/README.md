@@ -4,7 +4,7 @@ The official website for **Bansify Browser** — live at **https://browser.bansi
 
 This folder lives inside [`Bansify/browser`](https://github.com/Bansify/browser) under `web/`.
 It used to be the separate `Bansify/browserweb` repository, which is now retired: the site
-and the sync worker in `web/worker/` both moved here.
+and the sync worker (now in `server/` at the repository root) both moved here.
 
 React + Vite single-page site. It reads the newest published release of
 [`Bansify/browser`](https://github.com/Bansify/browser) from the GitHub API at load time, so
@@ -58,8 +58,8 @@ npm run build
 npx wrangler pages deploy dist --project-name=browserweb
 ```
 
-The sync worker in `worker/` is a separate Cloudflare Worker named `browser`; see
-[worker/README.md](worker/README.md).
+The sync worker is a separate Cloudflare Worker named `browser`, deployed from `server/`
+at the repository root; see [../server/README.md](../server/README.md).
 
 ## Assets
 

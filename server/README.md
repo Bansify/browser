@@ -2,7 +2,7 @@
 
 Live at `https://api.browser.bansify.com`, D1 binding `DB`, database `browser`.
 
-This folder lives here, in `Bansify/browser` -> `web/worker/`, next to the site in `web/`.
+This folder lives at the root of `Bansify/browser`, next to the site in `web/`.
 The Android app repository used to be client-only and the worker lived in the separate
 `Bansify/browserweb` repository; that repository is retired and everything it held now
 lives under `web/` here.
@@ -39,7 +39,7 @@ exposes ciphertext, not bookmarks or passwords.
 Workers Builds is not connected to this worker yet, so it is deployed by hand:
 
 ```bash
-cd web/worker
+cd server
 npx wrangler deploy
 ```
 
@@ -48,11 +48,11 @@ this command is no longer needed.
 
 That is the documented exception in `AGENTS.md` rule 1: until Workers Builds is wired up, a
 manual deploy is the only path, and the source must stay in the repository — which it does,
-under `web/worker/`.
+under `server/`.
 
 ## Migration
 
-`web/worker/migrations/0001_backups.sql` creates `backups`, `backup_meta` and an index. Applied to the
+`server/migrations/0001_backups.sql` creates `backups`, `backup_meta` and an index. Applied to the
 `browser` D1 database on 2026-12-06.
 
 ## Deploy check
@@ -67,9 +67,9 @@ The worker is built by Cloudflare from this folder, so these settings matter:
 |---|---|
 | Repository | `Bansify/browser` |
 | Branch | `main` |
-| Root directory | `web/worker` |
+| Root directory | `server` |
 | Build command | `npm install` |
 | Deploy command | `npx wrangler deploy` |
 
 If the root directory is left at the repository root, the build fails with
-`Could not find wrangler.toml`, because `wrangler.toml` lives here in `web/worker/`.
+`Could not find wrangler.toml`, because `wrangler.toml` lives here in `server/`.
