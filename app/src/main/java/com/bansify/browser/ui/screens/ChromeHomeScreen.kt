@@ -51,12 +51,15 @@ import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
 /**
- * Bansify Browser Home / New Tab Page:
- * 1. Top header row (Home, Profile, Tabs, 3-dot Overflow) + "Bansify Browser" wordmark
- * 2. Search bar (at the top under wordmark, or pinned at the bottom above the system navigation bar)
- * 3. One thin quick-action icon row (6 icons: Bookmarks, Reading List, History, Downloads, Safe Browsing, Incognito)
- * 4. One horizontally scrollable Most Visited row
- * 5. One horizontally scrollable Recently Opened Tabs row with tab preview thumbnails
+ * Bansify Expressive Home / New Tab Page:
+ * Built on the same tonal canvas, pastel Bento badges, 12-petal scallop flower icons,
+ * and fluid wave/blossom artwork as [BansifySettingsHome]:
+ * 1. Balanced top header bar + editorial "Made in India" badge & "Bansify Browser" hero title
+ * 2. Fluid-art search bar (top under hero, or pinned at the bottom above navigation bar)
+ * 3. Expressive Quick-Action Dock card (6 flower-badged actions in a single horizontal row)
+ * 4. Horizontally scrollable Speed Dial / Most Visited cards
+ * 5. Bansify Workspace 2×2 Bento grid (Mail, Drive, Accounts, Notes)
+ * 6. Horizontally scrollable Recent Tabs preview strip
  */
 @Composable
 fun ChromeHomeScreen(
@@ -137,12 +140,12 @@ fun ChromeHomeScreen(
                 ) {
                     Spacer(
                         Modifier.height(
-                            if (topHeaderBar != null) 14.dp else if (isIncognito) 24.dp else 28.dp
+                            if (topHeaderBar != null) 10.dp else if (isIncognito) 20.dp else 22.dp
                         )
                     )
                     Wordmark(isIncognito = isIncognito)
                     if (!isBottomSearchBar) {
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(16.dp))
                         SearchPill(
                             isIncognito = isIncognito,
                             currentSearchEngine = settings.searchEngine,
@@ -171,7 +174,7 @@ fun ChromeHomeScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(Modifier.height(14.dp))
 
-                    // Item 4: One thin quick-action icon row (6 icons, no labels)
+                    // Expressive Quick-Action Dock Card (6 flower-badged actions)
                     QuickActionIconRow(
                         onOpenBookmarks = onOpenBookmarks,
                         onOpenReadingList = onOpenReadingList,
@@ -181,9 +184,9 @@ fun ChromeHomeScreen(
                         onNewIncognitoTabClick = onNewIncognitoTabClick
                     )
 
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(18.dp))
 
-                    // Item 5: Single horizontally scrollable Most Visited row
+                    // Single horizontally scrollable Speed Dial / Most Visited row
                     MostVisitedSingleRow(
                         shortcuts = shortcuts,
                         onOpenUrl = onOpenUrl,
@@ -192,10 +195,17 @@ fun ChromeHomeScreen(
                         onEditShortcut = { editingShortcut = it }
                     )
 
+                    Spacer(Modifier.height(18.dp))
+
+                    // Bansify Workspace Suite (2×2 Expressive Bento Grid: Mail, Drive, Accounts, Notes)
+                    BansifyWorkspaceSuiteSection(
+                        onOpenService = onOpenService
+                    )
+
                     if (recentTabs.isNotEmpty()) {
                         Spacer(Modifier.height(18.dp))
 
-                        // Item 6: Second row — recently opened tabs with previews
+                        // Horizontally scrollable Recently Opened Tabs row with previews
                         RecentTabsPreviewRow(
                             recentTabs = recentTabs,
                             onSelectTab = onSelectTab,

@@ -198,30 +198,29 @@ fun ChromeToolbar(
                     onClose = onCloseFindInPage
                 )
             } else if (activeTab.isNewTab) {
-                // Home Screen Header Row:
-                // - All buttons share the exact 52.dp size of the Settings header back button (with 22.dp inner icon).
-                // - Home, Mail, QR Scanner, Tabs, and 3-dot use the 12-petal scallop flower background.
-                // - Profile uses a simple 52.dp CircleShape (not flower).
+                // Clean, balanced Bansify Home Header Row:
+                // Left: 44.dp 12-petal flower Home button + compact Shield status pill
+                // Right: 44.dp circular Profile avatar + 44.dp flower Tabs button + 44.dp flower 3-dot Menu button
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(68.dp)
-                        .padding(horizontal = 12.dp),
+                        .height(60.dp)
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (settings.homepageEnabled) {
                         HomeFlowerToolbarButton(
                             pastel = BansifyPastelPalette.Purple,
                             onClick = onHomeClick,
                             testTag = "toolbar_home_button",
-                            size = 52.dp
+                            size = 44.dp
                         ) { tint ->
                             Icon(
                                 imageVector = Icons.Outlined.Home,
                                 contentDescription = stringResource(R.string.cd_home),
                                 tint = tint,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     } else if (activeTab.isIncognito) {
@@ -229,16 +228,58 @@ fun ChromeToolbar(
                             pastel = BansifyPastelPalette.Purple,
                             onClick = null,
                             testTag = "toolbar_incognito_badge",
-                            size = 52.dp
+                            size = 44.dp
                         ) { tint ->
-                            IncognitoIcon(size = 22.dp, tint = tint)
+                            IncognitoIcon(size = 20.dp, tint = tint)
                         }
                     }
 
-                    if (activeTab.isIncognito && settings.homepageEnabled) {
-                        IncognitoIcon(
-                            size = 22.dp,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    // Subtle Shield / Privacy status pill on the left
+                    val pillBg = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+                    val pillBorder = if (isDark) {
+                        BansifyPastelPalette.Mint.container.copy(alpha = 0.24f)
+                    } else {
+                        BansifyPastelPalette.Mint.onContainer.copy(alpha = 0.12f)
+                    }
+                    val pillAccent = if (activeTab.isIncognito) {
+                        if (isDark) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Purple.onContainer
+                    } else {
+                        if (isDark) BansifyPastelPalette.Mint.container else BansifyPastelPalette.Mint.onContainer
+                    }
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(BansifyTokens.FullShape)
+                            .background(pillBg, BansifyTokens.FullShape)
+                            .border(1.dp, pillBorder, BansifyTokens.FullShape)
+                            .combinedClickable(
+                                onClick = {
+                                    BansifyFeedback.click()
+                                    onShieldClick()
+                                }
+                            )
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(pillAccent)
+                        )
+                        Text(
+                            text = if (activeTab.isIncognito) {
+                                stringResource(R.string.incognito_label)
+                            } else if (adBlockedCount > 0L) {
+                                "$adBlockedCount blocked"
+                            } else {
+                                "Shield active"
+                            },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface,
+                            maxLines = 1
                         )
                     }
 
@@ -249,37 +290,6 @@ fun ChromeToolbar(
                     }
 
                     if (!activeTab.isIncognito) {
-                        // Mail icon in the top header (52.dp flower button, matching Settings back button)
-                        HomeFlowerToolbarButton(
-                            pastel = BansifyPastelPalette.Rose,
-                            onClick = onOpenMailClick,
-                            testTag = "toolbar_mail_button",
-                            size = 52.dp
-                        ) { tint ->
-                            Icon(
-                                imageVector = Icons.Outlined.MailOutline,
-                                contentDescription = stringResource(R.string.service_mail),
-                                tint = tint,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        // QR Scanner icon in the top header (52.dp flower button)
-                        HomeFlowerToolbarButton(
-                            pastel = BansifyPastelPalette.Mint,
-                            onClick = onQrScannerClick,
-                            testTag = "toolbar_qr_button",
-                            size = 52.dp
-                        ) { tint ->
-                            Icon(
-                                imageVector = Icons.Outlined.QrCodeScanner,
-                                contentDescription = stringResource(R.string.menu_scan_qr_code),
-                                tint = tint,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        // Profile picture button: exact same 52.dp size, simple CircleShape (NOT flower)
                         val profileCircleBg = if (isDark) {
                             BansifyTokens.DarkContainerHighest
                         } else {
@@ -298,7 +308,7 @@ fun ChromeToolbar(
 
                         Box(
                             modifier = Modifier
-                                .size(52.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .background(profileCircleBg, CircleShape)
                                 .border(1.2.dp, profileCircleBorder, CircleShape)
@@ -321,8 +331,8 @@ fun ChromeToolbar(
                                     avatarUpdatedAt = accountState.avatarUpdatedAt,
                                     initial = accountState.initialLetter,
                                     background = Color(accountState.avatarColorHex),
-                                    size = 52.dp,
-                                    fontSize = 18.sp
+                                    size = 44.dp,
+                                    fontSize = 16.sp
                                 )
                             } else if (activeProfile != null && !activeProfile.isDefault) {
                                 BansifyAvatar(
@@ -330,15 +340,15 @@ fun ChromeToolbar(
                                     avatarUpdatedAt = "",
                                     initial = activeProfile.initial,
                                     background = Color(activeProfile.avatarColorHex),
-                                    size = 52.dp,
-                                    fontSize = 18.sp
+                                    size = 44.dp,
+                                    fontSize = 16.sp
                                 )
                             } else {
                                 Icon(
                                     imageVector = Icons.Outlined.AccountCircle,
                                     contentDescription = stringResource(R.string.cd_bansify_account),
                                     tint = profileIconTint,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(21.dp)
                                 )
                             }
                         }
@@ -360,8 +370,8 @@ fun ChromeToolbar(
                                     onDragSelect = handleTabDragSelect
                                 ),
                                 testTag = "tab_switcher_button",
-                                size = 52.dp
-                            ) { tint -> ChromeTabCountBadge(count = tabCount, color = tint, size = 22.dp) }
+                                size = 44.dp
+                            ) { tint -> ChromeTabCountBadge(count = tabCount, color = tint, size = 20.dp) }
 
                             ChromeTabQuickMenuPopup(
                                 expanded = tabQuickMenuExpanded,
@@ -389,13 +399,13 @@ fun ChromeToolbar(
                                 onDragSelect = { idx -> OverflowMenuDragCoordinator.triggeredRowIndex = idx }
                             ),
                             testTag = "overflow_menu_button",
-                            size = 52.dp
+                            size = 44.dp
                         ) { tint ->
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
                                 contentDescription = stringResource(R.string.cd_more_options),
                                 tint = tint,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                         overflowMenuContent()
