@@ -171,7 +171,7 @@ class GeckoEngineIntegrationTest {
 
     @Test
     fun `ExtensionManager validateXpiPackage checks ZIP header and manifest json presence`() {
-        val tempDir = createTempDir("bansify_xpi_test")
+        val tempDir = kotlin.io.path.createTempDirectory("bansify_xpi_test").toFile()
         try {
             val missingFile = File(tempDir, "missing.xpi")
             assertNotNull(ExtensionManager.validateXpiPackage(missingFile))
@@ -207,17 +207,17 @@ class GeckoEngineIntegrationTest {
 
     @Test
     fun `GeckoEngineController records native ContentBlocking category hits`() {
-        GeckoEngineController.resetEtpTelemetry()
+        GeckoEngineController.resetEtpBlockedCount()
         GeckoEngineController.recordNativeGeckoContentBlock(ContentBlocking.AntiTracking.AD)
         GeckoEngineController.recordNativeGeckoContentBlock(ContentBlocking.AntiTracking.FINGERPRINTING)
         GeckoEngineController.recordNativeGeckoContentBlock(ContentBlocking.AntiTracking.CRYPTOMINING)
         GeckoEngineController.recordNativeGeckoContentBlock(ContentBlocking.AntiTracking.SOCIAL)
 
-        val snap = GeckoEngineController.etpTelemetry.value
-        assertEquals(4, snap.totalBlockedCount)
-        assertEquals(1, snap.adAndAnalyticsBlocked)
-        assertEquals(1, snap.fingerprintersBlocked)
-        assertEquals(1, snap.cryptominersBlocked)
-        assertEquals(1, snap.socialTrackersBlocked)
+        assertEquals(4L, GeckoEngineController.etpBlockedCount.value)
+        val snap = GeckoEngineController.etpStats.value
+        assertEquals(1L, snap.crossSiteTrackers)
+        assertEquals(1L, snap.fingerprinters)
+        assertEquals(1L, snap.cryptominers)
+        assertEquals(1L, snap.socialTrackers)
     }
 }

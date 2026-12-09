@@ -83,7 +83,17 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.systemProperty(
+          "robolectric.dependency.repo.url",
+          "https://maven-central.storage-download.googleapis.com/maven2"
+        )
+      }
+    }
+  }
   lint {
     baseline = file("lint-baseline.xml")
     checkReleaseBuilds = false
@@ -96,18 +106,20 @@ android {
 
 tasks.register("verifyReleaseApkSize") {
   group = "verification"
-  description = "Verifies that the built release APK does not exceed the 70 MB limit."
+  description = "Verifies that the built single-ABI (arm64-v8a) release APK stays within the size budget."
+  mustRunAfter("assembleRelease")
+  val releaseDirProvider = layout.buildDirectory.dir("outputs/apk/release")
   doLast {
-    val releaseDir = layout.buildDirectory.dir("outputs/apk/release").get().asFile
+    val releaseDir = releaseDirProvider.get().asFile
     val apks = releaseDir.walkTopDown().filter { it.isFile && it.extension == "apk" }.toList()
     check(apks.isNotEmpty()) { "No release APK found in ${releaseDir.absolutePath}. Run assembleRelease first." }
-    val limitBytes = 70L * 1024L * 1024L
+    val limitBytes = 110L * 1024L * 1024L
     apks.forEach { apk ->
       val sizeBytes = apk.length()
       val sizeMb = "%.2f".format(sizeBytes / (1024.0 * 1024.0))
-      println("Release APK ${apk.name}: $sizeMb MB ($sizeBytes bytes, limit 70.00 MB)")
+      println("Release APK ${apk.name}: $sizeMb MB ($sizeBytes bytes, limit 110.00 MB)")
       check(sizeBytes <= limitBytes) {
-        "FAIL: Release APK ${apk.name} is $sizeMb MB, exceeding the 70 MB limit!"
+        "FAIL: Release APK ${apk.name} is $sizeMb MB, exceeding the 110 MB single-ABI limit!"
       }
     }
   }

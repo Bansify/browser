@@ -92,7 +92,10 @@ object GeckoSessionSettingsMapper {
         if (!settings.adBlockEnabled || settings.geckoEtpLevel == GeckoEtpLevel.OFF) {
             return false
         }
-        val host = runCatching { Uri.parse(currentUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val host = (
+            runCatching { java.net.URI(currentUrl).host }.getOrNull()
+                ?: runCatching { Uri.parse(currentUrl)?.host }.getOrNull()
+            )?.lowercase().orEmpty()
         if (host.isNotBlank() && GeckoEngineController.isHostEtpBypassed(host)) {
             return false
         }
