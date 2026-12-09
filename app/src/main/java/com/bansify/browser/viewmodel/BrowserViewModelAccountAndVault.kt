@@ -131,12 +131,23 @@ fun BrowserViewModel.triggerManualSync() {
                 showSnackbar(getString(R.string.snackbar_sync_failed))
                 return@launch
             }
-            var summary = syncEngine.sync(token, deviceName = "Bansify Browser", options = options).getOrNull()
+            val accountId = state.userId.ifBlank { state.email }
+            var summary = syncEngine.sync(
+                token = token,
+                deviceName = "Bansify Browser",
+                options = options,
+                accountId = accountId
+            ).getOrNull()
             if (summary == null && provider != null) {
                 // Access token may have been rejected server-side — refresh once and retry.
                 token = provider.usableAccessToken(failedToken = token)
                 if (!token.isNullOrBlank()) {
-                    summary = syncEngine.sync(token, deviceName = "Bansify Browser", options = options).getOrNull()
+                    summary = syncEngine.sync(
+                        token = token,
+                        deviceName = "Bansify Browser",
+                        options = options,
+                        accountId = accountId
+                    ).getOrNull()
                 }
             }
             if (summary == null) {
@@ -229,7 +240,7 @@ fun BrowserViewModel.confirmSavePendingPassword(
                     iv = encrypted.ivBase64
                 )
             )
-            syncEngine.clearPendingCredentialDeletion(pending.origin, finalUsername)
+            syncEngine.clearPendingCredentialDeletion(pending.origin, finalUsername, accountState.value.userId)
             showSnackbar(getString(R.string.snackbar_password_saved))
         }
     }
@@ -273,14 +284,16 @@ fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: St
                     )
                 )
             }
-            syncEngine.clearPendingCredentialDeletion(cleanOrigin, cleanUsername)
+            val accountId = accountState.value.userId
+            syncEngine.clearPendingCredentialDeletion(cleanOrigin, cleanUsername, accountId)
             showSnackbar(getString(R.string.snackbar_password_saved))
         } else {
+            val accountId = accountState.value.userId
             val previous = repository.credentials.first().firstOrNull { it.id == id }
             if (previous != null && (previous.origin != cleanOrigin || previous.username != cleanUsername)) {
-                syncEngine.recordCredentialDeleted(previous.origin, previous.username)
+                syncEngine.recordCredentialDeleted(previous.origin, previous.username, accountId)
             }
-            syncEngine.clearPendingCredentialDeletion(cleanOrigin, cleanUsername)
+            syncEngine.clearPendingCredentialDeletion(cleanOrigin, cleanUsername, accountId)
             repository.updateCredential(
                 CredentialEntity(
                     id = id,
@@ -298,10 +311,11 @@ fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: St
 
 fun BrowserViewModel.deleteCredential(id: Long) {
     viewModelScope.launch {
+        val accountId = accountState.value.userId
         val existing = repository.credentials.first().firstOrNull { it.id == id }
         repository.deleteCredential(id)
         if (existing != null) {
-            syncEngine.recordCredentialDeleted(existing.origin, existing.username)
+            syncEngine.recordCredentialDeleted(existing.origin, existing.username, accountId)
         }
         showSnackbar(getString(R.string.snackbar_password_deleted))
     }
@@ -309,9 +323,10 @@ fun BrowserViewModel.deleteCredential(id: Long) {
 
 fun BrowserViewModel.deleteAllCredentials() {
     viewModelScope.launch {
+        val accountId = accountState.value.userId
         val all = repository.credentials.first()
         repository.deleteAllCredentials()
-        all.forEach { c -> syncEngine.recordCredentialDeleted(c.origin, c.username) }
+        all.forEach { c -> syncEngine.recordCredentialDeleted(c.origin, c.username, accountId) }
         showSnackbar(getString(R.string.snackbar_all_passwords_deleted))
     }
 }

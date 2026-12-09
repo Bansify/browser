@@ -60,7 +60,9 @@ internal fun LazyListScope.settingsAboutItems(
     onSetShowUpdatePopup: (Boolean) -> Unit,
     onApplicationVersionClick: () -> Unit,
     onNavigateSubScreen: (com.bansify.browser.data.SettingsSubScreen) -> Unit = {},
-    onReplayOnboarding: () -> Unit = {}
+    onReplayOnboarding: () -> Unit = {},
+    onCancelUpdateDownload: () -> Unit = {},
+    onOpenUpdateSheet: () -> Unit = {}
 ) {
     val tokens = BansifyTokens
     // 1. Orion-style Hero Identity Card (CardBlue to CardPurple gradient)
@@ -132,7 +134,9 @@ internal fun LazyListScope.settingsAboutItems(
             onInstall = onInstallUpdate,
             onOpenPlay = onOpenPlayListing,
             onSetAutoCheck = onSetAutoCheckUpdates,
-            onSetShowPopup = onSetShowUpdatePopup
+            onSetShowPopup = onSetShowUpdatePopup,
+            onCancelDownload = onCancelUpdateDownload,
+            onOpenUpdateSheet = onOpenUpdateSheet
         )
         Spacer(modifier = Modifier.height(14.dp))
     }

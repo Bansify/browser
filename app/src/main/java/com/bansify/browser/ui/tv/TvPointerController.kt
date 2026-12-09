@@ -75,6 +75,7 @@ class TvPointerController(
     private var longPressJob: Job? = null
     private var longPressTriggered = false
     private var initializedPosition = false
+    private val pendingTouchRunnables = mutableListOf<Pair<android.view.View, Runnable>>()
 
     fun updateViewport(width: Float, height: Float, offsetX: Float, offsetY: Float) {
         if (width <= 0f || height <= 0f) return
@@ -103,6 +104,12 @@ class TvPointerController(
         longPressJob?.cancel()
         longPressJob = null
         longPressTriggered = false
+        if (pendingTouchRunnables.isNotEmpty()) {
+            pendingTouchRunnables.forEach { (view, runnable) ->
+                runCatching { view.removeCallbacks(runnable) }
+            }
+            pendingTouchRunnables.clear()
+        }
     }
 
     fun wakeCursor() {
@@ -127,7 +134,9 @@ class TvPointerController(
             source = InputDevice.SOURCE_TOUCHSCREEN
         }
         decorView.dispatchTouchEvent(down)
-        decorView.postDelayed({
+        var entry: Pair<android.view.View, Runnable>? = null
+        val upRunnable = Runnable {
+            entry?.let { pendingTouchRunnables.remove(it) }
             val upTime = SystemClock.uptimeMillis()
             val up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, x, y, 0).apply {
                 source = InputDevice.SOURCE_TOUCHSCREEN
@@ -135,7 +144,10 @@ class TvPointerController(
             decorView.dispatchTouchEvent(up)
             down.recycle()
             up.recycle()
-        }, 32L)
+        }
+        entry = decorView to upRunnable
+        pendingTouchRunnables.add(entry)
+        decorView.postDelayed(upRunnable, 32L)
     }
 
     fun dispatchLongPress(activity: Activity?) {
@@ -147,7 +159,9 @@ class TvPointerController(
             source = InputDevice.SOURCE_TOUCHSCREEN
         }
         decorView.dispatchTouchEvent(down)
-        decorView.postDelayed({
+        var entry: Pair<android.view.View, Runnable>? = null
+        val upRunnable = Runnable {
+            entry?.let { pendingTouchRunnables.remove(it) }
             val upTime = SystemClock.uptimeMillis()
             val up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, x, y, 0).apply {
                 source = InputDevice.SOURCE_TOUCHSCREEN
@@ -155,7 +169,10 @@ class TvPointerController(
             decorView.dispatchTouchEvent(up)
             down.recycle()
             up.recycle()
-        }, 620L)
+        }
+        entry = decorView to upRunnable
+        pendingTouchRunnables.add(entry)
+        decorView.postDelayed(upRunnable, 620L)
     }
 
     fun dispatchScroll(

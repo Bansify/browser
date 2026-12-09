@@ -39,6 +39,22 @@ class BrowserPreferences(private val context: Context) {
         }
     }
 
+    fun getPendingAuthTabId(): String? = runCatching {
+        bootCache.getString("pending_auth_tab_id", null)?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    fun setPendingAuthTabId(tabId: String?) {
+        runCatching {
+            val editor = bootCache.edit()
+            if (tabId.isNullOrBlank()) {
+                editor.remove("pending_auth_tab_id")
+            } else {
+                editor.putString("pending_auth_tab_id", tabId)
+            }
+            editor.apply()
+        }
+    }
+
     fun cacheFastBootSettings(settings: BrowserSettings) {
         runCatching {
             bootCache.edit()

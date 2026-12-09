@@ -1,152 +1,149 @@
-name: Quality Gate & Tests
-
-# The release pipeline (build_apk.yml) only runs on main and only builds. This workflow is the
-# cheap, always-on half: the mechanical AGENTS.md rules, the JVM unit tests, and a compile so a
-# PR can never land something that does not even build.
+name: Quality Gate
 
 on:
-  pull_request:
   push:
-    branches: [ main, master ]
-  workflow_dispatch:
-
-permissions:
-  contents: read
+    branches: [ "main", "master" ]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - "web/**"
+      - "server/**"
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - "web/**"
+      - "server/**"
 
 concurrency:
-  group: quality-${{ github.ref }}
+  group: quality-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Fast check of the hard rules in AGENTS.md that can be verified by grep.
+  # Runs in seconds, before spending runner minutes on Gradle.
   rules:
-    name: AGENTS.md rules (grep gate)
+    name: AGENTS.md Rules
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      # No JDK, no SDK: this is the feedback loop that should answer in seconds.
-      - name: Run quality gate
+      - name: Check fixed identity (AGENTS.md §3)
         run: |
-          set -e
-          fail=0
-          echo "Package must be com.bansify.browser everywhere."
-          if grep -rn "com\.example" app/src app/build.gradle.kts 2>/dev/null; then
-            echo "::error::Found com.example in the tree"
-            fail=1
+          grep -q 'namespace = "com.bansify.browser"' app/build.gradle.kts
+          grep -q 'applicationId = "com.bansify.browser"' app/build.gradle.kts
+          grep -q 'const val CLIENT_ID = "browser"' app/src/main/java/com/bansify/browser/data/BansifyOAuth.kt
+
+      - name: Check Room has no destructive migration fallback (AGENTS.md §5)
+        run: |
+          if grep -rn "fallbackToDestructiveMigration" app/src/main/; then
+            echo "::error::fallbackToDestructiveMigration is forbidden (AGENTS.md §5)"
+            exit 1
           fi
-          grep -q 'namespace = "com.bansify.browser"' app/build.gradle.kts \
-            || { echo "::error::namespace must be com.bansify.browser"; fail=1; }
-          grep -q 'applicationId = "com.bansify.browser"' app/build.gradle.kts \
-            || { echo "::error::applicationId must be com.bansify.browser"; fail=1; }
-          for f in gradlew app/build.gradle.kts settings.gradle.kts \
-                   app/src/main/AndroidManifest.xml app/src/main/res/values/strings.xml; do
-            [ -f "$f" ] || { echo "::error::missing required file $f"; fail=1; }
-          done
-          echo "Quality gate finished with status $fail"
-          exit $fail
+
+      - name: Check no keystore or token material was committed (AGENTS.md §6)
+        run: |
+          if git ls-files | grep -E '\.(jks|keystore)$'; then
+            echo "::error::A keystore file is tracked in git (AGENTS.md §6)"
+            exit 1
+          fi
+
+      - name: Check ad blocker still skips the main frame (AGENTS.md §8)
+        run: |
+          grep -q "if (isForMainFrame) return false" app/src/main/java/com/bansify/browser/browser/AdBlocker.kt
+
+      - name: Check history is not in the sync payload (AGENTS.md §9)
+        run: |
+          if grep -rn "history" app/src/main/java/com/bansify/browser/sync/; then
+            echo "::error::History reference found in sync package (AGENTS.md §9)"
+            exit 1
+          fi
 
   test:
-    name: Unit tests
+    name: Unit Tests
+    needs: rules
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Make Gradle Wrapper Executable
-        run: chmod +x ./gradlew
+      - uses: actions/checkout@v4
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
-          distribution: 'temurin'
+          java-version: "17"
+          distribution: "temurin"
 
-      - name: Set up Gradle
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-read-only: false
 
-      # Robolectric downloads its android-all runtime from Maven Central on first use. That
-      # fetch is the one flaky part of this job, so the jars are cached across runs.
-      - name: Cache Robolectric runtime
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('app/src/test/resources/robolectric.properties') }}
-          restore-keys: robolectric-${{ runner.os }}-
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
 
-      - name: Unit tests
-        run: |
-          set -o pipefail
-          # Robolectric downloads its android-all runtime from Maven Central on first use;
-          # that fetch fails now and then and takes the whole job with it. One retry, then
-          # let the real failure through.
-          ./gradlew :app:testDebugUnitTest --no-daemon --continue --stacktrace 2>&1 | tee gradle.log || {
-            echo "::warning::first attempt failed, retrying once (Robolectric artifact fetch)"
-            ./gradlew :app:testDebugUnitTest --no-daemon --continue --stacktrace 2>&1 | tee -a gradle.log
-          }
+      - name: Run JVM unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
-      # The raw log lives behind an endpoint a sandboxed runner often cannot reach, and a red X
-      # with no message teaches nobody anything: put the useful lines in the job summary.
-      - name: Publish the failure in the job summary
+      - name: Upload unit test report on failure
         if: failure()
-        run: |
-          {
-            echo "### Gradle failure (last 80 lines)"
-            echo '```'
-            tail -n 80 gradle.log 2>/dev/null || echo "no gradle.log"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
 
   build:
-    name: Compile (debug) + Android lint
+    name: Compile Debug & Release (R8)
+    needs: rules
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Make Gradle Wrapper Executable
-        run: chmod +x ./gradlew
+      - uses: actions/checkout@v4
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
-          distribution: 'temurin'
+          java-version: "17"
+          distribution: "temurin"
 
-      - name: Set up Gradle
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-read-only: false
 
-      # Debug builds use the default ~/.android/debug.keystore that AGP creates on first use,
-      # so no keystore step is needed here.
-      - name: Compile debug + release (R8)
-        run: |
-          set -o pipefail
-          # assembleRelease is built here on purpose: it is the only variant that runs R8, so a
-          # bad ProGuard rule has to fail this pull request instead of the release build later.
-          ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --continue --stacktrace 2>&1 | tee gradle.log
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
 
-      - name: Publish the failure in the job summary
-        if: failure()
-        run: |
-          {
-            echo "### Gradle failure (last 80 lines)"
-            echo '```'
-            tail -n 80 gradle.log 2>/dev/null || echo "no gradle.log"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+      # Compile both variants (including R8 minification on Release) without uploading APK artifacts on PRs.
+      - name: Compile Debug and Release (R8)
+        run: ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
 
-      - name: Android lint
-        continue-on-error: true
+  lint:
+    name: Android Lint (Non-blocking)
+    needs: rules
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Run Android Lint
         run: ./gradlew :app:lintDebug --no-daemon
 
-      - name: Upload lint report
+      - name: Upload Lint Report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lint-report
-          path: app/build/reports/lint-results-*.html
+          path: app/build/reports/lint-results-debug.html
           if-no-files-found: ignore

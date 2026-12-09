@@ -125,5 +125,17 @@ class UrlUtilsTest {
         org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin(""))
         org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin(null))
     }
+
+    @Test
+    fun `normalizeBookmarkUrl strips www trailing slash and tracking params`() {
+        assertEquals(
+            "https://example.com/docs/guide?lang=en",
+            UrlUtils.normalizeBookmarkUrl("HTTPS://www.Example.com:443/docs/guide/?utm_source=newsletter&lang=en&fbclid=abc123")
+        )
+        assertEquals(
+            "https://bansify.com",
+            UrlUtils.normalizeBookmarkUrl("https://www.bansify.com/")
+        )
+    }
 }
 

@@ -2,6 +2,8 @@ package com.bansify.browser.ui.screens.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,26 +11,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
-import com.bansify.browser.updater.UpdateState
+import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.updater.UpdateState
 
 /**
  * "Check for updates" block for Settings -> About.
  *
- * The wording follows the install source: a Play-installed app must update through Play, a
- * sideloaded APK downloads from the release feed (or opens the release page when built with
- * `-PselfUpdateEnabled=false` for FOSS stores). Both share the same two switches.
+ *Build-variant aware: displays whether the app checks Debug (`*-Debug.apk`) or Release
+ * (`*-Release.apk`) GitHub assets, shows release notes & file size when an update is available,
+ * supports cancelling an in-progress download, retrying a failed download, and opening the full
+ * Update Screen.
  */
 @Composable
 fun BansifyUpdateCard(
@@ -40,16 +50,27 @@ fun BansifyUpdateCard(
     onInstall: () -> Unit,
     onOpenPlay: () -> Unit,
     onSetAutoCheck: (Boolean) -> Unit,
-    onSetShowPopup: (Boolean) -> Unit
+    onSetShowPopup: (Boolean) -> Unit,
+    onCancelDownload: () -> Unit = {},
+    onOpenUpdateSheet: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val container = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val containerHigh = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh
     val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
     val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
     val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
 
     val fromPlay = (state as? UpdateState.Available)?.fromPlay == true
     val selfUpdateEnabled = BuildConfig.SELF_UPDATE_ENABLED
+    val activeRelease = when (state) {
+        is UpdateState.Available -> state.release
+        is UpdateState.Downloading -> state.release
+        is UpdateState.ReadyToInstall -> state.release
+        is UpdateState.Failed -> state.release
+        else -> null
+    }
+
     val title = when (state) {
         is UpdateState.Available -> stringResource(R.string.update_title_available_fmt, state.release.versionName)
         is UpdateState.ReadyToInstall -> stringResource(R.string.update_title_ready)
@@ -64,6 +85,12 @@ fun BansifyUpdateCard(
         !selfUpdateEnabled && state is UpdateState.Available -> stringResource(R.string.update_sub_release_page)
         state is UpdateState.ReadyToInstall -> stringResource(R.string.update_sub_ready)
         state is UpdateState.Failed -> state.message
+        state is UpdateState.Available -> {
+            val sizeLabel = if (state.release.sizeBytes > 0L) {
+                " (${UrlUtils.formatFileSize(state.release.sizeBytes)})"
+            } else ""
+            "${state.release.whatsChangedSummary}$sizeLabel"
+        }
         else -> stringResource(R.string.update_sub_default)
     }
 
@@ -73,8 +100,47 @@ fun BansifyUpdateCard(
             .background(container, BansifyTokens.CardShape)
             .padding(16.dp)
     ) {
-        Text(title, color = onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                color = onSurface,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+            Surface(
+                shape = BansifyTokens.FullShape,
+                color = if (BuildConfig.DEBUG) BansifyTokens.CardPeach else BansifyTokens.CardMint
+            ) {
+                Text(
+                    text = if (BuildConfig.DEBUG) "DEBUG CHANNEL" else "RELEASE CHANNEL",
+                    color = if (BuildConfig.DEBUG) BansifyTokens.OnCardPeach else BansifyTokens.OnCardMint,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
         Text(subtitle, color = onVariant, fontSize = 13.sp)
+
+        if (state is UpdateState.Downloading) {
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(
+                progress = { state.progress.coerceIn(0f, 1f) },
+                color = accent,
+                trackColor = containerHigh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(BansifyTokens.FullShape)
+            )
+        }
 
         Spacer(Modifier.height(12.dp))
 
@@ -82,29 +148,63 @@ fun BansifyUpdateCard(
             state is UpdateState.ReadyToInstall -> stringResource(R.string.update_action_install)
             fromPlay -> stringResource(R.string.update_action_open_play)
             !selfUpdateEnabled && state is UpdateState.Available -> stringResource(R.string.update_action_open_release_page)
-            state is UpdateState.Downloading -> stringResource(R.string.update_action_downloading)
+            state is UpdateState.Downloading -> "Cancel download"
+            state is UpdateState.Failed && state.release != null -> "Retry download"
             state is UpdateState.Available -> stringResource(R.string.update_action_download)
             else -> stringResource(R.string.update_action_check_now)
         }
-        Text(
-            text = actionLabel,
-            color = accent,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh, BansifyTokens.PillShape)
-                .clickable {
-                    when {
-                        state is UpdateState.ReadyToInstall -> onInstall()
-                        fromPlay -> onOpenPlay()
-                        state is UpdateState.Downloading -> Unit
-                        state is UpdateState.Available -> onDownload()
-                        else -> onCheck()
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(BansifyTokens.PillShape)
+                    .background(containerHigh)
+                    .clickable {
+                        when {
+                            state is UpdateState.ReadyToInstall -> onInstall()
+                            fromPlay -> onOpenPlay()
+                            state is UpdateState.Downloading -> onCancelDownload()
+                            state is UpdateState.Failed && state.release != null -> onDownload()
+                            state is UpdateState.Available -> onDownload()
+                            else -> onCheck()
+                        }
                     }
+                    .testTag("settings_about_update_primary_button")
+                    .padding(vertical = 12.dp, horizontal = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = actionLabel,
+                    color = accent,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            if (activeRelease != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(BansifyTokens.PillShape)
+                        .background(containerHigh)
+                        .clickable(onClick = onOpenUpdateSheet)
+                        .testTag("settings_about_update_details_button")
+                        .padding(vertical = 12.dp, horizontal = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Release details",
+                        color = onSurface,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
-                .padding(vertical = 12.dp, horizontal = 16.dp)
-        )
+            }
+        }
 
         Spacer(Modifier.height(12.dp))
 

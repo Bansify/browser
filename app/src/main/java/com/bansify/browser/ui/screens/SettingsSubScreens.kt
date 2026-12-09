@@ -84,6 +84,8 @@ fun SettingsSubScreenContent(
     onOpenPlayListing: () -> Unit = {},
     onSetAutoCheckUpdates: (Boolean) -> Unit = {},
     onSetShowUpdatePopup: (Boolean) -> Unit = {},
+    onCancelUpdateDownload: () -> Unit = {},
+    onOpenUpdateSheet: () -> Unit = {},
     credentials: List<CredentialEntity> = emptyList(),
     onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit = { _, _, _, _ -> },
     onDeleteCredential: (Long) -> Unit = {},
@@ -371,7 +373,9 @@ fun SettingsSubScreenContent(
                             onNavigateSubScreen = onNavigateSubScreen,
                             onReplayOnboarding = {
                                 onUpdateSettings { it.copy(onboardingCompleted = false) }
-                            }
+                            },
+                            onCancelUpdateDownload = onCancelUpdateDownload,
+                            onOpenUpdateSheet = onOpenUpdateSheet
                         )
                     }
 

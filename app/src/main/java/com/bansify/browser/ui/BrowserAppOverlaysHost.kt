@@ -367,7 +367,9 @@ internal fun BrowserAppOverlaysHost(
                 showUpdatePopup = showUpdatePopup,
                 onCheckForUpdates = { viewModel.checkForUpdates() },
                 onDownloadUpdate = { viewModel.downloadUpdate() },
+                onCancelUpdateDownload = { viewModel.cancelUpdateDownload() },
                 onInstallUpdate = { viewModel.installPendingUpdate() },
+                onOpenUpdateSheet = { viewModel.openUpdateSheet() },
                 onOpenPlayListing = { viewModel.openPlayListing() },
                 onSetAutoCheckUpdates = { viewModel.setAutoCheckUpdates(it) },
                 onSetShowUpdatePopup = { viewModel.setShowUpdatePopup(it) },
@@ -449,6 +451,7 @@ internal fun BrowserAppOverlaysHost(
             ServiceScreen(
                 serviceId = currentOverlay.id,
                 settings = settings,
+                adBlockAllowlist = adBlockAllowlist,
                 onClose = { viewModel.closeOverlay() },
                 onOpenInRealTab = { url ->
                     viewModel.createNewTab(url = url, isIncognito = false)

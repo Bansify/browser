@@ -18,6 +18,9 @@ import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.data.WebAppManifestInfo
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 fun WebViewPool.extractReadableArticle(
     tabId: String,
@@ -166,7 +169,7 @@ fun WebViewPool.inspectWebAppManifest(
             val themeColor = obj.optString("themeColor", "").takeIf { it.isNotBlank() }
 
             if (manifestUrl.startsWith("http://") || manifestUrl.startsWith("https://")) {
-                Thread {
+                poolScope.launch(Dispatchers.IO) {
                     val fetchedJson = runCatching {
                         val conn = (java.net.URL(manifestUrl).openConnection() as java.net.HttpURLConnection).apply {
                             connectTimeout = 3500
@@ -181,20 +184,19 @@ fun WebViewPool.inspectWebAppManifest(
                             conn.disconnect()
                         }
                     }.getOrNull()
-                    wv.post {
-                        onResult(
-                            WebManifestParser.parseManifestJson(
-                                manifestJson = fetchedJson,
-                                manifestBaseUrl = manifestUrl.ifBlank { pageUrl },
-                                fallbackTitle = pageTitle,
-                                fallbackUrl = pageUrl,
-                                fallbackIconUrl = pageIconUrl,
-                                fallbackThemeColor = themeColor,
-                                fallbackFavicon = tab.favicon
-                            )
-                        )
+                    val parsedInfo = WebManifestParser.parseManifestJson(
+                        manifestJson = fetchedJson,
+                        manifestBaseUrl = manifestUrl.ifBlank { pageUrl },
+                        fallbackTitle = pageTitle,
+                        fallbackUrl = pageUrl,
+                        fallbackIconUrl = pageIconUrl,
+                        fallbackThemeColor = themeColor,
+                        fallbackFavicon = tab.favicon
+                    )
+                    withContext(Dispatchers.Main) {
+                        onResult(parsedInfo)
                     }
-                }.start()
+                }
             } else {
                 onResult(
                     WebManifestParser.parseManifestJson(

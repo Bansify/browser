@@ -35,9 +35,29 @@ class SyncEngine(
 
     private object Keys {
         val DEVICE_ID = stringPreferencesKey("device_id")
-        val CURSOR = longPreferencesKey("cursor")
-        val DELETED_BOOKMARK_URLS = stringPreferencesKey("deleted_bookmark_urls")
-        val DELETED_CREDENTIAL_KEYS = stringPreferencesKey("deleted_credential_keys")
+        val LEGACY_CURSOR = longPreferencesKey("cursor")
+        val LEGACY_DELETED_BOOKMARK_URLS = stringPreferencesKey("deleted_bookmark_urls")
+        val LEGACY_DELETED_CREDENTIAL_KEYS = stringPreferencesKey("deleted_credential_keys")
+
+        private fun normalizeAccountScope(accountId: String): String {
+            val clean = accountId.trim().replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            return clean.ifBlank { "default" }
+        }
+
+        fun bookmarksCursorKey(accountId: String) =
+            longPreferencesKey("cursor_bookmarks_${normalizeAccountScope(accountId)}")
+
+        fun tabsCursorKey(accountId: String) =
+            longPreferencesKey("cursor_tabs_${normalizeAccountScope(accountId)}")
+
+        fun credentialsCursorKey(accountId: String) =
+            longPreferencesKey("cursor_credentials_${normalizeAccountScope(accountId)}")
+
+        fun deletedBookmarkUrlsKey(accountId: String) =
+            stringPreferencesKey("deleted_bookmark_urls_${normalizeAccountScope(accountId)}")
+
+        fun deletedCredentialKeysKey(accountId: String) =
+            stringPreferencesKey("deleted_credential_keys_${normalizeAccountScope(accountId)}")
     }
 
     /** Which categories this run is allowed to push/pull. History is never a category. */
@@ -168,69 +188,96 @@ class SyncEngine(
             }.toSet()
     }
 
-    /** Record a local bookmark deletion so the next push can send a tombstone. */
-    suspend fun recordBookmarkDeleted(url: String) {
+    /** Record a local bookmark deletion scoped to [accountId] so the next push sends a tombstone. */
+    suspend fun recordBookmarkDeleted(url: String, accountId: String = "") {
         val clean = url.trim()
         if (clean.isEmpty()) return
+        val key = Keys.deletedBookmarkUrlsKey(accountId)
         context.syncDataStore.edit { prefs ->
-            val current = decodeSet(prefs[Keys.DELETED_BOOKMARK_URLS])
-            prefs[Keys.DELETED_BOOKMARK_URLS] = encodeSet(current + clean)
+            val current = decodeSet(prefs[key])
+            prefs[key] = encodeSet(current + clean)
         }
     }
 
-    /** Record a local credential deletion so the next push can send a tombstone. */
-    suspend fun recordCredentialDeleted(origin: String, username: String) {
+    /** Record a local credential deletion scoped to [accountId] so the next push sends a tombstone. */
+    suspend fun recordCredentialDeleted(origin: String, username: String, accountId: String = "") {
         val o = origin.trim()
         val u = username.trim()
         if (o.isEmpty()) return
+        val key = Keys.deletedCredentialKeysKey(accountId)
         context.syncDataStore.edit { prefs ->
-            val current = decodeCredentialKeys(prefs[Keys.DELETED_CREDENTIAL_KEYS])
-            prefs[Keys.DELETED_CREDENTIAL_KEYS] = encodeCredentialKeys(current + (o to u))
+            val current = decodeCredentialKeys(prefs[key])
+            prefs[key] = encodeCredentialKeys(current + (o to u))
         }
     }
 
     /**
-     * Cancels a pending tombstone when the same bookmark is re-added before the next
+     * Cancels a pending tombstone for [accountId] when the same bookmark is re-added before the next
      * sync — otherwise the re-added row would be deleted again as a "deleted" URL.
      */
-    suspend fun clearPendingBookmarkDeletion(url: String) {
+    suspend fun clearPendingBookmarkDeletion(url: String, accountId: String = "") {
         val target = url.trim()
         if (target.isEmpty()) return
+        val key = Keys.deletedBookmarkUrlsKey(accountId)
         context.syncDataStore.edit { prefs ->
-            val current = decodeSet(prefs[Keys.DELETED_BOOKMARK_URLS])
+            val current = decodeSet(prefs[key])
             if (target !in current) return@edit
             val remaining = current - target
-            if (remaining.isEmpty()) prefs.remove(Keys.DELETED_BOOKMARK_URLS)
-            else prefs[Keys.DELETED_BOOKMARK_URLS] = encodeSet(remaining)
+            if (remaining.isEmpty()) prefs.remove(key)
+            else prefs[key] = encodeSet(remaining)
         }
     }
 
     /** Same as [clearPendingBookmarkDeletion] for a credential (origin, username) key. */
-    suspend fun clearPendingCredentialDeletion(origin: String, username: String) {
-        val key = origin.trim() to username.trim()
-        if (key.first.isEmpty()) return
+    suspend fun clearPendingCredentialDeletion(origin: String, username: String, accountId: String = "") {
+        val credKey = origin.trim() to username.trim()
+        if (credKey.first.isEmpty()) return
+        val key = Keys.deletedCredentialKeysKey(accountId)
         context.syncDataStore.edit { prefs ->
-            val current = decodeCredentialKeys(prefs[Keys.DELETED_CREDENTIAL_KEYS])
-            if (key !in current) return@edit
-            val remaining = current - key
-            if (remaining.isEmpty()) prefs.remove(Keys.DELETED_CREDENTIAL_KEYS)
-            else prefs[Keys.DELETED_CREDENTIAL_KEYS] = encodeCredentialKeys(remaining)
+            val current = decodeCredentialKeys(prefs[key])
+            if (credKey !in current) return@edit
+            val remaining = current - credKey
+            if (remaining.isEmpty()) prefs.remove(key)
+            else prefs[key] = encodeCredentialKeys(remaining)
         }
     }
 
     suspend fun sync(
         token: String,
         deviceName: String,
-        options: SyncOptions = SyncOptions()
+        options: SyncOptions = SyncOptions(),
+        accountId: String = ""
     ): kotlin.Result<Summary> =
         withContext(Dispatchers.IO) {
             runCatching {
                 require(options.anyEnabled) { "No sync category enabled" }
                 val deviceId = deviceId()
                 val prefsSnapshot = context.syncDataStore.data.first()
-                val since = prefsSnapshot[Keys.CURSOR] ?: 0L
-                val pendingDeletedBookmarks = decodeSet(prefsSnapshot[Keys.DELETED_BOOKMARK_URLS])
-                val pendingDeletedCredentials = decodeCredentialKeys(prefsSnapshot[Keys.DELETED_CREDENTIAL_KEYS])
+
+                val bmCursorKey = Keys.bookmarksCursorKey(accountId)
+                val tabsCursorKey = Keys.tabsCursorKey(accountId)
+                val credCursorKey = Keys.credentialsCursorKey(accountId)
+                val bmTombstoneKey = Keys.deletedBookmarkUrlsKey(accountId)
+                val credTombstoneKey = Keys.deletedCredentialKeysKey(accountId)
+
+                val fallbackCursor = prefsSnapshot[Keys.LEGACY_CURSOR] ?: 0L
+                val bookmarksCursor = prefsSnapshot[bmCursorKey] ?: fallbackCursor
+                val tabsCursor = prefsSnapshot[tabsCursorKey] ?: fallbackCursor
+                val credentialsCursor = prefsSnapshot[credCursorKey] ?: fallbackCursor
+
+                // Use the oldest cursor among the enabled categories so re-enabling a category
+                // that was previously turned off pulls all changes since that category's last sync.
+                val enabledCursors = buildList {
+                    if (options.bookmarks) add(bookmarksCursor)
+                    if (options.openTabs) add(tabsCursor)
+                    if (options.passwords) add(credentialsCursor)
+                }
+                val since = enabledCursors.minOrNull() ?: 0L
+
+                val pendingDeletedBookmarks = decodeSet(prefsSnapshot[bmTombstoneKey]) +
+                    if (accountId.isBlank()) decodeSet(prefsSnapshot[Keys.LEGACY_DELETED_BOOKMARK_URLS]) else emptySet()
+                val pendingDeletedCredentials = decodeCredentialKeys(prefsSnapshot[credTombstoneKey]) +
+                    if (accountId.isBlank()) decodeCredentialKeys(prefsSnapshot[Keys.LEGACY_DELETED_CREDENTIAL_KEYS]) else emptySet()
 
                 val bookmarks = if (options.bookmarks) repository.bookmarks.first() else emptyList()
                 val tabs = if (options.openTabs) repository.loadSavedTabs() else emptyList()
@@ -324,24 +371,35 @@ class SyncEngine(
                 }
 
                 context.syncDataStore.edit { prefs ->
-                    prefs[Keys.CURSOR] = pulled.cursor
-                    // Acknowledge only the tombstones this run actually sent; deletions
-                    // recorded while the push was in flight must survive for the next sync.
+                    // Advance only the cursors for categories that were active in this sync run.
                     if (options.bookmarks) {
-                        val remaining = decodeSet(prefs[Keys.DELETED_BOOKMARK_URLS]) - pendingDeletedBookmarks
-                        if (remaining.isEmpty()) {
-                            prefs.remove(Keys.DELETED_BOOKMARK_URLS)
-                        } else {
-                            prefs[Keys.DELETED_BOOKMARK_URLS] = encodeSet(remaining)
-                        }
+                        prefs[bmCursorKey] = pulled.cursor
+                    }
+                    if (options.openTabs) {
+                        prefs[tabsCursorKey] = pulled.cursor
                     }
                     if (options.passwords) {
-                        val remaining = decodeCredentialKeys(prefs[Keys.DELETED_CREDENTIAL_KEYS]) - pendingDeletedCredentials
+                        prefs[credCursorKey] = pulled.cursor
+                    }
+                    // Acknowledge only the tombstones this run actually sent for this account;
+                    // deletions recorded while the push was in flight survive for the next sync.
+                    if (options.bookmarks) {
+                        val remaining = decodeSet(prefs[bmTombstoneKey]) - pendingDeletedBookmarks
                         if (remaining.isEmpty()) {
-                            prefs.remove(Keys.DELETED_CREDENTIAL_KEYS)
+                            prefs.remove(bmTombstoneKey)
                         } else {
-                            prefs[Keys.DELETED_CREDENTIAL_KEYS] = encodeCredentialKeys(remaining)
+                            prefs[bmTombstoneKey] = encodeSet(remaining)
                         }
+                        prefs.remove(Keys.LEGACY_DELETED_BOOKMARK_URLS)
+                    }
+                    if (options.passwords) {
+                        val remaining = decodeCredentialKeys(prefs[credTombstoneKey]) - pendingDeletedCredentials
+                        if (remaining.isEmpty()) {
+                            prefs.remove(credTombstoneKey)
+                        } else {
+                            prefs[credTombstoneKey] = encodeCredentialKeys(remaining)
+                        }
+                        prefs.remove(Keys.LEGACY_DELETED_CREDENTIAL_KEYS)
                     }
                 }
                 Summary(

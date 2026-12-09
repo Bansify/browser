@@ -87,10 +87,10 @@ internal fun BrowserAppDialogsAndSheetsHost(
                     val alreadyGranted = androidPermission == null ||
                         ContextCompat.checkSelfPermission(context, androidPermission) ==
                         PackageManager.PERMISSION_GRANTED
-                    if (alreadyGranted) {
+                    if (alreadyGranted || androidPermission == null) {
                         viewModel.answerPendingPermission(true, remember)
                     } else {
-                        onRequestOsPermission(androidPermission!!, remember)
+                        onRequestOsPermission(androidPermission, remember)
                     }
                 }
             }
@@ -282,6 +282,25 @@ internal fun BrowserAppDialogsAndSheetsHost(
             onOpenAccountSettings = {
                 viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BANSIFY_ACCOUNT))
             }
+        )
+    }
+
+    val showUpdateSheet = viewModel.showUpdateSheet.collectAsState().value
+    val currentUpdateState = viewModel.updateState.collectAsState().value
+    val activeRelease = viewModel.activeUpdateRelease()
+    if (showUpdateSheet && activeRelease != null) {
+        com.bansify.browser.ui.components.UpdateAvailableSheet(
+            updateState = currentUpdateState,
+            release = activeRelease,
+            currentVersionName = BuildConfig.VERSION_NAME,
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            onDownloadAndInstall = { viewModel.downloadUpdate() },
+            onCancelDownload = { viewModel.cancelUpdateDownload() },
+            onInstallReady = { viewModel.installPendingUpdate() },
+            onOpenOnGitHub = { url -> viewModel.openUpdateOnGitHub(url) },
+            onSkipThisVersion = { rel -> viewModel.skipUpdateVersion(rel) },
+            onRemindMeLater = { viewModel.remindUpdateLater() },
+            onDismiss = { viewModel.dismissUpdateSheet() }
         )
     }
 }
