@@ -3,6 +3,17 @@ name: Build Signed Release APK & Play Store AAB
 on:
   push:
     branches: [ main, master ]
+    # This workflow publishes a GitHub Release on every run, so it must not run for changes
+    # that cannot alter the app. The site (web/), the sync worker (server/), docs, markdown
+    # and the CI config are all skipped. Everything else still builds, which keeps dependency
+    # bumps in gradle/ and the Gradle files covered - an allow-list of app/** alone would
+    # silently stop releasing after a libs.versions.toml bump.
+    paths-ignore:
+      - 'web/**'
+      - 'server/**'
+      - 'docs/**'
+      - '**.md'
+      - '.github/**'
   workflow_dispatch:
     inputs:
       version_name:

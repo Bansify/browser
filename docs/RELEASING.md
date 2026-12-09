@@ -52,6 +52,12 @@ an offline backup).
 `app/common` module, no `packaging/` desktop scripts). They still expect the four signing
 secrets above; until those exist, treat their output as a smoke build only.
 
+`build_apk.yml` publishes a GitHub Release on every run, so it ignores paths that cannot
+change the app: `web/**` (the site), `server/**` (the sync worker), `docs/**`, `**.md` and
+`.github/**`. A push that only touches those publishes nothing. Everything else still
+builds — dependency bumps in `gradle/` and the Gradle files included, which is why this is
+an ignore list and not an `app/**` allow list.
+
 ## Store checklist
 
 - [ ] `applicationId` unchanged (`com.bansify.browser`)
