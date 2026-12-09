@@ -373,7 +373,8 @@ enum class ServiceId(val title: String, val url: String) {
     MAIL("Mail", "https://mail.bansify.com/?embed=1"),
     ACCOUNTS("Accounts", "https://accounts.bansify.com/?embed=1"),
     DRIVE("Drive", "https://drive.bansify.com/?embed=1"),
-    NOTES("Notes", "https://notes.bansify.com/?embed=1")
+    NOTES("Notes", "https://notes.bansify.com/?embed=1"),
+    PAY("Pay", "https://pay.bansify.com/?embed=1")
 }
 
 sealed interface BrowserOverlay {

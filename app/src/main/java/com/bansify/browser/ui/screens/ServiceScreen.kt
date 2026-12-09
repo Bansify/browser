@@ -65,6 +65,8 @@ import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import kotlin.math.roundToInt
 
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+
 /**
  * Dispatches back/escape actions into the currently active [ServiceScreen] so hardware keyboard
  * Escape, Android TV remote Back/B buttons, and system Back gestures navigate inside the service
@@ -80,6 +82,7 @@ fun ServiceId.icon(): ImageVector = when (this) {
     ServiceId.ACCOUNTS -> Icons.Outlined.AccountCircle
     ServiceId.DRIVE -> Icons.Outlined.CloudQueue
     ServiceId.NOTES -> Icons.Outlined.Description
+    ServiceId.PAY -> Icons.Outlined.AccountBalanceWallet
 }
 
 fun ServiceId.pastel(): BansifyPastelPair = when (this) {
@@ -87,6 +90,7 @@ fun ServiceId.pastel(): BansifyPastelPair = when (this) {
     ServiceId.ACCOUNTS -> BansifyPastelPalette.Purple
     ServiceId.DRIVE -> BansifyPastelPalette.Mint
     ServiceId.NOTES -> BansifyPastelPalette.Peach
+    ServiceId.PAY -> BansifyPastelPalette.Blue
 }
 
 fun ServiceId.labelRes(): Int = when (this) {
@@ -94,6 +98,7 @@ fun ServiceId.labelRes(): Int = when (this) {
     ServiceId.ACCOUNTS -> R.string.service_accounts
     ServiceId.DRIVE -> R.string.service_drive
     ServiceId.NOTES -> R.string.service_notes
+    ServiceId.PAY -> R.string.service_pay
 }
 
 fun ServiceId.subtitleRes(): Int = when (this) {
@@ -101,6 +106,7 @@ fun ServiceId.subtitleRes(): Int = when (this) {
     ServiceId.ACCOUNTS -> R.string.service_accounts_subtitle
     ServiceId.DRIVE -> R.string.service_drive_subtitle
     ServiceId.NOTES -> R.string.service_notes_subtitle
+    ServiceId.PAY -> R.string.service_pay_subtitle
 }
 
 /**

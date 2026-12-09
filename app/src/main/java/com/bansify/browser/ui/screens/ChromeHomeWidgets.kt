@@ -21,18 +21,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -49,12 +49,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -73,10 +74,12 @@ import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.IncognitoIcon
 import com.bansify.browser.ui.components.SiteAvatar
+import com.bansify.browser.ui.components.bansifyPastelPair
 import com.bansify.browser.ui.components.bansifyPastelPairForKey
 import com.bansify.browser.ui.components.buildPolarFlowerPath
 import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.buildWaveRibbonPath
+import com.bansify.browser.ui.components.companionPastelPair
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.screens.settings.drawSearchBarFluidArt
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
@@ -91,6 +94,12 @@ internal data class QuickAction(
     val onClick: () -> Unit
 )
 
+/**
+ * Compact Horizontal Brand Banner Card matching the size and shape of the dock cards below it:
+ * - Left side: Circular Bansify Browser Icon
+ * - Right side: Expressive "Bansify Browser" title and "Made in India" tagline underneath
+ */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun Wordmark(
     isIncognito: Boolean,
@@ -99,144 +108,141 @@ internal fun Wordmark(
     onVoiceSearchClick: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val badgeBg = if (isDark) {
-        BansifyTokens.DarkContainerHigh
-    } else {
-        BansifyPastelPalette.Purple.container.copy(alpha = 0.72f)
-    }
-    val badgeBorder = if (isDark) {
-        BansifyPastelPalette.Purple.container.copy(alpha = 0.28f)
-    } else {
-        BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.14f)
-    }
-    val badgeText = if (isDark) {
-        BansifyPastelPalette.Purple.container
-    } else {
-        BansifyPastelPalette.Purple.onContainer
-    }
-    val pillSurface = if (isIncognito) {
-        Color(0xFF23212D)
+    val pastel = BansifyPastelPalette.Purple
+    val companion = companionPastelPair(pastel)
+
+    val cardContainer = if (isIncognito) {
+        Color(0xFF211F2A)
     } else if (isDark) {
         BansifyTokens.DarkContainer
     } else {
         BansifyTokens.LightContainer
     }
-    val pillBorder = if (isIncognito) {
+    val cardBorder = if (isIncognito) {
         Color.White.copy(alpha = 0.14f)
     } else if (isDark) {
-        BansifyTokens.CardPurple.copy(alpha = 0.26f)
+        BansifyTokens.CardPurple.copy(alpha = 0.22f)
     } else {
-        BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
+        BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
     }
-    val micFlowerFill = if (isIncognito) {
-        Color(0xFF2D2B38)
-    } else if (isDark) {
+    val badgeBg = if (isDark) {
         BansifyTokens.DarkContainerHighest
     } else {
-        BansifyPastelPalette.Purple.container.copy(alpha = 0.86f)
+        pastel.container.copy(alpha = 0.72f)
     }
-    val micFlowerStroke = if (isIncognito) {
-        Color.White.copy(alpha = 0.18f)
-    } else if (isDark) {
-        BansifyPastelPalette.Purple.container.copy(alpha = 0.32f)
+    val badgeBorder = if (isDark) {
+        pastel.container.copy(alpha = 0.28f)
     } else {
-        BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.16f)
+        pastel.onContainer.copy(alpha = 0.14f)
     }
-    val micTint = if (isIncognito) {
-        Color(0xFFC2C0FF)
-    } else if (isDark) {
-        BansifyPastelPalette.Purple.container
+    val badgeText = if (isDark) {
+        pastel.container
     } else {
-        BansifyPastelPalette.Purple.onContainer
+        pastel.onContainer
     }
+    val dockShape = RoundedCornerShape(24.dp)
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        if (!isIncognito) {
-            // Subtle editorial "Made in India" badge pill above the brand pill row
-            Row(
-                modifier = Modifier
-                    .height(24.dp)
-                    .clip(BansifyTokens.FullShape)
-                    .background(badgeBg, BansifyTokens.FullShape)
-                    .border(0.9.dp, badgeBorder, BansifyTokens.FullShape)
-                    .padding(horizontal = 12.dp)
-                    .testTag("ntp_made_in_india_pill"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(5.5.dp)
-                        .clip(CircleShape)
-                        .background(badgeText)
+    Surface(
+        shape = dockShape,
+        color = cardContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(dockShape)
+            .border(1.dp, cardBorder, dockShape)
+            .drawBehind {
+                val waveColor = if (isDark) {
+                    BansifyTokens.CardPurple.copy(alpha = 0.08f)
+                } else {
+                    BansifyTokens.CardPurple.copy(alpha = 0.45f)
+                }
+                drawPath(
+                    path = buildWaveRibbonPath(
+                        width = size.width,
+                        height = size.height,
+                        startXRatio = 0.36f,
+                        crestRatio = 0.26f
+                    ),
+                    color = waveColor
                 )
-                Text(
-                    text = stringResource(R.string.home_tagline_india).uppercase(),
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.9.sp,
-                    color = badgeText,
-                    maxLines = 1
+                val rightBloom = buildPolarFlowerPath(
+                    cx = size.width - 20.dp.toPx(),
+                    cy = size.height * 0.50f,
+                    baseRadius = 26.dp.toPx(),
+                    amplitude = 4.2.dp.toPx(),
+                    petals = 12,
+                    phaseRad = 0.22f
+                )
+                drawPath(
+                    path = rightBloom,
+                    color = if (isDark) companion.container.copy(alpha = 0.10f) else companion.container.copy(alpha = 0.50f)
                 )
             }
-
-            Spacer(Modifier.height(8.dp))
-        }
-
-        // Main Hero Row:
-        // [Left: 12-petal Flower Search Engine Switcher with real vector logo]
-        // [Center: "Bansify Browser" in a Search-Bar-Style Pill]
-        // [Right: 12-petal Flower Mic Button]
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            com.bansify.browser.ui.components.FlowerSearchEnginePickerButton(
-                currentEngine = currentSearchEngine,
-                onSelectEngine = onSelectSearchEngine,
-                size = 52.dp,
-                isIncognito = isIncognito,
-                testTag = "ntp_search_engine_picker"
-            )
-
-            Box(
+            // Left: Circular Bansify Browser Logo Icon
+            Surface(
+                shape = CircleShape,
+                color = if (isIncognito) Color(0xFF2E2B3C) else Color.White,
+                shadowElevation = 4.dp,
                 modifier = Modifier
-                    .weight(1f)
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(pillSurface)
-                    .border(1.dp, pillBorder, RoundedCornerShape(26.dp))
-                    .drawBehind {
-                        if (!isIncognito) {
-                            drawSearchBarFluidArt(isDark = isDark)
-                        }
+                    .size(50.dp)
+                    .border(1.2.dp, cardBorder, CircleShape)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(if (isIncognito) Color(0xFF2E2B3C) else Color.White),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isIncognito) {
+                        IncognitoIcon(
+                            size = 26.dp,
+                            tint = Color(0xFFC2C0FF)
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(id = R.mipmap.ic_launcher_foreground),
+                            contentDescription = stringResource(R.string.app_name),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .scale(1.36f)
+                        )
                     }
-                    .padding(horizontal = 14.dp)
-                    .testTag("ntp_brand_big_pill"),
-                contentAlignment = Alignment.Center
+                }
+            }
+
+            Spacer(Modifier.width(14.dp))
+
+            // Right: "Bansify Browser" title + "Made in India" tagline
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (isIncognito) {
                     Text(
                         text = stringResource(R.string.incognito_label),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.4).sp,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.5).sp,
                         color = if (isDark) Color(0xFFC2C0FF) else Color(0xFF4B46C8),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("ntp_brand_big_pill")
                     )
                 } else {
                     val brandTitle = buildAnnotatedString {
                         withStyle(
                             SpanStyle(
                                 color = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.ExtraBold
                             )
                         ) {
                             append("Bansify ")
@@ -244,7 +250,7 @@ internal fun Wordmark(
                         withStyle(
                             SpanStyle(
                                 color = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
                             )
                         ) {
                             append("Browser")
@@ -253,47 +259,52 @@ internal fun Wordmark(
 
                     Text(
                         text = brandTitle,
-                        fontSize = 20.5.sp,
+                        fontSize = 21.sp,
                         letterSpacing = (-0.5).sp,
-                        textAlign = TextAlign.Center,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("ntp_brand_big_pill")
                     )
                 }
-            }
 
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .clickable {
-                        BansifyFeedback.click()
-                        onVoiceSearchClick()
-                    }
-                    .testTag("ntp_mic_button"),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val flowerPath = buildScallop12Path(this.size)
-                    drawPath(path = flowerPath, color = micFlowerFill)
-                    drawPath(
-                        path = flowerPath,
-                        color = micFlowerStroke,
-                        style = Stroke(width = 1.15.dp.toPx())
+                Row(
+                    modifier = Modifier
+                        .height(22.dp)
+                        .clip(BansifyTokens.FullShape)
+                        .background(badgeBg, BansifyTokens.FullShape)
+                        .border(0.9.dp, badgeBorder, BansifyTokens.FullShape)
+                        .padding(horizontal = 10.dp)
+                        .testTag("ntp_made_in_india_pill"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(badgeText)
+                    )
+                    Text(
+                        text = stringResource(R.string.home_tagline_india).uppercase(),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        color = badgeText,
+                        maxLines = 1
                     )
                 }
-                Icon(
-                    imageVector = Icons.Filled.Mic,
-                    contentDescription = stringResource(R.string.cd_voice_search),
-                    tint = micTint,
-                    modifier = Modifier.size(21.dp)
-                )
             }
         }
     }
 }
 
-@Suppress("UNUSED_PARAMETER")
+/**
+ * Full-width Search Bar Pill with:
+ * - Left (inside pill): [com.bansify.browser.ui.components.QuickSearchEngineBadgePicker] showing
+ *   the active search engine's multi-color vector logo + dropdown arrow
+ * - Center (inside pill): Search prompt (no redundant magnifying glass search icon)
+ * - Right (inside pill): Voice search Mic button
+ */
 @Composable
 internal fun SearchPill(
     isIncognito: Boolean,
@@ -309,12 +320,16 @@ internal fun SearchPill(
     } else {
         BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
     }
-    val searchBadgeBg = if (isDark) {
+    val micBadgeBg = if (isIncognito) {
+        Color(0xFF3A3846)
+    } else if (isDark) {
         BansifyTokens.DarkContainerHighest
     } else {
-        BansifyPastelPalette.Purple.container.copy(alpha = 0.72f)
+        BansifyPastelPalette.Purple.container.copy(alpha = 0.78f)
     }
-    val searchIconTint = if (isDark) {
+    val micTint = if (isIncognito) {
+        Color(0xFFC2C0FF)
+    } else if (isDark) {
         BansifyPastelPalette.Purple.container
     } else {
         BansifyPastelPalette.Purple.onContainer
@@ -324,10 +339,10 @@ internal fun SearchPill(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .height(52.dp)
-            .clip(RoundedCornerShape(26.dp))
+            .height(54.dp)
+            .clip(RoundedCornerShape(27.dp))
             .background(surface)
-            .border(1.dp, pillBorder, RoundedCornerShape(26.dp))
+            .border(1.dp, pillBorder, RoundedCornerShape(27.dp))
             .drawBehind {
                 if (!isIncognito) {
                     drawSearchBarFluidArt(isDark = isDark)
@@ -341,20 +356,12 @@ internal fun SearchPill(
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(searchBadgeBg),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = androidx.compose.material.icons.Icons.Outlined.Search,
-                contentDescription = null,
-                tint = searchIconTint,
-                modifier = Modifier.size(18.dp)
-            )
-        }
+        com.bansify.browser.ui.components.QuickSearchEngineBadgePicker(
+            currentEngine = currentSearchEngine,
+            onSelectEngine = onSelectSearchEngine,
+            isIncognito = isIncognito,
+            testTag = "ntp_search_engine_picker"
+        )
         Spacer(Modifier.width(12.dp))
         Text(
             text = if (isIncognito) {
@@ -371,12 +378,31 @@ internal fun SearchPill(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(micBadgeBg)
+                .clickable {
+                    BansifyFeedback.click()
+                    onVoiceSearchClick()
+                }
+                .testTag("ntp_mic_button"),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Mic,
+                contentDescription = stringResource(R.string.cd_voice_search),
+                tint = micTint,
+                modifier = Modifier.size(19.dp)
+            )
+        }
     }
 }
 
 /**
  * Expressive Quick-Action Dock Card housing the 6 signature flower-badged quick actions:
- * 1. Bookmarks, 2. Reading List, 3. History, 4. Downloads, 5. Safe Browsing, 6. Incognito.
+ * 1. Saved (Bookmarks), 2. Reading, 3. History, 4. Downloads, 5. Safety, 6. Private.
  */
 @Composable
 internal fun QuickActionIconRow(
@@ -423,7 +449,7 @@ internal fun QuickActionIconRow(
         ),
         QuickAction(
             icon = Icons.Outlined.Download,
-            shortLabel = "Files",
+            shortLabel = "Downloads",
             pastel = BansifyPastelPalette.Blue,
             contentDescription = stringResource(R.string.downloads),
             testTag = "ntp_downloads_tile",
@@ -552,8 +578,203 @@ internal fun QuickActionIconRow(
 }
 
 /**
- * Most visited sites rendered as a single horizontally scrollable row ([LazyRow]) of
- * rounded-square speed-dial cards matching the Settings design language.
+ * Bansify Apps Dock Card placed right below Quick Shortcuts, with NO section heading above it.
+ * Houses the 6 Bansify apps in a single horizontal row matching [QuickActionIconRow]:
+ * 1. Mail (`mail.bansify.com`)
+ * 2. Drive (`drive.bansify.com`)
+ * 3. Accounts (`accounts.bansify.com`)
+ * 4. Notes (`notes.bansify.com`)
+ * 5. Pay (`pay.bansify.com`)
+ * 6. Files (File Manager)
+ */
+@Composable
+internal fun BansifyWorkspaceSuiteSection(
+    onOpenService: (ServiceId) -> Unit,
+    onOpenFiles: () -> Unit = {}
+) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val cardContainer = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val cardBorder = if (isDark) {
+        BansifyTokens.CardPurple.copy(alpha = 0.20f)
+    } else {
+        BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
+    }
+    val labelColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val dockShape = RoundedCornerShape(24.dp)
+
+    val services = remember {
+        listOf(
+            ServiceId.MAIL,
+            ServiceId.DRIVE,
+            ServiceId.ACCOUNTS,
+            ServiceId.NOTES,
+            ServiceId.PAY
+        )
+    }
+
+    Surface(
+        shape = dockShape,
+        color = cardContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(dockShape)
+            .border(1.dp, cardBorder, dockShape)
+            .drawBehind {
+                val waveColor = if (isDark) {
+                    BansifyTokens.CardMint.copy(alpha = 0.07f)
+                } else {
+                    BansifyTokens.CardMint.copy(alpha = 0.38f)
+                }
+                drawPath(
+                    path = buildWaveRibbonPath(
+                        width = size.width,
+                        height = size.height,
+                        startXRatio = 0.42f,
+                        crestRatio = 0.26f
+                    ),
+                    color = waveColor
+                )
+            }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            services.forEach { service ->
+                val pastel = service.pastel()
+                val fill = if (isDark) {
+                    BansifyTokens.DarkContainerHighest
+                } else {
+                    pastel.container.copy(alpha = 0.85f)
+                }
+                val stroke = if (isDark) {
+                    pastel.container.copy(alpha = 0.28f)
+                } else {
+                    pastel.onContainer.copy(alpha = 0.14f)
+                }
+                val iconTint = if (isDark) {
+                    pastel.container
+                } else {
+                    pastel.onContainer
+                }
+
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            BansifyFeedback.click()
+                            onOpenService(service)
+                        }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .testTag("ntp_service_${service.name.lowercase()}_tile"),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier.size(42.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val flowerPath = buildScallop12Path(this.size)
+                            drawPath(path = flowerPath, color = fill)
+                            drawPath(
+                                path = flowerPath,
+                                color = stroke,
+                                style = Stroke(width = 1.1.dp.toPx())
+                            )
+                        }
+                        Icon(
+                            imageVector = service.icon(),
+                            contentDescription = stringResource(service.labelRes()),
+                            tint = iconTint,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        text = stringResource(service.labelRes()),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = labelColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            // 6th item: Files (File Manager)
+            val filesPastel = BansifyPastelPalette.Rose
+            val filesFill = if (isDark) {
+                BansifyTokens.DarkContainerHighest
+            } else {
+                filesPastel.container.copy(alpha = 0.85f)
+            }
+            val filesStroke = if (isDark) {
+                filesPastel.container.copy(alpha = 0.28f)
+            } else {
+                filesPastel.onContainer.copy(alpha = 0.14f)
+            }
+            val filesTint = if (isDark) {
+                filesPastel.container
+            } else {
+                filesPastel.onContainer
+            }
+
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable {
+                        BansifyFeedback.click()
+                        onOpenFiles()
+                    }
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .testTag("ntp_service_files_tile"),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier.size(42.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val flowerPath = buildScallop12Path(this.size)
+                        drawPath(path = flowerPath, color = filesFill)
+                        drawPath(
+                            path = flowerPath,
+                            color = filesStroke,
+                            style = Stroke(width = 1.1.dp.toPx())
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Outlined.Folder,
+                        contentDescription = stringResource(R.string.service_files),
+                        tint = filesTint,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    text = stringResource(R.string.service_files),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = labelColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Most visited sites rendered inside the same Expressive Horizontal Dock Card style as
+ * [QuickActionIconRow] with NO section heading above the card:
+ * - Very FIRST item inside the row is the `+ Add` button (`ntp_add_shortcut_tile`)
+ * - Followed by the shortcuts (by default: Google, GitHub, YouTube, Bansify)
  */
 @Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalFoundationApi::class)
@@ -569,141 +790,166 @@ internal fun MostVisitedSingleRow(
     val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
     val cardContainer = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
     val cardBorder = if (isDark) {
-        BansifyTokens.CardPurple.copy(alpha = 0.18f)
+        BansifyTokens.CardPurple.copy(alpha = 0.20f)
     } else {
-        BansifyTokens.OnCardPurple.copy(alpha = 0.09f)
+        BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
     }
+    val labelColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val dockShape = RoundedCornerShape(24.dp)
 
-    Column(
+    Surface(
+        shape = dockShape,
+        color = cardContainer,
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(dockShape)
+            .border(1.dp, cardBorder, dockShape)
+            .drawBehind {
+                val waveColor = if (isDark) {
+                    BansifyTokens.CardBlue.copy(alpha = 0.07f)
+                } else {
+                    BansifyTokens.CardBlue.copy(alpha = 0.38f)
+                }
+                drawPath(
+                    path = buildWaveRibbonPath(
+                        width = size.width,
+                        height = size.height,
+                        startXRatio = 0.35f,
+                        crestRatio = 0.30f
+                    ),
+                    color = waveColor
+                )
+            }
             .testTag("ntp_most_visited_section")
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.home_most_visited).uppercase(),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.sp,
-                color = accent
-            )
-            Text(
-                text = "+ " + stringResource(R.string.home_add_shortcut),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = accent,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable(onClick = onAddClick)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
-
         LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(vertical = 12.dp)
                 .testTag("ntp_most_visited_row"),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 1. First option inside the Most Visited row: "+ Add" button
+            item(key = "shortcut_add_tile") {
+                val addPastel = BansifyPastelPalette.Purple
+                val fill = if (isDark) {
+                    BansifyTokens.DarkContainerHighest
+                } else {
+                    addPastel.container.copy(alpha = 0.85f)
+                }
+                val stroke = if (isDark) {
+                    addPastel.container.copy(alpha = 0.28f)
+                } else {
+                    addPastel.onContainer.copy(alpha = 0.14f)
+                }
+
+                Column(
+                    modifier = Modifier
+                        .width(54.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onAddClick)
+                        .padding(vertical = 2.dp)
+                        .testTag("ntp_add_shortcut_tile"),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier.size(42.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val flowerPath = buildScallop12Path(this.size)
+                            drawPath(path = flowerPath, color = fill)
+                            drawPath(
+                                path = flowerPath,
+                                color = stroke,
+                                style = Stroke(width = 1.1.dp.toPx())
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = stringResource(R.string.home_add_shortcut),
+                            tint = accent,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        text = stringResource(R.string.home_add_shortcut).firstWordLabel(),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = labelColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            // 2. Followed by the shortcuts (Google, GitHub, YouTube, Bansify)
             items(
                 items = shortcuts,
                 key = { shortcut -> "shortcut_${shortcut.id}" }
             ) { shortcut ->
-                val label = shortcut.title.ifBlank { shortcut.url.hostLabel() }
-                val tileShape = RoundedCornerShape(20.dp)
-                Surface(
-                    shape = tileShape,
-                    color = cardContainer,
+                val rawLabel = shortcut.title.ifBlank { shortcut.url.hostLabel() }
+                val shortLabel = rawLabel.firstWordLabel()
+                val itemPastel = remember(shortcut.url) {
+                    bansifyPastelPairForKey(shortcut.url.ifBlank { rawLabel })
+                }
+                val flowerFill = if (isDark) {
+                    BansifyTokens.DarkContainerHighest
+                } else {
+                    itemPastel.container.copy(alpha = 0.85f)
+                }
+                val flowerStroke = if (isDark) {
+                    itemPastel.container.copy(alpha = 0.28f)
+                } else {
+                    itemPastel.onContainer.copy(alpha = 0.14f)
+                }
+
+                Column(
                     modifier = Modifier
-                        .width(76.dp)
-                        .clip(tileShape)
-                        .border(1.dp, cardBorder, tileShape)
+                        .width(54.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .combinedClickable(
                             onClick = { onOpenUrl(shortcut.url) },
                             onLongClick = { onEditShortcut(shortcut) }
                         )
+                        .padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Box(
+                        modifier = Modifier.size(42.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        SiteAvatar(
-                            title = label,
-                            url = shortcut.url,
-                            accentColor = shortcut.accentColor,
-                            size = 42.dp
-                        )
-                        Spacer(Modifier.height(7.dp))
-                        Text(
-                            text = label,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
-
-            item(key = "shortcut_add_tile") {
-                val tileShape = RoundedCornerShape(20.dp)
-                Surface(
-                    shape = tileShape,
-                    color = cardContainer,
-                    modifier = Modifier
-                        .width(76.dp)
-                        .clip(tileShape)
-                        .border(1.dp, cardBorder, tileShape)
-                        .clickable(onClick = onAddClick)
-                        .testTag("ntp_add_shortcut_tile")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isDark) {
-                                        BansifyTokens.DarkContainerHighest
-                                    } else {
-                                        BansifyPastelPalette.Purple.container.copy(alpha = 0.72f)
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = stringResource(R.string.home_add_shortcut),
-                                tint = accent,
-                                modifier = Modifier.size(20.dp)
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val flowerPath = buildScallop12Path(this.size)
+                            drawPath(path = flowerPath, color = flowerFill)
+                            drawPath(
+                                path = flowerPath,
+                                color = flowerStroke,
+                                style = Stroke(width = 1.1.dp.toPx())
                             )
                         }
-                        Spacer(Modifier.height(7.dp))
-                        Text(
-                            text = stringResource(R.string.home_add_shortcut),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
+                        SiteAvatar(
+                            title = rawLabel,
+                            url = shortcut.url,
+                            accentColor = shortcut.accentColor,
+                            size = 26.dp
                         )
                     }
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        text = shortLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = labelColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
@@ -711,153 +957,9 @@ internal fun MostVisitedSingleRow(
 }
 
 /**
- * 2×2 Expressive Bento Grid for the 4 Bansify Workspace apps (Mail, Drive, Accounts, Notes),
- * styled with [BansifyTokens.BadgeShape] icon badges and subtle corner floral artwork matching Settings.
- */
-@Composable
-internal fun BansifyWorkspaceSuiteSection(
-    onOpenService: (ServiceId) -> Unit
-) {
-    val isDark = LocalIsDarkBrowserTheme.current
-    val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
-    val cardContainer = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
-    val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
-
-    val pairs = remember {
-        listOf(
-            listOf(ServiceId.MAIL, ServiceId.DRIVE),
-            listOf(ServiceId.ACCOUNTS, ServiceId.NOTES)
-        )
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.service_apps_section).uppercase(),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp,
-            color = accent,
-            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            pairs.forEach { rowServices ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    rowServices.forEach { service ->
-                        val pastel = service.pastel()
-                        val border = if (isDark) {
-                            pastel.container.copy(alpha = 0.22f)
-                        } else {
-                            pastel.onContainer.copy(alpha = 0.10f)
-                        }
-                        val badgeBg = if (isDark) {
-                            pastel.container.copy(alpha = 0.18f)
-                        } else {
-                            pastel.container
-                        }
-                        val badgeFg = if (isDark) {
-                            pastel.container
-                        } else {
-                            pastel.onContainer
-                        }
-                        val cardShape = RoundedCornerShape(20.dp)
-
-                        Surface(
-                            shape = cardShape,
-                            color = cardContainer,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(cardShape)
-                                .border(1.dp, border, cardShape)
-                                .drawBehind {
-                                    val bloomColor = if (isDark) {
-                                        pastel.container.copy(alpha = 0.09f)
-                                    } else {
-                                        pastel.container.copy(alpha = 0.50f)
-                                    }
-                                    val flower = buildPolarFlowerPath(
-                                        cx = size.width - 14.dp.toPx(),
-                                        cy = size.height - 12.dp.toPx(),
-                                        baseRadius = 18.dp.toPx(),
-                                        amplitude = 3.2.dp.toPx(),
-                                        petals = 10,
-                                        phaseRad = 0.3f
-                                    )
-                                    drawPath(path = flower, color = bloomColor)
-                                }
-                                .clickable {
-                                    BansifyFeedback.click()
-                                    onOpenService(service)
-                                }
-                                .testTag("ntp_service_${service.name.lowercase()}_tile")
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(BansifyTokens.BadgeShape)
-                                        .background(badgeBg),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = service.icon(),
-                                        contentDescription = stringResource(service.labelRes()),
-                                        tint = badgeFg,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(service.labelRes()),
-                                        fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = service.url.hostLabel(),
-                                        fontSize = 11.sp,
-                                        color = onVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.Outlined.ChevronRight,
-                                    contentDescription = null,
-                                    tint = onVariant.copy(alpha = 0.65f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Second horizontally scrollable row ([LazyRow]) of recently opened tabs, each rendered as a
- * compact card showing a tab preview thumbnail (reusing [TabPreviewComponents.kt]) plus the tab title.
- * Completely hidden when [recentTabs] is empty.
+ * Open / Recent Tabs row at the bottom of the Home Page, rendered inside the same consistent
+ * Expressive Horizontal Dock Card as the rows above with NO section heading:
+ * - Each tab shows only its flower-badged icon + the first word of its title underneath.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -869,38 +971,59 @@ internal fun RecentTabsPreviewRow(
     if (recentTabs.isEmpty()) return
 
     val isDark = LocalIsDarkBrowserTheme.current
-    val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
+    val cardContainer = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val cardBorder = if (isDark) {
+        BansifyTokens.CardPurple.copy(alpha = 0.20f)
+    } else {
+        BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
+    }
+    val labelColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val dockShape = RoundedCornerShape(24.dp)
 
-    Column(
+    Surface(
+        shape = dockShape,
+        color = cardContainer,
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(dockShape)
+            .border(1.dp, cardBorder, dockShape)
+            .drawBehind {
+                val waveColor = if (isDark) {
+                    BansifyTokens.CardPeach.copy(alpha = 0.07f)
+                } else {
+                    BansifyTokens.CardPeach.copy(alpha = 0.38f)
+                }
+                drawPath(
+                    path = buildWaveRibbonPath(
+                        width = size.width,
+                        height = size.height,
+                        startXRatio = 0.45f,
+                        crestRatio = 0.28f
+                    ),
+                    color = waveColor
+                )
+            }
             .testTag("ntp_recent_tabs_section")
     ) {
-        Text(
-            text = stringResource(R.string.home_recent_tabs).uppercase(),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp,
-            color = accent,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
-        )
-
-        Spacer(Modifier.height(6.dp))
-
         LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(vertical = 12.dp)
                 .testTag("ntp_recent_tabs_row"),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            items(
+            itemsIndexed(
                 items = recentTabs,
-                key = { tab -> "recent_tab_${tab.id}" }
-            ) { tab ->
-                RecentTabPreviewCard(
+                key = { _, tab -> "recent_tab_${tab.id}" }
+            ) { index, tab ->
+                RecentTabIconTile(
                     tab = tab,
+                    cardIndex = index,
                     isDark = isDark,
+                    labelColor = labelColor,
                     onClick = { onSelectTab(tab.id) },
                     onClose = { onCloseTab(tab.id) }
                 )
@@ -911,35 +1034,54 @@ internal fun RecentTabsPreviewRow(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RecentTabPreviewCard(
+private fun RecentTabIconTile(
     tab: BrowserTab,
+    cardIndex: Int,
     isDark: Boolean,
+    labelColor: Color,
     onClick: () -> Unit,
     onClose: () -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    val cardShape = RoundedCornerShape(20.dp)
-    val cardContainer = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val pastel = remember(tab.id, tab.url) {
-        bansifyPastelPairForKey(tab.url.ifBlank { tab.id })
-    }
-    val borderColor = if (isDark) {
-        pastel.container.copy(alpha = 0.22f)
+    val defaultTabTitle = if (tab.isIncognito) {
+        stringResource(R.string.new_incognito_tab)
     } else {
-        pastel.onContainer.copy(alpha = 0.12f)
+        stringResource(R.string.new_tab)
     }
-    val displayTitle = remember(tab.title, tab.url) {
-        tab.title.ifBlank { tab.url.hostLabel() }
+    val cardPastel: BansifyPastelPair = remember(tab.id, tab.url, cardIndex) {
+        if (tab.isNewTab) {
+            bansifyPastelPair(cardIndex)
+        } else {
+            bansifyPastelPairForKey(tab.url.ifBlank { tab.id })
+        }
     }
+    val flowerFill = if (isDark) {
+        BansifyTokens.DarkContainerHighest
+    } else {
+        cardPastel.container.copy(alpha = 0.85f)
+    }
+    val flowerStroke = if (isDark) {
+        cardPastel.container.copy(alpha = 0.28f)
+    } else {
+        cardPastel.onContainer.copy(alpha = 0.14f)
+    }
+    val iconTint = if (isDark) {
+        cardPastel.container
+    } else {
+        cardPastel.onContainer
+    }
+    val rawTitle = remember(tab.title, tab.url, defaultTabTitle) {
+        tab.title.ifBlank {
+            if (tab.isNewTab) defaultTabTitle else tab.url.hostLabel()
+        }
+    }
+    val firstWord = remember(rawTitle) { rawTitle.firstWordLabel() }
 
     Box {
-        Surface(
-            shape = cardShape,
-            color = cardContainer,
+        Column(
             modifier = Modifier
-                .width(142.dp)
-                .clip(cardShape)
-                .border(1.dp, borderColor, cardShape)
+                .width(54.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .combinedClickable(
                     onClick = {
                         BansifyFeedback.click()
@@ -950,68 +1092,54 @@ private fun RecentTabPreviewCard(
                         showMenu = true
                     }
                 )
-                .testTag("ntp_recent_tab_${tab.id}")
+                .padding(vertical = 2.dp)
+                .testTag("ntp_recent_tab_${tab.id}"),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(94.dp)
-                        .padding(start = 6.dp, end = 6.dp, top = 6.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                ) {
-                    val bitmap = remember(tab.thumbnail) {
-                        tab.thumbnail?.takeIf { !it.isRecycled }?.asImageBitmap()
-                    }
-                    when {
-                        bitmap != null -> {
-                            Image(
-                                bitmap = bitmap,
-                                contentDescription = displayTitle,
-                                contentScale = ContentScale.Crop,
-                                alignment = Alignment.TopCenter,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        tab.isNewTab -> {
-                            NewTabPageCardPreview(
-                                isIncognito = tab.isIncognito,
-                                isDark = isDark
-                            )
-                        }
-                        else -> {
-                            NeutralPagePreviewPlaceholder(
-                                pastel = pastel,
-                                isDark = isDark
-                            )
-                        }
-                    }
+            Box(
+                modifier = Modifier.size(42.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val flowerPath = buildScallop12Path(this.size)
+                    drawPath(path = flowerPath, color = flowerFill)
+                    drawPath(
+                        path = flowerPath,
+                        color = flowerStroke,
+                        style = Stroke(width = 1.1.dp.toPx())
+                    )
                 }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    SiteAvatar(
-                        title = displayTitle,
-                        url = tab.url,
-                        favicon = tab.favicon,
-                        size = 18.dp
-                    )
-                    Text(
-                        text = displayTitle,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                when {
+                    tab.isIncognito && tab.isNewTab -> {
+                        IncognitoIcon(size = 19.dp, tint = iconTint)
+                    }
+                    tab.isNewTab -> {
+                        NewTabHeaderBadge(
+                            pastel = cardPastel,
+                            isDark = isDark,
+                            size = 26.dp
+                        )
+                    }
+                    else -> {
+                        SiteAvatar(
+                            title = rawTitle,
+                            url = tab.url,
+                            favicon = tab.favicon,
+                            size = 26.dp
+                        )
+                    }
                 }
             }
+            Spacer(Modifier.height(5.dp))
+            Text(
+                text = firstWord,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = labelColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
         }
 
         DropdownMenu(
@@ -1040,3 +1168,16 @@ internal fun String.hostLabel(): String =
 
 internal fun String.initial(): String =
     hostLabel().take(1).uppercase().ifBlank { "?" }
+
+/**
+ * Extracts only the clean first word of a site or tab title so every icon tile in the dock cards
+ * displays a consistent single-word label.
+ */
+internal fun String.firstWordLabel(): String {
+    val clean = trim()
+        .removePrefix("https://")
+        .removePrefix("http://")
+        .removePrefix("www.")
+    val token = clean.split(Regex("[\\s|\\-–—:•/._]+")).firstOrNull { it.isNotBlank() }.orEmpty()
+    return token.ifBlank { clean.take(8) }
+}

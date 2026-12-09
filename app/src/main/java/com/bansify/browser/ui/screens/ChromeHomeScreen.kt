@@ -52,14 +52,14 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
 /**
  * Bansify Expressive Home / New Tab Page:
- * Built on the same tonal canvas, pastel Bento badges, 12-petal scallop flower icons,
- * and fluid wave/blossom artwork as [BansifySettingsHome]:
- * 1. Balanced top header bar + editorial "Made in India" badge & "Bansify Browser" hero title
- * 2. Fluid-art search bar (top under hero, or pinned at the bottom above navigation bar)
- * 3. Expressive Quick-Action Dock card (6 flower-badged actions in a single horizontal row)
- * 4. Horizontally scrollable Speed Dial / Most Visited cards
- * 5. Bansify Workspace 2×2 Bento grid (Mail, Drive, Accounts, Notes)
- * 6. Horizontally scrollable Recent Tabs preview strip
+ * Every section uses a consistent horizontal rounded dock card (`RoundedCornerShape(24.dp)`) with
+ * zero uppercase section headings above the cards:
+ * 1. Top Brand Banner Card (left circular Bansify icon + right "Bansify Browser" & "Made in India" tagline)
+ * 2. Search Bar Pill (Search engine logo + dropdown arrow inside on the left, prompt in the center, Mic inside on the right)
+ * 3. Quick Shortcuts Dock Card (Saved, Reading, History, Downloads, Safety, Private)
+ * 4. Bansify Apps Dock Card right below Quick Shortcuts (Mail, Drive, Accounts, Notes, Pay, Files)
+ * 5. Most Visited Sites Dock Card (+ Add option first inside the row, followed by Google, GitHub, YouTube, Bansify)
+ * 6. Open/Recent Tabs Dock Card at the bottom (flower icon badge + first word of tab title)
  */
 @Composable
 fun ChromeHomeScreen(
@@ -140,7 +140,7 @@ fun ChromeHomeScreen(
                 ) {
                     Spacer(
                         Modifier.height(
-                            if (topHeaderBar != null) 10.dp else if (isIncognito) 20.dp else 22.dp
+                            if (topHeaderBar != null) 8.dp else 16.dp
                         )
                     )
                     Wordmark(
@@ -165,7 +165,7 @@ fun ChromeHomeScreen(
             if (isIncognito) {
                 item(key = "ntp_incognito_card") {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(16.dp))
                         IncognitoCard(
                             blockThirdParty = settings.thirdPartyCookiePolicy != ThirdPartyCookiePolicy.ALLOW,
                             onToggle = onToggleIncognitoBlockThirdParty,
@@ -177,9 +177,9 @@ fun ChromeHomeScreen(
 
             item(key = "ntp_quick_actions_and_rows") {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
 
-                    // Expressive Quick-Action Dock Card (6 flower-badged actions)
+                    // 1. Quick Shortcuts Dock Card (6 flower-badged actions)
                     QuickActionIconRow(
                         onOpenBookmarks = onOpenBookmarks,
                         onOpenReadingList = onOpenReadingList,
@@ -189,9 +189,17 @@ fun ChromeHomeScreen(
                         onNewIncognitoTabClick = onNewIncognitoTabClick
                     )
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(12.dp))
 
-                    // Single horizontally scrollable Speed Dial / Most Visited row
+                    // 2. Bansify Apps Dock Card right below Quick Shortcuts (Mail, Drive, Accounts, Notes, Pay, Files)
+                    BansifyWorkspaceSuiteSection(
+                        onOpenService = onOpenService,
+                        onOpenFiles = onOpenDownloads
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // 3. Most Visited Sites Dock Card (+ Add option first inside the row, followed by Google, GitHub, YouTube, Bansify)
                     MostVisitedSingleRow(
                         shortcuts = shortcuts,
                         onOpenUrl = onOpenUrl,
@@ -200,17 +208,10 @@ fun ChromeHomeScreen(
                         onEditShortcut = { editingShortcut = it }
                     )
 
-                    Spacer(Modifier.height(18.dp))
-
-                    // Bansify Workspace Suite (2×2 Expressive Bento Grid: Mail, Drive, Accounts, Notes)
-                    BansifyWorkspaceSuiteSection(
-                        onOpenService = onOpenService
-                    )
-
                     if (recentTabs.isNotEmpty()) {
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(12.dp))
 
-                        // Horizontally scrollable Recently Opened Tabs row with previews
+                        // 4. Recent/Open Tabs Dock Card at the bottom (consistent flower icon + first word of name)
                         RecentTabsPreviewRow(
                             recentTabs = recentTabs,
                             onSelectTab = onSelectTab,
