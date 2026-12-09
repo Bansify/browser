@@ -74,6 +74,19 @@ android {
     jniLibs {
       useLegacyPackaging = true
     }
+    resources {
+      excludes += setOf(
+        "META-INF/*.version",
+        "META-INF/proguard/*",
+        "META-INF/com.android.tools/**",
+        "META-INF/LICENSE*",
+        "META-INF/NOTICE*",
+        "META-INF/AL2.0",
+        "META-INF/LGPL2.1",
+        "DebugProbesKt.bin",
+        "kotlin-tooling-metadata.json"
+      )
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

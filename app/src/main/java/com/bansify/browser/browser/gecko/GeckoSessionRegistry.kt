@@ -405,6 +405,12 @@ object GeckoSessionRegistry {
                 managed._progress.value = 100
                 val currentUrl = managed._url.value
                 val currentTitle = managed._title.value
+                if (!managed.isIncognito && currentUrl.isNotBlank()) {
+                    EngineCookieSyncBridge.requestGeckoCookiesToWebView(
+                        url = currentUrl,
+                        isIncognito = false
+                    )
+                }
                 callbacks?.onPageFinished(
                     tabId = tabId,
                     url = currentUrl,
@@ -440,6 +446,8 @@ object GeckoSessionRegistry {
         runCatching {
             val request = DownloadManager.Request(Uri.parse(url)).apply {
                 setMimeType(mimeType)
+                val cookies = runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull()
+                if (!cookies.isNullOrBlank()) addRequestHeader("cookie", cookies)
                 addRequestHeader("User-Agent", GeckoEngineController.buildGeckoUserAgent(isDesktop = false))
                 setTitle(fileName)
                 setDescription("Downloading with Bansify Browser (GeckoView)")
@@ -489,6 +497,9 @@ object GeckoSessionRegistry {
                 managed.session.loadUri("data:text/html;charset=utf-8;base64,$encoded")
                 return
             }
+            if (!managed.isIncognito) {
+                EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(url, isIncognito = false)
+            }
             val cleanHost = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull().orEmpty()
             if (settings != null) {
                 managed.session.settings.useTrackingProtection =
@@ -500,6 +511,19 @@ object GeckoSessionRegistry {
             managed.session.loadUri(url)
         }.onFailure { t ->
             Log.e(TAG, "loadUrl failed for tab=$tabId url=$url", t)
+        }
+    }
+
+    fun reloadOpenNonIncognitoSessions() {
+        managedSessions.values.forEach { managed ->
+            val currentUrl = managed._url.value
+            if (!managed.isIncognito &&
+                currentUrl.isNotBlank() &&
+                currentUrl != BrowserTab.NEW_TAB_URL &&
+                !GeckoEngineController.isGeckoDiagnosticUrl(currentUrl)
+            ) {
+                runCatching { managed.session.reload() }
+            }
         }
     }
 

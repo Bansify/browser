@@ -252,6 +252,10 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                 if (parsedHost != null) incognitoHosts.add(parsedHost)
             } else {
                 callbacks.onPasswordFieldDetected(tab.id, PasswordCrypto.extractOrigin(actualUrl), false)
+                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
+                    url = actualUrl,
+                    isIncognito = false
+                )
             }
             callbacks.onPageStarted(tab.id, actualUrl)
         }
@@ -332,7 +336,13 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                 canGoBack = wv.canGoBack(),
                 canGoForward = wv.canGoForward()
             )
-            if (!tab.isIncognito) runCatching { CookieManager.getInstance().flush() }
+            if (!tab.isIncognito) {
+                runCatching { CookieManager.getInstance().flush() }
+                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
+                    url = actualUrl,
+                    isIncognito = false
+                )
+            }
             thumbnailRunnables.remove(tab.id)?.let { prev -> wv.removeCallbacks(prev) }
             val thumbRunnable = Runnable {
                 thumbnailRunnables.remove(tab.id)

@@ -1,0 +1,23 @@
+{
+  "manifest_version": 2,
+  "name": "Bansify Dual-Engine Cookie Sync Bridge",
+  "version": "1.0.0",
+  "description": "Synchronizes cookies and login sessions bidirectionally between Android WebView and Mozilla GeckoView.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "cookie-sync@bansify.com"
+    }
+  },
+  "permissions": [
+    "cookies",
+    "tabs",
+    "geckoViewAddons",
+    "nativeMessaging",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  }
+}

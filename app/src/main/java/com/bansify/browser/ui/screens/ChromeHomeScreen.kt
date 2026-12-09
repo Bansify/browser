@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -57,14 +56,13 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
 /**
  * Bansify Expressive Home / New Tab Page:
- * Every section uses a consistent horizontal rounded dock card (`RoundedCornerShape(24.dp)`) with
- * zero uppercase section headings above the cards:
- * 1. Top Brand Banner Card (left circular Bansify icon + right "Bansify Browser" & "Made in India" tagline)
- * 2. Search Bar Pill (Search engine logo + dropdown arrow inside on the left, prompt in the center, Mic inside on the right)
- * 3. Quick Shortcuts Dock Card (Saved, Reading, History, Downloads, Safety, Private)
- * 4. Bansify Apps Dock Card right below Quick Shortcuts (Mail, Drive, Accounts, Notes, Pay, Files)
- * 5. Most Visited Sites Dock Card (+ Add option first inside the row, followed by Google, GitHub, YouTube, Bansify)
- * 6. Open/Recent Tabs Dock Card at the bottom (flower icon badge + first word of tab title)
+ * 1. Top Header Bar (`HomeTopStatusBar` with 44.dp flower buttons)
+ * 2. Chrome-style centered "Bansify" Wordmark in the gap between the header and the search bar
+ * 3. Sleek 44.dp Search Bar Row aligned with the 44.dp header buttons (Search engine flower button + Search pill + Mic flower button)
+ * 4. Website Shortcuts Dock Card FIRST right below the Search Bar (max 3 rows per page; slides horizontally with dot indicators when >3 rows)
+ * 5. Quick Shortcuts Dock Card (Saved, Reading, History, Downloads, Safety, Private)
+ * 6. Bansify Apps Dock Card (Mail, Drive, Accounts, Notes, Pay, Files)
+ * 7. Bansify Discover Feed at the bottom
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -104,13 +102,10 @@ fun ChromeHomeScreen(
 
     val isBottomSearchBar = settings.searchBarPosition == SearchBarPosition.BOTTOM
     val listState = rememberLazyListState()
-    val isSearchPinned by remember(topHeaderBar) {
+    val searchHeaderItemIndex = if (topHeaderBar != null) 2 else 1
+    val isSearchPinned by remember(searchHeaderItemIndex) {
         derivedStateOf {
-            if (topHeaderBar != null) {
-                listState.firstVisibleItemIndex > 0
-            } else {
-                listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 4
-            }
+            listState.firstVisibleItemIndex >= searchHeaderItemIndex
         }
     }
 
@@ -143,6 +138,16 @@ fun ChromeHomeScreen(
                 }
             }
 
+            // Centered Chrome-style "Bansify" wordmark in the gap between the header and the search bar
+            item(key = "ntp_wordmark", contentType = "wordmark") {
+                Wordmark(
+                    isIncognito = isIncognito,
+                    currentSearchEngine = settings.searchEngine,
+                    onSelectSearchEngine = onSelectSearchEngine,
+                    onVoiceSearchClick = onVoiceSearchClick
+                )
+            }
+
             if (!isBottomSearchBar) {
                 stickyHeader(key = "ntp_header", contentType = "header") {
                     Box(
@@ -150,8 +155,8 @@ fun ChromeHomeScreen(
                             .fillMaxWidth()
                             .background(if (isSearchPinned) background else Color.Transparent)
                             .padding(
-                                top = if (topHeaderBar != null || isSearchPinned) 4.dp else 10.dp,
-                                bottom = 6.dp
+                                top = if (isSearchPinned) 6.dp else 2.dp,
+                                bottom = 8.dp
                             )
                     ) {
                         SearchPill(
@@ -182,17 +187,18 @@ fun ChromeHomeScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(Modifier.height(4.dp))
 
-                    // 0. 3-Slide 16:9 Hero Banner Carousel right below the Search Bar (with 3-dot indicator)
-                    Wordmark(
-                        isIncognito = isIncognito,
-                        currentSearchEngine = settings.searchEngine,
-                        onSelectSearchEngine = onSelectSearchEngine,
-                        onVoiceSearchClick = onVoiceSearchClick
+                    // 1. Website Shortcuts FIRST right below the Search Bar (max 3 rows per page + swipeable dot pager)
+                    MostVisitedSingleRow(
+                        shortcuts = shortcuts,
+                        onOpenUrl = onOpenUrl,
+                        onOpenService = onOpenService,
+                        onAddClick = { showAddShortcutDialog = true },
+                        onEditShortcut = { editingShortcut = it }
                     )
 
                     Spacer(Modifier.height(10.dp))
 
-                    // 1. Quick Shortcuts Dock Card (6 flower-badged actions)
+                    // 2. Quick Tool Access Dock Card (Saved, Reading, History, Downloads, Safety, Private)
                     QuickActionIconRow(
                         onOpenBookmarks = onOpenBookmarks,
                         onOpenReadingList = onOpenReadingList,
@@ -204,26 +210,15 @@ fun ChromeHomeScreen(
 
                     Spacer(Modifier.height(10.dp))
 
-                    // 2. Bansify Apps Dock Card right below Quick Shortcuts (Mail, Drive, Accounts, Notes, Pay, Files)
+                    // 3. Bansify Apps Dock Card right below Quick Shortcuts (Mail, Drive, Accounts, Notes, Pay, Files)
                     BansifyWorkspaceSuiteSection(
                         onOpenService = onOpenService,
                         onOpenFiles = onOpenDownloads
                     )
 
-                    Spacer(Modifier.height(12.dp))
-
-                    // 3. Most Visited Sites Multi-Row Wrapping Grid Card (+ Add option first, followed by 14+ popular sites)
-                    MostVisitedSingleRow(
-                        shortcuts = shortcuts,
-                        onOpenUrl = onOpenUrl,
-                        onOpenService = onOpenService,
-                        onAddClick = { showAddShortcutDialog = true },
-                        onEditShortcut = { editingShortcut = it }
-                    )
-
                     Spacer(Modifier.height(14.dp))
 
-                    // 4. Chrome Discover / News-style Bansify Feature & Announcement Feed below shortcuts
+                    // 4. Chrome Discover / News-style Bansify Feature & Announcement Feed at the bottom
                     BansifyDiscoverFeedSection(
                         onOpenUrl = onOpenUrl,
                         onOpenService = onOpenService

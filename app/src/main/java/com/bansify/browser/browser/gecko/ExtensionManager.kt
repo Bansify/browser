@@ -137,7 +137,10 @@ object ExtensionManager {
         runCatching {
             rt.webExtensionController.list().accept(
                 { list ->
-                    _extensions.value = list?.filterNotNull() ?: emptyList()
+                    _extensions.value = list
+                        ?.filterNotNull()
+                        ?.filter { ext -> !ext.isBuiltIn && ext.id != EngineCookieSyncBridge.BUILTIN_COOKIE_SYNC_ID }
+                        ?: emptyList()
                 },
                 { t ->
                     Log.w(TAG, "WebExtensionController.list() failed", t)
