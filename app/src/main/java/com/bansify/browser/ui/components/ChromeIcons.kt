@@ -108,18 +108,19 @@ fun ChromeTabCountBadge(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     filled: Boolean = false,
-    contentColor: Color = color
+    contentColor: Color = color,
+    size: Dp = 20.dp
 ) {
     val label = if (count > 99) ":D" else count.coerceAtLeast(0).toString()
     val fontSize = when {
-        count > 99 -> 10.sp
-        count >= 10 -> 10.5.sp
-        else -> 12.sp
+        count > 99 -> 9.5.sp
+        count >= 10 -> 10.sp
+        else -> 11.5.sp
     }
 
     Box(
         modifier = modifier
-            .size(22.dp)
+            .size(size)
             .clip(RoundedCornerShape(5.dp))
             .then(
                 if (filled) {

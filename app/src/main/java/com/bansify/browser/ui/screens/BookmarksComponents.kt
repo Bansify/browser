@@ -1,7 +1,9 @@
 package com.bansify.browser.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,16 +14,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +38,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -53,21 +68,52 @@ internal data class FolderBentoSpec(
     val icon: ImageVector
 )
 
+internal sealed interface BookmarkDropTarget {
+    data class OntoBookmark(val targetBookmarkId: Long) : BookmarkDropTarget
+    data class ExistingFolder(val folderName: String) : BookmarkDropTarget
+    data object MoveToRoot : BookmarkDropTarget
+}
+
 @Composable
 internal fun FolderPastelBentoCard(
     spec: FolderBentoSpec,
     isSelected: Boolean,
+    isDropTargetHighlighted: Boolean = false,
+    onBoundsChanged: (Rect) -> Unit = {},
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val containerColor = spec.pastel.containerColor()
     val contentColor = spec.pastel.contentColor()
+    val highlightColor = MaterialTheme.colorScheme.primary
     Surface(
         shape = BansifyTokens.CardShape,
-        color = if (isSelected) BansifyTokens.surfaceContainerHigh() else BansifyTokens.surfaceContainer(),
+        color = when {
+            isDropTargetHighlighted -> highlightColor.copy(alpha = 0.16f)
+            isSelected -> BansifyTokens.surfaceContainerHigh()
+            else -> BansifyTokens.surfaceContainer()
+        },
         modifier = modifier
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    onBoundsChanged(coords.boundsInRoot())
+                }
+            }
+            .graphicsLayer {
+                val s = if (isDropTargetHighlighted) 1.03f else 1f
+                scaleX = s
+                scaleY = s
+            }
             .clip(BansifyTokens.CardShape)
+            .then(
+                if (isDropTargetHighlighted) {
+                    Modifier.border(2.dp, highlightColor, BansifyTokens.CardShape)
+                } else {
+                    Modifier
+                }
+            )
             .clickable(onClick = onClick)
+            .testTag("bookmark_folder_card_${spec.folderKey}")
     ) {
         Column(
             modifier = Modifier
@@ -167,14 +213,66 @@ internal fun BookmarkItemCardRow(
     index: Int,
     totalCount: Int,
     bookmark: BookmarkEntity,
+    isBeingDragged: Boolean = false,
+    isDropTargetHighlighted: Boolean = false,
+    onBoundsChanged: (Rect) -> Unit = {},
+    onDragStart: (Offset) -> Unit = {},
+    onDragBy: (Offset) -> Unit = {},
+    onDragEnd: () -> Unit = {},
+    onDragCancel: () -> Unit = {},
     onOpenUrl: (String) -> Unit,
     onOpenInNewTab: (String, Boolean) -> Unit,
     onEditBookmark: (BookmarkEntity) -> Unit,
     onCopyUrl: (String) -> Unit,
-    onDeleteBookmark: (Long) -> Unit
+    onDeleteBookmark: (Long) -> Unit,
+    onMoveToRootFolder: (() -> Unit)? = null
 ) {
     var itemMenuExpanded by remember { mutableStateOf(false) }
-    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp)) {
+    var rowTopLeftInRoot by remember { mutableStateOf(Offset.Zero) }
+    val primaryColor = MaterialTheme.colorScheme.primary
+
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 1.dp)
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    val rect = coords.boundsInRoot()
+                    rowTopLeftInRoot = rect.topLeft
+                    onBoundsChanged(rect)
+                }
+            }
+            .graphicsLayer {
+                alpha = if (isBeingDragged) 0.42f else 1f
+                val s = if (isDropTargetHighlighted) 1.02f else 1f
+                scaleX = s
+                scaleY = s
+            }
+            .then(
+                if (isDropTargetHighlighted) {
+                    Modifier.border(2.dp, primaryColor, RoundedCornerShape(18.dp))
+                } else {
+                    Modifier
+                }
+            )
+            .pointerInput(bookmark.id) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { localOffset ->
+                        onDragStart(rowTopLeftInRoot + localOffset)
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        onDragBy(dragAmount)
+                    },
+                    onDragEnd = {
+                        onDragEnd()
+                    },
+                    onDragCancel = {
+                        onDragCancel()
+                    }
+                )
+            }
+            .testTag("bookmark_row_${bookmark.id}")
+    ) {
         ExpressiveGroupedCard(index = index, totalCount = totalCount) {
             Row(
                 modifier = Modifier
@@ -237,6 +335,21 @@ internal fun BookmarkItemCardRow(
                                 onEditBookmark(bookmark)
                             }
                         )
+                        if (onMoveToRootFolder != null && bookmark.folder.ifBlank { "Mobile bookmarks" } != "Mobile bookmarks") {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.bookmark_folder_mobile_bookmarks)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DriveFileMove,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    itemMenuExpanded = false
+                                    onMoveToRootFolder()
+                                }
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.copy_link)) },
                             onClick = {
@@ -261,4 +374,48 @@ internal fun BookmarkItemCardRow(
             }
         }
     }
+}
+
+@Composable
+internal fun RenameBookmarkFolderDialog(
+    initialFolderName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var folderName by remember(initialFolderName) { mutableStateOf(initialFolderName) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.bookmark_rename_folder_title)) },
+        text = {
+            OutlinedTextField(
+                value = folderName,
+                onValueChange = { folderName = it },
+                label = { Text(stringResource(R.string.bookmark_folder_name_label)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("bookmark_folder_rename_input")
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val trimmed = folderName.trim()
+                    if (trimmed.isNotBlank()) {
+                        onConfirm(trimmed)
+                    }
+                },
+                enabled = folderName.isNotBlank(),
+                modifier = Modifier.testTag("bookmark_folder_rename_confirm")
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }

@@ -380,6 +380,38 @@ fun BrowserViewModel.deleteBookmark(id: Long) {
     }
 }
 
+fun BrowserViewModel.moveBookmarkToFolder(bookmarkId: Long, targetFolder: String) {
+    val cleanFolder = targetFolder.trim().ifBlank { "Mobile bookmarks" }
+    viewModelScope.launch {
+        repository.moveBookmarkToFolder(bookmarkId, cleanFolder)
+        BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
+        showSnackbar(getString(R.string.snackbar_bookmark_moved_to_folder_fmt, cleanFolder))
+    }
+}
+
+fun BrowserViewModel.createFolderFromBookmarks(
+    firstBookmarkId: Long,
+    secondBookmarkId: Long,
+    folderName: String
+) {
+    val cleanFolder = folderName.trim().ifBlank { getString(R.string.bookmark_new_folder_default) }
+    viewModelScope.launch {
+        repository.createFolderFromBookmarks(firstBookmarkId, secondBookmarkId, cleanFolder)
+        BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
+        showSnackbar(getString(R.string.snackbar_bookmark_folder_created_fmt, cleanFolder))
+    }
+}
+
+fun BrowserViewModel.renameBookmarkFolder(oldFolder: String, newFolder: String) {
+    val cleanOld = oldFolder.trim()
+    val cleanNew = newFolder.trim()
+    if (cleanOld.isBlank() || cleanNew.isBlank() || cleanOld == cleanNew) return
+    viewModelScope.launch {
+        repository.renameBookmarkFolder(cleanOld, cleanNew)
+        showSnackbar(getString(R.string.snackbar_bookmark_folder_renamed_fmt, cleanNew))
+    }
+}
+
 fun BrowserViewModel.deleteHistoryItem(id: Long) {
     viewModelScope.launch { repository.deleteHistoryItem(id) }
 }

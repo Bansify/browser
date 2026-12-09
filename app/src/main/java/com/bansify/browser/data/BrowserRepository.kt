@@ -103,6 +103,42 @@ class BrowserRepository(
         }
     }
 
+    suspend fun moveBookmarkToFolder(bookmarkId: Long, targetFolder: String) {
+        val cleanFolder = targetFolder.trim().ifBlank { "Mobile bookmarks" }
+        val target = bookmarks.first().firstOrNull { it.id == bookmarkId } ?: return
+        if (target.folder == cleanFolder) return
+        updateBookmark(target.copy(folder = cleanFolder))
+    }
+
+    suspend fun createFolderFromBookmarks(
+        firstBookmarkId: Long,
+        secondBookmarkId: Long,
+        folderName: String
+    ) {
+        val cleanFolder = folderName.trim().ifBlank { "New folder" }
+        val all = bookmarks.first()
+        val first = all.firstOrNull { it.id == firstBookmarkId }
+        val second = all.firstOrNull { it.id == secondBookmarkId }
+        if (first != null) {
+            updateBookmark(first.copy(folder = cleanFolder))
+        }
+        if (second != null && second.id != first?.id) {
+            updateBookmark(second.copy(folder = cleanFolder))
+        }
+    }
+
+    suspend fun renameBookmarkFolder(oldFolder: String, newFolder: String) {
+        val cleanOld = oldFolder.trim().ifBlank { "Mobile bookmarks" }
+        val cleanNew = newFolder.trim().ifBlank { "Mobile bookmarks" }
+        if (cleanOld == cleanNew) return
+        val matching = bookmarks.first().filter {
+            it.folder.ifBlank { "Mobile bookmarks" } == cleanOld
+        }
+        matching.forEach { bm ->
+            updateBookmark(bm.copy(folder = cleanNew))
+        }
+    }
+
     // History — one row per URL (latest visit wins) and a hard cap so the table cannot grow forever.
     suspend fun recordHistory(title: String, url: String) {
         val trimmed = url.trim()

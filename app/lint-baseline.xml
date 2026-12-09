@@ -8,7 +8,7 @@
         errorLine2="                ^">
         <location
             file="src/main/AndroidManifest.xml"
-            line="91"
+            line="92"
             column="17"/>
     </issue>
 
@@ -19,7 +19,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="61"
+            line="62"
             column="13"/>
     </issue>
 
@@ -7603,6 +7603,358 @@
     </issue>
 
     <issue
+        id="MissingTranslation"
+        message="&quot;search_bar_position_title&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;search_bar_position_title&quot;>Search bar position&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="881"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;search_bar_position_top&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;search_bar_position_top&quot;>Top&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="882"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;search_bar_position_bottom&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;search_bar_position_bottom&quot;>Bottom&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="883"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;search_bar_position_top_subtitle&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;search_bar_position_top_subtitle&quot;>Shown below the header on the New Tab page&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="884"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;search_bar_position_bottom_subtitle&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;search_bar_position_bottom_subtitle&quot;>Pinned above the bottom bar on the New Tab page&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="885"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;home_recent_tabs&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;home_recent_tabs&quot;>Continue with these tabs&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="886"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;home_quick_action_safe_browsing&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;home_quick_action_safe_browsing&quot;>Safe Browsing&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="887"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;home_add_shortcut&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;home_add_shortcut&quot;>Add site&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="888"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;bookmark_new_folder_default&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;bookmark_new_folder_default&quot;>New folder&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="889"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;bookmark_rename_folder_title&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;bookmark_rename_folder_title&quot;>Name folder&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="890"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;bookmark_folder_name_label&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;bookmark_folder_name_label&quot;>Folder name&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="891"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;bookmark_drop_move_to_root&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;bookmark_drop_move_to_root&quot;>Drop here to move to Mobile bookmarks&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="892"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;bookmark_drag_hint&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;bookmark_drag_hint&quot;>Long-press and drag a bookmark onto another to create a folder&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="893"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;snackbar_bookmark_moved_to_folder_fmt&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;snackbar_bookmark_moved_to_folder_fmt&quot;>Moved to \&quot;%1$s\&quot;&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="894"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;snackbar_bookmark_folder_created_fmt&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;snackbar_bookmark_folder_created_fmt&quot;>Created folder \&quot;%1$s\&quot;&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="895"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;snackbar_bookmark_folder_renamed_fmt&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;snackbar_bookmark_folder_renamed_fmt&quot;>Renamed folder to \&quot;%1$s\&quot;&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="896"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;tab_group_drop_to_ungroup&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;tab_group_drop_to_ungroup&quot;>Drop here to remove from group&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="897"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;tab_group_drag_hint&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;tab_group_drag_hint&quot;>Long-press and drag a tab onto another to group&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="898"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;tab_group_new_group&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;tab_group_new_group&quot;>Create tab group&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="899"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;snackbar_tabs_grouped_fmt&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;snackbar_tabs_grouped_fmt&quot;>Grouped in \&quot;%1$s\&quot;&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="900"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;snackbar_tab_ungrouped&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;snackbar_tab_ungrouped&quot;>Removed from tab group&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="901"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;menu_panel_frequent&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;menu_panel_frequent&quot;>Quick actions&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="902"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;menu_panel_other&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;menu_panel_other&quot;>More tools&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="903"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;menu_refresh&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;menu_refresh&quot;>Refresh&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="904"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;menu_save_page&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;menu_save_page&quot;>Save page&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="905"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;menu_section_services&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;menu_section_services&quot;>Bansify services&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="906"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;menu_section_bansify_services&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;menu_section_bansify_services&quot;>Bansify services&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="907"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;menu_section_reading_and_tabs&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;menu_section_reading_and_tabs&quot;>Reading &amp;amp; tabs&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="908"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;menu_section_page_tools&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;menu_section_page_tools&quot;>Page tools&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="909"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;menu_section_workspace&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;menu_section_workspace&quot;>Workspace &amp;amp; system&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="910"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;menu_section_workspace_and_system&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;menu_section_workspace_and_system&quot;>Workspace &amp;amp; system&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="911"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="MissingTranslation"
+        message="&quot;cd_menu_panel_dot_fmt&quot; is not translated in &quot;hi&quot; (Hindi), &quot;te&quot; (Telugu), &quot;kn&quot; (Kannada), &quot;mr&quot; (Marathi), &quot;bn&quot; (Bangla), &quot;ta&quot; (Tamil), &quot;gu&quot; (Gujarati)"
+        errorLine1="    &lt;string name=&quot;cd_menu_panel_dot_fmt&quot;>Menu panel %1$d of %2$d&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="912"
+            column="13"/>
+    </issue>
+
+    <issue
         id="PluralsCandidate"
         message="Formatting %d followed by words (&quot;visited&quot;): This should probably be a plural rather than a string"
         errorLine1="    &lt;string name=&quot;delete_data_visited_items_fmt&quot;>%1$d visited items&lt;/string>"
@@ -7925,6 +8277,50 @@
         <location
             file="src/main/res/values/strings.xml"
             line="4"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.home_card_ads_blocked` appears to be unused"
+        errorLine1="    &lt;string name=&quot;home_card_ads_blocked&quot;>Ads blocked&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="7"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.home_card_data_saved` appears to be unused"
+        errorLine1="    &lt;string name=&quot;home_card_data_saved&quot;>Data saved&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="8"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.home_card_qr_scanner` appears to be unused"
+        errorLine1="    &lt;string name=&quot;home_card_qr_scanner&quot;>QR scanner&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="9"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.home_card_scan_badge` appears to be unused"
+        errorLine1="    &lt;string name=&quot;home_card_scan_badge&quot;>Scan&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="10"
             column="13"/>
     </issue>
 
@@ -8556,6 +8952,72 @@
     </issue>
 
     <issue
+        id="UnusedResources"
+        message="The resource `R.string.bookmark_drag_hint` appears to be unused"
+        errorLine1="    &lt;string name=&quot;bookmark_drag_hint&quot;>Long-press and drag a bookmark onto another to create a folder&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="893"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.snackbar_tabs_grouped_fmt` appears to be unused"
+        errorLine1="    &lt;string name=&quot;snackbar_tabs_grouped_fmt&quot;>Grouped in \&quot;%1$s\&quot;&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="900"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.snackbar_tab_ungrouped` appears to be unused"
+        errorLine1="    &lt;string name=&quot;snackbar_tab_ungrouped&quot;>Removed from tab group&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="901"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.menu_section_services` appears to be unused"
+        errorLine1="    &lt;string name=&quot;menu_section_services&quot;>Bansify services&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="906"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.menu_section_workspace` appears to be unused"
+        errorLine1="    &lt;string name=&quot;menu_section_workspace&quot;>Workspace &amp;amp; system&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="910"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UnusedResources"
+        message="The resource `R.string.cd_menu_panel_dot_fmt` appears to be unused"
+        errorLine1="    &lt;string name=&quot;cd_menu_panel_dot_fmt&quot;>Menu panel %1$d of %2$d&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="912"
+            column="13"/>
+    </issue>
+
+    <issue
         id="IconLocation"
         message="Found bitmap drawable `res/drawable/ic_bansify_logo.png` in densityless folder">
         <location
@@ -8713,7 +9175,7 @@
         errorLine2="                              ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/bansify/browser/ui/BrowserAppOverlaysHost.kt"
-            line="117"
+            line="120"
             column="31"/>
     </issue>
 
@@ -8797,11 +9259,11 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `String.toUri` instead?"
-        errorLine1="        val pkgUri = Uri.parse(&quot;package:&quot; + getApplication&lt;Application>().packageName)"
-        errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        errorLine1="        val pkgUri = Uri.parse(&quot;package:&quot; + app.packageName)"
+        errorLine2="                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/bansify/browser/viewmodel/BrowserViewModelDevAndUpdates.kt"
-            line="552"
+            line="553"
             column="22"/>
     </issue>
 
@@ -8812,7 +9274,7 @@
         errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/bansify/browser/viewmodel/BrowserViewModelDevAndUpdates.kt"
-            line="596"
+            line="602"
             column="9"/>
     </issue>
 
@@ -8823,7 +9285,7 @@
         errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/bansify/browser/viewmodel/BrowserViewModelDevAndUpdates.kt"
-            line="602"
+            line="608"
             column="17"/>
     </issue>
 
@@ -8856,7 +9318,7 @@
         errorLine2="                                  ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/bansify/browser/viewmodel/BrowserViewModelDownloadsAndData.kt"
-            line="492"
+            line="524"
             column="35"/>
     </issue>
 

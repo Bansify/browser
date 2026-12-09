@@ -283,16 +283,15 @@ internal fun BrowserAppMainScaffold(
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (activeTab.isNewTab) {
+                    val recentOpenTabs = remember(tabs, activeTab.id) {
+                        tabs.filter { !it.isIncognito && !it.isNewTab && it.id != activeTab.id }
+                            .sortedByDescending { it.lastAccessedAt }
+                    }
                     ChromeHomeScreen(
                         isIncognito = activeTab.isIncognito,
                         settings = settings,
                         shortcuts = shortcuts,
-                        recentBookmarks = bookmarks,
-                        recentHistory = history,
-                        recentDownloads = downloads,
-                        readingList = readingList,
-                        adBlockedCount = adBlockedCount,
-                        adBlockedBytesSaved = adBlockedBytesSaved,
+                        recentTabs = recentOpenTabs,
                         topHeaderBar = if (!isBottomAddressBar) {
                             { toolbarComposable(true) }
                         } else {
@@ -300,13 +299,6 @@ internal fun BrowserAppMainScaffold(
                         },
                         onSearchClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },
                         onVoiceSearchClick = onLaunchVoiceSearch,
-                        onQrScannerClick = { viewModel.setQrScannerVisible(true) },
-                        onShieldClick = {
-                            viewModel.openOverlay(
-                                BrowserOverlay.Settings(SettingsSubScreen.BLOCKING_PERMISSIONS)
-                            )
-                        },
-                        onNewTabClick = { viewModel.createNewTab(isIncognito = false) },
                         onNewIncognitoTabClick = { viewModel.createNewTab(isIncognito = true) },
                         onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) },
                         onAddShortcut = { title, url -> viewModel.addShortcut(title, url) },
@@ -319,8 +311,14 @@ internal fun BrowserAppMainScaffold(
                         onOpenHistory = { viewModel.openOverlay(BrowserOverlay.History) },
                         onOpenDownloads = { viewModel.openOverlay(BrowserOverlay.Downloads) },
                         onOpenReadingList = { viewModel.openOverlay(BrowserOverlay.ReadingList) },
-                        onOpenReadingListItem = { item -> viewModel.openReadingListItemOffline(item) },
+                        onOpenSafeBrowsing = {
+                            viewModel.openOverlay(
+                                BrowserOverlay.Settings(SettingsSubScreen.SAFE_BROWSING)
+                            )
+                        },
                         onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) },
+                        onSelectTab = { tabId -> viewModel.selectTab(tabId) },
+                        onCloseTab = { tabId -> viewModel.closeTab(tabId) },
                         onSelectSearchEngine = { engine ->
                             viewModel.updateSettings { it.copy(searchEngine = engine) }
                         }

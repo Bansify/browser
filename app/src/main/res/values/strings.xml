@@ -876,5 +876,40 @@
     <string name="cd_native_video_forward">Forward 10 seconds</string>
     <string name="cd_native_video_mute">Mute or unmute audio</string>
     <string name="cd_native_video_rotate">Toggle screen orientation</string>
+
+    <!-- Home Page Revamp, Bookmark & Tab Group Flows, and Two-Panel Menu -->
+    <string name="search_bar_position_title">Search bar position</string>
+    <string name="search_bar_position_top">Top</string>
+    <string name="search_bar_position_bottom">Bottom</string>
+    <string name="search_bar_position_top_subtitle">Shown below the header on the New Tab page</string>
+    <string name="search_bar_position_bottom_subtitle">Pinned above the bottom bar on the New Tab page</string>
+    <string name="home_recent_tabs">Continue with these tabs</string>
+    <string name="home_quick_action_safe_browsing">Safe Browsing</string>
+    <string name="home_add_shortcut">Add site</string>
+    <string name="bookmark_new_folder_default">New folder</string>
+    <string name="bookmark_rename_folder_title">Name folder</string>
+    <string name="bookmark_folder_name_label">Folder name</string>
+    <string name="bookmark_drop_move_to_root">Drop here to move to Mobile bookmarks</string>
+    <string name="bookmark_drag_hint">Long-press and drag a bookmark onto another to create a folder</string>
+    <string name="snackbar_bookmark_moved_to_folder_fmt">Moved to \"%1$s\"</string>
+    <string name="snackbar_bookmark_folder_created_fmt">Created folder \"%1$s\"</string>
+    <string name="snackbar_bookmark_folder_renamed_fmt">Renamed folder to \"%1$s\"</string>
+    <string name="tab_group_drop_to_ungroup">Drop here to remove from group</string>
+    <string name="tab_group_drag_hint">Long-press and drag a tab onto another to group</string>
+    <string name="tab_group_new_group">Create tab group</string>
+    <string name="snackbar_tabs_grouped_fmt">Grouped in \"%1$s\"</string>
+    <string name="snackbar_tab_ungrouped">Removed from tab group</string>
+    <string name="menu_panel_frequent">Quick actions</string>
+    <string name="menu_panel_other">More tools</string>
+    <string name="menu_refresh">Refresh</string>
+    <string name="menu_save_page">Save page</string>
+    <string name="menu_section_services">Bansify services</string>
+    <string name="menu_section_bansify_services">Bansify services</string>
+    <string name="menu_section_reading_and_tabs">Reading &amp; tabs</string>
+    <string name="menu_section_page_tools">Page tools</string>
+    <string name="menu_section_workspace">Workspace &amp; system</string>
+    <string name="menu_section_workspace_and_system">Workspace &amp; system</string>
+    <string name="cd_menu_panel_dot_fmt">Menu panel %1$d of %2$d</string>
 </resources>
+
 

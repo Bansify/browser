@@ -548,18 +548,24 @@ fun BrowserViewModel.installPendingUpdate() {
         viewModelScope.launch { updatePrefs.clearPendingApk() }
         return
     }
-    if (!UpdateInstaller.canInstallPackages(getApplication())) {
-        val pkgUri = Uri.parse("package:" + getApplication<Application>().packageName)
+    val app = getApplication<Application>()
+    if (!UpdateInstaller.canInstallPackages(app)) {
+        val pkgUri = Uri.parse("package:" + app.packageName)
         val settingsIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             buildManageUnknownAppSourcesIntent(pkgUri)
         } else {
             Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        launchIntent(settingsIntent)
-        showSnackbar("Allow installing updates from Bansify Browser, then tap Install Update Now")
-        return
+        val openedSettings = launchIntent(settingsIntent)
+        if (openedSettings) {
+            showSnackbar("Allow installing updates from Bansify Browser, then tap Install Update Now")
+            return
+        }
     }
-    launchIntent(UpdateInstaller.installIntent(getApplication(), apk))
+    val installIntent = runCatching { UpdateInstaller.installIntent(app, apk) }.getOrNull()
+    if (installIntent == null || !launchIntent(installIntent)) {
+        showSnackbar("Unable to launch package installer on this device")
+    }
 }
 
 @RequiresApi(Build.VERSION_CODES.O)
