@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build_apks:
@@ -141,3 +141,17 @@ jobs:
             output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Debug.apk
             output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Release.apk
           if-no-files-found: error
+
+      - name: Create Automatic GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: v${{ steps.version.outputs.name }}
+          name: v${{ steps.version.outputs.name }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Release.apk
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Debug.apk
