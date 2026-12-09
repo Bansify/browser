@@ -3,7 +3,16 @@ package com.bansify.browser
 import com.bansify.browser.updater.UpdateChecker
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+/**
+ * Runs under Robolectric because [UpdateChecker.parseLatestRelease] uses `org.json.JSONObject`,
+ * whose methods are stubs that throw in plain JVM unit tests ("Method ... not mocked").
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class UpdateCheckerTest {
 
     @Test
