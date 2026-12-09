@@ -134,7 +134,7 @@ fun ChromeToolbar(
 
     val insetModifier = when {
         isBottomPlacement -> Modifier.navigationBarsPadding()
-        isTabletTabStripVisible -> Modifier
+        isTabletTabStripVisible || inScrollableHome -> Modifier
         else -> Modifier.statusBarsPadding()
     }
 

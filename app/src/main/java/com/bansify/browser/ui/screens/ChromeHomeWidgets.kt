@@ -720,11 +720,11 @@ internal fun MostVisitedSingleRow(
     val dockShape = RoundedCornerShape(24.dp)
 
     val columnsPerRow = 5
-    // null represents the "+ Add" tile at index 0, followed by all ShortcutEntity items
+    // All ShortcutEntity items first, followed by null representing the "+ Add" tile at the very end
     val allItems: List<ShortcutEntity?> = remember(shortcuts) {
         buildList {
-            add(null)
             addAll(shortcuts)
+            add(null)
         }
     }
     val rows: List<List<ShortcutEntity?>> = remember(allItems) {

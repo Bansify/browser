@@ -1,5 +1,6 @@
 package com.bansify.browser.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,11 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +29,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +66,7 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
  * 5. Most Visited Sites Dock Card (+ Add option first inside the row, followed by Google, GitHub, YouTube, Bansify)
  * 6. Open/Recent Tabs Dock Card at the bottom (flower icon badge + first word of tab title)
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChromeHomeScreen(
     isIncognito: Boolean,
@@ -97,6 +103,16 @@ fun ChromeHomeScreen(
     var editingShortcut by remember { mutableStateOf<ShortcutEntity?>(null) }
 
     val isBottomSearchBar = settings.searchBarPosition == SearchBarPosition.BOTTOM
+    val listState = rememberLazyListState()
+    val isSearchPinned by remember(topHeaderBar) {
+        derivedStateOf {
+            if (topHeaderBar != null) {
+                listState.firstVisibleItemIndex > 0
+            } else {
+                listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 4
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -113,6 +129,7 @@ fun ChromeHomeScreen(
             }
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -127,23 +144,16 @@ fun ChromeHomeScreen(
             }
 
             if (!isBottomSearchBar) {
-                item(key = "ntp_header", contentType = "header") {
+                stickyHeader(key = "ntp_header", contentType = "header") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(
-                                if (topHeaderBar == null) {
-                                    Modifier.padding(top = 8.dp)
-                                } else {
-                                    Modifier
-                                }
+                            .background(if (isSearchPinned) background else Color.Transparent)
+                            .padding(
+                                top = if (isSearchPinned) 8.dp else if (topHeaderBar != null) 6.dp else 14.dp,
+                                bottom = if (isSearchPinned) 8.dp else 6.dp
                             )
                     ) {
-                        Spacer(
-                            Modifier.height(
-                                if (topHeaderBar != null) 8.dp else 16.dp
-                            )
-                        )
                         SearchPill(
                             isIncognito = isIncognito,
                             currentSearchEngine = settings.searchEngine,
@@ -151,6 +161,13 @@ fun ChromeHomeScreen(
                             onSearchClick = onSearchClick,
                             onVoiceSearchClick = onVoiceSearchClick,
                         )
+                        if (isSearchPinned) {
+                            Spacer(Modifier.height(8.dp))
+                            HorizontalDivider(
+                                thickness = 0.7.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                            )
+                        }
                     }
                 }
             }
@@ -158,7 +175,7 @@ fun ChromeHomeScreen(
             if (isIncognito) {
                 item(key = "ntp_incognito_card") {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(10.dp))
                         IncognitoCard(
                             blockThirdParty = settings.thirdPartyCookiePolicy != ThirdPartyCookiePolicy.ALLOW,
                             onToggle = onToggleIncognitoBlockThirdParty,
@@ -170,7 +187,7 @@ fun ChromeHomeScreen(
 
             item(key = "ntp_quick_actions_and_rows") {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(6.dp))
 
                     // 1. Quick Shortcuts Dock Card (6 flower-badged actions)
                     QuickActionIconRow(
