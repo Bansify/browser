@@ -18,39 +18,104 @@ class BrowserRepository(
     suspend fun ensureDefaultShortcuts() {
         val alreadySeeded = preferences.shortcutsSeededFlow.first()
         val current = dao.getAllShortcuts().first()
-        val hasLegacyDefaults = current.any {
-            it.url == "https://www.wikipedia.org" || it.url == "https://developer.mozilla.org"
-        }
-        if ((!alreadySeeded && current.isEmpty()) || hasLegacyDefaults) {
-            current.forEach { dao.deleteShortcutById(it.id) }
-            dao.insertShortcuts(
-                listOf(
-                    ShortcutEntity(
-                        title = "Google",
-                        url = "https://www.google.com",
-                        accentColor = 0xFF4285F4,
-                        sortOrder = 0
-                    ),
-                    ShortcutEntity(
-                        title = "GitHub",
-                        url = "https://github.com",
-                        accentColor = 0xFF24292F,
-                        sortOrder = 1
-                    ),
-                    ShortcutEntity(
-                        title = "YouTube",
-                        url = "https://m.youtube.com",
-                        accentColor = 0xFFEA4335,
-                        sortOrder = 2
-                    ),
-                    ShortcutEntity(
-                        title = "Bansify",
-                        url = "https://bansify.com",
-                        accentColor = 0xFF6750A4,
-                        sortOrder = 3
-                    )
-                )
+        val defaultShortcuts = listOf(
+            ShortcutEntity(
+                title = "Google",
+                url = "https://www.google.com",
+                accentColor = 0xFF4285F4,
+                sortOrder = 0
+            ),
+            ShortcutEntity(
+                title = "GitHub",
+                url = "https://github.com",
+                accentColor = 0xFF24292F,
+                sortOrder = 1
+            ),
+            ShortcutEntity(
+                title = "YouTube",
+                url = "https://m.youtube.com",
+                accentColor = 0xFFEA4335,
+                sortOrder = 2
+            ),
+            ShortcutEntity(
+                title = "Bansify",
+                url = "https://bansify.com",
+                accentColor = 0xFF6750A4,
+                sortOrder = 3
+            ),
+            ShortcutEntity(
+                title = "ChatGPT",
+                url = "https://chatgpt.com",
+                accentColor = 0xFF10A37F,
+                sortOrder = 4
+            ),
+            ShortcutEntity(
+                title = "Wikipedia",
+                url = "https://www.wikipedia.org",
+                accentColor = 0xFF3366CC,
+                sortOrder = 5
+            ),
+            ShortcutEntity(
+                title = "Instagram",
+                url = "https://www.instagram.com",
+                accentColor = 0xFFE1306C,
+                sortOrder = 6
+            ),
+            ShortcutEntity(
+                title = "WhatsApp",
+                url = "https://web.whatsapp.com",
+                accentColor = 0xFF25D366,
+                sortOrder = 7
+            ),
+            ShortcutEntity(
+                title = "X",
+                url = "https://x.com",
+                accentColor = 0xFF1D9BF0,
+                sortOrder = 8
+            ),
+            ShortcutEntity(
+                title = "Amazon",
+                url = "https://www.amazon.in",
+                accentColor = 0xFFFF9900,
+                sortOrder = 9
+            ),
+            ShortcutEntity(
+                title = "Flipkart",
+                url = "https://www.flipkart.com",
+                accentColor = 0xFF2874F0,
+                sortOrder = 10
+            ),
+            ShortcutEntity(
+                title = "Reddit",
+                url = "https://www.reddit.com",
+                accentColor = 0xFFFF4500,
+                sortOrder = 11
+            ),
+            ShortcutEntity(
+                title = "LinkedIn",
+                url = "https://www.linkedin.com",
+                accentColor = 0xFF0A66C2,
+                sortOrder = 12
+            ),
+            ShortcutEntity(
+                title = "Spotify",
+                url = "https://open.spotify.com",
+                accentColor = 0xFF1DB954,
+                sortOrder = 13
             )
+        )
+        if (!alreadySeeded && current.isEmpty()) {
+            dao.insertShortcuts(defaultShortcuts)
+            preferences.markShortcutsSeeded()
+        } else if (current.size < 10) {
+            val existingUrls = current.map { it.url.trimEnd('/').lowercase() }.toSet()
+            var nextOrder = (current.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            val missingDefaults = defaultShortcuts
+                .filter { it.url.trimEnd('/').lowercase() !in existingUrls }
+                .map { it.copy(sortOrder = nextOrder++) }
+            if (missingDefaults.isNotEmpty()) {
+                dao.insertShortcuts(missingDefaults)
+            }
             preferences.markShortcutsSeeded()
         }
     }

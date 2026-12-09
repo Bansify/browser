@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -48,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -97,9 +99,12 @@ internal data class QuickAction(
 )
 
 /**
- * Compact Horizontal Brand Banner Card matching the size and shape of the dock cards below it:
- * - Left side: Circular Bansify Browser Icon
- * - Right side: Expressive "Bansify Browser" title and "Made in India" tagline underneath
+ * Spacious Flagship Hero Brand Card:
+ * - Multi-layered pastel background canvas (soft diagonal wash + dual wave ribbons + corner polar flower blooms)
+ * - Top Centered Dual-Emblem Lockup: 58.dp rounded-square Bansify Browser Icon paired with 58.dp rounded-square
+ *   official Bansify Parent Logo via an expressive capsule connector
+ * - Center: Large, bold "BANSIFY BROWSER" title across the full card width
+ * - Bottom: Centered "MADE IN INDIA" badge pill with tricolor accent dots
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -112,6 +117,7 @@ internal fun Wordmark(
     val isDark = LocalIsDarkBrowserTheme.current
     val pastel = BansifyPastelPalette.Purple
     val companion = companionPastelPair(pastel)
+    val mintPastel = BansifyPastelPalette.Mint
 
     val cardContainer = if (isIncognito) {
         Color(0xFF211F2A)
@@ -121,166 +127,168 @@ internal fun Wordmark(
         BansifyTokens.LightContainer
     }
     val cardBorder = if (isIncognito) {
-        Color.White.copy(alpha = 0.14f)
+        Color.White.copy(alpha = 0.16f)
     } else if (isDark) {
-        BansifyTokens.CardPurple.copy(alpha = 0.22f)
+        BansifyTokens.CardPurple.copy(alpha = 0.28f)
     } else {
-        BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
+        BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
     }
-    val badgeBg = if (isDark) {
+    val badgeBg = if (isIncognito) {
+        Color(0xFF2E2B3C)
+    } else if (isDark) {
         BansifyTokens.DarkContainerHighest
     } else {
-        pastel.container.copy(alpha = 0.72f)
+        pastel.container.copy(alpha = 0.78f)
     }
-    val badgeBorder = if (isDark) {
-        pastel.container.copy(alpha = 0.28f)
+    val badgeBorder = if (isIncognito) {
+        Color.White.copy(alpha = 0.18f)
+    } else if (isDark) {
+        pastel.container.copy(alpha = 0.32f)
     } else {
-        pastel.onContainer.copy(alpha = 0.14f)
+        pastel.onContainer.copy(alpha = 0.16f)
     }
-    val badgeText = if (isDark) {
+    val badgeText = if (isIncognito) {
+        Color(0xFFD6D3FF)
+    } else if (isDark) {
         pastel.container
     } else {
         pastel.onContainer
     }
-    val dockShape = RoundedCornerShape(24.dp)
+    val heroShape = RoundedCornerShape(28.dp)
 
     Surface(
-        shape = dockShape,
+        shape = heroShape,
         color = cardContainer,
+        tonalElevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(dockShape)
-            .border(1.dp, cardBorder, dockShape)
+            .clip(heroShape)
+            .border(1.2.dp, cardBorder, heroShape)
             .drawBehind {
+                if (!isIncognito) {
+                    val washStart = if (isDark) {
+                        BansifyTokens.CardPurple.copy(alpha = 0.12f)
+                    } else {
+                        BansifyTokens.CardPurple.copy(alpha = 0.34f)
+                    }
+                    val washEnd = if (isDark) {
+                        mintPastel.container.copy(alpha = 0.08f)
+                    } else {
+                        mintPastel.container.copy(alpha = 0.28f)
+                    }
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(washStart, Color.Transparent, washEnd)
+                        )
+                    )
+                }
+
                 val waveColor = if (isDark) {
-                    BansifyTokens.CardPurple.copy(alpha = 0.08f)
+                    BansifyTokens.CardPurple.copy(alpha = 0.10f)
                 } else {
-                    BansifyTokens.CardPurple.copy(alpha = 0.45f)
+                    BansifyTokens.CardPurple.copy(alpha = 0.48f)
                 }
                 drawPath(
                     path = buildWaveRibbonPath(
                         width = size.width,
                         height = size.height,
-                        startXRatio = 0.36f,
-                        crestRatio = 0.26f
+                        startXRatio = 0.22f,
+                        crestRatio = 0.34f
                     ),
                     color = waveColor
                 )
-                val rightBloom = buildPolarFlowerPath(
-                    cx = size.width - 20.dp.toPx(),
-                    cy = size.height * 0.50f,
-                    baseRadius = 26.dp.toPx(),
-                    amplitude = 4.2.dp.toPx(),
+
+                val topLeftBloom = buildPolarFlowerPath(
+                    cx = 28.dp.toPx(),
+                    cy = 28.dp.toPx(),
+                    baseRadius = 34.dp.toPx(),
+                    amplitude = 5.dp.toPx(),
                     petals = 12,
-                    phaseRad = 0.22f
+                    phaseRad = 0.15f
                 )
                 drawPath(
-                    path = rightBloom,
-                    color = if (isDark) companion.container.copy(alpha = 0.10f) else companion.container.copy(alpha = 0.50f)
+                    path = topLeftBloom,
+                    color = if (isDark) {
+                        pastel.container.copy(alpha = 0.10f)
+                    } else {
+                        pastel.container.copy(alpha = 0.45f)
+                    }
+                )
+
+                val bottomRightBloom = buildPolarFlowerPath(
+                    cx = size.width - 26.dp.toPx(),
+                    cy = size.height - 26.dp.toPx(),
+                    baseRadius = 38.dp.toPx(),
+                    amplitude = 5.5.dp.toPx(),
+                    petals = 12,
+                    phaseRad = 0.28f
+                )
+                drawPath(
+                    path = bottomRightBloom,
+                    color = if (isDark) {
+                        companion.container.copy(alpha = 0.12f)
+                    } else {
+                        companion.container.copy(alpha = 0.52f)
+                    }
                 )
             }
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Left: Rounded-Square (curved sides) Bansify Browser Logo Icon
-            val logoCornerShape = RoundedCornerShape(16.dp)
-            Surface(
-                shape = logoCornerShape,
-                color = if (isIncognito) Color(0xFF2E2B3C) else Color.White,
-                shadowElevation = 4.dp,
-                modifier = Modifier
-                    .size(50.dp)
-                    .border(1.2.dp, cardBorder, logoCornerShape)
+            // Tier 1: Centered Dual-Emblem Lockup (Bansify Browser Logo + Capsule Connector + Bansify Parent Brand Logo)
+            val logoCornerShape = RoundedCornerShape(18.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Box(
+                // Left Emblem: Bansify Browser App Logo (58.dp rounded-square)
+                Surface(
+                    shape = logoCornerShape,
+                    color = if (isIncognito) Color(0xFF2E2B3C) else Color.White,
+                    shadowElevation = 5.dp,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .clip(logoCornerShape)
-                        .background(if (isIncognito) Color(0xFF2E2B3C) else Color.White),
-                    contentAlignment = Alignment.Center
+                        .size(58.dp)
+                        .border(1.2.dp, cardBorder, logoCornerShape)
                 ) {
-                    if (isIncognito) {
-                        IncognitoIcon(
-                            size = 26.dp,
-                            tint = Color(0xFFC2C0FF)
-                        )
-                    } else {
-                        Image(
-                            painter = painterResource(id = R.mipmap.ic_launcher_foreground),
-                            contentDescription = stringResource(R.string.app_name),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .scale(1.36f)
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.width(12.dp))
-
-            // Center: "BANSIFY BROWSER" in ALL CAPS + "MADE IN INDIA" tagline centered horizontally
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (isIncognito) {
-                    Text(
-                        text = stringResource(R.string.incognito_label).uppercase(),
-                        fontSize = 16.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.2.sp,
-                        color = if (isDark) Color(0xFFC2C0FF) else Color(0xFF4B46C8),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("ntp_brand_big_pill")
-                    )
-                } else {
-                    val brandTitle = buildAnnotatedString {
-                        withStyle(
-                            SpanStyle(
-                                color = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface,
-                                fontWeight = FontWeight.ExtraBold
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(logoCornerShape)
+                            .background(if (isIncognito) Color(0xFF2E2B3C) else Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isIncognito) {
+                            IncognitoIcon(
+                                size = 30.dp,
+                                tint = Color(0xFFC2C0FF)
                             )
-                        ) {
-                            append("BANSIFY ")
-                        }
-                        withStyle(
-                            SpanStyle(
-                                color = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary,
-                                fontWeight = FontWeight.Bold
+                        } else {
+                            Image(
+                                painter = painterResource(id = R.mipmap.ic_launcher_foreground),
+                                contentDescription = stringResource(R.string.app_name),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .scale(1.36f)
                             )
-                        ) {
-                            append("BROWSER")
                         }
                     }
-
-                    Text(
-                        text = brandTitle,
-                        fontSize = 16.5.sp,
-                        letterSpacing = 0.2.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("ntp_brand_big_pill")
-                    )
                 }
 
+                // Center Emblem Connector Pill
                 Row(
                     modifier = Modifier
-                        .height(22.dp)
+                        .padding(horizontal = 12.dp)
+                        .height(24.dp)
                         .clip(BansifyTokens.FullShape)
-                        .background(badgeBg, BansifyTokens.FullShape)
+                        .background(badgeBg.copy(alpha = 0.85f), BansifyTokens.FullShape)
                         .border(0.9.dp, badgeBorder, BansifyTokens.FullShape)
-                        .padding(horizontal = 10.dp)
-                        .testTag("ntp_made_in_india_pill"),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -288,38 +296,134 @@ internal fun Wordmark(
                         modifier = Modifier
                             .size(5.dp)
                             .clip(CircleShape)
-                            .background(badgeText)
+                            .background(badgeText.copy(alpha = 0.75f))
                     )
-                    Text(
-                        text = stringResource(R.string.home_tagline_india).uppercase(),
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        color = badgeText,
-                        maxLines = 1
+                    Box(
+                        modifier = Modifier
+                            .width(12.dp)
+                            .height(2.dp)
+                            .clip(BansifyTokens.FullShape)
+                            .background(badgeText.copy(alpha = 0.45f))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF0095FF))
+                    )
+                }
+
+                // Right Emblem: Bansify Parent Brand Logo (58.dp rounded-square)
+                Surface(
+                    shape = logoCornerShape,
+                    color = Color(0xFF0095FF),
+                    shadowElevation = 5.dp,
+                    modifier = Modifier
+                        .size(58.dp)
+                        .border(1.2.dp, cardBorder, logoCornerShape)
+                        .testTag("ntp_bansify_parent_logo")
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.bansify_logo),
+                        contentDescription = "Bansify",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(logoCornerShape)
                     )
                 }
             }
 
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.height(14.dp))
 
-            // Right: Bansify Parent Brand Logo in matching 50.dp rounded-square
-            Surface(
-                shape = logoCornerShape,
-                color = Color(0xFF0095FF),
-                shadowElevation = 4.dp,
+            // Tier 2: Full-width Centered Brand Title ("BANSIFY BROWSER")
+            if (isIncognito) {
+                Text(
+                    text = stringResource(R.string.incognito_label).uppercase(),
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.8.sp,
+                    color = if (isDark) Color(0xFFC2C0FF) else Color(0xFF4B46C8),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("ntp_brand_big_pill")
+                )
+            } else {
+                val brandTitle = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            color = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    ) {
+                        append("BANSIFY ")
+                    }
+                    withStyle(
+                        SpanStyle(
+                            color = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    ) {
+                        append("BROWSER")
+                    }
+                }
+
+                Text(
+                    text = brandTitle,
+                    fontSize = 22.sp,
+                    letterSpacing = 0.9.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("ntp_brand_big_pill")
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Tier 3: Centered "MADE IN INDIA" Tagline Badge Pill
+            Row(
                 modifier = Modifier
-                    .size(50.dp)
-                    .border(1.2.dp, cardBorder, logoCornerShape)
-                    .testTag("ntp_bansify_parent_logo")
+                    .height(26.dp)
+                    .clip(BansifyTokens.FullShape)
+                    .background(badgeBg, BansifyTokens.FullShape)
+                    .border(1.dp, badgeBorder, BansifyTokens.FullShape)
+                    .padding(horizontal = 14.dp)
+                    .testTag("ntp_made_in_india_pill"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.bansify_logo),
-                    contentDescription = "Bansify",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(logoCornerShape)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFF9933))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(badgeText)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF138808))
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.home_tagline_india).uppercase(),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp,
+                    color = badgeText,
+                    maxLines = 1
                 )
             }
         }
@@ -330,7 +434,7 @@ internal fun Wordmark(
  * Search Bar Row with:
  * - Left (outside the search bar pill): [com.bansify.browser.ui.components.FlowerSearchEnginePickerButton]
  *   showing the active search engine's multi-color vector logo (`ntp_search_engine_picker`).
- * - Center (`weight(1f)`): Clean Search Bar Pill with NO magnifying glass search icon and concise
+ * - Center (`weight(1f)`): Search Bar Pill with magnifying glass search icon + concise
  *   `"Search <Engine>"` prompt (no `"or type URL"` suffix).
  * - Right (outside the search bar pill): Voice search Mic button (`ntp_mic_button`).
  */
@@ -348,6 +452,13 @@ internal fun SearchPill(
         BansifyTokens.CardPurple.copy(alpha = 0.26f)
     } else {
         BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
+    }
+    val searchIconTint = if (isIncognito) {
+        Color(0xFFC2C0FF)
+    } else if (isDark) {
+        BansifyTokens.DarkPrimary
+    } else {
+        BansifyTokens.LightPrimary
     }
     val micPastel = BansifyPastelPalette.Purple
     val micFill = if (isIncognito) {
@@ -388,7 +499,7 @@ internal fun SearchPill(
             testTag = "ntp_search_engine_picker"
         )
 
-        // Center: Clean Search Bar Pill (no search icon, no "or type URL")
+        // Center: Search Bar Pill with Search Icon inside on the left
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -406,9 +517,16 @@ internal fun SearchPill(
                     onSearchClick()
                 }
                 .testTag("ntp_search_bar")
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = null,
+                tint = searchIconTint,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(10.dp))
             Text(
                 text = if (isIncognito) {
                     stringResource(R.string.home_search_incognito)
@@ -828,10 +946,11 @@ internal fun BansifyWorkspaceSuiteSection(
 }
 
 /**
- * Most visited sites rendered inside the same Expressive Horizontal Dock Card style as
- * [QuickActionIconRow] with NO section heading above the card:
- * - Very FIRST item inside the row is the `+ Add` button (`ntp_add_shortcut_tile`)
- * - Followed by the shortcuts (by default: Google, GitHub, YouTube, Bansify)
+ * Most visited / popular sites rendered inside a multi-row wrapping Expressive Dock Card:
+ * - Once a row of 5 items fills up, subsequent shortcuts automatically wrap onto the next row below
+ *   inside the card instead of scrolling horizontally.
+ * - Very FIRST item inside the grid is the `+ Add` button (`ntp_add_shortcut_tile`), followed by
+ *   all user & default popular shortcuts.
  */
 @Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalFoundationApi::class)
@@ -853,6 +972,18 @@ internal fun MostVisitedSingleRow(
     }
     val labelColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
     val dockShape = RoundedCornerShape(24.dp)
+
+    val columnsPerRow = 5
+    // null represents the "+ Add" tile at index 0, followed by all ShortcutEntity items
+    val allItems: List<ShortcutEntity?> = remember(shortcuts) {
+        buildList {
+            add(null)
+            addAll(shortcuts)
+        }
+    }
+    val rows: List<List<ShortcutEntity?>> = remember(allItems) {
+        allItems.chunked(columnsPerRow)
+    }
 
     Surface(
         shape = dockShape,
@@ -880,94 +1011,103 @@ internal fun MostVisitedSingleRow(
             }
             .testTag("ntp_most_visited_section")
     ) {
-        LazyRow(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp)
+                .padding(horizontal = 10.dp, vertical = 14.dp)
                 .testTag("ntp_most_visited_row"),
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. First option inside the Most Visited row: "+ Add" button (no flower, clipped to circle)
-            item(key = "shortcut_add_tile") {
-                Column(
-                    modifier = Modifier
-                        .width(54.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = onAddClick)
-                        .padding(vertical = 2.dp)
-                        .testTag("ntp_add_shortcut_tile"),
-                    horizontalAlignment = Alignment.CenterHorizontally
+            rows.forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = stringResource(R.string.home_add_shortcut),
-                            tint = accent,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        text = stringResource(R.string.home_add_shortcut).firstWordLabel(),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
+                    rowItems.forEach { shortcut ->
+                        if (shortcut == null) {
+                            // First slot: "+ Add" shortcut button
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(onClick = onAddClick)
+                                    .padding(vertical = 2.dp)
+                                    .testTag("ntp_add_shortcut_tile"),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(accent.copy(alpha = if (isDark) 0.16f else 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = stringResource(R.string.home_add_shortcut),
+                                        tint = accent,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    text = stringResource(R.string.home_add_shortcut).firstWordLabel(),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = labelColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        } else {
+                            val rawLabel = shortcut.title.ifBlank { shortcut.url.hostLabel() }
+                            val shortLabel = rawLabel.firstWordLabel()
 
-            // 2. Followed by the shortcuts (Google, GitHub, YouTube, Bansify) — no flower, larger circular icons
-            items(
-                items = shortcuts,
-                key = { shortcut -> "shortcut_${shortcut.id}" }
-            ) { shortcut ->
-                val rawLabel = shortcut.title.ifBlank { shortcut.url.hostLabel() }
-                val shortLabel = rawLabel.firstWordLabel()
-
-                Column(
-                    modifier = Modifier
-                        .width(54.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .combinedClickable(
-                            onClick = { onOpenUrl(shortcut.url) },
-                            onLongClick = { onEditShortcut(shortcut) }
-                        )
-                        .padding(vertical = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        SiteAvatar(
-                            title = rawLabel,
-                            url = shortcut.url,
-                            accentColor = shortcut.accentColor,
-                            size = 36.dp
-                        )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .combinedClickable(
+                                        onClick = { onOpenUrl(shortcut.url) },
+                                        onLongClick = { onEditShortcut(shortcut) }
+                                    )
+                                    .padding(vertical = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    SiteAvatar(
+                                        title = rawLabel,
+                                        url = shortcut.url,
+                                        accentColor = shortcut.accentColor,
+                                        size = 38.dp
+                                    )
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    text = shortLabel,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = labelColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
                     }
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        text = shortLabel,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
+
+                    // Fill remaining columns in the last row so items stay aligned to the 5-column grid
+                    val emptySlots = columnsPerRow - rowItems.size
+                    repeat(emptySlots) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }

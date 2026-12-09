@@ -199,7 +199,7 @@ fun ChromeHomeScreen(
 
                     Spacer(Modifier.height(12.dp))
 
-                    // 3. Most Visited Sites Dock Card (+ Add option first inside the row, followed by Google, GitHub, YouTube, Bansify)
+                    // 3. Most Visited Sites Multi-Row Wrapping Grid Card (+ Add option first, followed by 14+ popular sites)
                     MostVisitedSingleRow(
                         shortcuts = shortcuts,
                         onOpenUrl = onOpenUrl,
@@ -207,17 +207,6 @@ fun ChromeHomeScreen(
                         onAddClick = { showAddShortcutDialog = true },
                         onEditShortcut = { editingShortcut = it }
                     )
-
-                    if (recentTabs.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-
-                        // 4. Recent/Open Tabs Dock Card at the bottom (consistent flower icon + first word of name)
-                        RecentTabsPreviewRow(
-                            recentTabs = recentTabs,
-                            onSelectTab = onSelectTab,
-                            onCloseTab = onCloseTab
-                        )
-                    }
                 }
             }
         }
