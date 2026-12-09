@@ -105,7 +105,7 @@ file is the map.
 | `accounts.bansify.com` | Sign-in, OAuth, account menu widget | `Bansify/accounts` |
 | `api.bansify.com` | Accounts API host used by some workers (`/api/auth/me`, `/oauth/userinfo`) | Accounts worker routes |
 | `browser.bansify.com` | Browser download site | `Bansify/browser` → `web/` (Pages) |
-| `api.browser.bansify.com` | Browser sync API | Worker `browser` (source: `Bansify/browser` → `web/worker/`) |
+| `api.browser.bansify.com` | Browser sync API | Worker `browser` (source: `Bansify/browser` → `server/`) |
 | `mail.bansify.com` | Webmail | `Bansify/mail` (Pages + Worker) |
 | `drive.bansify.com` | Drive SPA + `/api/*` | `Bansify/drive` (Pages + Worker `drive`) |
 | `notes.bansify.com` | Notes SPA | `Bansify/notes` (Pages `bansifynotes`) |

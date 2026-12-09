@@ -73,16 +73,15 @@ App side: `data/BansifyOAuth.kt` (endpoints, PKCE) and `data/RealBansifyAccountP
    An intent filter with `android:host` will never match it; use `scheme` + `pathPrefix`.
 3. **The consent page ends on a custom scheme**, which a WebView cannot load. The app must
    close the consent tab itself once the callback lands.
-4. **Workers Builds must watch this repo's `web/worker/` folder.** The worker source used
-   to live in the separate `Bansify/browserweb` repository; it now lives in
-   `Bansify/browser` → `web/worker/`, and the Builds project's root directory must be
-   `web/worker`. A Builds check pointed anywhere else fails with
-   `Could not find wrangler.toml` (see AGENTS.md rule 1).
+4. **Workers Builds watches this repo's `server/` folder.** The worker source used to live
+   in the separate `Bansify/browserweb` repository; it now lives in `Bansify/browser` →
+   `server/`, and the Builds project's root directory is `server`. A Builds check pointed
+   anywhere else fails with `Could not find wrangler.toml` (see AGENTS.md rule 1).
 
 ## Deploying the sync worker
 
-**Deploy through GitHub only.** Worker source lives in this repo under `web/worker/` and
-ships with Cloudflare Workers Builds on push (AGENTS.md rule 1). Never
+**Deploy through GitHub only.** Worker source lives in this repo under `server/` and ships
+with Cloudflare Workers Builds on push (AGENTS.md rule 1). Never
 upload with the Cloudflare API, `wrangler deploy` from a laptop, or the dashboard — the
 next automatic build silently overwrites a hand-uploaded script (that is how the sync API
 was lost once already).

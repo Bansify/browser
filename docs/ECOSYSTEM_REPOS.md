@@ -219,7 +219,7 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
   password vault (Keystore AES-GCM), reading list, ML Kit QR + on-device translation,
   OAuth sign-in + sync of bookmarks/tabs/credentials (**never history**).
 - **Backend:** Worker `browser` → `https://api.browser.bansify.com` (source lives in this
-  repo, **`web/worker/`**). D1 `browser` `9fdaa39c-e02b-4987-95b8-4be8d68b2e32`.
+  repo, **`server/`**). D1 `browser` `9fdaa39c-e02b-4987-95b8-4be8d68b2e32`.
 - **Site:** `web/` — React + Vite marketing/download site for `browser.bansify.com`
   (Pages project `browserweb`).
 - **Remember:**
@@ -228,7 +228,7 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
     rules, ad blocker never blocks main frame, **history never synced**.
   - OAuth client_id `browser`; redirect `com.bansify.browser:/oauth/callback`
     (**single slash, no authority** — intent filter must use `scheme` + `pathPrefix`).
-  - Deploy workers only through GitHub (Workers Builds on `web/worker/`), never API/
+  - Deploy workers only through GitHub (Workers Builds on `server/`), never API/
     dashboard (AGENTS.md rule 1).
   - Full local docs: [ARCHITECTURE.md](ARCHITECTURE.md), [BUILD.md](BUILD.md),
     [INFRASTRUCTURE.md](INFRASTRUCTURE.md), [TESTING.md](TESTING.md).
@@ -236,7 +236,7 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 ### `browserweb` — retired
 
 - **Retired.** The site and the sync worker now live in `Bansify/browser` under `web/`
-  (site at `web/`, worker at `web/worker/`). Nothing deploys from this repository any more.
+  (site at `web/`, worker at `server/`). Nothing deploys from this repository any more.
 - **Keep in mind:** never recreate a worker named `browserweb` — it once overwrote the
   sync API, which is the worker named `browser`.
 
