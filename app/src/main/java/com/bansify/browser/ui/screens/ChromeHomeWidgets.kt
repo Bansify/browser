@@ -1,6 +1,6 @@
 package com.bansify.browser.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -8,11 +8,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -22,9 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -33,15 +28,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,31 +43,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
-import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.feedback.BansifyFeedback
@@ -83,17 +66,12 @@ import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.IncognitoIcon
 import com.bansify.browser.ui.components.SiteAvatar
-import com.bansify.browser.ui.components.bansifyPastelPair
-import com.bansify.browser.ui.components.bansifyPastelPairForKey
-import com.bansify.browser.ui.components.buildPolarFlowerPath
 import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.buildWaveRibbonPath
-import com.bansify.browser.ui.components.companionPastelPair
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.screens.settings.drawSearchBarFluidArt
-import com.bansify.browser.ui.theme.IncognitoBackground
-import com.bansify.browser.ui.theme.IncognitoSurface
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import kotlinx.coroutines.launch
 
 internal data class QuickAction(
     val icon: ImageVector? = null,
@@ -106,11 +84,8 @@ internal data class QuickAction(
 )
 
 /**
- * 16:9 Swipeable Hero Banner Carousel placed right below the Search Bar with 3 hero slides
- * (featuring the new main hero banner in front) and a centered 3-dot indicator below:
- * 1. Bansify Browser Dual-Emblem Main Hero (`R.drawable.home_hero_main`)
- * 2. Bansify Browser 3D Aurora Hero (`R.drawable.home_hero_aurora`)
- * 3. Bansify Browser Flagship Preview (`R.drawable.home_banner_browser`)
+ * Single 2.39:1 (3135x1312) Bansify Browser hero card placed in the space between
+ * the top header bar and the search bar row.
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -121,16 +96,6 @@ internal fun Wordmark(
     onVoiceSearchClick: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val bannerImages = remember {
-        listOf(
-            R.drawable.home_hero_main,
-            R.drawable.home_hero_aurora,
-            R.drawable.home_banner_browser
-        )
-    }
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { bannerImages.size })
-    val coroutineScope = rememberCoroutineScope()
-
     val cardBorder = if (isIncognito) {
         Color.White.copy(alpha = 0.16f)
     } else if (isDark) {
@@ -138,96 +103,43 @@ internal fun Wordmark(
     } else {
         BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
     }
-    val activeDotColor = if (isIncognito) {
-        Color(0xFFC2C0FF)
-    } else if (isDark) {
-        BansifyTokens.DarkPrimary
-    } else {
-        BansifyTokens.LightPrimary
-    }
-    val inactiveDotColor = if (isIncognito) {
-        Color.White.copy(alpha = 0.28f)
-    } else if (isDark) {
-        BansifyTokens.DarkOnSurfaceVariant.copy(alpha = 0.35f)
-    } else {
-        BansifyTokens.LightOnSurfaceVariant.copy(alpha = 0.30f)
-    }
-    val heroShape = RoundedCornerShape(24.dp)
+    val cardShape = RoundedCornerShape(24.dp)
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
             .testTag("ntp_brand_big_pill"),
-        horizontalAlignment = Alignment.CenterHorizontally
+        contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = heroShape,
+            shape = cardShape,
             color = Color(0xFF0B111E),
-            shadowElevation = 3.dp,
+            shadowElevation = 2.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(heroShape)
-                .border(1.1.dp, cardBorder, heroShape)
+                .aspectRatio(3135f / 1312f)
+                .clip(cardShape)
+                .border(1.1.dp, cardBorder, cardShape)
         ) {
-            HorizontalPager(
-                state = pagerState,
+            Image(
+                painter = painterResource(id = R.drawable.home_top_brand_card),
+                contentDescription = stringResource(R.string.app_name),
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .testTag("ntp_banner_pager")
-            ) { page ->
-                Image(
-                    painter = painterResource(id = bannerImages[page]),
-                    contentDescription = stringResource(R.string.app_name),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(heroShape)
-                )
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        // Centered 3-dot page indicator below the 16:9 banner
-        Row(
-            modifier = Modifier
-                .testTag("ntp_made_in_india_pill")
-                .padding(vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            repeat(bannerImages.size) { index ->
-                val isSelected = pagerState.currentPage == index
-                val dotWidth by animateDpAsState(
-                    targetValue = if (isSelected) 20.dp else 7.dp,
-                    label = "banner_dot_width"
-                )
-                Box(
-                    modifier = Modifier
-                        .width(dotWidth)
-                        .height(7.dp)
-                        .clip(CircleShape)
-                        .background(if (isSelected) activeDotColor else inactiveDotColor)
-                        .clickable {
-                            BansifyFeedback.click()
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(index)
-                            }
-                        }
-                        .testTag("ntp_banner_dot_$index")
-                )
-            }
+                    .clip(cardShape)
+            )
         }
     }
 }
 
 /**
- * Search Bar Row at the top of the Home Page:
- * - Left (outside pill): Search Engine Flower Button (`ntp_search_engine_picker`)
- * - Center (`weight(1f)`): Search Bar Pill with magnifying glass search icon + `"Search"` prompt
- * - Right (outside pill): Microphone Flower Button (`ntp_mic_button`)
+ * Search Bar Row at the top of the Home Page, sized at `44.dp` height and aligned 1:1
+ * with the `44.dp` header icons above it (`HomeTopStatusBar`):
+ * - Left (outside pill): Search Engine Flower Button (`44.dp`, `ntp_search_engine_picker`)
+ * - Center (`weight(1f)`): Sleek `44.dp` Search Bar Pill with magnifying glass search icon + `"Search"` prompt
+ * - Right (outside pill): Microphone Flower Button (`44.dp`, `ntp_mic_button`)
  */
 @Composable
 internal fun SearchPill(
@@ -281,23 +193,23 @@ internal fun SearchPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Left (outside pill): Search Engine Flower Button (Google, DuckDuckGo, Bing, etc.)
+        // Left (outside pill): 44.dp Search Engine Flower Button matching header icons
         com.bansify.browser.ui.components.FlowerSearchEnginePickerButton(
             currentEngine = currentSearchEngine,
             onSelectEngine = onSelectSearchEngine,
-            size = 52.dp,
+            size = 44.dp,
             isIncognito = isIncognito,
             testTag = "ntp_search_engine_picker"
         )
 
-        // Center: Search Bar Pill with Search Icon inside on the left and concise "Search" label
+        // Center: Sleek 44.dp Search Bar Pill matching the 44.dp flanking icons
         Row(
             modifier = Modifier
                 .weight(1f)
-                .height(52.dp)
-                .clip(RoundedCornerShape(26.dp))
+                .height(44.dp)
+                .clip(RoundedCornerShape(22.dp))
                 .background(surface)
-                .border(1.dp, pillBorder, RoundedCornerShape(26.dp))
+                .border(1.dp, pillBorder, RoundedCornerShape(22.dp))
                 .drawBehind {
                     if (!isIncognito) {
                         drawSearchBarFluidArt(isDark = isDark)
@@ -308,14 +220,14 @@ internal fun SearchPill(
                     onSearchClick()
                 }
                 .testTag("ntp_search_bar")
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = Icons.Outlined.Search,
                 contentDescription = null,
                 tint = searchIconTint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(10.dp))
             Text(
@@ -325,7 +237,7 @@ internal fun SearchPill(
                     "Search"
                 },
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 15.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.Medium
                 ),
                 color = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant,
@@ -335,10 +247,10 @@ internal fun SearchPill(
             )
         }
 
-        // Right (outside pill): Mic Flower Button
+        // Right (outside pill): 44.dp Mic Flower Button matching header icons
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(44.dp)
                 .clip(CircleShape)
                 .clickable {
                     BansifyFeedback.click()
@@ -360,7 +272,7 @@ internal fun SearchPill(
                 imageVector = Icons.Filled.Mic,
                 contentDescription = stringResource(R.string.cd_voice_search),
                 tint = micTint,
-                modifier = Modifier.size(21.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -544,7 +456,7 @@ internal fun QuickActionIconRow(
 }
 
 /**
- * Bansify Apps Dock Card placed right below Quick Shortcuts, with NO section heading above it.
+ * Bansify Apps Dock Card placed below Quick Shortcuts, with NO section heading above it.
  * Houses the 6 Bansify apps in a single horizontal row matching [QuickActionIconRow]:
  * 1. Mail (`mail.bansify.com`)
  * 2. Drive (`drive.bansify.com`)
@@ -737,11 +649,10 @@ internal fun BansifyWorkspaceSuiteSection(
 }
 
 /**
- * Most visited / popular sites rendered inside a multi-row wrapping Expressive Dock Card:
- * - Once a row of 5 items fills up, subsequent shortcuts automatically wrap onto the next row below
- *   inside the card instead of scrolling horizontally.
- * - Very FIRST item inside the grid is the `+ Add` button (`ntp_add_shortcut_tile`), followed by
- *   all user & default popular shortcuts.
+ * Website Shortcuts Dock Card placed FIRST directly below the Search Bar:
+ * - Fixed at a maximum of 3 rows per page (5 columns per row = 15 tiles per page, including `+ Add`).
+ * - When total items exceed 3 rows (>15 tiles), automatically enables horizontal sliding via
+ *   [HorizontalPager] with centered animated dot indicators at the bottom of the card.
  */
 @Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalFoundationApi::class)
@@ -762,19 +673,30 @@ internal fun MostVisitedSingleRow(
         BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
     }
     val labelColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val activeDotColor = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
+    val inactiveDotColor = if (isDark) {
+        BansifyTokens.DarkOnSurfaceVariant.copy(alpha = 0.35f)
+    } else {
+        BansifyTokens.LightOnSurfaceVariant.copy(alpha = 0.30f)
+    }
     val dockShape = RoundedCornerShape(24.dp)
 
     val columnsPerRow = 5
-    // All ShortcutEntity items first, followed by null representing the "+ Add" tile at the very end
+    val maxRowsPerPage = 3
+    val itemsPerPage = columnsPerRow * maxRowsPerPage // 15 tiles per page (3 rows x 5 columns)
+
+    // All ShortcutEntity items first, followed by null representing the "+ Add" tile
     val allItems: List<ShortcutEntity?> = remember(shortcuts) {
         buildList {
             addAll(shortcuts)
             add(null)
         }
     }
-    val rows: List<List<ShortcutEntity?>> = remember(allItems) {
-        allItems.chunked(columnsPerRow)
+    val pages: List<List<ShortcutEntity?>> = remember(allItems) {
+        allItems.chunked(itemsPerPage).ifEmpty { listOf(listOf(null)) }
     }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size })
+    val coroutineScope = rememberCoroutineScope()
 
     Surface(
         shape = dockShape,
@@ -807,25 +729,126 @@ internal fun MostVisitedSingleRow(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 14.dp)
                 .testTag("ntp_most_visited_row"),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            rows.forEach { rowItems ->
+            if (pages.size <= 1) {
+                ShortcutPageGrid(
+                    pageItems = pages.first(),
+                    columnsPerRow = columnsPerRow,
+                    fixedRows = maxRowsPerPage,
+                    isDark = isDark,
+                    accent = accent,
+                    labelColor = labelColor,
+                    onOpenUrl = onOpenUrl,
+                    onAddClick = onAddClick,
+                    onEditShortcut = onEditShortcut
+                )
+            } else {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(232.dp)
+                        .testTag("ntp_shortcuts_pager"),
+                    verticalAlignment = Alignment.Top
+                ) { pageIndex ->
+                    ShortcutPageGrid(
+                        pageItems = pages[pageIndex],
+                        columnsPerRow = columnsPerRow,
+                        fixedRows = maxRowsPerPage,
+                        isDark = isDark,
+                        accent = accent,
+                        labelColor = labelColor,
+                        onOpenUrl = onOpenUrl,
+                        onAddClick = onAddClick,
+                        onEditShortcut = onEditShortcut
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // Centered animated dot indicators when shortcuts span multiple 3-row pages
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .testTag("ntp_shortcuts_pager_dots")
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    repeat(pages.size) { index ->
+                        val isSelected = pagerState.currentPage == index
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (isSelected) 20.dp else 7.dp,
+                            label = "shortcut_page_dot_width"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(dotWidth)
+                                .height(7.dp)
+                                .clip(CircleShape)
+                                .background(if (isSelected) activeDotColor else inactiveDotColor)
+                                .clickable {
+                                    BansifyFeedback.click()
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(index)
+                                    }
+                                }
+                                .testTag("ntp_shortcut_page_dot_$index")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ShortcutPageGrid(
+    pageItems: List<ShortcutEntity?>,
+    columnsPerRow: Int,
+    fixedRows: Int,
+    isDark: Boolean,
+    accent: Color,
+    labelColor: Color,
+    onOpenUrl: (String) -> Unit,
+    onAddClick: () -> Unit,
+    onEditShortcut: (ShortcutEntity) -> Unit
+) {
+    val rows = remember(pageItems, columnsPerRow) {
+        pageItems.chunked(columnsPerRow)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(232.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        for (rowIndex in 0 until fixedRows) {
+            val rowItems = rows.getOrNull(rowIndex).orEmpty()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (rowItems.isEmpty()) {
+                    Spacer(modifier = Modifier.fillMaxSize())
+                } else {
                     rowItems.forEach { shortcut ->
                         if (shortcut == null) {
-                            // First slot: "+ Add" shortcut button
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .height(68.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable(onClick = onAddClick)
                                     .padding(vertical = 2.dp)
                                     .testTag("ntp_add_shortcut_tile"),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -845,6 +868,7 @@ internal fun MostVisitedSingleRow(
                                 Text(
                                     text = stringResource(R.string.home_add_shortcut).firstWordLabel(),
                                     fontSize = 11.sp,
+                                    lineHeight = 14.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = labelColor,
                                     maxLines = 1,
@@ -859,13 +883,15 @@ internal fun MostVisitedSingleRow(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .height(68.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .combinedClickable(
                                         onClick = { onOpenUrl(shortcut.url) },
                                         onLongClick = { onEditShortcut(shortcut) }
                                     )
                                     .padding(vertical = 2.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -884,6 +910,7 @@ internal fun MostVisitedSingleRow(
                                 Text(
                                     text = shortLabel,
                                     fontSize = 11.sp,
+                                    lineHeight = 14.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = labelColor,
                                     maxLines = 1,
@@ -894,517 +921,9 @@ internal fun MostVisitedSingleRow(
                         }
                     }
 
-                    // Fill remaining columns in the last row so items stay aligned to the 5-column grid
                     val emptySlots = columnsPerRow - rowItems.size
                     repeat(emptySlots) {
                         Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-    }
-}
-
-internal data class BansifyDiscoverFeedItem(
-    val id: String,
-    val imageRes: Int,
-    val category: String,
-    val badge: String,
-    val title: String,
-    val description: String,
-    val onClick: () -> Unit
-)
-
-/**
- * Chrome Discover / News-style vertical feed placed right below the website shortcuts card.
- * Showcases all 5 official Bansify 16:9 feature & announcement cards with a publisher row,
- * bold article headline, and rich description underneath each banner image.
- */
-@Composable
-internal fun BansifyDiscoverFeedSection(
-    onOpenUrl: (String) -> Unit,
-    onOpenService: (ServiceId) -> Unit
-) {
-    val isDark = LocalIsDarkBrowserTheme.current
-    val cardContainer = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val cardBorder = if (isDark) {
-        BansifyTokens.CardPurple.copy(alpha = 0.22f)
-    } else {
-        BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
-    }
-    val titleColor = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
-    val bodyColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
-    val accentColor = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
-    val badgeBg = if (isDark) {
-        BansifyTokens.DarkContainerHighest
-    } else {
-        BansifyPastelPalette.Purple.container.copy(alpha = 0.75f)
-    }
-
-    val feedItems = remember(onOpenUrl, onOpenService) {
-        listOf(
-            BansifyDiscoverFeedItem(
-                id = "browser_next_gen",
-                imageRes = R.drawable.home_banner_browser,
-                category = "Flagship Release",
-                badge = "Made in India",
-                title = "Bansify Browser: The Next-Gen Browser Built in India, for India",
-                description = "Experience a faster, smarter, and seamless web experience with built-in privacy protection, expressive Material design, and deep integration across the Bansify ecosystem.",
-                onClick = { onOpenUrl("https://bansify.com") }
-            ),
-            BansifyDiscoverFeedItem(
-                id = "bansify_mail",
-                imageRes = R.drawable.home_banner_mail,
-                category = "Bansify Ecosystem",
-                badge = "Encrypted",
-                title = "Bansify Mail: India's Secure & End-to-End Encrypted Email System",
-                description = "Upgrade to a zero-spam smart inbox with lightning-fast delivery, end-to-end encryption, and multi-language Indian support crafted for privacy-first communication.",
-                onClick = { onOpenService(ServiceId.MAIL) }
-            ),
-            BansifyDiscoverFeedItem(
-                id = "launch_offer_free",
-                imageRes = R.drawable.home_banner_offer,
-                category = "Limited-Time Offer",
-                badge = "₹0 Free",
-                title = "All Is Free for Now: Unlock Lifetime Pro Access & Verified Blue Tick at ₹0",
-                description = "Early users get unlimited cloud storage, a verified Blue Tick on Bansify accounts, and lifetime Pro membership benefits at zero rupees with no hidden charges.",
-                onClick = { onOpenService(ServiceId.ACCOUNTS) }
-            ),
-            BansifyDiscoverFeedItem(
-                id = "building_fast_updates",
-                imageRes = R.drawable.home_banner_updates,
-                category = "Rapid Engineering",
-                badge = "5–10x Daily",
-                title = "Building Fast for You: 5 to 10 Daily Updates & Non-Stop New Features",
-                description = "Our developers push 5–10 live updates every day to bring you instant speed boosts, audio upgrades, and fresh interface polish. Thank you for your support as we craft India's browser!",
-                onClick = { onOpenUrl("https://bansify.com") }
-            ),
-            BansifyDiscoverFeedItem(
-                id = "help_us_improve",
-                imageRes = R.drawable.home_banner_feedback,
-                category = "Community & Support",
-                badge = "1–3 Days Fix",
-                title = "Help Us Improve Bansify: Report Bugs & Get Fixes Within 1 to 3 Days",
-                description = "Found a bug or have a feature idea? Submit a report via Menu > Help & Feedback with optional screenshots and our team will resolve it within 24 to 72 hours.",
-                onClick = { onOpenUrl("https://bansify.com") }
-            )
-        )
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .testTag("ntp_discover_feed_section"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        feedItems.forEach { item ->
-            val cardShape = RoundedCornerShape(24.dp)
-            Surface(
-                shape = cardShape,
-                color = cardContainer,
-                tonalElevation = 1.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(cardShape)
-                    .border(1.dp, cardBorder, cardShape)
-                    .clickable {
-                        BansifyFeedback.click()
-                        item.onClick()
-                    }
-                    .testTag("ntp_discover_card_${item.id}")
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // Top 16:9 Discover Article Image
-                    Image(
-                        painter = painterResource(id = item.imageRes),
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
-                    )
-
-                    // Bottom Article Metadata, Headline & Description
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.bansify_logo),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clip(RoundedCornerShape(5.dp))
-                                )
-                                Text(
-                                    text = "Bansify • ${item.category}",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = accentColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .clip(BansifyTokens.FullShape)
-                                    .background(badgeBg, BansifyTokens.FullShape)
-                                    .padding(horizontal = 9.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = item.badge,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = accentColor,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-
-                        Text(
-                            text = item.title,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            lineHeight = 21.sp,
-                            color = titleColor
-                        )
-
-                        Spacer(Modifier.height(6.dp))
-
-                        Text(
-                            text = item.description,
-                            fontSize = 13.sp,
-                            lineHeight = 18.5.sp,
-                            color = bodyColor
-                        )
-
-                        Spacer(Modifier.height(10.dp))
-
-                        // Subtle normal-styled pill at the bottom of the description: "Image by Bansify AI"
-                        Box(
-                            modifier = Modifier
-                                .clip(BansifyTokens.FullShape)
-                                .background(
-                                    color = if (isDark) {
-                                        BansifyTokens.DarkContainerHigh
-                                    } else {
-                                        BansifyTokens.LightSurfaceContainerLow
-                                    },
-                                    shape = BansifyTokens.FullShape
-                                )
-                                .border(
-                                    width = 0.8.dp,
-                                    color = cardBorder,
-                                    shape = BansifyTokens.FullShape
-                                )
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .testTag("ntp_discover_ai_pill_${item.id}")
-                        ) {
-                            Text(
-                                text = "Image by Bansify AI",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = bodyColor
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Open / Recent Tabs row at the bottom of the Home Page, rendering each tab using the exact same
- * Tab Switcher Grid Card preview design (`[Favicon] [Title] [×]` header + full live portrait page
- * screenshot or expressive preview surface) with NO section heading above the row.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun RecentTabsPreviewRow(
-    recentTabs: List<BrowserTab>,
-    onSelectTab: (String) -> Unit,
-    onCloseTab: (String) -> Unit
-) {
-    if (recentTabs.isEmpty()) return
-
-    val isDark = LocalIsDarkBrowserTheme.current
-
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("ntp_recent_tabs_section"),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        itemsIndexed(
-            items = recentTabs,
-            key = { _, tab -> "recent_tab_${tab.id}" }
-        ) { index, tab ->
-            HomeTabPreviewCard(
-                tab = tab,
-                cardIndex = index,
-                isDark = isDark,
-                onClick = { onSelectTab(tab.id) },
-                onClose = { onCloseTab(tab.id) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeTabPreviewCard(
-    tab: BrowserTab,
-    cardIndex: Int,
-    isDark: Boolean,
-    onClick: () -> Unit,
-    onClose: () -> Unit
-) {
-    val defaultTabTitle = if (tab.isIncognito) {
-        stringResource(R.string.new_incognito_tab)
-    } else {
-        stringResource(R.string.new_tab)
-    }
-
-    val cardPastel: BansifyPastelPair = remember(tab.id, tab.url, cardIndex) {
-        if (tab.isNewTab) {
-            bansifyPastelPair(cardIndex)
-        } else {
-            bansifyPastelPairForKey(tab.url.ifBlank { tab.id })
-        }
-    }
-    val companionPastel = remember(cardPastel) { companionPastelPair(cardPastel) }
-    val groupAccent = tab.groupColor?.let { Color(it) }
-
-    val expressiveCardBg = when {
-        tab.isIncognito -> IncognitoSurface
-        isDark -> lerp(BansifyTokens.DarkContainerHigh, cardPastel.container, 0.15f)
-        else -> lerp(BansifyTokens.LightContainer, cardPastel.container, 0.52f)
-    }
-
-    val headerTextColor = when {
-        tab.isIncognito -> Color(0xFFF3F2F8)
-        isDark -> BansifyTokens.DarkOnSurface
-        else -> cardPastel.onContainer
-    }
-    val headerIconTint = when {
-        tab.isIncognito -> Color(0xFFBDB9CD)
-        isDark -> cardPastel.container
-        else -> cardPastel.onContainer.copy(alpha = 0.82f)
-    }
-
-    val borderStroke = when {
-        groupAccent != null -> BorderStroke(1.5.dp, groupAccent.copy(alpha = 0.75f))
-        isDark -> BorderStroke(1.dp, cardPastel.container.copy(alpha = 0.24f))
-        else -> BorderStroke(1.dp, cardPastel.onContainer.copy(alpha = 0.14f))
-    }
-
-    val rawTitle = remember(tab.title, tab.url, defaultTabTitle) {
-        tab.title.ifBlank {
-            if (tab.isNewTab) defaultTabTitle else tab.url.hostLabel()
-        }
-    }
-
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = expressiveCardBg),
-        border = borderStroke,
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-        modifier = Modifier
-            .width(164.dp)
-            .height(220.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .clickable {
-                BansifyFeedback.click()
-                onClick()
-            }
-            .testTag("ntp_recent_tab_${tab.id}")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    val waveAlpha = if (isDark) 0.12f else 0.35f
-                    val flowerAlpha = if (isDark) 0.14f else 0.42f
-                    drawPath(
-                        path = buildWaveRibbonPath(
-                            width = size.width,
-                            height = 46.dp.toPx(),
-                            startXRatio = 0.25f,
-                            crestRatio = 0.35f
-                        ),
-                        color = companionPastel.container.copy(alpha = waveAlpha)
-                    )
-                    drawPath(
-                        path = buildPolarFlowerPath(
-                            cx = size.width - 20.dp.toPx(),
-                            cy = 21.dp.toPx(),
-                            baseRadius = 16.dp.toPx(),
-                            amplitude = 2.8.dp.toPx(),
-                            petals = 12,
-                            phaseRad = 0.2f
-                        ),
-                        color = cardPastel.container.copy(alpha = flowerAlpha)
-                    )
-                }
-        ) {
-            // Card Header: [Favicon] [Single-line Title] [× Close Button] — matching TabGridCard 1:1
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(42.dp)
-                    .padding(start = 10.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                when {
-                    tab.isIncognito && tab.isNewTab -> {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(cardPastel.container.copy(alpha = 0.22f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            IncognitoIcon(size = 15.dp, tint = headerTextColor)
-                        }
-                    }
-                    tab.isNewTab -> {
-                        NewTabHeaderBadge(
-                            pastel = cardPastel,
-                            isDark = isDark,
-                            size = 24.dp
-                        )
-                    }
-                    else -> {
-                        SiteAvatar(
-                            title = rawTitle,
-                            url = tab.url,
-                            favicon = tab.favicon,
-                            size = 24.dp
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Text(
-                    text = rawTitle,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = headerTextColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Spacer(modifier = Modifier.width(4.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            BansifyFeedback.click()
-                            onClose()
-                        }
-                        .testTag("ntp_recent_tab_close_${tab.id}"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.cd_close_tab),
-                        tint = headerIconTint,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            if (!tab.groupName.isNullOrBlank()) {
-                val badgeColor = Color(tab.groupColor ?: 0xFF8AB4F8L)
-                Row(
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp)
-                        .padding(bottom = 4.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(badgeColor.copy(alpha = 0.24f))
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(badgeColor)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = tab.groupName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = headerTextColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            val innerPreviewBg = when {
-                tab.isIncognito -> IncognitoBackground
-                isDark -> BansifyTokens.DarkBackground
-                else -> Color.White
-            }
-            val innerBorderColor = if (isDark) {
-                cardPastel.container.copy(alpha = 0.18f)
-            } else {
-                cardPastel.onContainer.copy(alpha = 0.10f)
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 6.dp, end = 6.dp, bottom = 6.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(innerPreviewBg)
-                    .border(1.dp, innerBorderColor, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                val thumb = remember(tab.thumbnail) { tab.thumbnail?.asImageBitmap() }
-                when {
-                    tab.isNewTab -> {
-                        NewTabPageCardPreview(
-                            isIncognito = tab.isIncognito,
-                            isDark = isDark
-                        )
-                    }
-                    thumb != null -> {
-                        Image(
-                            bitmap = thumb,
-                            contentDescription = rawTitle,
-                            contentScale = ContentScale.FillWidth,
-                            alignment = Alignment.TopCenter,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    else -> {
-                        NeutralPagePreviewPlaceholder(
-                            pastel = cardPastel,
-                            isDark = isDark
-                        )
                     }
                 }
             }

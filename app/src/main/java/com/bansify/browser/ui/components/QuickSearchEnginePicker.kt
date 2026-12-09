@@ -317,7 +317,7 @@ fun FlowerSearchEnginePickerButton(
     currentEngine: SearchEngine,
     onSelectEngine: (SearchEngine) -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 52.dp,
+    size: Dp = 44.dp,
     isIncognito: Boolean = false,
     testTag: String = "ntp_search_engine_picker"
 ) {
@@ -354,12 +354,12 @@ fun FlowerSearchEnginePickerButton(
                 drawPath(
                     path = flowerPath,
                     color = stroke,
-                    style = Stroke(width = 1.15.dp.toPx())
+                    style = Stroke(width = 1.1.dp.toPx())
                 )
             }
             SearchEngineLogoIcon(
                 engine = currentEngine,
-                size = 22.dp
+                size = 20.dp
             )
         }
 

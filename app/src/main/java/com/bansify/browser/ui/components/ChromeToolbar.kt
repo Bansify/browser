@@ -58,6 +58,7 @@ import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.ToolbarShortcut
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.screens.settings.drawSearchBarFluidArt
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
 sealed interface ToolbarDownloadChipState {
@@ -238,7 +239,110 @@ fun ChromeToolbar(
                         }
                     }
 
-                    // Browser-level Profile Switcher (Personal, Work, etc.) flower button next to Home icon
+                    // Center (exchanged with Browser Profile icon): Search-bar-style Bansify Account Pill ("Hey 👋 <FirstName/User>")
+                    if (!activeTab.isIncognito) {
+                        val pillSurface = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+                        val pillBorder = if (isDark) {
+                            BansifyTokens.CardPurple.copy(alpha = 0.26f)
+                        } else {
+                            BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
+                        }
+                        val avatarCircleBg = if (isDark) {
+                            BansifyTokens.DarkContainerHighest
+                        } else {
+                            BansifyPastelPalette.Blue.container.copy(alpha = 0.86f)
+                        }
+                        val avatarIconTint = if (isDark) {
+                            BansifyPastelPalette.Blue.container
+                        } else {
+                            BansifyPastelPalette.Blue.onContainer
+                        }
+                        val firstName = remember(accountState.isSignedIn, accountState.displayName, accountState.email) {
+                            if (accountState.isSignedIn) {
+                                accountState.displayName.trim()
+                                    .split(Regex("[\\s._-]+"))
+                                    .firstOrNull { it.isNotBlank() }
+                                    ?: accountState.email.substringBefore('@')
+                                        .trim()
+                                        .split(Regex("[\\s._-]+"))
+                                        .firstOrNull { it.isNotBlank() }
+                                    ?: "User"
+                            } else {
+                                "User"
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(pillSurface)
+                                .border(1.dp, pillBorder, RoundedCornerShape(22.dp))
+                                .drawBehind {
+                                    drawSearchBarFluidArt(isDark = isDark)
+                                }
+                                .combinedClickable(
+                                    onClick = {
+                                        BansifyFeedback.click()
+                                        onAccountClick()
+                                    },
+                                    onLongClick = {
+                                        BansifyFeedback.selection()
+                                        onProfileLongClick()
+                                    }
+                                )
+                                .padding(start = 8.dp, end = 14.dp)
+                                .testTag("ntp_account_avatar"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(avatarCircleBg, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (accountState.isSignedIn) {
+                                    BansifyAvatar(
+                                        avatarUrl = accountState.avatarUrl,
+                                        avatarUpdatedAt = accountState.avatarUpdatedAt,
+                                        initial = accountState.initialLetter,
+                                        background = Color(accountState.avatarColorHex),
+                                        size = 28.dp,
+                                        fontSize = 12.sp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.AccountCircle,
+                                        contentDescription = stringResource(R.string.cd_bansify_account),
+                                        tint = avatarIconTint,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Hey 👋 $firstName",
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+
+                    AnimatedVisibility(visible = downloadChipState !is ToolbarDownloadChipState.Hidden) {
+                        ToolbarDownloadChip(state = downloadChipState, onClick = onDownloadChipClick)
+                    }
+
+                    // Right side (exchanged with Bansify Account icon): Browser Profile Switcher 44.dp flower button
                     if (!activeTab.isIncognito) {
                         HomeFlowerToolbarButton(
                             pastel = BansifyPastelPalette.Peach,
@@ -252,77 +356,6 @@ fun ChromeToolbar(
                                 tint = tint,
                                 modifier = Modifier.size(20.dp)
                             )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    AnimatedVisibility(visible = downloadChipState !is ToolbarDownloadChipState.Hidden) {
-                        ToolbarDownloadChip(state = downloadChipState, onClick = onDownloadChipClick)
-                    }
-
-                    if (!activeTab.isIncognito) {
-                        val profileCircleBg = if (isDark) {
-                            BansifyTokens.DarkContainerHighest
-                        } else {
-                            BansifyPastelPalette.Blue.container.copy(alpha = 0.86f)
-                        }
-                        val profileCircleBorder = if (isDark) {
-                            BansifyPastelPalette.Blue.container.copy(alpha = 0.30f)
-                        } else {
-                            BansifyPastelPalette.Blue.onContainer.copy(alpha = 0.16f)
-                        }
-                        val profileIconTint = if (isDark) {
-                            BansifyPastelPalette.Blue.container
-                        } else {
-                            BansifyPastelPalette.Blue.onContainer
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(profileCircleBg, CircleShape)
-                                .border(1.1.dp, profileCircleBorder, CircleShape)
-                                .combinedClickable(
-                                    onClick = {
-                                        BansifyFeedback.click()
-                                        onAccountClick()
-                                    },
-                                    onLongClick = {
-                                        BansifyFeedback.selection()
-                                        onProfileLongClick()
-                                    }
-                                )
-                                .testTag("ntp_account_avatar"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (accountState.isSignedIn) {
-                                BansifyAvatar(
-                                    avatarUrl = accountState.avatarUrl,
-                                    avatarUpdatedAt = accountState.avatarUpdatedAt,
-                                    initial = accountState.initialLetter,
-                                    background = Color(accountState.avatarColorHex),
-                                    size = 36.dp,
-                                    fontSize = 14.sp
-                                )
-                            } else if (activeProfile != null && !activeProfile.isDefault) {
-                                BansifyAvatar(
-                                    avatarUrl = "",
-                                    avatarUpdatedAt = "",
-                                    initial = activeProfile.initial,
-                                    background = Color(activeProfile.avatarColorHex),
-                                    size = 36.dp,
-                                    fontSize = 14.sp
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.AccountCircle,
-                                    contentDescription = stringResource(R.string.cd_bansify_account),
-                                    tint = profileIconTint,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
                         }
                     }
 

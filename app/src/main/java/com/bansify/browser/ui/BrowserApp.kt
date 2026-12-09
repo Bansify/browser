@@ -287,6 +287,17 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(tabs, settings)
         if (lastAppliedEngine != settings.browserEngine) {
             lastAppliedEngine = settings.browserEngine
+            tabs.filter { !it.isIncognito && !it.isNewTab }.forEach { tab ->
+                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
+                    url = tab.url,
+                    isIncognito = false
+                )
+            }
+            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.pushAllWebViewCookiesToGecko()
+            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.requestGeckoCookiesToWebView(
+                url = activeTab.url.takeIf { !activeTab.isNewTab },
+                isIncognito = activeTab.isIncognito
+            )
             webViewPool.applyEngineChange(tabs, settings, reloadTabId = activeTab.id)
             if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW && !activeTab.isNewTab) {
                 com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(context, activeTab, settings)

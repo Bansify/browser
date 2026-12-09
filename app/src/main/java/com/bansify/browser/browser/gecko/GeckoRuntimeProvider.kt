@@ -89,6 +89,7 @@ object GeckoRuntimeProvider {
                 _lastError.value = null
                 _status.value = RuntimeStatus.READY
                 runCatching { ExtensionManager.bind(runtime) }
+                runCatching { EngineCookieSyncBridge.bind(runtime) }
                 Log.i(TAG, "Real Mozilla GeckoRuntime initialized successfully")
                 runtime
             } catch (t: Throwable) {
@@ -105,13 +106,16 @@ object GeckoRuntimeProvider {
      * JavaScript, remote debugging) with the active [GeckoRuntimeSettings] when initialized.
      */
     fun syncSettingsIfInitialized(settings: BrowserSettings) {
+        EngineCookieSyncBridge.cookiesEnabled = settings.cookiesEnabled
         val runtime = instance ?: return
         applySettingsToRuntime(runtime, settings)
     }
 
     private fun applySettingsToRuntime(runtime: GeckoRuntime, settings: BrowserSettings) {
         try {
+            EngineCookieSyncBridge.cookiesEnabled = settings.cookiesEnabled
             GeckoSessionSettingsMapper.applyRuntimeSettings(runtime, settings)
+            EngineCookieSyncBridge.bind(runtime)
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to apply settings to GeckoRuntime", t)
         }
