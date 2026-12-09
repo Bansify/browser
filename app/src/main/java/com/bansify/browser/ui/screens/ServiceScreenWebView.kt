@@ -129,11 +129,28 @@ internal class ServicePullRefreshWebView(context: Context) : WebView(context) {
     var adBlockAllowlist: Set<String> = emptySet()
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-    private val refreshThresholdPx = 96f * resources.displayMetrics.density
+    private val refreshThresholdPx = 140f * resources.displayMetrics.density
     private var startX = 0f
     private var startY = 0f
+    private var lastY = 0f
+    private var pullOriginY = 0f
     private var pulling = false
+    private var overscrolledAtTop = false
     private var currentFraction = 0f
+
+    override fun onOverScrolled(
+        scrollX: Int,
+        scrollY: Int,
+        clampedX: Boolean,
+        clampedY: Boolean
+    ) {
+        super.onOverScrolled(scrollX, scrollY, clampedX, clampedY)
+        if (clampedY && scrollY <= 0) {
+            overscrolledAtTop = true
+        } else if (scrollY > 0) {
+            overscrolledAtTop = false
+        }
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -141,29 +158,47 @@ internal class ServicePullRefreshWebView(context: Context) : WebView(context) {
             resetPull()
             return super.onTouchEvent(event)
         }
+        // Always let Chromium/Blink process the touch event first so internal scrollable
+        // DOM elements (e.g. Mail list, Drive file list, Notes, Pay) scroll without interruption
+        // and fire onOverScrolled(clampedY = true, scrollY = 0) ONLY when genuinely at the top.
+        val handled = super.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 startX = event.x
                 startY = event.y
+                lastY = event.y
+                pullOriginY = event.y
                 pulling = false
+                overscrolledAtTop = false
                 currentFraction = 0f
             }
 
             MotionEvent.ACTION_MOVE -> {
                 val dy = event.y - startY
                 val dx = event.x - startX
-                val atTop = scrollY == 0 && !canScrollVertically(-1)
-                if (!pulling && atTop && dy > touchSlop && dy > abs(dx) * 1.4f) {
+                val stepDy = event.y - lastY
+                lastY = event.y
+
+                if (stepDy < -touchSlop) {
+                    overscrolledAtTop = false
+                    if (pulling && event.y <= pullOriginY) {
+                        resetPull()
+                    }
+                }
+
+                val atRootTop = scrollY == 0 && !canScrollVertically(-1)
+                if (!pulling && overscrolledAtTop && atRootTop && dy > touchSlop * 2 && dy > abs(dx) * 1.6f) {
                     pulling = true
+                    pullOriginY = event.y
                 }
                 if (pulling) {
-                    if (dy <= 0f) {
+                    val pullDy = event.y - pullOriginY
+                    if (pullDy <= 0f) {
                         resetPull()
                     } else {
-                        val dampened = (dy * 0.55f / refreshThresholdPx).coerceIn(0f, 1.35f)
+                        val dampened = (pullDy * 0.55f / refreshThresholdPx).coerceIn(0f, 1.35f)
                         currentFraction = dampened
                         onPullFractionChange(dampened)
-                        return true
                     }
                 }
             }
@@ -172,14 +207,16 @@ internal class ServicePullRefreshWebView(context: Context) : WebView(context) {
                 if (pulling) {
                     val shouldRefresh = event.actionMasked == MotionEvent.ACTION_UP && currentFraction >= 1f
                     resetPull()
+                    overscrolledAtTop = false
                     if (shouldRefresh) {
                         onPullRefreshTriggered()
                     }
-                    return true
+                } else {
+                    overscrolledAtTop = false
                 }
             }
         }
-        return super.onTouchEvent(event)
+        return handled
     }
 
     private fun resetPull() {

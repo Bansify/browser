@@ -146,7 +146,7 @@ fun ChromeTabCountBadge(
 
 /**
  * Renders a live WebView or cached website favicon bitmap if present, or a crisp Bansify
- * Expressive pastel monogram badge while loading / offline.
+ * Expressive pastel monogram badge while loading / offline — always clipped to [CircleShape].
  */
 @Composable
 fun SiteAvatar(
@@ -183,7 +183,9 @@ fun SiteAvatar(
         Image(
             bitmap = bitmap,
             contentDescription = null,
-            modifier = modifier.size(size),
+            modifier = modifier
+                .size(size)
+                .clip(CircleShape),
             contentScale = ContentScale.Fit
         )
         return

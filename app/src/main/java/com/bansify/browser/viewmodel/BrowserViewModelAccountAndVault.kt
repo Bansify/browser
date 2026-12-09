@@ -452,7 +452,7 @@ fun BrowserViewModel.switchBrowserProfile(profileId: String) {
     _translationStates.value = emptyMap()
     _passwordFieldOrigins.value = emptyMap()
 
-    val target = profileStore.selectProfile(profileId) ?: return
+    val target = profileStore.selectProfile(profileId)
     val loadedTabs = profileStore.loadTabsForProfile(target.id).ifEmpty {
         listOf(com.bansify.browser.data.BrowserTab())
     }
