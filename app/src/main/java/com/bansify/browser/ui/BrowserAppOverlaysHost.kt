@@ -72,11 +72,7 @@ internal fun BrowserAppOverflowMenuHost(
         },
         onToggleBookmark = { viewModel.toggleBookmarkForActiveTab() },
         onDownloadPage = {
-            webViewPool.saveCurrentPageArchive(
-                tabId = activeTab.id,
-                title = activeTab.title,
-                url = activeTab.url
-            )
+            viewModel.saveOfflinePageForActiveTab(webViewPool)
         },
         onReloadOrStop = {
             val isGecko = activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW

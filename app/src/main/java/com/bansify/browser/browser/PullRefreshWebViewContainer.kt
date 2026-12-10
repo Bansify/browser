@@ -55,6 +55,9 @@ import kotlinx.coroutines.delay
 class PullAwareWebView(context: Context) : WebView(context) {
 
     @Volatile
+    var allowBackgroundMediaPlayback: Boolean = true
+
+    @Volatile
     internal var topClampedInCurrentGesture: Boolean = false
 
     @Volatile
@@ -63,6 +66,14 @@ class PullAwareWebView(context: Context) : WebView(context) {
     fun resetPullGestureTracking() {
         topClampedInCurrentGesture = false
         scrolledDownInCurrentGesture = scrollY > 0 || canScrollVertically(-1)
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        if (allowBackgroundMediaPlayback && visibility != android.view.View.VISIBLE) {
+            super.onWindowVisibilityChanged(android.view.View.VISIBLE)
+        } else {
+            super.onWindowVisibilityChanged(visibility)
+        }
     }
 
     override fun onOverScrolled(
@@ -311,6 +322,9 @@ internal fun PullRefreshWebViewHost(
                     onRefresh()
                 }
                 val targetWebView = webViewPool.getOrCreateWebView(activeTab, settings)
+                if (targetWebView is PullAwareWebView) {
+                    targetWebView.allowBackgroundMediaPlayback = settings.backgroundMediaPlaybackEnabled
+                }
                 if (container.childCount != 1 || container.getChildAt(0) !== targetWebView) {
                     container.removeAllViews()
                     (targetWebView.parent as? ViewGroup)?.removeView(targetWebView)

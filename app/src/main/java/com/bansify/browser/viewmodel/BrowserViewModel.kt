@@ -235,6 +235,24 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _showProfileSwitcherSheet = MutableStateFlow(false)
     val showProfileSwitcherSheet: StateFlow<Boolean> = _showProfileSwitcherSheet.asStateFlow()
 
+    internal val _showExtensionsToolbarSheet = MutableStateFlow(false)
+    val showExtensionsToolbarSheet: StateFlow<Boolean> = _showExtensionsToolbarSheet.asStateFlow()
+
+    fun setExtensionsToolbarSheetVisible(visible: Boolean) {
+        _showExtensionsToolbarSheet.value = visible
+    }
+
+    internal val _activeInAppDocument = MutableStateFlow<com.bansify.browser.data.InAppDocumentItem?>(null)
+    val activeInAppDocument: StateFlow<com.bansify.browser.data.InAppDocumentItem?> = _activeInAppDocument.asStateFlow()
+
+    fun openInAppDocument(doc: com.bansify.browser.data.InAppDocumentItem) {
+        _activeInAppDocument.value = doc
+    }
+
+    fun closeInAppDocument() {
+        _activeInAppDocument.value = null
+    }
+
     internal val _isStandaloneWebAppMode = MutableStateFlow(false)
     val isStandaloneWebAppMode: StateFlow<Boolean> = _isStandaloneWebAppMode.asStateFlow()
 

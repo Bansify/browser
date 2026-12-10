@@ -191,12 +191,21 @@ data class BrowserSettings(
     val forceEnableZoom: Boolean = false,
     val simplifiedViewEnabled: Boolean = false,
     val askWhereToSaveDownloads: Boolean = false,
+    /** Home Page / New Tab Page section visibility switches. */
+    val showNtpShortcuts: Boolean = true,
+    val showNtpBansifyServices: Boolean = true,
+    val showNtpDiscoverFeed: Boolean = true,
     val showRecentCardsOnNtp: Boolean = true,
     /** Per-section switches for the New Tab Page feed (Phase 2). */
     val showFeedRecentlyVisited: Boolean = true,
     val showFeedBookmarks: Boolean = true,
     val showFeedDownloads: Boolean = true,
     val showFeedReadingList: Boolean = true,
+    /** Domain -> BrowserEngine automatic routing rules (e.g. "addons.mozilla.org" -> GECKOVIEW). */
+    val siteEngineRules: Map<String, BrowserEngine> = emptyMap(),
+    /** Background audio playback & Picture-in-Picture (PiP) media controls. */
+    val backgroundMediaPlaybackEnabled: Boolean = true,
+    val pipVideoEnabled: Boolean = true,
     /** Host-based ad and tracker blocking, on by default, user can turn it off in Settings. */
     val adBlockEnabled: Boolean = true,
     /** Ask the user before a site gets camera, microphone or location. */
@@ -255,6 +264,45 @@ data class BrowserSettings(
 
     val isRemoteDebuggingActive: Boolean
         get() = developerModeUnlocked && developerOptionsEnabled && remoteDebuggingEnabled
+
+    /**
+     * Resolves the per-site engine rule for [url] if one matches the host or parent domain,
+     * falling back to the global [browserEngine].
+     */
+    fun resolveEngineForUrl(url: String): BrowserEngine {
+        if (siteEngineRules.isEmpty() || url.isBlank() || url == BrowserTab.NEW_TAB_URL) {
+            return browserEngine
+        }
+        val host = normalizeRuleHost(url)
+        if (host.isBlank()) return browserEngine
+        siteEngineRules[host]?.let { return it }
+        // Match subdomains against registered parent domain rules
+        for ((ruleHost, engine) in siteEngineRules) {
+            if (host == ruleHost || host.endsWith(".$ruleHost")) {
+                return engine
+            }
+        }
+        return browserEngine
+    }
+
+    fun siteEngineRuleForHost(rawHostOrUrl: String): BrowserEngine? {
+        val host = normalizeRuleHost(rawHostOrUrl)
+        if (host.isBlank()) return null
+        return siteEngineRules[host] ?: siteEngineRules.entries.firstOrNull { (ruleHost, _) ->
+            host == ruleHost || host.endsWith(".$ruleHost")
+        }?.value
+    }
+
+    companion object {
+        fun normalizeRuleHost(rawHostOrUrl: String): String {
+            val trimmed = rawHostOrUrl.trim().lowercase()
+            if (trimmed.isBlank()) return ""
+            val withScheme = if (trimmed.contains("://")) trimmed else "https://$trimmed"
+            val parsedHost = runCatching { java.net.URI(withScheme).host }.getOrNull()
+                ?: trimmed.substringAfter("://").substringBefore('/').substringBefore(':')
+            return parsedHost.trim().lowercase().removePrefix("www.").trim('.')
+        }
+    }
 }
 
 data class BrowserTab(
@@ -282,11 +330,23 @@ data class BrowserTab(
         get() = url.isBlank() || url == NEW_TAB_URL
 
     fun effectiveEngine(settings: BrowserSettings): BrowserEngine =
-        engineOverride ?: settings.browserEngine
+        engineOverride ?: settings.resolveEngineForUrl(url)
 
     companion object {
         const val NEW_TAB_URL = "bansify://newtab"
     }
+}
+
+data class InAppDocumentItem(
+    val title: String,
+    val localPath: String,
+    val mimeType: String,
+    val sourceUrl: String = ""
+) {
+    val isPdf: Boolean
+        get() = mimeType.equals("application/pdf", ignoreCase = true) ||
+            localPath.endsWith(".pdf", ignoreCase = true) ||
+            title.endsWith(".pdf", ignoreCase = true)
 }
 
 data class ClosedTab(

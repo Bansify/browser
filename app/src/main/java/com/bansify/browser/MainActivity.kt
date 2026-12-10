@@ -86,6 +86,22 @@ class MainActivity : ComponentActivity() {
         runCatching { viewModel.onActivityResumed() }
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        runCatching {
+            val currentSettings = viewModel.settings.value
+            if (currentSettings.pipVideoEnabled &&
+                viewModel.activeNativeVideoPlayer.value != null &&
+                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+            ) {
+                val params = android.app.PictureInPictureParams.Builder()
+                    .setAspectRatio(android.util.Rational(16, 9))
+                    .build()
+                enterPictureInPictureMode(params)
+            }
+        }
+    }
+
     override fun onPause() {
         BansifySounds.isAppInForeground = false
         // Keep the last visible page as the tab's preview, so the switcher still has a real

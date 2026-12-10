@@ -155,11 +155,17 @@ class BrowserPreferences(private val context: Context) {
         val FORCE_ENABLE_ZOOM = booleanPreferencesKey("force_enable_zoom")
         val SIMPLIFIED_VIEW = booleanPreferencesKey("simplified_view")
         val ASK_WHERE_TO_SAVE = booleanPreferencesKey("ask_where_to_save")
+        val SHOW_NTP_SHORTCUTS = booleanPreferencesKey("show_ntp_shortcuts")
+        val SHOW_NTP_BANSIFY_SERVICES = booleanPreferencesKey("show_ntp_bansify_services")
+        val SHOW_NTP_DISCOVER_FEED = booleanPreferencesKey("show_ntp_discover_feed")
         val SHOW_RECENT_CARDS = booleanPreferencesKey("show_recent_cards")
         val SHOW_FEED_RECENTLY_VISITED = booleanPreferencesKey("show_feed_recently_visited")
         val SHOW_FEED_BOOKMARKS = booleanPreferencesKey("show_feed_bookmarks")
         val SHOW_FEED_DOWNLOADS = booleanPreferencesKey("show_feed_downloads")
         val SHOW_FEED_READING_LIST = booleanPreferencesKey("show_feed_reading_list")
+        val SITE_ENGINE_RULES = stringPreferencesKey("site_engine_rules")
+        val BACKGROUND_MEDIA_PLAYBACK = booleanPreferencesKey("background_media_playback")
+        val PIP_VIDEO_ENABLED = booleanPreferencesKey("pip_video_enabled")
         val DEVELOPER_MODE_UNLOCKED = booleanPreferencesKey("developer_mode_unlocked")
         val DEVELOPER_OPTIONS_ENABLED = booleanPreferencesKey("developer_options_enabled")
         val SHOW_DEV_TOOLS_IN_MENU = booleanPreferencesKey("show_dev_tools_in_menu")
@@ -194,6 +200,28 @@ class BrowserPreferences(private val context: Context) {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val SHORTCUTS_SEEDED = booleanPreferencesKey("shortcuts_seeded")
     }
+
+    private fun decodeSiteEngineRules(raw: String?): Map<String, BrowserEngine> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val result = linkedMapOf<String, BrowserEngine>()
+        raw.split(';').forEach { pair ->
+            val idx = pair.indexOf('=')
+            if (idx > 0 && idx < pair.lastIndex) {
+                val host = BrowserSettings.normalizeRuleHost(pair.substring(0, idx))
+                val engineName = pair.substring(idx + 1).trim()
+                val engine = runCatching { BrowserEngine.valueOf(engineName) }.getOrNull()
+                if (host.isNotBlank() && engine != null) {
+                    result[host] = engine
+                }
+            }
+        }
+        return result
+    }
+
+    private fun encodeSiteEngineRules(rules: Map<String, BrowserEngine>): String =
+        rules.entries.joinToString(";") { (host, engine) ->
+            "${BrowserSettings.normalizeRuleHost(host)}=${engine.name}"
+        }
 
     internal fun readSettings(prefs: Preferences): BrowserSettings = runCatching {
         BrowserSettings(
@@ -266,11 +294,17 @@ class BrowserPreferences(private val context: Context) {
             forceEnableZoom = prefs[Keys.FORCE_ENABLE_ZOOM] ?: false,
             simplifiedViewEnabled = prefs[Keys.SIMPLIFIED_VIEW] ?: false,
             askWhereToSaveDownloads = prefs[Keys.ASK_WHERE_TO_SAVE] ?: false,
+            showNtpShortcuts = prefs[Keys.SHOW_NTP_SHORTCUTS] ?: true,
+            showNtpBansifyServices = prefs[Keys.SHOW_NTP_BANSIFY_SERVICES] ?: true,
+            showNtpDiscoverFeed = prefs[Keys.SHOW_NTP_DISCOVER_FEED] ?: true,
             showRecentCardsOnNtp = prefs[Keys.SHOW_RECENT_CARDS] ?: true,
             showFeedRecentlyVisited = prefs[Keys.SHOW_FEED_RECENTLY_VISITED] ?: true,
             showFeedBookmarks = prefs[Keys.SHOW_FEED_BOOKMARKS] ?: true,
             showFeedDownloads = prefs[Keys.SHOW_FEED_DOWNLOADS] ?: true,
             showFeedReadingList = prefs[Keys.SHOW_FEED_READING_LIST] ?: true,
+            siteEngineRules = decodeSiteEngineRules(prefs[Keys.SITE_ENGINE_RULES]),
+            backgroundMediaPlaybackEnabled = prefs[Keys.BACKGROUND_MEDIA_PLAYBACK] ?: true,
+            pipVideoEnabled = prefs[Keys.PIP_VIDEO_ENABLED] ?: true,
             developerModeUnlocked = prefs[Keys.DEVELOPER_MODE_UNLOCKED] ?: false,
             developerOptionsEnabled = prefs[Keys.DEVELOPER_OPTIONS_ENABLED] ?: false,
             showDeveloperToolsInMenu = prefs[Keys.SHOW_DEV_TOOLS_IN_MENU] ?: false,
@@ -384,11 +418,17 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.FORCE_ENABLE_ZOOM] = updated.forceEnableZoom
         prefs[Keys.SIMPLIFIED_VIEW] = updated.simplifiedViewEnabled
         prefs[Keys.ASK_WHERE_TO_SAVE] = updated.askWhereToSaveDownloads
+        prefs[Keys.SHOW_NTP_SHORTCUTS] = updated.showNtpShortcuts
+        prefs[Keys.SHOW_NTP_BANSIFY_SERVICES] = updated.showNtpBansifyServices
+        prefs[Keys.SHOW_NTP_DISCOVER_FEED] = updated.showNtpDiscoverFeed
         prefs[Keys.SHOW_RECENT_CARDS] = updated.showRecentCardsOnNtp
         prefs[Keys.SHOW_FEED_RECENTLY_VISITED] = updated.showFeedRecentlyVisited
         prefs[Keys.SHOW_FEED_BOOKMARKS] = updated.showFeedBookmarks
         prefs[Keys.SHOW_FEED_DOWNLOADS] = updated.showFeedDownloads
         prefs[Keys.SHOW_FEED_READING_LIST] = updated.showFeedReadingList
+        prefs[Keys.SITE_ENGINE_RULES] = encodeSiteEngineRules(updated.siteEngineRules)
+        prefs[Keys.BACKGROUND_MEDIA_PLAYBACK] = updated.backgroundMediaPlaybackEnabled
+        prefs[Keys.PIP_VIDEO_ENABLED] = updated.pipVideoEnabled
         prefs[Keys.DEVELOPER_MODE_UNLOCKED] = updated.developerModeUnlocked
         prefs[Keys.DEVELOPER_OPTIONS_ENABLED] = updated.developerOptionsEnabled
         prefs[Keys.SHOW_DEV_TOOLS_IN_MENU] = updated.showDeveloperToolsInMenu

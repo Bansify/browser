@@ -150,10 +150,12 @@ internal fun BrowserAppDialogsAndSheetsHost(
     }
 
     if (showPageInfo && !activeTab.isNewTab) {
+        val currentHostRule = settings.siteEngineRuleForHost(activeTab.url)
         PageInfoBottomSheet(
             tab = activeTab,
             cookiesAllowed = settings.cookiesEnabled,
             globalEngine = settings.browserEngine,
+            siteEngineRule = currentHostRule,
             onSelectTabEngineOverride = { overrideEngine ->
                 val updated = viewModel.setEngineOverrideForActiveTab(overrideEngine)
                 val effective = updated.effectiveEngine(settings)
@@ -172,6 +174,36 @@ internal fun BrowserAppDialogsAndSheetsHost(
                         "Pinned tab engine to ${effective.displayName}"
                     }
                 )
+            },
+            onSelectSiteEngineRule = { ruleEngine ->
+                val ruleHost = BrowserSettings.normalizeRuleHost(activeTab.url)
+                if (ruleHost.isNotBlank()) {
+                    val updatedTab = viewModel.setEngineOverrideForActiveTab(null)
+                    viewModel.updateSettings { current ->
+                        val nextRules = if (ruleEngine == null) {
+                            current.siteEngineRules - ruleHost
+                        } else {
+                            current.siteEngineRules + (ruleHost to ruleEngine)
+                        }
+                        current.copy(siteEngineRules = nextRules)
+                    }
+                    val targetEngine = ruleEngine ?: settings.browserEngine
+                    if (targetEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(context, updatedTab, settings)
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(updatedTab.id, updatedTab.url, settings)
+                    } else {
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(updatedTab.id)
+                        webViewPool.getOrCreateWebView(updatedTab, settings)
+                        webViewPool.applyEngineChange(viewModel.tabs.value, settings, reloadTabId = updatedTab.id)
+                    }
+                    viewModel.showSnackbar(
+                        if (ruleEngine == null) {
+                            "Removed custom engine rule for $ruleHost"
+                        } else {
+                            "Always opening $ruleHost with ${ruleEngine.shortLabel}"
+                        }
+                    )
+                }
             },
             onToggleSiteGeckoEtp = { enabled ->
                 if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
@@ -195,6 +227,45 @@ internal fun BrowserAppDialogsAndSheetsHost(
                 viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.SITE_SETTINGS))
             },
             onShareUrl = { shareBrowserText(context, activeTab.title, activeTab.url) }
+        )
+    }
+
+    val showExtensionsSheet = viewModel.showExtensionsToolbarSheet.collectAsState().value
+    if (showExtensionsSheet) {
+        com.bansify.browser.ui.components.ExtensionToolbarBottomSheet(
+            activeTab = activeTab,
+            effectiveEngine = activeTab.effectiveEngine(settings),
+            onDismiss = { viewModel.setExtensionsToolbarSheetVisible(false) },
+            onSwitchTabToGecko = {
+                val updated = viewModel.setEngineOverrideForActiveTab(com.bansify.browser.data.BrowserEngine.GECKOVIEW)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(context, updated, settings)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(updated.id, updated.url, settings)
+                viewModel.showSnackbar("Switched tab to GeckoView for Firefox extensions")
+            },
+            onReloadActiveTab = {
+                if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
+                } else {
+                    webViewPool.reload(activeTab.id)
+                }
+            },
+            onOpenExtensionPageInGeckoTab = { extUrl ->
+                viewModel.createGeckoTab(url = extUrl)
+            },
+            onOpenExtensionsManager = {
+                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.EXTENSIONS))
+            },
+            onBrowseAmoStore = {
+                viewModel.createGeckoTab(url = com.bansify.browser.browser.gecko.ExtensionManager.AMO_ANDROID_STORE_URL)
+            }
+        )
+    }
+
+    val activeInAppDoc = viewModel.activeInAppDocument.collectAsState().value
+    if (activeInAppDoc != null) {
+        com.bansify.browser.ui.components.InAppDocumentViewerOverlay(
+            document = activeInAppDoc,
+            onClose = { viewModel.closeInAppDocument() }
         )
     }
 

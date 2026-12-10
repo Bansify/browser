@@ -196,6 +196,9 @@ internal fun BrowserAppMainScaffold(
             onSelectSearchEngine = { engine ->
                 viewModel.updateSettings { it.copy(searchEngine = engine) }
             },
+            onExtensionsClick = {
+                viewModel.setExtensionsToolbarSheetVisible(true)
+            },
             inScrollableHome = inScrollableHome,
             overflowMenuContent = {}
         )
@@ -343,6 +346,10 @@ internal fun BrowserAppMainScaffold(
                         settings = settings,
                         shortcuts = shortcuts,
                         recentTabs = recentOpenTabs,
+                        bookmarks = bookmarks,
+                        recentHistory = history,
+                        downloads = downloads,
+                        readingList = readingList,
                         topHeaderBar = if (!isBottomAddressBar) {
                             { toolbarComposable(true) }
                         } else {
@@ -362,6 +369,7 @@ internal fun BrowserAppMainScaffold(
                         onOpenHistory = { viewModel.openOverlay(BrowserOverlay.History) },
                         onOpenDownloads = { viewModel.openOverlay(BrowserOverlay.Downloads) },
                         onOpenReadingList = { viewModel.openOverlay(BrowserOverlay.ReadingList) },
+                        onOpenReadingListItem = { item -> viewModel.openReadingListItemOffline(item) },
                         onOpenSafeBrowsing = {
                             viewModel.openOverlay(
                                 BrowserOverlay.Settings(SettingsSubScreen.SAFE_BROWSING)
@@ -372,6 +380,9 @@ internal fun BrowserAppMainScaffold(
                         onCloseTab = { tabId -> viewModel.closeTab(tabId) },
                         onSelectSearchEngine = { engine ->
                             viewModel.updateSettings { it.copy(searchEngine = engine) }
+                        },
+                        onCustomizeHomeClick = {
+                            viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.HOMEPAGE))
                         }
                     )
                 } else if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
