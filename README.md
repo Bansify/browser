@@ -8,8 +8,11 @@
   </a>
 </p>
 
+<h1 align="center">Two engines. One browser. Extensions included.</h1>
+
 <p align="center">
-  <b>A privacy-first Android browser for Phones, Tablets &amp; Android TV with ad blocking, Chrome gestures, multi-profile isolation, real tab previews and encrypted sync.</b><br>
+  <b>🌐 Chromium WebView for everyday speed &nbsp;+&nbsp; 🦊 Firefox GeckoView for real Firefox extensions — inside one APK.</b><br>
+  A privacy-first Android browser for Phones, Tablets &amp; Android TV.<br>
   No trackers • No analytics • No account needed to browse • Made in India ❤️ Made for the World
 </p>
 
@@ -28,6 +31,123 @@
   </a>
   <a href="LICENSE">
     <img alt="License GPL-3.0" src="https://img.shields.io/badge/LICENSE-GPL--3.0-5E35B1?style=for-the-badge&labelColor=1A162B">
+  </a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/🧩%20EXTENSIONS-Firefox%20AMO%20%2B%20.xpi-D81B60?style=for-the-badge">
+  <img src="https://img.shields.io/badge/⚙️%20ENGINES-2--IN--1%20Dual%20Engine-4B46C8?style=for-the-badge">
+  <img src="https://img.shields.io/badge/🛡️%20TRACKERS-ZERO%20Telemetry-2E7D32?style=for-the-badge">
+  <img src="https://img.shields.io/badge/📺%20DEVICES-Phone%20%7C%20Tablet%20%7C%20TV-1E88E5?style=for-the-badge">
+</p>
+
+---
+
+<h2 align="center">🆕 What's New — Firefox Extension Support Is Here</h2>
+
+<p align="center">
+  <b>Install real Firefox add-ons inside Bansify Browser.</b><br>
+  Ad blockers, password managers, dark-mode enforcers, translators, YouTube tweaks — the whole
+  Firefox add-on ecosystem, running on a genuine GeckoView engine.
+</p>
+
+<table align="center" width="100%">
+  <tr>
+    <td align="center" width="33%" valign="top">
+      <img src="https://img.shields.io/badge/1-BROWSE%20AMO-E65100?style=for-the-badge" alt="Browse AMO"><br><br>
+      <b>Browse addons.mozilla.org</b><br>
+      <sub>Open the Extensions screen and explore the Firefox store right inside the app.</sub>
+    </td>
+    <td align="center" width="33%" valign="top">
+      <img src="https://img.shields.io/badge/2-IMPORT%20.XPI-4B46C8?style=for-the-badge" alt="Import XPI"><br><br>
+      <b>Import any .xpi file</b><br>
+      <sub>Got an add-on saved on your phone? Install it directly — no store needed.</sub>
+    </td>
+    <td align="center" width="33%" valign="top">
+      <img src="https://img.shields.io/badge/3-MANAGE%20%26%20CONTROL-00897B?style=for-the-badge" alt="Manage Extensions"><br><br>
+      <b>Manage, disable, remove</b><br>
+      <sub>One screen for every installed add-on, with per-extension permissions and clear errors.</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+<h2 align="center">⚙️ Dual Engine — Chromium WebView + Firefox Gecko</h2>
+
+<p align="center">
+  Most Android browsers force one engine on you. Bansify ships <b>two</b> — and lets you pick per tab.<br>
+  Light pages stay fast on WebView. Extension-heavy pages get the real Firefox engine.
+</p>
+
+<table align="center" width="100%">
+  <tr>
+    <td align="center" width="50%" valign="top">
+      <img src="https://img.shields.io/badge/🌐%20CHROMIUM%20WEBVIEW-Default%20Engine-1E88E5?style=for-the-badge" alt="Chromium WebView"><br><br>
+      <b>Fast • light • battery-friendly</b><br>
+      <sub>System WebView with the full Chrome gesture suite,<br>ad blocking and instant startup.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <img src="https://img.shields.io/badge/🦊%20FIREFOX%20GECKO-Extension%20Engine-E65100?style=for-the-badge" alt="Firefox Gecko"><br><br>
+      <b>Real Firefox engine, real add-ons</b><br>
+      <sub>GeckoView runtime with Firefox Enhanced Tracking Protection,<br>AMO store, .xpi import and extension manager.</sub>
+    </td>
+  </tr>
+</table>
+
+| | 🌐 Chromium WebView | 🦊 Firefox GeckoView |
+|---|:---|:---|
+| **Status** | Default engine, always on | Opt-in engine, toggle in Settings |
+| **Speed &amp; RAM** | Fastest, smallest footprint | Heavier — built for compatibility |
+| **Firefox extensions** | — | ✅ AMO store, ✅ .xpi import, ✅ manager |
+| **Tracking protection** | Built-in ad &amp; tracker blocker | Firefox ETP + host lists |
+| **Where to switch** | Settings → Browser Engine | Settings → Browser Engine |
+| **Per-tab memory** | Each tab keeps its own engine | Each tab keeps its own engine |
+
+<p align="center">
+  <sub>Both engines share one tab bar, one history, one bookmark set and one sync account — switching never resets your session.</sub>
+</p>
+
+---
+
+<h2 align="center">🧩 One App, The Whole Bansify Ecosystem</h2>
+
+<p align="center">
+  Your Bansify account unlocks the services you already use — <b>without leaving the browser</b>.
+</p>
+
+<table align="center" width="100%">
+  <tr>
+    <td align="center" width="25%" valign="top">
+      <img src="https://img.shields.io/badge/📧%20BANSIFY%20MAIL-Your%20Own%20Email-4B46C8?style=for-the-badge" alt="Bansify Mail"><br><br>
+      <b>Custom email address</b><br>
+      <sub>Get your own Bansify mail address and open your inbox in one tap.</sub><br><br>
+      <a href="https://mail.bansify.com"><img src="https://img.shields.io/badge/OPEN-mail.bansify.com-0C5166?style=flat-square" alt="Open Mail"></a>
+    </td>
+    <td align="center" width="25%" valign="top">
+      <img src="https://img.shields.io/badge/☁️%20BANSIFY%20DRIVE-Unlimited%20Storage-00897B?style=for-the-badge" alt="Bansify Drive"><br><br>
+      <b>Unlimited cloud storage</b><br>
+      <sub>Back up files, photos and downloads — no storage quota to worry about.</sub><br><br>
+      <a href="https://drive.bansify.com"><img src="https://img.shields.io/badge/OPEN-drive.bansify.com-0C5166?style=flat-square" alt="Open Drive"></a>
+    </td>
+    <td align="center" width="25%" valign="top">
+      <img src="https://img.shields.io/badge/📝%20BANSIFY%20NOTES-Built%20In-D81B60?style=for-the-badge" alt="Bansify Notes"><br><br>
+      <b>Notes app included</b><br>
+      <sub>Jot something while browsing and it is already there — no extra install.</sub><br><br>
+      <a href="https://notes.bansify.com"><img src="https://img.shields.io/badge/OPEN-notes.bansify.com-0C5166?style=flat-square" alt="Open Notes"></a>
+    </td>
+    <td align="center" width="25%" valign="top">
+      <img src="https://img.shields.io/badge/🔄%20CLOUD%20SYNC-Encrypted-5E35B1?style=for-the-badge" alt="Cloud Sync"><br><br>
+      <b>Sync across devices</b><br>
+      <sub>Bookmarks, tabs and passwords follow you — AES-GCM encrypted, history never leaves the device.</sub><br><br>
+      <a href="https://accounts.bansify.com"><img src="https://img.shields.io/badge/OPEN-accounts.bansify.com-0C5166?style=flat-square" alt="Open Accounts"></a>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="https://bansify.com">
+    <img src="https://img.shields.io/badge/ALL%20BANSIFY%20SERVICES-bansify.com-4B46C8?style=for-the-badge&logo=googlechrome&logoColor=white" alt="All Bansify Services">
   </a>
 </p>
 
@@ -117,14 +237,18 @@
 <h2 align="center">✨ Feature Highlights</h2>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Gestures-Swipe%20Address%20Bar%20%26%20Drag%20Menus-4B46C8?style=for-the-badge">
-  <img src="https://img.shields.io/badge/Profiles-Multi--Profile%20Workspace%20Isolation-00897B?style=for-the-badge">
-  <img src="https://img.shields.io/badge/Themes-Bansify%20%E2%80%A2%20Chrome%20%E2%80%A2%20Firefox%20%E2%80%A2%20Indian%20%E2%80%A2%20OLED-D81B60?style=for-the-badge">
-  <img src="https://img.shields.io/badge/Android%20TV-D--Pad%20Virtual%20Cursor%20%26%20TV%20Mode-1E88E5?style=for-the-badge">
+  <img src="https://img.shields.io/badge/Extensions-AMO%20%2B%20.xpi%20%2B%20Manager-D81B60?style=for-the-badge">
+  <img src="https://img.shields.io/badge/Engines-WebView%20%2B%20Gecko-4B46C8?style=for-the-badge">
+  <img src="https://img.shields.io/badge/Gestures-Swipe%20Address%20Bar%20%26%20Drag%20Menus-00897B?style=for-the-badge">
+  <img src="https://img.shields.io/badge/Profiles-Multi--Profile%20Isolation-1E88E5?style=for-the-badge">
+  <img src="https://img.shields.io/badge/Themes-Bansify%20%E2%80%A2%20Chrome%20%E2%80%A2%20Firefox%20%E2%80%A2%20OLED-E65100?style=for-the-badge">
+  <img src="https://img.shields.io/badge/Android%20TV-D--Pad%20%26%20Virtual%20Cursor-5E35B1?style=for-the-badge">
 </p>
 
 | Pillar | What You Get |
 |---|---|
+| 🧩 **Firefox Extensions** | **Browse AMO**, **import .xpi files**, and **manage every add-on** from one screen — enable, disable, remove, and see per-extension permissions with clear error messages. |
+| ⚙️ **Dual Engine** | **Chromium WebView** by default for speed, **Firefox GeckoView** when you need real extensions. Switch in Settings → Browser Engine; each tab keeps the engine it was opened with. |
 | 🖐️ **Chrome Gesture Suite** | **Swipe Left/Right** on the address bar to switch tabs, **Swipe Up/Down** to open All Tabs, **Hold Address Bar** for Copy Link / Copy Clean Link (no trackers) / Paste & Go / 1-Tap Bottom Bar toggle, plus **Single-Stroke Drag-to-Open & Drag-to-Select** on both the **Tab button** and **3-dot menu**. |
 | 👥 **Multiple Profiles** | Separate **Personal**, **Work**, **Study** or custom profiles—each with isolated cookies, tabs, history, bookmarks and themes. Switch in one tap from the toolbar avatar. |
 | 🎨 **Expressive Themes** | Choose **Bansify Expressive**, **Chrome Classic**, **Firefox Aurora**, **Indian Tricolor / Saffron**, **Midnight Indigo**, or **Pure OLED Black** with zero-flash instant startup. |
@@ -132,6 +256,7 @@
 | 🛡️ **Built-in Ad & Tracker Blocker** | Blocks subresource ads & trackers out of the box with live blocked-count and data-saved telemetry, per-site allowlist, HTTPS-First, and Do Not Track. |
 | 🛠️ **Built-in Developer Tools** | Access **JS Console**, **Live Page Source**, **User-Agent Switcher**, **Site Storage Inspector**, and **Remote Debugging** directly from the 3-dot menu. |
 | 🔐 **Encrypted Bansify Sync** | OAuth 2.0 + PKCE sign-in with `accounts.bansify.com` syncs bookmarks, open tabs and AES-GCM encrypted passwords — **browsing history never leaves your device**. |
+| 🧩 **Bansify Services Hub** | **Mail** with your own Bansify address, **Drive** with unlimited storage, and **Notes** built in — all reachable from the app, all on the same account. |
 
 ---
 
