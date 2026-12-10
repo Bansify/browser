@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -502,8 +503,14 @@ fun NativeVideoPlayerOverlay(
             )
         }
 
+        val inPipMode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+            activity?.isInPictureInPictureMode == true
+        } else {
+            false
+        }
+
         AnimatedVisibility(
-            visible = controlsVisible,
+            visible = controlsVisible && !inPipMode,
             enter = fadeIn(tween(160)),
             exit = fadeOut(tween(220)),
             modifier = Modifier.fillMaxSize()
@@ -522,7 +529,7 @@ fun NativeVideoPlayerOverlay(
                         )
                     )
             ) {
-                // Top Bar: Title, Speed Pill, Orientation & Close
+                // Top Bar: Title, Speed Pill, PiP, Mute, Orientation & Close
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -571,7 +578,7 @@ fun NativeVideoPlayerOverlay(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Surface(
                             shape = BansifyTokens.FullShape,
@@ -588,6 +595,27 @@ fun NativeVideoPlayerOverlay(
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
+                        }
+
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && activity != null) {
+                            IconButton(
+                                onClick = {
+                                    BansifyFeedback.click()
+                                    runCatching {
+                                        val params = android.app.PictureInPictureParams.Builder()
+                                            .setAspectRatio(android.util.Rational(16, 9))
+                                            .build()
+                                        activity.enterPictureInPictureMode(params)
+                                    }
+                                },
+                                modifier = Modifier.testTag("native_video_pip_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.OpenInNew,
+                                    contentDescription = "Picture-in-Picture",
+                                    tint = Color.White
+                                )
+                            }
                         }
 
                         IconButton(

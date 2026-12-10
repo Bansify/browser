@@ -109,6 +109,11 @@ fun BrowserEngineSettingsSection(
             )
         }
 
+        PerSiteEngineRulesSection(
+            settings = settings,
+            onUpdateSettings = onUpdateSettings
+        )
+
         // Firefox WebExtensions (Add-ons) Manager Launcher Card
         Surface(
             shape = RoundedCornerShape(20.dp),

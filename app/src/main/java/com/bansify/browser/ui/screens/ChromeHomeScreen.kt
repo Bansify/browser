@@ -54,15 +54,28 @@ import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.ui.unit.sp
+import com.bansify.browser.data.BookmarkEntity
+import com.bansify.browser.data.DownloadEntity
+import com.bansify.browser.data.HistoryEntity
+import com.bansify.browser.data.ReadingListEntity
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.ui.screens.settings.BansifyTokens
+
 /**
  * Bansify Expressive Home / New Tab Page:
  * 1. Top Header Bar (`HomeTopStatusBar` with 44.dp flower buttons)
- * 2. Chrome-style centered "Bansify" Wordmark in the gap between the header and the search bar
- * 3. Sleek 44.dp Search Bar Row aligned with the 44.dp header buttons (Search engine flower button + Search pill + Mic flower button)
- * 4. Website Shortcuts Dock Card FIRST right below the Search Bar (max 3 rows per page; slides horizontally with dot indicators when >3 rows)
- * 5. Quick Shortcuts Dock Card (Saved, Reading, History, Downloads, Safety, Private)
- * 6. Bansify Apps Dock Card (Mail, Drive, Accounts, Notes, Pay, Files)
- * 7. Bansify Discover Feed at the bottom
+ * 2. Chrome-style centered "Bansify Browser" Wordmark + "Made In India ❤️ Made For World" tagline
+ * 3. Sleek 44.dp Search Bar Row aligned with the 44.dp header buttons
+ * 4. Website Shortcuts Dock Card FIRST right below the Search Bar (controlled by `settings.showNtpShortcuts`)
+ * 5. Bansify Apps Dock Card (controlled by `settings.showNtpBansifyServices`)
+ * 6. Continue Where You Left Off / Recent Open Tabs (controlled by `settings.showRecentCardsOnNtp`)
+ * 7. Bansify Discover Feed (controlled by `settings.showNtpDiscoverFeed`)
+ * 8. Activity Feed Sections: Recently Visited, Bookmarks, Downloads, Reading List (controlled by `settings.showRecentCardsOnNtp` + individual switches)
+ * 9. Quick "Customize home page" pill button at the bottom
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -71,6 +84,10 @@ fun ChromeHomeScreen(
     settings: BrowserSettings,
     shortcuts: List<ShortcutEntity>,
     recentTabs: List<BrowserTab> = emptyList(),
+    bookmarks: List<BookmarkEntity> = emptyList(),
+    recentHistory: List<HistoryEntity> = emptyList(),
+    downloads: List<DownloadEntity> = emptyList(),
+    readingList: List<ReadingListEntity> = emptyList(),
     topHeaderBar: (@Composable () -> Unit)? = null,
     onSearchClick: () -> Unit,
     onVoiceSearchClick: () -> Unit,
@@ -84,11 +101,13 @@ fun ChromeHomeScreen(
     onOpenHistory: () -> Unit,
     onOpenDownloads: () -> Unit = {},
     onOpenReadingList: () -> Unit = {},
+    onOpenReadingListItem: (ReadingListEntity) -> Unit = { onOpenUrl(it.url) },
     onOpenSafeBrowsing: () -> Unit = {},
     onOpenService: (ServiceId) -> Unit = {},
     onSelectTab: (String) -> Unit = {},
     onCloseTab: (String) -> Unit = {},
     onSelectSearchEngine: (com.bansify.browser.data.SearchEngine) -> Unit = {},
+    onCustomizeHomeClick: () -> Unit = {}
 ) {
     val dark = LocalIsDarkBrowserTheme.current
     val background = if (isIncognito) {
@@ -99,6 +118,7 @@ fun ChromeHomeScreen(
 
     var showAddShortcutDialog by remember { mutableStateOf(false) }
     var editingShortcut by remember { mutableStateOf<ShortcutEntity?>(null) }
+    var historyFeedExpanded by remember { mutableStateOf(false) }
 
     val isBottomSearchBar = settings.searchBarPosition == SearchBarPosition.BOTTOM
     val listState = rememberLazyListState()
@@ -138,7 +158,7 @@ fun ChromeHomeScreen(
                 }
             }
 
-            // Centered Chrome-style "Bansify" wordmark in the gap between the header and the search bar
+            // "Bansify Browser" + "Made In India ❤️ Made For World" hero between the header and the search bar
             item(key = "ntp_wordmark", contentType = "wordmark") {
                 Wordmark(
                     isIncognito = isIncognito,
@@ -187,42 +207,126 @@ fun ChromeHomeScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(Modifier.height(4.dp))
 
-                    // 1. Website Shortcuts FIRST right below the Search Bar (max 3 rows per page + swipeable dot pager)
-                    MostVisitedSingleRow(
-                        shortcuts = shortcuts,
-                        onOpenUrl = onOpenUrl,
-                        onOpenService = onOpenService,
-                        onAddClick = { showAddShortcutDialog = true },
-                        onEditShortcut = { editingShortcut = it }
+                    // 1. Website Shortcuts FIRST right below the Search Bar (fixed 3 rows per page + swipeable dot pager)
+                    if (settings.showNtpShortcuts) {
+                        MostVisitedSingleRow(
+                            shortcuts = shortcuts,
+                            onOpenUrl = onOpenUrl,
+                            onOpenService = onOpenService,
+                            onAddClick = { showAddShortcutDialog = true },
+                            onEditShortcut = { editingShortcut = it }
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
+
+                    // 2. Bansify Apps / Services Dock Card below Website Shortcuts (Mail, Drive, Accounts, Notes, Pay, Files)
+                    if (settings.showNtpBansifyServices) {
+                        BansifyWorkspaceSuiteSection(
+                            onOpenService = onOpenService,
+                            onOpenFiles = onOpenDownloads
+                        )
+                        Spacer(Modifier.height(14.dp))
+                    }
+
+                    // 3. Continue where you left off (Recent open tabs) when enabled in Homepage settings
+                    if (settings.showRecentCardsOnNtp && recentTabs.isNotEmpty()) {
+                        RecentTabsPreviewRow(
+                            recentTabs = recentTabs,
+                            onSelectTab = onSelectTab,
+                            onCloseTab = onCloseTab
+                        )
+                        Spacer(Modifier.height(14.dp))
+                    }
+
+                    // 4. Chrome Discover / News-style Bansify Feature & Announcement Feed
+                    if (settings.showNtpDiscoverFeed) {
+                        BansifyDiscoverFeedSection(
+                            onOpenUrl = onOpenUrl,
+                            onOpenService = onOpenService
+                        )
+                    }
+                }
+            }
+
+            // 5. Customizable Activity Feed Sections from Settings -> Homepage
+            if (settings.showRecentCardsOnNtp) {
+                if (settings.showFeedRecentlyVisited) {
+                    feedSectionRecentlyVisited(
+                        recentHistory = recentHistory,
+                        expanded = historyFeedExpanded,
+                        onToggleExpand = { historyFeedExpanded = !historyFeedExpanded },
+                        onSeeAll = onOpenHistory,
+                        onOpenUrl = onOpenUrl
                     )
-
-                    Spacer(Modifier.height(10.dp))
-
-                    // 2. Quick Tool Access Dock Card (Saved, Reading, History, Downloads, Safety, Private)
-                    QuickActionIconRow(
-                        onOpenBookmarks = onOpenBookmarks,
-                        onOpenReadingList = onOpenReadingList,
-                        onOpenHistory = onOpenHistory,
-                        onOpenDownloads = onOpenDownloads,
-                        onOpenSafeBrowsing = onOpenSafeBrowsing,
-                        onNewIncognitoTabClick = onNewIncognitoTabClick
+                }
+                if (settings.showFeedBookmarks) {
+                    feedSectionBookmarks(
+                        bookmarks = bookmarks,
+                        onSeeAll = onOpenBookmarks,
+                        onOpenUrl = onOpenUrl
                     )
-
-                    Spacer(Modifier.height(10.dp))
-
-                    // 3. Bansify Apps Dock Card right below Quick Shortcuts (Mail, Drive, Accounts, Notes, Pay, Files)
-                    BansifyWorkspaceSuiteSection(
-                        onOpenService = onOpenService,
-                        onOpenFiles = onOpenDownloads
+                }
+                if (settings.showFeedDownloads) {
+                    feedSectionDownloads(
+                        downloads = downloads,
+                        onSeeAll = onOpenDownloads,
+                        onOpenUrl = onOpenUrl
                     )
-
-                    Spacer(Modifier.height(14.dp))
-
-                    // 4. Chrome Discover / News-style Bansify Feature & Announcement Feed at the bottom
-                    BansifyDiscoverFeedSection(
-                        onOpenUrl = onOpenUrl,
-                        onOpenService = onOpenService
+                }
+                if (settings.showFeedReadingList) {
+                    feedSectionReadingList(
+                        readingList = readingList,
+                        onSeeAll = onOpenReadingList,
+                        onOpenItem = onOpenReadingListItem
                     )
+                }
+            }
+
+            // 6. Quick "Customize home page" button at the bottom of the Home Screen
+            item(key = "ntp_customize_home_footer") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 20.dp, bottom = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val pillBg = if (dark) {
+                        BansifyTokens.DarkContainerHigh.copy(alpha = 0.85f)
+                    } else {
+                        BansifyTokens.LightContainer.copy(alpha = 0.92f)
+                    }
+                    val pillBorder = if (dark) {
+                        BansifyPastelPalette.Purple.container.copy(alpha = 0.25f)
+                    } else {
+                        BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.14f)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(pillBg)
+                            .border(1.dp, pillBorder, RoundedCornerShape(50))
+                            .clickable {
+                                BansifyFeedback.click()
+                                onCustomizeHomeClick()
+                            }
+                            .testTag("ntp_customize_home_button")
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Customize home page",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         }

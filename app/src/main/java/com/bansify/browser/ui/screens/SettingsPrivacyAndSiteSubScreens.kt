@@ -352,7 +352,7 @@ internal fun LazyListScope.settingsSiteSettingsItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 3,
-            totalCount = 6,
+            totalCount = 8,
             title = stringResource(R.string.site_settings_images_title),
             subtitle = stringResource(
                 if (settings.loadImagesEnabled) {
@@ -369,7 +369,7 @@ internal fun LazyListScope.settingsSiteSettingsItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 4,
-            totalCount = 6,
+            totalCount = 8,
             title = stringResource(R.string.desktop_site),
             subtitle = stringResource(
                 if (settings.defaultDesktopSite) {
@@ -386,7 +386,7 @@ internal fun LazyListScope.settingsSiteSettingsItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 5,
-            totalCount = 6,
+            totalCount = 8,
             title = stringResource(R.string.site_settings_autoplay_title),
             subtitle = stringResource(
                 if (settings.mediaAutoplayEnabled) {
@@ -399,6 +399,30 @@ internal fun LazyListScope.settingsSiteSettingsItems(
             icon = Icons.Outlined.PlayCircle,
             pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
             onCheckedChange = { v -> onUpdateSettings { it.copy(mediaAutoplayEnabled = v) } }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSwitchCard(
+            index = 6,
+            totalCount = 8,
+            title = "Background audio playback",
+            subtitle = "Keep audio and music playing when switching apps or locking the screen",
+            checked = settings.backgroundMediaPlaybackEnabled,
+            icon = Icons.Outlined.PlayCircle,
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+            testTag = "settings_background_media_switch",
+            onCheckedChange = { v -> onUpdateSettings { it.copy(backgroundMediaPlaybackEnabled = v) } }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSwitchCard(
+            index = 7,
+            totalCount = 8,
+            title = "Picture-in-Picture (PiP) video",
+            subtitle = "Allow floating PiP window from Bansify Video Player or when pressing Home",
+            checked = settings.pipVideoEnabled,
+            icon = Icons.Outlined.DesktopWindows,
+            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
+            testTag = "settings_pip_video_switch",
+            onCheckedChange = { v -> onUpdateSettings { it.copy(pipVideoEnabled = v) } }
         )
     }
 }

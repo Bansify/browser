@@ -53,9 +53,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
@@ -71,6 +75,7 @@ import com.bansify.browser.ui.components.buildWaveRibbonPath
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.screens.settings.drawSearchBarFluidArt
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.PlusJakartaSansFontFamily
 import kotlinx.coroutines.launch
 
 internal data class QuickAction(
@@ -84,8 +89,9 @@ internal data class QuickAction(
 )
 
 /**
- * Single 2.39:1 (3135x1312) Bansify Browser hero card placed in the space between
- * the top header bar and the search bar row.
+ * Chrome-style centered hero header placed between the top header bar and the search bar:
+ * - Primary title: **"Bansify Browser"** in uniform size and crisp Chrome-style white (`Color.White` in dark/incognito).
+ * - Subtitle tagline: **"Made In India ❤️ Made For World"** as clean plain text directly underneath (no pill).
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -96,41 +102,50 @@ internal fun Wordmark(
     onVoiceSearchClick: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val cardBorder = if (isIncognito) {
-        Color.White.copy(alpha = 0.16f)
-    } else if (isDark) {
-        BansifyTokens.CardPurple.copy(alpha = 0.28f)
+    val titleColor = if (isDark || isIncognito) {
+        Color.White
     } else {
-        BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
+        BansifyTokens.LightOnSurface
     }
-    val cardShape = RoundedCornerShape(24.dp)
+    val taglineColor = if (isDark || isIncognito) {
+        Color.White.copy(alpha = 0.78f)
+    } else {
+        BansifyTokens.LightOnSurfaceVariant
+    }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(horizontal = 16.dp)
+            .padding(top = 18.dp, bottom = 14.dp)
             .testTag("ntp_brand_big_pill"),
-        contentAlignment = Alignment.Center
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Surface(
-            shape = cardShape,
-            color = Color(0xFF0B111E),
-            shadowElevation = 2.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(3135f / 1312f)
-                .clip(cardShape)
-                .border(1.1.dp, cardBorder, cardShape)
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.home_top_brand_card),
-                contentDescription = stringResource(R.string.app_name),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(cardShape)
-            )
-        }
+        Text(
+            text = "Bansify Browser",
+            fontFamily = PlusJakartaSansFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 34.sp,
+            letterSpacing = (-0.9).sp,
+            color = titleColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+            text = "Made In India ❤️ Made For World",
+            fontFamily = PlusJakartaSansFontFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.5.sp,
+            letterSpacing = 0.3.sp,
+            color = taglineColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.testTag("ntp_made_in_india_pill")
+        )
     }
 }
 

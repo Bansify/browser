@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.browser.WebViewPool
+import com.bansify.browser.browser.saveCurrentPageArchive
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserSettings
@@ -204,6 +205,40 @@ private fun BrowserViewModel.resolveDownloadedFileUri(row: DownloadEntity): Uri?
 fun BrowserViewModel.openDownloadedFile(id: Long) {
     viewModelScope.launch {
         val row = repository.getDownloadById(id) ?: return@launch
+        val lowerName = row.fileName.lowercase()
+        val lowerMime = row.mimeType.lowercase()
+        val isPdfFile = lowerMime == "application/pdf" || lowerName.endsWith(".pdf")
+        val isOfflineWebArchive = lowerMime == "multipart/related" ||
+            lowerMime == "text/html" ||
+            lowerName.endsWith(".mht") ||
+            lowerName.endsWith(".mhtml") ||
+            lowerName.endsWith(".html") ||
+            lowerName.endsWith(".htm")
+
+        if (isPdfFile || isOfflineWebArchive) {
+            val localFile = File(row.localPath)
+            val resolvedPath = when {
+                row.localPath.isNotBlank() && localFile.exists() -> localFile.absolutePath
+                row.localPath.startsWith("content://") -> row.localPath
+                row.managerId >= 0 -> runCatching {
+                    downloadManager?.getUriForDownloadedFile(row.managerId)?.toString()
+                }.getOrNull().orEmpty()
+                else -> ""
+            }
+            if (resolvedPath.isNotBlank()) {
+                closeOverlay()
+                openInAppDocument(
+                    com.bansify.browser.data.InAppDocumentItem(
+                        title = row.fileName,
+                        localPath = resolvedPath,
+                        mimeType = row.mimeType,
+                        sourceUrl = row.url
+                    )
+                )
+                return@launch
+            }
+        }
+
         val uri = resolveDownloadedFileUri(row)
         if (uri == null) {
             showSnackbar(getString(R.string.snackbar_file_missing))
@@ -216,6 +251,52 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
         }
         runCatching { app.startActivity(intent) }
             .onFailure { showSnackbar(getString(R.string.snackbar_no_app_for_file)) }
+    }
+}
+
+fun BrowserViewModel.saveOfflinePageForActiveTab(webViewPool: WebViewPool) {
+    val tab = activeTab.value
+    if (tab.isNewTab) return
+    val currentSettings = settings.value
+    if (tab.effectiveEngine(currentSettings) != com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+        webViewPool.saveCurrentPageArchive(
+            tabId = tab.id,
+            title = tab.title,
+            url = tab.url
+        )
+        return
+    }
+    // GeckoView offline HTML snapshot fallback
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val app = getApplication<Application>()
+            val safeName = (tab.title.ifBlank { UrlUtils.extractDisplayHost(tab.url).ifBlank { "page" } })
+                .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                .take(40) + ".html"
+            val dir = File(
+                app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: app.filesDir,
+                "saved_pages"
+            )
+            if (!dir.exists()) dir.mkdirs()
+            val destFile = File(dir, safeName)
+            val conn = (java.net.URL(tab.url).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                instanceFollowRedirects = true
+            }
+            val html = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            destFile.writeText(html, Charsets.UTF_8)
+            onDownloadRecorded(
+                fileName = safeName,
+                url = tab.url,
+                mimeType = "text/html",
+                sizeBytes = destFile.length(),
+                localPath = destFile.absolutePath,
+                managerId = -1L
+            )
+        }.onFailure {
+            showSnackbar("Could not save offline page snapshot")
+        }
     }
 }
 

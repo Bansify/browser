@@ -1,0 +1,437 @@
+package com.bansify.browser.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.browser.gecko.ExtensionManager
+import com.bansify.browser.data.BrowserEngine
+import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import org.mozilla.geckoview.WebExtension
+
+/**
+ * Toolbar Quick Extensions Sheet:
+ * Lets the user view installed Firefox WebExtensions on the current tab, toggle extensions
+ * on/off with one tap, launch an extension's options/popup page in GeckoView, switch the tab
+ * to GeckoView if it is currently on WebView, or jump to the full Extensions Manager / AMO store.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExtensionToolbarBottomSheet(
+    activeTab: BrowserTab,
+    effectiveEngine: BrowserEngine,
+    onDismiss: () -> Unit,
+    onSwitchTabToGecko: () -> Unit,
+    onReloadActiveTab: () -> Unit,
+    onOpenExtensionPageInGeckoTab: (String) -> Unit,
+    onOpenExtensionsManager: () -> Unit,
+    onBrowseAmoStore: () -> Unit
+) {
+    val context = LocalContext.current
+    val isDark = LocalIsDarkBrowserTheme.current
+    val extensions by ExtensionManager.extensions.collectAsState()
+    val host = UrlUtils.extractDisplayHost(activeTab.url).ifBlank { activeTab.title }
+
+    LaunchedEffect(Unit) {
+        ExtensionManager.ensureBound(context)
+        ExtensionManager.refresh()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(BansifyPastelPalette.Purple.container),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Extension,
+                        contentDescription = null,
+                        tint = BansifyPastelPalette.Purple.onContainer,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Firefox Extensions",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (host.isNotBlank()) {
+                            "${extensions.count { it.metaData?.enabled != false }} active on $host • ${effectiveEngine.badgeLabel}"
+                        } else {
+                            "${extensions.count { it.metaData?.enabled != false }} active extensions"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        BansifyFeedback.click()
+                        onDismiss()
+                        onOpenExtensionsManager()
+                    },
+                    modifier = Modifier.testTag("toolbar_ext_sheet_manage_btn")
+                ) {
+                    Icon(Icons.Outlined.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Manage")
+                }
+            }
+
+            if (effectiveEngine != BrowserEngine.GECKOVIEW) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Security,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Tab is using WebView (Blink)",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Switch this tab to GeckoView so Firefox extensions can run on $host",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                BansifyFeedback.selection()
+                                onSwitchTabToGecko()
+                            },
+                            modifier = Modifier.testTag("toolbar_ext_switch_to_gecko_btn")
+                        ) {
+                            Text("Use Gecko", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 8.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
+            if (extensions.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "No Firefox extensions installed yet",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Install uBlock Origin, Dark Reader, Bitwarden, or custom .xpi add-ons from Mozilla Add-ons.",
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                BansifyFeedback.click()
+                                onDismiss()
+                                onBrowseAmoStore()
+                            }
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Browse Mozilla Add-ons")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                BansifyFeedback.click()
+                                onDismiss()
+                                onOpenExtensionsManager()
+                            }
+                        ) {
+                            Text("Import .XPI")
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(extensions, key = { it.id }) { ext ->
+                        ExtensionQuickActionRow(
+                            extension = ext,
+                            isDark = isDark,
+                            onToggleEnabled = { enabled ->
+                                ExtensionManager.setEnabled(context, ext, enabled) {
+                                    onReloadActiveTab()
+                                }
+                            },
+                            onOpenPopupOrOptions = { targetUrl ->
+                                onDismiss()
+                                onOpenExtensionPageInGeckoTab(targetUrl)
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = {
+                            BansifyFeedback.click()
+                            onDismiss()
+                            onBrowseAmoStore()
+                        }
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Get more add-ons")
+                    }
+
+                    TextButton(
+                        onClick = {
+                            BansifyFeedback.click()
+                            onReloadActiveTab()
+                            onDismiss()
+                        }
+                    ) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Reload tab")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtensionQuickActionRow(
+    extension: WebExtension,
+    isDark: Boolean,
+    onToggleEnabled: (Boolean) -> Unit,
+    onOpenPopupOrOptions: (String) -> Unit
+) {
+    val meta = extension.metaData
+    val name = meta?.name?.takeIf { it.isNotBlank() } ?: extension.id
+    val version = meta?.version?.takeIf { it.isNotBlank() } ?: "1.0"
+    val isEnabled = meta?.enabled ?: true
+    val optionsUrl = meta?.optionsPageUrl?.takeIf { it.isNotBlank() }
+        ?: meta?.baseUrl?.takeIf { it.isNotBlank() }
+
+    val cardBg = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainer
+    val borderColor = if (isEnabled) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = cardBg,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isEnabled) {
+                            BansifyPastelPalette.Purple.container
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = name.take(1).uppercase(),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isEnabled) {
+                        BansifyPastelPalette.Purple.onContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = name,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "v$version",
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                if (optionsUrl != null && isEnabled) {
+                    Row(
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                BansifyFeedback.click()
+                                onOpenPopupOrOptions(optionsUrl)
+                            }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.OpenInNew,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Open extension options / panel",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else {
+                    Text(
+                        text = if (isEnabled) "Active on websites" else "Disabled",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Switch(
+                checked = isEnabled,
+                onCheckedChange = { checked ->
+                    BansifyFeedback.selection()
+                    onToggleEnabled(checked)
+                }
+            )
+        }
+    }
+}

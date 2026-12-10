@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.ManageAccounts
@@ -32,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -118,6 +120,7 @@ fun ChromeToolbar(
     onToggleAddressBarPosition: () -> Unit = {},
     onEditUrlClick: () -> Unit = onOmniboxClick,
     onSelectSearchEngine: (com.bansify.browser.data.SearchEngine) -> Unit = {},
+    onExtensionsClick: () -> Unit = {},
     overflowMenuContent: @Composable () -> Unit
 ) {
     var tabQuickMenuExpanded by remember { mutableStateOf(false) }
@@ -239,49 +242,30 @@ fun ChromeToolbar(
                         }
                     }
 
-                    // Center (exchanged with Browser Profile icon): Search-bar-style Bansify Account Pill ("Hey 👋 <FirstName/User>")
+                    // Left side (exchanged with Browser Profile icon): Simple 44.dp circular Bansify Account profile picture
                     if (!activeTab.isIncognito) {
-                        val pillSurface = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-                        val pillBorder = if (isDark) {
-                            BansifyTokens.CardPurple.copy(alpha = 0.26f)
-                        } else {
-                            BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
-                        }
                         val avatarCircleBg = if (isDark) {
                             BansifyTokens.DarkContainerHighest
                         } else {
                             BansifyPastelPalette.Blue.container.copy(alpha = 0.86f)
+                        }
+                        val avatarCircleBorder = if (isDark) {
+                            BansifyPastelPalette.Blue.container.copy(alpha = 0.30f)
+                        } else {
+                            BansifyPastelPalette.Blue.onContainer.copy(alpha = 0.16f)
                         }
                         val avatarIconTint = if (isDark) {
                             BansifyPastelPalette.Blue.container
                         } else {
                             BansifyPastelPalette.Blue.onContainer
                         }
-                        val firstName = remember(accountState.isSignedIn, accountState.displayName, accountState.email) {
-                            if (accountState.isSignedIn) {
-                                accountState.displayName.trim()
-                                    .split(Regex("[\\s._-]+"))
-                                    .firstOrNull { it.isNotBlank() }
-                                    ?: accountState.email.substringBefore('@')
-                                        .trim()
-                                        .split(Regex("[\\s._-]+"))
-                                        .firstOrNull { it.isNotBlank() }
-                                    ?: "User"
-                            } else {
-                                "User"
-                            }
-                        }
 
-                        Row(
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(pillSurface)
-                                .border(1.dp, pillBorder, RoundedCornerShape(22.dp))
-                                .drawBehind {
-                                    drawSearchBarFluidArt(isDark = isDark)
-                                }
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(avatarCircleBg, CircleShape)
+                                .border(1.1.dp, avatarCircleBorder, CircleShape)
                                 .combinedClickable(
                                     onClick = {
                                         BansifyFeedback.click()
@@ -292,51 +276,30 @@ fun ChromeToolbar(
                                         onProfileLongClick()
                                     }
                                 )
-                                .padding(start = 8.dp, end = 14.dp)
                                 .testTag("ntp_account_avatar"),
-                            verticalAlignment = Alignment.CenterVertically
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(avatarCircleBg, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (accountState.isSignedIn) {
-                                    BansifyAvatar(
-                                        avatarUrl = accountState.avatarUrl,
-                                        avatarUpdatedAt = accountState.avatarUpdatedAt,
-                                        initial = accountState.initialLetter,
-                                        background = Color(accountState.avatarColorHex),
-                                        size = 28.dp,
-                                        fontSize = 12.sp
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.AccountCircle,
-                                        contentDescription = stringResource(R.string.cd_bansify_account),
-                                        tint = avatarIconTint,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                            if (accountState.isSignedIn) {
+                                BansifyAvatar(
+                                    avatarUrl = accountState.avatarUrl,
+                                    avatarUpdatedAt = accountState.avatarUpdatedAt,
+                                    initial = accountState.initialLetter,
+                                    background = Color(accountState.avatarColorHex),
+                                    size = 44.dp,
+                                    fontSize = 15.sp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.AccountCircle,
+                                    contentDescription = stringResource(R.string.cd_bansify_account),
+                                    tint = avatarIconTint,
+                                    modifier = Modifier.size(21.dp)
+                                )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Hey 👋 $firstName",
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
                         }
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
                     }
+
+                    Spacer(modifier = Modifier.weight(1f))
 
                     AnimatedVisibility(visible = downloadChipState !is ToolbarDownloadChipState.Hidden) {
                         ToolbarDownloadChip(state = downloadChipState, onClick = onDownloadChipClick)
@@ -512,6 +475,24 @@ fun ChromeToolbar(
 
                     AnimatedVisibility(visible = downloadChipState !is ToolbarDownloadChipState.Hidden) {
                         ToolbarDownloadChip(state = downloadChipState, onClick = onDownloadChipClick)
+                    }
+
+                    val installedExtensions by com.bansify.browser.browser.gecko.ExtensionManager.extensions.collectAsState()
+                    val isGeckoTab = activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
+                    if (isGeckoTab || installedExtensions.isNotEmpty()) {
+                        HomeFlowerToolbarButton(
+                            pastel = BansifyPastelPalette.Purple,
+                            onClick = onExtensionsClick,
+                            testTag = "toolbar_extensions_button",
+                            size = 38.dp
+                        ) { tint ->
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Outlined.Extension,
+                                contentDescription = "Extensions",
+                                tint = tint,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
 
                     if (settings.toolbarShortcut != ToolbarShortcut.NONE) {

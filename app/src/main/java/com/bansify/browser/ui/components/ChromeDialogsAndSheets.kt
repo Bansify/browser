@@ -61,7 +61,9 @@ fun PageInfoBottomSheet(
     tab: BrowserTab,
     cookiesAllowed: Boolean,
     globalEngine: BrowserEngine = BrowserEngine.WEBVIEW,
+    siteEngineRule: BrowserEngine? = null,
     onSelectTabEngineOverride: (BrowserEngine?) -> Unit = {},
+    onSelectSiteEngineRule: (BrowserEngine?) -> Unit = {},
     onToggleSiteGeckoEtp: (Boolean) -> Unit = {},
     onOpenEngineSettings: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -70,7 +72,7 @@ fun PageInfoBottomSheet(
     onShareUrl: () -> Unit
 ) {
     val host = remember(tab.url) { UrlUtils.extractDisplayHost(tab.url).ifBlank { tab.title } }
-    val effectiveEngine = tab.engineOverride ?: globalEngine
+    val effectiveEngine = tab.engineOverride ?: siteEngineRule ?: globalEngine
     var etpEnabledOnSite by remember(host) {
         mutableStateOf(!GeckoEngineController.isHostEtpBypassed(host))
     }
@@ -131,7 +133,7 @@ fun PageInfoBottomSheet(
                 }
             }
 
-            // Per-tab Rendering Engine override row
+            // Per-tab Rendering Engine override & Per-Domain Auto-Rule row
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -149,7 +151,11 @@ fun PageInfoBottomSheet(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = if (tab.engineOverride == null) "Using default (${globalEngine.shortLabel})" else "Pinned to ${effectiveEngine.shortLabel} for this tab",
+                            text = when {
+                                tab.engineOverride != null -> "Pinned to ${effectiveEngine.shortLabel} for this tab"
+                                siteEngineRule != null -> "Auto-rule for $host (${siteEngineRule.shortLabel})"
+                                else -> "Using default (${globalEngine.shortLabel})"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -178,6 +184,37 @@ fun PageInfoBottomSheet(
                         label = { Text("GeckoView") },
                         modifier = Modifier.testTag("page_info_engine_geckoview")
                     )
+                }
+
+                if (host.isNotBlank() && tab.url.startsWith("http", ignoreCase = true)) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Always open $host with:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 38.dp)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 38.dp)) {
+                        FilterChip(
+                            selected = siteEngineRule == null,
+                            onClick = { onSelectSiteEngineRule(null) },
+                            label = { Text("Global") },
+                            modifier = Modifier.testTag("page_info_site_rule_default")
+                        )
+                        FilterChip(
+                            selected = siteEngineRule == BrowserEngine.WEBVIEW,
+                            onClick = { onSelectSiteEngineRule(BrowserEngine.WEBVIEW) },
+                            label = { Text("Always WebView") },
+                            modifier = Modifier.testTag("page_info_site_rule_webview")
+                        )
+                        FilterChip(
+                            selected = siteEngineRule == BrowserEngine.GECKOVIEW,
+                            onClick = { onSelectSiteEngineRule(BrowserEngine.GECKOVIEW) },
+                            label = { Text("Always Gecko") },
+                            modifier = Modifier.testTag("page_info_site_rule_geckoview")
+                        )
+                    }
                 }
             }
 
