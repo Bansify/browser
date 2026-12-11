@@ -22,7 +22,16 @@ object GeckoJsBridge {
         username: String,
         plainPassword: String
     ): Boolean {
-        val session = GeckoSessionRegistry.getSession(tabId) ?: return false
+        val managed = GeckoSessionRegistry.getManaged(tabId) ?: return false
+        if (!managed.isIncognito) {
+            val currentOrigin = PasswordCrypto.extractOrigin(managed._url.value)
+            if (currentOrigin.startsWith("https://", ignoreCase = true) &&
+                EngineCookieSyncBridge.fillCredentialInGecko(currentOrigin, username, plainPassword)
+            ) {
+                return true
+            }
+        }
+        val session = managed.session
         val script = PasswordCrypto.buildFillCredentialJs(username, plainPassword).trim()
         if (script.isEmpty()) return false
         return runCatching {

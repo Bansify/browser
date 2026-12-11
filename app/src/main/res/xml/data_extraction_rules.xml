@@ -11,6 +11,7 @@
         <exclude domain="database" path="bansify_browser.db-wal" />
         <exclude domain="file" path="datastore/bansify_account_store.preferences_pb" />
         <exclude domain="file" path="datastore/bansify_sync_state.preferences_pb" />
+        <exclude domain="file" path="datastore/browser_sync_store.preferences_pb" />
         <exclude domain="file" path="mozilla" />
         <exclude domain="sharedpref" path="bansify_profiles_store.xml" />
         <exclude domain="sharedpref" path="bansify_addresses_store.xml" />
@@ -23,6 +24,7 @@
         <exclude domain="database" path="bansify_browser.db-wal" />
         <exclude domain="file" path="datastore/bansify_account_store.preferences_pb" />
         <exclude domain="file" path="datastore/bansify_sync_state.preferences_pb" />
+        <exclude domain="file" path="datastore/browser_sync_store.preferences_pb" />
         <exclude domain="file" path="mozilla" />
         <exclude domain="sharedpref" path="bansify_profiles_store.xml" />
         <exclude domain="sharedpref" path="bansify_addresses_store.xml" />

@@ -8,6 +8,7 @@ import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.SitePermission
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +54,8 @@ object GeckoSessionRegistry {
         }
         /** Returns true if a per-site engine rule hands this navigation off to WebView. */
         fun onShouldHandoffToWebView(tabId: String, url: String): Boolean = false
+        fun onPasswordFieldDetected(tabId: String, origin: String, hasPasswordField: Boolean) {}
+        fun onPasswordCaptureSubmitted(tabId: String, origin: String, username: String, plainPassword: String) {}
     }
 
     class ManagedGeckoSession(
@@ -99,6 +102,19 @@ object GeckoSessionRegistry {
     }
 
     fun getSession(tabId: String): GeckoSession? = getManaged(tabId)?.session
+
+    /**
+     * Resolves the best matching non-incognito tab ID currently displaying [origin] (preferring
+     * the foreground attached view, then the most recently accessed session).
+     */
+    fun findNonIncognitoTabIdForOrigin(origin: String): String? {
+        if (origin.isBlank()) return null
+        val matches = managedSessions.values.filter { managed ->
+            !managed.isIncognito && PasswordCrypto.extractOrigin(managed._url.value) == origin
+        }
+        return matches.firstOrNull { it.attachedView != null }?.tabId
+            ?: matches.maxByOrNull { it.lastAccessedAt }?.tabId
+    }
 
     /**
      * Gets an existing [ManagedGeckoSession] for [tab] or creates and opens a new one
@@ -544,6 +560,9 @@ object GeckoSessionRegistry {
                 managed._progress.value = 15
                 if (!url.startsWith("data:text/html")) {
                     managed._url.value = url
+                    if (!managed.isIncognito) {
+                        callbacks?.onPasswordFieldDetected(tabId, PasswordCrypto.extractOrigin(url), false)
+                    }
                     callbacks?.onPageStarted(tabId, url)
                 }
             }

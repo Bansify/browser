@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,21 +69,26 @@ internal fun PasswordManagerSection(
     }
 
     val revealedPasswords = remember { mutableStateMapOf<Long, String>() }
-    var pendingRevealCredential by remember { mutableStateOf<CredentialEntity?>(null) }
+    // Track both reveal and edit behind the same device-credential gate
+    var pendingVaultAction by remember { mutableStateOf<Pair<Boolean, CredentialEntity>?>(null) } // first: isEdit
     var editingCredential by remember { mutableStateOf<CredentialEntity?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            revealedPasswords.clear()
+        }
+    }
 
     val authTitle = stringResource(R.string.password_manager_auth_title)
     val authSubtitle = stringResource(R.string.password_manager_auth_subtitle)
     val copiedToast = stringResource(R.string.password_manager_username_copied)
 
-    val deviceCredentialLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val cred = pendingRevealCredential
-        pendingRevealCredential = null
-        if (result.resultCode == Activity.RESULT_OK && cred != null) {
+    fun applyAuthorizedAction(isEdit: Boolean, cred: CredentialEntity) {
+        if (isEdit) {
+            editingCredential = cred
+        } else {
             val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
             if (plain != null) {
                 revealedPasswords[cred.id] = plain
@@ -90,29 +96,39 @@ internal fun PasswordManagerSection(
         }
     }
 
-    fun requestReveal(cred: CredentialEntity) {
-        if (revealedPasswords.containsKey(cred.id)) {
+    val deviceCredentialLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val action = pendingVaultAction
+        pendingVaultAction = null
+        if (result.resultCode == Activity.RESULT_OK && action != null) {
+            applyAuthorizedAction(isEdit = action.first, cred = action.second)
+        }
+    }
+
+    fun requestAuthenticatedAccess(cred: CredentialEntity, isEdit: Boolean) {
+        if (!isEdit && revealedPasswords.containsKey(cred.id)) {
             revealedPasswords.remove(cred.id)
             return
         }
         val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        @Suppress("DEPRECATION")
-        val confirmIntent = if (keyguardManager?.isDeviceSecure == true) {
-            keyguardManager.createConfirmDeviceCredentialIntent(authTitle, authSubtitle)
-        } else {
-            null
+        val deviceSecure = keyguardManager?.isDeviceSecure == true
+        if (!deviceSecure) {
+            applyAuthorizedAction(isEdit = isEdit, cred = cred)
+            return
         }
-        if (confirmIntent != null) {
-            pendingRevealCredential = cred
-            runCatching {
-                deviceCredentialLauncher.launch(confirmIntent)
-            }.onFailure {
-                val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
-                if (plain != null) revealedPasswords[cred.id] = plain
-            }
-        } else {
-            val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
-            if (plain != null) revealedPasswords[cred.id] = plain
+        @Suppress("DEPRECATION")
+        val confirmIntent = keyguardManager?.createConfirmDeviceCredentialIntent(authTitle, authSubtitle)
+        if (confirmIntent == null) {
+            Toast.makeText(context, authSubtitle, Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingVaultAction = isEdit to cred
+        runCatching {
+            deviceCredentialLauncher.launch(confirmIntent)
+        }.onFailure {
+            pendingVaultAction = null
+            Toast.makeText(context, authSubtitle, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -242,7 +258,7 @@ internal fun PasswordManagerSection(
                                         )
                                     }
                                     IconButton(
-                                        onClick = { requestReveal(cred) },
+                                        onClick = { requestAuthenticatedAccess(cred, isEdit = false) },
                                         modifier = Modifier.testTag("credential_reveal_${cred.id}")
                                     ) {
                                         Icon(
@@ -252,7 +268,7 @@ internal fun PasswordManagerSection(
                                         )
                                     }
                                     IconButton(
-                                        onClick = { editingCredential = cred },
+                                        onClick = { requestAuthenticatedAccess(cred, isEdit = true) },
                                         modifier = Modifier.testTag("credential_edit_${cred.id}")
                                     ) {
                                         Icon(

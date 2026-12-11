@@ -68,15 +68,7 @@ class BrowserRepository(
         if (!alreadySeeded && current.isEmpty()) {
             dao.insertShortcuts(defaultShortcuts)
             if (isDefaultProfile) preferences.markShortcutsSeeded()
-        } else if (isDefaultProfile && current.size < 10) {
-            val existingUrls = current.map { it.url.trimEnd('/').lowercase() }.toSet()
-            var nextOrder = (current.maxOfOrNull { it.sortOrder } ?: -1) + 1
-            val missingDefaults = defaultShortcuts
-                .filter { it.url.trimEnd('/').lowercase() !in existingUrls }
-                .map { it.copy(sortOrder = nextOrder++) }
-            if (missingDefaults.isNotEmpty()) {
-                dao.insertShortcuts(missingDefaults)
-            }
+        } else if (isDefaultProfile && !alreadySeeded) {
             preferences.markShortcutsSeeded()
         }
     }

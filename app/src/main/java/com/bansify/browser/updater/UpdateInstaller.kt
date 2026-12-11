@@ -76,6 +76,8 @@ object UpdateInstaller {
             val expectedSha = if (!release.sha256Url.isNullOrBlank()) {
                 fetchExpectedSha256(release.sha256Url)
                     ?: error("Failed to fetch SHA-256 checksum for update verification")
+            } else if (!BuildConfig.DEBUG) {
+                error("Release is missing required SHA-256 checksum")
             } else {
                 null
             }
@@ -186,9 +188,8 @@ object UpdateInstaller {
         val aSigs = extractSignatures(pm, apk.absolutePath, isArchive = true)
         val bSigs = extractSignatures(pm, context.packageName, isArchive = false)
         if (aSigs.isEmpty() || bSigs.isEmpty()) {
-            // On Android 9+ (API 28) release builds, GET_SIGNING_CERTIFICATES reads V2/V3 signers.
-            // Fail closed instead of bypassing verification if signing certificates cannot be extracted.
-            if (!BuildConfig.DEBUG && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // Never bypass signature verification on release builds when certificates cannot be read.
+            if (!BuildConfig.DEBUG) {
                 return false
             }
             return true

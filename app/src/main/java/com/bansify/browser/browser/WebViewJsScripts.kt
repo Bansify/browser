@@ -336,18 +336,68 @@ internal fun WebViewPool.injectViewportForMode(
     webView.evaluateJavascript(script, null)
 }
 
-internal fun WebViewPool.handleExternalScheme(uri: Uri): Boolean {
+private val BLOCKED_EXTERNAL_SCHEMES = setOf(
+    "javascript",
+    "file",
+    "content",
+    "data",
+    "blob",
+    "about",
+    "vbscript"
+)
+
+internal fun WebViewPool.handleExternalScheme(
+    uri: Uri,
+    onFallbackUrl: ((String) -> Unit)? = null
+): Boolean {
+    val scheme = uri.scheme?.lowercase().orEmpty()
+    if (scheme.isBlank() || scheme in BLOCKED_EXTERNAL_SCHEMES) {
+        return true
+    }
+    var fallbackUrl: String? = null
     return try {
-        val intent = if (uri.scheme.equals("intent", ignoreCase = true)) {
-            Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+        val intent = if (scheme == "intent") {
+            val parsed = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+            fallbackUrl = parsed.getStringExtra("browser_fallback_url")
+                ?.trim()
+                ?.takeIf {
+                    it.startsWith("http://", ignoreCase = true) ||
+                        it.startsWith("https://", ignoreCase = true)
+                }
+            // Strip component/selector/URI-grant flags and block self-targeting intents
+            // so untrusted web pages cannot launch internal activities or probe app data.
+            parsed.component = null
+            parsed.selector = null
+            parsed.addCategory(Intent.CATEGORY_BROWSABLE)
+            parsed.flags = parsed.flags and (
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                ).inv()
+            if (parsed.`package`?.equals(context.packageName, ignoreCase = true) == true) {
+                return true
+            }
+            val targetDataScheme = parsed.data?.scheme?.lowercase().orEmpty()
+            if (targetDataScheme in BLOCKED_EXTERNAL_SCHEMES) {
+                return true
+            }
+            parsed
         } else {
-            Intent(Intent.ACTION_VIEW, uri)
+            Intent(Intent.ACTION_VIEW, uri).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+            }
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
         true
     } catch (_: ActivityNotFoundException) {
-        callbacks.onExternalUrlError("No app found to open ${uri.scheme} link")
+        val safeFallback = fallbackUrl
+        if (safeFallback != null && onFallbackUrl != null) {
+            onFallbackUrl(safeFallback)
+        } else {
+            callbacks.onExternalUrlError("No app found to open ${uri.scheme} link")
+        }
         true
     } catch (_: Exception) {
         true
@@ -373,8 +423,12 @@ internal fun WebViewPool.applySettingsToWebView(
     ws.displayZoomControls = false
     ws.setSupportZoom(true)
     ws.allowFileAccess = false
-    ws.allowContentAccess = true
-    ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+    ws.allowContentAccess = false
+    ws.mixedContentMode = if (settings.httpsFirstEnabled || settings.geckoHttpsOnlyMode) {
+        WebSettings.MIXED_CONTENT_NEVER_ALLOW
+    } else {
+        WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+    }
     ws.cacheMode = if (tab.isIncognito) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
     ws.setSupportMultipleWindows(true)
     ws.setGeolocationEnabled(true)
@@ -554,17 +608,34 @@ internal class TabVideoBridge(
     private val webView: WebView,
     private val tabId: String
 ) {
+    @Volatile
+    private var lastNotifyMs: Long = 0L
+
     @JavascriptInterface
     fun onVideoSourceDetected(videoUrl: String, pageTitle: String) {
         val cleanUrl = videoUrl.trim()
-        if (cleanUrl.isBlank()) return
+        if (cleanUrl.isBlank() || cleanUrl.length > MAX_VIDEO_URL_LEN) return
+        val allowed = cleanUrl.equals("bansify://dom-video", ignoreCase = true) ||
+            cleanUrl.startsWith("http://", ignoreCase = true) ||
+            cleanUrl.startsWith("https://", ignoreCase = true)
+        if (!allowed) return
+        val now = System.currentTimeMillis()
+        if (now - lastNotifyMs < MIN_VIDEO_NOTIFY_INTERVAL_MS) return
+        lastNotifyMs = now
+        val safeTitle = pageTitle.trim().take(MAX_VIDEO_TITLE_LEN)
         webView.post {
             pool.callbacks.onVideoDetected(
                 tabId = tabId,
                 videoUrl = cleanUrl,
-                videoTitle = pageTitle.trim()
+                videoTitle = safeTitle
             )
         }
+    }
+
+    companion object {
+        private const val MIN_VIDEO_NOTIFY_INTERVAL_MS = 500L
+        private const val MAX_VIDEO_URL_LEN = 4096
+        private const val MAX_VIDEO_TITLE_LEN = 240
     }
 }
 

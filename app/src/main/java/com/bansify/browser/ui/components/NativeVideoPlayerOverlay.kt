@@ -193,6 +193,7 @@ fun NativeVideoPlayerOverlay(
     customFullscreenView: View?,
     activeWebView: WebView?,
     userAgent: String,
+    isIncognito: Boolean = false,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -453,8 +454,10 @@ fun NativeVideoPlayerOverlay(
                             )
                             val headers = mutableMapOf<String, String>()
                             if (userAgent.isNotBlank()) headers["User-Agent"] = userAgent
-                            val cookie = runCatching { CookieManager.getInstance().getCookie(directVideoUrl) }.getOrNull()
-                            if (!cookie.isNullOrBlank()) headers["Cookie"] = cookie
+                            if (!isIncognito) {
+                                val cookie = runCatching { CookieManager.getInstance().getCookie(directVideoUrl) }.getOrNull()
+                                if (!cookie.isNullOrBlank()) headers["Cookie"] = cookie
+                            }
                             runCatching {
                                 setVideoURI(Uri.parse(directVideoUrl), headers)
                             }.onFailure {

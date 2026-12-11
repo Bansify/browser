@@ -589,25 +589,38 @@ fun BrowserViewModel.deleteDownload(id: Long) {
 fun BrowserViewModel.addShortcut(title: String, url: String) {
     val normalized = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
     viewModelScope.launch {
+        val accountId = accountState.value.userId
         repository.addShortcut(
             title = title.ifBlank { UrlUtils.extractDisplayHost(normalized) },
             url = normalized,
             accentColor = UrlUtils.colorForDomain(normalized)
         )
+        syncEngine.clearPendingShortcutDeletion(normalized, accountId)
         showSnackbar(getString(R.string.snackbar_shortcut_added))
     }
 }
 
 fun BrowserViewModel.updateShortcut(shortcut: ShortcutEntity) {
     viewModelScope.launch {
+        val accountId = accountState.value.userId
+        val previous = shortcuts.value.firstOrNull { it.id == shortcut.id }
         repository.updateShortcut(shortcut)
+        if (previous != null && previous.url.trim().lowercase().trimEnd('/') != shortcut.url.trim().lowercase().trimEnd('/')) {
+            syncEngine.recordShortcutDeleted(previous.url, accountId)
+        }
+        syncEngine.clearPendingShortcutDeletion(shortcut.url, accountId)
         showSnackbar(getString(R.string.snackbar_shortcut_updated))
     }
 }
 
 fun BrowserViewModel.deleteShortcut(id: Long) {
     viewModelScope.launch {
+        val accountId = accountState.value.userId
+        val existing = shortcuts.value.firstOrNull { it.id == id }
         repository.deleteShortcut(id)
+        if (existing != null) {
+            syncEngine.recordShortcutDeleted(existing.url, accountId)
+        }
         showSnackbar(getString(R.string.snackbar_shortcut_removed))
     }
 }

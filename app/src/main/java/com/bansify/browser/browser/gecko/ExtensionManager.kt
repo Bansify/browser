@@ -117,6 +117,69 @@ object ExtensionManager {
                     )
                     return result
                 }
+
+                override fun onUpdatePrompt(
+                    currentlyInstalled: WebExtension,
+                    updatedExtension: WebExtension,
+                    newPermissions: Array<out String>,
+                    newOrigins: Array<out String>
+                ): GeckoResult<AllowOrDeny>? {
+                    val result = GeckoResult<AllowOrDeny>()
+                    val meta = updatedExtension.metaData
+                    val extName = meta?.name?.takeIf { it.isNotBlank() } ?: updatedExtension.id
+                    val combinedPerms = (newPermissions.toList() + newOrigins.toList())
+                        .map { formatPermissionLabel(it) }
+                        .distinct()
+                    _pendingInstallPrompt.value = PendingInstallPrompt(
+                        id = updatedExtension.id,
+                        name = "$extName (Update)",
+                        version = meta?.version.orEmpty(),
+                        description = meta?.description.orEmpty(),
+                        permissions = combinedPerms,
+                        sourceLabel = "Extension update",
+                        installUri = updatedExtension.location,
+                        onConfirm = {
+                            _pendingInstallPrompt.value = null
+                            result.complete(AllowOrDeny.ALLOW)
+                        },
+                        onCancel = {
+                            _pendingInstallPrompt.value = null
+                            result.complete(AllowOrDeny.DENY)
+                        }
+                    )
+                    return result
+                }
+
+                override fun onOptionalPrompt(
+                    extension: WebExtension,
+                    permissions: Array<out String>,
+                    origins: Array<out String>
+                ): GeckoResult<AllowOrDeny>? {
+                    val result = GeckoResult<AllowOrDeny>()
+                    val meta = extension.metaData
+                    val extName = meta?.name?.takeIf { it.isNotBlank() } ?: extension.id
+                    val combinedPerms = (permissions.toList() + origins.toList())
+                        .map { formatPermissionLabel(it) }
+                        .distinct()
+                    _pendingInstallPrompt.value = PendingInstallPrompt(
+                        id = extension.id,
+                        name = "$extName (Additional permissions)",
+                        version = meta?.version.orEmpty(),
+                        description = meta?.description.orEmpty(),
+                        permissions = combinedPerms,
+                        sourceLabel = "Optional permission request",
+                        installUri = extension.location,
+                        onConfirm = {
+                            _pendingInstallPrompt.value = null
+                            result.complete(AllowOrDeny.ALLOW)
+                        },
+                        onCancel = {
+                            _pendingInstallPrompt.value = null
+                            result.complete(AllowOrDeny.DENY)
+                        }
+                    )
+                    return result
+                }
             }
         }.onFailure { t ->
             Log.w(TAG, "Failed to attach WebExtensionController.PromptDelegate", t)
@@ -124,8 +187,22 @@ object ExtensionManager {
         refresh()
     }
 
+    private fun pruneStaleCachedXpis(context: Context) {
+        runCatching {
+            val extDir = File(context.cacheDir, "extensions")
+            if (!extDir.exists() || !extDir.isDirectory) return
+            val cutoff = System.currentTimeMillis() - 60L * 60L * 1000L
+            extDir.listFiles()?.forEach { file ->
+                if (file.isFile && file.lastModified() < cutoff) {
+                    file.delete()
+                }
+            }
+        }
+    }
+
     /** Ensures [GeckoRuntime] is initialized and bound before running an extension action. */
     fun ensureBound(context: Context): GeckoRuntime? {
+        pruneStaleCachedXpis(context)
         boundRuntime?.let { return it }
         val rt = GeckoRuntimeProvider.get(context) ?: return null
         bind(rt)
@@ -262,6 +339,7 @@ object ExtensionManager {
                 return
             }
 
+            pruneStaleCachedXpis(context)
             val extDir = File(context.cacheDir, "extensions").apply { mkdirs() }
             val safeFileName = displayName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "imported.xpi" }
             val targetFile = File(extDir, "${System.currentTimeMillis()}_$safeFileName")
@@ -300,7 +378,10 @@ object ExtensionManager {
             }
 
             val fileUri = Uri.fromFile(targetFile).toString()
-            install(context, fileUri, onResult)
+            install(context, fileUri) { result ->
+                runCatching { targetFile.delete() }
+                onResult(result)
+            }
         } catch (t: Throwable) {
             val friendly = mapInstallError(t)
             _lastStatusMessage.value = friendly

@@ -19,22 +19,44 @@ object UpdateChecker {
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/Bansify/browser/releases/latest"
 
+    @Volatile
+    private var cachedEtag: String? = null
+
+    @Volatile
+    private var cachedReleaseJson: String? = null
+
     suspend fun latest(
         currentVersion: String,
         currentVersionCode: Int = BuildConfig.VERSION_CODE,
         isDebugBuild: Boolean = BuildConfig.DEBUG
     ): Result<RemoteRelease?> = withContext(Dispatchers.IO) {
         runCatching {
+            val existingEtag = cachedEtag
+            val existingJson = cachedReleaseJson
             val conn = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 10_000
                 readTimeout = 10_000
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "BansifyBrowser/$currentVersion")
+                if (!existingEtag.isNullOrBlank() && !existingJson.isNullOrBlank()) {
+                    setRequestProperty("If-None-Match", existingEtag)
+                }
             }
             try {
-                if (conn.responseCode != 200) error("GitHub answered HTTP ${conn.responseCode}")
-                val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                val code = conn.responseCode
+                val raw = when {
+                    code == HttpURLConnection.HTTP_NOT_MODIFIED && !existingJson.isNullOrBlank() -> existingJson
+                    code == HttpURLConnection.HTTP_OK -> {
+                        val body = conn.inputStream.bufferedReader().use { it.readText() }
+                        conn.getHeaderField("ETag")?.takeIf { it.isNotBlank() }?.let { etag ->
+                            cachedEtag = etag
+                            cachedReleaseJson = body
+                        }
+                        body
+                    }
+                    else -> error("GitHub answered HTTP $code")
+                }
                 parseLatestRelease(
                     rawJson = raw,
                     currentVersion = currentVersion,
