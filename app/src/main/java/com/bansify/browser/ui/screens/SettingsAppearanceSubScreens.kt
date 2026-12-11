@@ -120,7 +120,7 @@ internal fun LazyListScope.settingsAppearanceItems(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 2. Browser themes & palettes 2-column Bento Grid (Bansify, Chrome, Firefox, Indian, Ocean, Lavender, Mint, Rose)
+        // 2. Browser themes & palettes 2-column Bento Grid (Bansify, Chrome, Firefox, Indian, Ocean, Lavender, Mint, Bansify Simple)
         ExpressiveSettingsSectionTitle("Browser themes & palettes")
         val accentOptions = listOf(
             Triple(AccentPalette.INDIGO, BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue), listOf(Color(0xFF4B46C8), Color(0xFFC2C0FF), Color(0xFFE8D5FC))),
@@ -130,7 +130,7 @@ internal fun LazyListScope.settingsAppearanceItems(
             Triple(AccentPalette.OCEAN, BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan), listOf(Color(0xFF00687B), Color(0xFF55D6F4), Color(0xFFC2EFF8))),
             Triple(AccentPalette.LAVENDER, BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple), listOf(Color(0xFF6B3FA0), Color(0xFFD9B8FF), Color(0xFFE8D5FC))),
             Triple(AccentPalette.MINT, BansifyPastelPair(tokens.CardMint, tokens.OnCardMint), listOf(Color(0xFF1A7F42), Color(0xFF8CE5B1), Color(0xFFCDEFD8))),
-            Triple(AccentPalette.ROSE, BansifyPastelPair(tokens.CardRose, tokens.OnCardRose), listOf(Color(0xFF9C2760), Color(0xFFFFB1D0), Color(0xFFF6D4E3)))
+            Triple(AccentPalette.SIMPLE, BansifyPastelPair(Color(0xFFECEEF1), Color(0xFF1F1F1F)), listOf(Color(0xFF1F1F1F), Color(0xFF5F6368), Color(0xFF1A73E8)))
         )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (rowIdx in 0 until (accentOptions.size / 2)) {

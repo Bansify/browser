@@ -72,6 +72,7 @@ import com.bansify.browser.ui.theme.IncognitoOnSurfaceVariant
 import com.bansify.browser.ui.theme.IncognitoPrimary
 import com.bansify.browser.ui.theme.IncognitoSurfaceContainer
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -283,23 +284,28 @@ fun TabSwitcherScreen(
         }
     }
 
+    val isSimpleTheme = LocalIsSimpleTheme.current
     val bgColor = when {
         showingIncognito -> IncognitoBackground
+        isSimpleTheme -> MaterialTheme.colorScheme.background
         isDark -> BansifyTokens.DarkBackground
         else -> BansifyTokens.LightBackground
     }
     val cardBgColor = when {
         showingIncognito -> IncognitoSurfaceContainer
+        isSimpleTheme -> MaterialTheme.colorScheme.surfaceContainer
         isDark -> BansifyTokens.DarkContainer
         else -> BansifyTokens.LightContainer
     }
     val textColor = when {
         showingIncognito -> IncognitoOnSurface
+        isSimpleTheme -> MaterialTheme.colorScheme.onSurface
         isDark -> BansifyTokens.DarkOnSurface
         else -> BansifyTokens.LightOnSurface
     }
     val mutedColor = when {
         showingIncognito -> IncognitoOnSurfaceVariant
+        isSimpleTheme -> MaterialTheme.colorScheme.onSurfaceVariant
         isDark -> BansifyTokens.DarkOnSurfaceVariant
         else -> BansifyTokens.LightOnSurfaceVariant
     }

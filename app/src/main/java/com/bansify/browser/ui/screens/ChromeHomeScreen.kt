@@ -290,15 +290,16 @@ fun ChromeHomeScreen(
                         .padding(top = 20.dp, bottom = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    val pillBg = if (dark) {
-                        BansifyTokens.DarkContainerHigh.copy(alpha = 0.85f)
-                    } else {
-                        BansifyTokens.LightContainer.copy(alpha = 0.92f)
+                    val isSimple = com.bansify.browser.ui.theme.LocalIsSimpleTheme.current
+                    val pillBg = when {
+                        isSimple -> MaterialTheme.colorScheme.surfaceContainer
+                        dark -> BansifyTokens.DarkContainerHigh.copy(alpha = 0.85f)
+                        else -> BansifyTokens.LightContainer.copy(alpha = 0.92f)
                     }
-                    val pillBorder = if (dark) {
-                        BansifyPastelPalette.Purple.container.copy(alpha = 0.25f)
-                    } else {
-                        BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.14f)
+                    val pillBorder = when {
+                        isSimple -> MaterialTheme.colorScheme.outlineVariant
+                        dark -> BansifyPastelPalette.Purple.container.copy(alpha = 0.25f)
+                        else -> BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.14f)
                     }
                     Row(
                         modifier = Modifier

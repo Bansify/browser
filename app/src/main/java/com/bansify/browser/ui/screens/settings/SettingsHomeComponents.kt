@@ -44,9 +44,13 @@ import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.buildOrganicFluidBlobPath
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import com.bansify.browser.ui.components.buildPolarFlowerPath
 import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.buildWaveRibbonPath
+import com.bansify.browser.ui.theme.BansifySimpleThemeMode
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 @Composable
 internal fun SettingsHomeHeaderRow(
@@ -58,25 +62,27 @@ internal fun SettingsHomeHeaderRow(
     onBack: () -> Unit,
     onHelpClick: () -> Unit
 ) {
+    val isSimple = LocalIsSimpleTheme.current
     val flowerBackFill = if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.CardPurple.copy(alpha = 0.72f)
     val flowerBackStroke = if (isDark) BansifyTokens.CardPurple.copy(alpha = 0.28f) else BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
-    val flowerBackIconTint = if (isDark) BansifyTokens.CardPurple else BansifyTokens.OnCardPurple
+    val flowerBackIconTint = if (isSimple) onSurface else if (isDark) BansifyTokens.CardPurple else BansifyTokens.OnCardPurple
 
     val flowerHelpFill = if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.CardBlue.copy(alpha = 0.78f)
     val flowerHelpStroke = if (isDark) BansifyTokens.CardBlue.copy(alpha = 0.28f) else BansifyTokens.OnCardBlue.copy(alpha = 0.14f)
-    val flowerHelpIconTint = if (isDark) BansifyTokens.CardBlue else BansifyTokens.OnCardBlue
+    val flowerHelpIconTint = if (isSimple) onVariant else if (isDark) BansifyTokens.CardBlue else BansifyTokens.OnCardBlue
 
     val headerPillBorder = if (isDark) BansifyTokens.CardPurple.copy(alpha = 0.18f) else BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (isSimple) 4.dp else 8.dp)
     ) {
-        // Back button in the same 12-lobe scallop flower shape & style as sub-screens
+        // Back button
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(if (isSimple) 48.dp else 52.dp)
+                .clip(CircleShape)
                 .clickable {
                     BansifyFeedback.click()
                     onBack()
@@ -84,14 +90,16 @@ internal fun SettingsHomeHeaderRow(
                 .testTag("settings_back"),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val flowerPath = buildScallop12Path(size)
-                drawPath(path = flowerPath, color = flowerBackFill)
-                drawPath(
-                    path = flowerPath,
-                    color = flowerBackStroke,
-                    style = Stroke(width = 1.2.dp.toPx())
-                )
+            if (!isSimple) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val flowerPath = buildScallop12Path(size)
+                    drawPath(path = flowerPath, color = flowerBackFill)
+                    drawPath(
+                        path = flowerPath,
+                        color = flowerBackStroke,
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                }
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -104,51 +112,58 @@ internal fun SettingsHomeHeaderRow(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(52.dp)
-                .clip(BansifyTokens.FullShape)
-                .background(container, BansifyTokens.FullShape)
-                .border(1.dp, headerPillBorder, BansifyTokens.FullShape)
-                .drawBehind {
-                    val pillFlowerColor = if (isDark) {
-                        BansifyTokens.CardPurple.copy(alpha = 0.14f)
+                .height(if (isSimple) 48.dp else 52.dp)
+                .then(
+                    if (isSimple) {
+                        Modifier.padding(horizontal = 6.dp)
                     } else {
-                        BansifyTokens.CardPurple.copy(alpha = 0.72f)
+                        Modifier
+                            .clip(BansifyTokens.FullShape)
+                            .background(container, BansifyTokens.FullShape)
+                            .border(1.dp, headerPillBorder, BansifyTokens.FullShape)
+                            .drawBehind {
+                                val pillFlowerColor = if (isDark) {
+                                    BansifyTokens.CardPurple.copy(alpha = 0.14f)
+                                } else {
+                                    BansifyTokens.CardPurple.copy(alpha = 0.72f)
+                                }
+                                val pillWaveColor = if (isDark) {
+                                    BansifyTokens.CardBlue.copy(alpha = 0.10f)
+                                } else {
+                                    BansifyTokens.CardBlue.copy(alpha = 0.55f)
+                                }
+                                val pillOutlineColor = if (isDark) {
+                                    BansifyTokens.CardPurple.copy(alpha = 0.22f)
+                                } else {
+                                    BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
+                                }
+                                drawPath(
+                                    path = buildWaveRibbonPath(
+                                        width = size.width,
+                                        height = size.height,
+                                        startXRatio = 0.42f,
+                                        crestRatio = 0.30f
+                                    ),
+                                    color = pillWaveColor
+                                )
+                                val headerFlower = buildPolarFlowerPath(
+                                    cx = size.width - 23.dp.toPx(),
+                                    cy = size.height * 0.5f,
+                                    baseRadius = 14.5.dp.toPx(),
+                                    amplitude = 2.6.dp.toPx(),
+                                    petals = 12,
+                                    phaseRad = 0.2f
+                                )
+                                drawPath(path = headerFlower, color = pillFlowerColor)
+                                drawPath(
+                                    path = headerFlower,
+                                    color = pillOutlineColor,
+                                    style = Stroke(width = 1.dp.toPx())
+                                )
+                            }
+                            .padding(horizontal = 22.dp)
                     }
-                    val pillWaveColor = if (isDark) {
-                        BansifyTokens.CardBlue.copy(alpha = 0.10f)
-                    } else {
-                        BansifyTokens.CardBlue.copy(alpha = 0.55f)
-                    }
-                    val pillOutlineColor = if (isDark) {
-                        BansifyTokens.CardPurple.copy(alpha = 0.22f)
-                    } else {
-                        BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
-                    }
-                    drawPath(
-                        path = buildWaveRibbonPath(
-                            width = size.width,
-                            height = size.height,
-                            startXRatio = 0.42f,
-                            crestRatio = 0.30f
-                        ),
-                        color = pillWaveColor
-                    )
-                    val headerFlower = buildPolarFlowerPath(
-                        cx = size.width - 23.dp.toPx(),
-                        cy = size.height * 0.5f,
-                        baseRadius = 14.5.dp.toPx(),
-                        amplitude = 2.6.dp.toPx(),
-                        petals = 12,
-                        phaseRad = 0.2f
-                    )
-                    drawPath(path = headerFlower, color = pillFlowerColor)
-                    drawPath(
-                        path = headerFlower,
-                        color = pillOutlineColor,
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-                }
-                .padding(horizontal = 22.dp),
+                ),
             contentAlignment = Alignment.CenterStart
         ) {
             Row {
@@ -156,7 +171,7 @@ internal fun SettingsHomeHeaderRow(
                     text = "Settings",
                     color = onSurface,
                     fontSize = 22.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = if (isSimple) FontWeight.SemiBold else FontWeight.Medium,
                     letterSpacing = (-0.3).sp,
                     modifier = Modifier.alignByBaseline()
                 )
@@ -171,10 +186,11 @@ internal fun SettingsHomeHeaderRow(
             }
         }
 
-        // Right-side Help button in the same 12-lobe scallop flower shape & style as sub-screens
+        // Right-side Help button
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(if (isSimple) 48.dp else 52.dp)
+                .clip(CircleShape)
                 .clickable {
                     BansifyFeedback.click()
                     onHelpClick()
@@ -182,14 +198,16 @@ internal fun SettingsHomeHeaderRow(
                 .testTag("settings_help_button"),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val flowerPath = buildScallop12Path(size)
-                drawPath(path = flowerPath, color = flowerHelpFill)
-                drawPath(
-                    path = flowerPath,
-                    color = flowerHelpStroke,
-                    style = Stroke(width = 1.2.dp.toPx())
-                )
+            if (!isSimple) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val flowerPath = buildScallop12Path(size)
+                    drawPath(path = flowerPath, color = flowerHelpFill)
+                    drawPath(
+                        path = flowerPath,
+                        color = flowerHelpStroke,
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                }
             }
             Icon(
                 imageVector = Icons.Outlined.HelpOutline,
@@ -211,7 +229,12 @@ internal fun SettingsHomeSearchBar(
     onVariant: Color,
     accent: Color
 ) {
-    val searchBorderColor = if (isDark) BansifyTokens.CardPurple.copy(alpha = 0.22f) else BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
+    val isSimple = LocalIsSimpleTheme.current
+    val searchBorderColor = when {
+        isSimple -> MaterialTheme.colorScheme.outlineVariant
+        isDark -> BansifyTokens.CardPurple.copy(alpha = 0.22f)
+        else -> BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
+    }
 
     Box(
         modifier = Modifier
@@ -219,9 +242,13 @@ internal fun SettingsHomeSearchBar(
             .clip(BansifyTokens.FullShape)
             .background(container, BansifyTokens.FullShape)
             .border(1.dp, searchBorderColor, BansifyTokens.FullShape)
-            .drawBehind {
-                drawSearchBarFluidArt(isDark = isDark)
-            }
+            .then(
+                if (isSimple) {
+                    Modifier
+                } else {
+                    Modifier.drawBehind { drawSearchBarFluidArt(isDark = isDark) }
+                }
+            )
     ) {
         OutlinedTextField(
             value = query,
@@ -229,28 +256,39 @@ internal fun SettingsHomeSearchBar(
             singleLine = true,
             placeholder = { Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.settings_search_placeholder), color = onVariant, fontSize = 14.sp) },
             leadingIcon = {
-                Box(
-                    modifier = Modifier
-                        .padding(start = 6.dp)
-                        .size(34.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawPath(
-                            path = buildScallop12Path(size),
-                            color = if (isDark) {
-                                BansifyTokens.CardPurple.copy(alpha = 0.18f)
-                            } else {
-                                BansifyTokens.CardPurple.copy(alpha = 0.85f)
-                            }
-                        )
-                    }
+                if (isSimple) {
                     Icon(
                         imageVector = Icons.Filled.Search,
                         contentDescription = null,
-                        tint = if (isDark) BansifyTokens.CardPurple else BansifyTokens.OnCardPurple,
-                        modifier = Modifier.size(18.dp)
+                        tint = onVariant,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .size(20.dp)
                     )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .size(34.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            drawPath(
+                                path = buildScallop12Path(size),
+                                color = if (isDark) {
+                                    BansifyTokens.CardPurple.copy(alpha = 0.18f)
+                                } else {
+                                    BansifyTokens.CardPurple.copy(alpha = 0.85f)
+                                }
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = if (isDark) BansifyTokens.CardPurple else BansifyTokens.OnCardPurple,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             },
             trailingIcon = if (query.isNotEmpty()) {
@@ -322,13 +360,23 @@ internal fun SettingsRowCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(row.badge, BansifyTokens.BadgeShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(row.icon, contentDescription = null, tint = row.onBadge, modifier = Modifier.size(20.dp))
+            val isSimpleRow = LocalIsSimpleTheme.current
+            if (isSimpleRow) {
+                Box(
+                    modifier = Modifier.size(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(row.icon, contentDescription = null, tint = onVariant, modifier = Modifier.size(22.dp))
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(row.badge, BansifyTokens.BadgeShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(row.icon, contentDescription = null, tint = row.onBadge, modifier = Modifier.size(20.dp))
+                }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -356,6 +404,7 @@ internal fun SettingsRowCard(
  * for both Light and Dark themes.
  */
 internal fun DrawScope.drawSearchBarFluidArt(isDark: Boolean) {
+    if (BansifySimpleThemeMode.isActive) return
     val w = size.width
     val h = size.height
 

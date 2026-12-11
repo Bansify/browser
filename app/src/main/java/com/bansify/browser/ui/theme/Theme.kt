@@ -32,7 +32,19 @@ val LocalIsDarkBrowserTheme = staticCompositionLocalOf { false }
 val LocalAccentPalette = staticCompositionLocalOf { AccentPalette.INDIGO }
 val LocalCompactDensity = staticCompositionLocalOf { false }
 val LocalExpressivePastelCards = staticCompositionLocalOf { true }
+val LocalIsSimpleTheme = staticCompositionLocalOf { false }
 val LocalDeviceFormFactor = staticCompositionLocalOf { DeviceFormFactor.PHONE }
+
+/**
+ * Lightweight DrawScope-readable mirror of [LocalIsSimpleTheme] so non-composable
+ * Canvas/DrawScope helpers (ambient floral watermarks, spanning card art, search-bar
+ * fluid ribbons) immediately suppress all decorative floral backgrounds when
+ * Bansify Simple is active.
+ */
+object BansifySimpleThemeMode {
+    @Volatile
+    var isActive: Boolean = false
+}
 
 fun detectAutoDeviceFormFactor(context: Context, config: Configuration): DeviceFormFactor {
     val uiModeType = config.uiMode and Configuration.UI_MODE_TYPE_MASK
@@ -265,11 +277,28 @@ fun BansifyBrowserTheme(
                 primaryContainer = Color(0xFF115C2D),
                 onPrimaryContainer = Color(0xFFCDEFD8)
             )
-            AccentPalette.ROSE -> baseScheme.copy(
-                primary = Color(0xFFFFB1D0),
-                onPrimary = Color(0xFF5C1034),
-                primaryContainer = Color(0xFF741945),
-                onPrimaryContainer = Color(0xFFF6D4E3)
+            AccentPalette.SIMPLE -> baseScheme.copy(
+                primary = Color(0xFF8AB4F8),
+                onPrimary = Color(0xFF062E6F),
+                primaryContainer = Color(0xFF28292C),
+                onPrimaryContainer = Color(0xFFE8EAED),
+                secondary = Color(0xFF9AA0A6),
+                onSecondary = Color(0xFF1F1F1F),
+                secondaryContainer = Color(0xFF2A2A2A),
+                onSecondaryContainer = Color(0xFFE8EAED),
+                background = Color(0xFF0E0E0E),
+                onBackground = Color(0xFFF1F1F1),
+                surface = Color(0xFF0E0E0E),
+                onSurface = Color(0xFFF1F1F1),
+                surfaceVariant = Color(0xFF222222),
+                onSurfaceVariant = Color(0xFFA0A0A0),
+                surfaceContainerLowest = Color(0xFF0A0A0A),
+                surfaceContainerLow = Color(0xFF161616),
+                surfaceContainer = Color(0xFF1E1E1E),
+                surfaceContainerHigh = Color(0xFF282828),
+                surfaceContainerHighest = Color(0xFF333333),
+                outline = Color(0xFF5F6368),
+                outlineVariant = Color(0xFF2C2C2C)
             )
         }
     } else {
@@ -342,11 +371,28 @@ fun BansifyBrowserTheme(
                 primaryContainer = Color(0xFFCDEFD8),
                 onPrimaryContainer = Color(0xFF115C2D)
             )
-            AccentPalette.ROSE -> baseScheme.copy(
-                primary = Color(0xFF9C2760),
+            AccentPalette.SIMPLE -> baseScheme.copy(
+                primary = Color(0xFF1A73E8),
                 onPrimary = Color.White,
-                primaryContainer = Color(0xFFF6D4E3),
-                onPrimaryContainer = Color(0xFF741945)
+                primaryContainer = Color(0xFFE8F0FE),
+                onPrimaryContainer = Color(0xFF174EA6),
+                secondary = Color(0xFF5F6368),
+                onSecondary = Color.White,
+                secondaryContainer = Color(0xFFECEEF1),
+                onSecondaryContainer = Color(0xFF1F1F1F),
+                background = Color(0xFFF5F6F8),
+                onBackground = Color(0xFF1F1F1F),
+                surface = Color(0xFFFFFFFF),
+                onSurface = Color(0xFF1F1F1F),
+                surfaceVariant = Color(0xFFECEEF1),
+                onSurfaceVariant = Color(0xFF5F6368),
+                surfaceContainerLowest = Color(0xFFFFFFFF),
+                surfaceContainerLow = Color(0xFFF8F9FA),
+                surfaceContainer = Color(0xFFFFFFFF),
+                surfaceContainerHigh = Color(0xFFECEEF1),
+                surfaceContainerHighest = Color(0xFFE0E3E7),
+                outline = Color(0xFF747775),
+                outlineVariant = Color(0xFFDADCE0)
             )
         }
     }
@@ -381,11 +427,16 @@ fun BansifyBrowserTheme(
         )
     }
 
+    val isSimpleTheme = accentPalette == AccentPalette.SIMPLE &&
+        !(useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+    BansifySimpleThemeMode.isActive = isSimpleTheme
+
     CompositionLocalProvider(
         LocalIsDarkBrowserTheme provides useDark,
         LocalAccentPalette provides accentPalette,
         LocalCompactDensity provides compactDensity,
-        LocalExpressivePastelCards provides expressivePastelCards,
+        LocalExpressivePastelCards provides (expressivePastelCards && !isSimpleTheme),
+        LocalIsSimpleTheme provides isSimpleTheme,
         LocalDeviceFormFactor provides deviceFormFactor,
         LocalDensity provides effectiveDensity
     ) {

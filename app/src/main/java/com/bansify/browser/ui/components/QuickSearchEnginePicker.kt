@@ -323,15 +323,18 @@ fun FlowerSearchEnginePickerButton(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val isDark = LocalIsDarkBrowserTheme.current
+    val isSimple = com.bansify.browser.ui.theme.LocalIsSimpleTheme.current
     val pastel = searchEnginePastel(currentEngine)
 
     val fill = when {
         isIncognito -> Color(0xFF2D2B38)
+        isSimple -> MaterialTheme.colorScheme.surfaceContainer
         isDark -> BansifyTokens.DarkContainerHighest
         else -> pastel.container.copy(alpha = 0.86f)
     }
     val stroke = when {
         isIncognito -> Color.White.copy(alpha = 0.18f)
+        isSimple -> MaterialTheme.colorScheme.outlineVariant
         isDark -> pastel.container.copy(alpha = 0.32f)
         else -> pastel.onContainer.copy(alpha = 0.16f)
     }
@@ -341,6 +344,15 @@ fun FlowerSearchEnginePickerButton(
             modifier = Modifier
                 .size(size)
                 .clip(CircleShape)
+                .then(
+                    if (isSimple) {
+                        Modifier
+                            .background(fill, CircleShape)
+                            .border(1.dp, stroke, CircleShape)
+                    } else {
+                        Modifier
+                    }
+                )
                 .clickable {
                     BansifyFeedback.click()
                     expanded = true
@@ -348,14 +360,16 @@ fun FlowerSearchEnginePickerButton(
                 .testTag(testTag),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val flowerPath = buildScallop12Path(this.size)
-                drawPath(path = flowerPath, color = fill)
-                drawPath(
-                    path = flowerPath,
-                    color = stroke,
-                    style = Stroke(width = 1.1.dp.toPx())
-                )
+            if (!isSimple) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val flowerPath = buildScallop12Path(this.size)
+                    drawPath(path = flowerPath, color = fill)
+                    drawPath(
+                        path = flowerPath,
+                        color = stroke,
+                        style = Stroke(width = 1.1.dp.toPx())
+                    )
+                }
             }
             SearchEngineLogoIcon(
                 engine = currentEngine,

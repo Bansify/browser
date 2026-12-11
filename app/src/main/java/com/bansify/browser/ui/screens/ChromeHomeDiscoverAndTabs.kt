@@ -65,6 +65,7 @@ import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.IncognitoBackground
 import com.bansify.browser.ui.theme.IncognitoSurface
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 internal data class BansifyDiscoverFeedItem(
     val id: String,
@@ -87,19 +88,20 @@ internal fun BansifyDiscoverFeedSection(
     onOpenService: (ServiceId) -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val cardContainer = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val cardBorder = if (isDark) {
-        BansifyTokens.CardPurple.copy(alpha = 0.22f)
-    } else {
-        BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
+    val isSimpleTheme = LocalIsSimpleTheme.current
+    val cardContainer = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val cardBorder = when {
+        isSimpleTheme -> MaterialTheme.colorScheme.outlineVariant
+        isDark -> BansifyTokens.CardPurple.copy(alpha = 0.22f)
+        else -> BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
     }
-    val titleColor = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
-    val bodyColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
-    val accentColor = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
-    val badgeBg = if (isDark) {
-        BansifyTokens.DarkContainerHighest
-    } else {
-        BansifyPastelPalette.Purple.container.copy(alpha = 0.75f)
+    val titleColor = if (isSimpleTheme) MaterialTheme.colorScheme.onSurface else if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val bodyColor = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val accentColor = if (isSimpleTheme) MaterialTheme.colorScheme.primary else if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
+    val badgeBg = when {
+        isSimpleTheme -> MaterialTheme.colorScheme.surfaceContainerHigh
+        isDark -> BansifyTokens.DarkContainerHighest
+        else -> BansifyPastelPalette.Purple.container.copy(alpha = 0.75f)
     }
 
     val feedItems = remember(onOpenUrl, onOpenService) {
@@ -261,10 +263,10 @@ internal fun BansifyDiscoverFeedSection(
                             modifier = Modifier
                                 .clip(BansifyTokens.FullShape)
                                 .background(
-                                    color = if (isDark) {
-                                        BansifyTokens.DarkContainerHigh
-                                    } else {
-                                        BansifyTokens.LightSurfaceContainerLow
+                                    color = when {
+                                        isSimpleTheme -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                        isDark -> BansifyTokens.DarkContainerHigh
+                                        else -> BansifyTokens.LightSurfaceContainerLow
                                     },
                                     shape = BansifyTokens.FullShape
                                 )
@@ -337,6 +339,7 @@ private fun HomeTabPreviewCard(
     onClick: () -> Unit,
     onClose: () -> Unit
 ) {
+    val isSimpleTheme = LocalIsSimpleTheme.current
     val defaultTabTitle = if (tab.isIncognito) {
         stringResource(R.string.new_incognito_tab)
     } else {
@@ -355,23 +358,27 @@ private fun HomeTabPreviewCard(
 
     val expressiveCardBg = when {
         tab.isIncognito -> IncognitoSurface
+        isSimpleTheme -> MaterialTheme.colorScheme.surfaceContainer
         isDark -> lerp(BansifyTokens.DarkContainerHigh, cardPastel.container, 0.15f)
         else -> lerp(BansifyTokens.LightContainer, cardPastel.container, 0.52f)
     }
 
     val headerTextColor = when {
         tab.isIncognito -> Color(0xFFF3F2F8)
+        isSimpleTheme -> MaterialTheme.colorScheme.onSurface
         isDark -> BansifyTokens.DarkOnSurface
         else -> cardPastel.onContainer
     }
     val headerIconTint = when {
         tab.isIncognito -> Color(0xFFBDB9CD)
+        isSimpleTheme -> MaterialTheme.colorScheme.onSurfaceVariant
         isDark -> cardPastel.container
         else -> cardPastel.onContainer.copy(alpha = 0.82f)
     }
 
     val borderStroke = when {
         groupAccent != null -> BorderStroke(1.5.dp, groupAccent.copy(alpha = 0.75f))
+        isSimpleTheme -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         isDark -> BorderStroke(1.dp, cardPastel.container.copy(alpha = 0.24f))
         else -> BorderStroke(1.dp, cardPastel.onContainer.copy(alpha = 0.14f))
     }
@@ -400,30 +407,36 @@ private fun HomeTabPreviewCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .drawBehind {
-                    val waveAlpha = if (isDark) 0.12f else 0.35f
-                    val flowerAlpha = if (isDark) 0.14f else 0.42f
-                    drawPath(
-                        path = buildWaveRibbonPath(
-                            width = size.width,
-                            height = 46.dp.toPx(),
-                            startXRatio = 0.25f,
-                            crestRatio = 0.35f
-                        ),
-                        color = companionPastel.container.copy(alpha = waveAlpha)
-                    )
-                    drawPath(
-                        path = buildPolarFlowerPath(
-                            cx = size.width - 20.dp.toPx(),
-                            cy = 21.dp.toPx(),
-                            baseRadius = 16.dp.toPx(),
-                            amplitude = 2.8.dp.toPx(),
-                            petals = 12,
-                            phaseRad = 0.2f
-                        ),
-                        color = cardPastel.container.copy(alpha = flowerAlpha)
-                    )
-                }
+                .then(
+                    if (!isSimpleTheme) {
+                        Modifier.drawBehind {
+                            val waveAlpha = if (isDark) 0.12f else 0.35f
+                            val flowerAlpha = if (isDark) 0.14f else 0.42f
+                            drawPath(
+                                path = buildWaveRibbonPath(
+                                    width = size.width,
+                                    height = 46.dp.toPx(),
+                                    startXRatio = 0.25f,
+                                    crestRatio = 0.35f
+                                ),
+                                color = companionPastel.container.copy(alpha = waveAlpha)
+                            )
+                            drawPath(
+                                path = buildPolarFlowerPath(
+                                    cx = size.width - 20.dp.toPx(),
+                                    cy = 21.dp.toPx(),
+                                    baseRadius = 16.dp.toPx(),
+                                    amplitude = 2.8.dp.toPx(),
+                                    petals = 12,
+                                    phaseRad = 0.2f
+                                ),
+                                color = cardPastel.container.copy(alpha = flowerAlpha)
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             Row(
                 modifier = Modifier
@@ -438,7 +451,10 @@ private fun HomeTabPreviewCard(
                             modifier = Modifier
                                 .size(24.dp)
                                 .clip(CircleShape)
-                                .background(cardPastel.container.copy(alpha = 0.22f)),
+                                .background(
+                                    if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh
+                                    else cardPastel.container.copy(alpha = 0.22f)
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             IncognitoIcon(size = 15.dp, tint = headerTextColor)
@@ -525,13 +541,14 @@ private fun HomeTabPreviewCard(
 
             val innerPreviewBg = when {
                 tab.isIncognito -> IncognitoBackground
+                isSimpleTheme && isDark -> MaterialTheme.colorScheme.background
                 isDark -> BansifyTokens.DarkBackground
                 else -> Color.White
             }
-            val innerBorderColor = if (isDark) {
-                cardPastel.container.copy(alpha = 0.18f)
-            } else {
-                cardPastel.onContainer.copy(alpha = 0.10f)
+            val innerBorderColor = when {
+                isSimpleTheme -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                isDark -> cardPastel.container.copy(alpha = 0.18f)
+                else -> cardPastel.onContainer.copy(alpha = 0.10f)
             }
 
             Box(

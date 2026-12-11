@@ -54,7 +54,12 @@ import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.screens.settings.SoundVibrationSettingsSection
 import com.bansify.browser.ui.screens.settings.TvSettingsSection
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.clip
+import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import com.bansify.browser.ui.theme.resolveDeviceFormFactor
 import com.bansify.browser.updater.UpdateState
 
@@ -98,7 +103,8 @@ fun SettingsSubScreenContent(
     val context = LocalContext.current
     val tokens = BansifyTokens
     val isDarkTokens = LocalIsDarkBrowserTheme.current
-    val pageCanvas = if (isDarkTokens) tokens.DarkBackground else tokens.LightBackground
+    val isSimpleTheme = LocalIsSimpleTheme.current
+    val pageCanvas = expressiveCanvasColor()
 
     val siteSettingsAllowedCount = remember(settings) {
         listOf(
@@ -160,7 +166,7 @@ fun SettingsSubScreenContent(
                     if (subScreen == SettingsSubScreen.ABOUT) {
                         val copyFill = if (isDarkTokens) tokens.DarkContainerHighest else tokens.CardBlue.copy(alpha = 0.78f)
                         val copyStroke = if (isDarkTokens) tokens.CardBlue.copy(alpha = 0.28f) else tokens.OnCardBlue.copy(alpha = 0.14f)
-                        val copyTint = if (isDarkTokens) tokens.CardBlue else tokens.OnCardBlue
+                        val copyTint = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else if (isDarkTokens) tokens.CardBlue else tokens.OnCardBlue
                         ExpressiveTopHeader(
                             title = stringResource(R.string.about_bansify_title),
                             badgeText = "v${BuildConfig.VERSION_NAME}",
@@ -169,7 +175,8 @@ fun SettingsSubScreenContent(
                             actions = {
                                 Box(
                                     modifier = Modifier
-                                        .size(52.dp)
+                                        .size(if (isSimpleTheme) 48.dp else 52.dp)
+                                        .clip(CircleShape)
                                         .clickable {
                                             val summary = buildString {
                                                 appendLine("Bansify Browser ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
@@ -184,10 +191,12 @@ fun SettingsSubScreenContent(
                                         .testTag("about_copy_button"),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val flowerPath = buildScallop12Path(size)
-                                        drawPath(path = flowerPath, color = copyFill)
-                                        drawPath(path = flowerPath, color = copyStroke, style = Stroke(width = 1.2.dp.toPx()))
+                                    if (!isSimpleTheme) {
+                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                            val flowerPath = buildScallop12Path(size)
+                                            drawPath(path = flowerPath, color = copyFill)
+                                            drawPath(path = flowerPath, color = copyStroke, style = Stroke(width = 1.2.dp.toPx()))
+                                        }
                                     }
                                     Icon(
                                         imageVector = Icons.Outlined.ContentCopy,

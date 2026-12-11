@@ -47,7 +47,10 @@ import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.buildPolarFlowerPath
 import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.buildWaveRibbonPath
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -86,12 +89,13 @@ internal fun SupportHeroActionCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val container = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
-    val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
-    val border = if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.16f)
-    val emblemFill = if (isDark) BansifyTokens.DarkContainerHighest else pastel.container
-    val emblemTint = if (isDark) pastel.container else pastel.onContainer
+    val isSimpleTheme = LocalIsSimpleTheme.current
+    val container = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val onSurface = if (isSimpleTheme) MaterialTheme.colorScheme.onSurface else if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val onVariant = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val border = if (isSimpleTheme) MaterialTheme.colorScheme.outlineVariant else if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.16f)
+    val emblemFill = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh else if (isDark) BansifyTokens.DarkContainerHighest else pastel.container
+    val emblemTint = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) pastel.container else pastel.onContainer
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -107,23 +111,29 @@ internal fun SupportHeroActionCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .drawBehind {
-                    drawPath(
-                        path = buildWaveRibbonPath(size.width, size.height, startXRatio = 0.2f, crestRatio = 0.4f),
-                        color = if (isDark) pastel.container.copy(alpha = 0.08f) else pastel.container.copy(alpha = 0.40f)
-                    )
-                    drawPath(
-                        path = buildPolarFlowerPath(
-                            cx = size.width - 14.dp.toPx(),
-                            cy = 18.dp.toPx(),
-                            baseRadius = 28.dp.toPx(),
-                            amplitude = 4.5.dp.toPx(),
-                            petals = 12,
-                            phaseRad = 0.2f
-                        ),
-                        color = if (isDark) pastel.container.copy(alpha = 0.12f) else pastel.container.copy(alpha = 0.62f)
-                    )
-                }
+                .then(
+                    if (!isSimpleTheme) {
+                        Modifier.drawBehind {
+                            drawPath(
+                                path = buildWaveRibbonPath(size.width, size.height, startXRatio = 0.2f, crestRatio = 0.4f),
+                                color = if (isDark) pastel.container.copy(alpha = 0.08f) else pastel.container.copy(alpha = 0.40f)
+                            )
+                            drawPath(
+                                path = buildPolarFlowerPath(
+                                    cx = size.width - 14.dp.toPx(),
+                                    cy = 18.dp.toPx(),
+                                    baseRadius = 28.dp.toPx(),
+                                    amplitude = 4.5.dp.toPx(),
+                                    petals = 12,
+                                    phaseRad = 0.2f
+                                ),
+                                color = if (isDark) pastel.container.copy(alpha = 0.12f) else pastel.container.copy(alpha = 0.62f)
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
                 .padding(14.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -132,11 +142,21 @@ internal fun SupportHeroActionCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val flower = buildScallop12Path(size)
-                            drawPath(path = flower, color = emblemFill)
-                            drawPath(path = flower, color = border, style = Stroke(width = 1.1.dp.toPx()))
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .then(
+                                if (isSimpleTheme) Modifier.clip(CircleShape).background(emblemFill, CircleShape)
+                                else Modifier
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!isSimpleTheme) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val flower = buildScallop12Path(size)
+                                drawPath(path = flower, color = emblemFill)
+                                drawPath(path = flower, color = border, style = Stroke(width = 1.1.dp.toPx()))
+                            }
                         }
                         Icon(imageVector = icon, contentDescription = null, tint = emblemTint, modifier = Modifier.size(19.dp))
                     }

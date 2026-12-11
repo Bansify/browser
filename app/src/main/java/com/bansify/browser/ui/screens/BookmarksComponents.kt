@@ -59,6 +59,7 @@ import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 internal data class FolderBentoSpec(
     val folderKey: String,
@@ -83,8 +84,9 @@ internal fun FolderPastelBentoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val containerColor = spec.pastel.containerColor()
-    val contentColor = spec.pastel.contentColor()
+    val isSimpleTheme = LocalIsSimpleTheme.current
+    val containerColor = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh else spec.pastel.containerColor()
+    val contentColor = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else spec.pastel.contentColor()
     val highlightColor = MaterialTheme.colorScheme.primary
     Surface(
         shape = BansifyTokens.CardShape,

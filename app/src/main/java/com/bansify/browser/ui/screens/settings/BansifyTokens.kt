@@ -1,10 +1,12 @@
 package com.bansify.browser.ui.screens.settings
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 /**
  * Tokens from the Bansify Mobile Browser design system (bansify_design_system.md).
@@ -62,17 +64,21 @@ object BansifyTokens {
 
     @Composable
     fun surfaceContainer(): Color =
-        if (LocalIsDarkBrowserTheme.current) DarkContainer else LightContainer
+        if (LocalIsSimpleTheme.current) MaterialTheme.colorScheme.surfaceContainer
+        else if (LocalIsDarkBrowserTheme.current) DarkContainer else LightContainer
 
     @Composable
     fun surfaceContainerHigh(): Color =
-        if (LocalIsDarkBrowserTheme.current) DarkContainerHigh else LightContainerHigh
+        if (LocalIsSimpleTheme.current) MaterialTheme.colorScheme.surfaceContainerHigh
+        else if (LocalIsDarkBrowserTheme.current) DarkContainerHigh else LightContainerHigh
 
     @Composable
     fun surfaceContainerHighest(): Color =
-        if (LocalIsDarkBrowserTheme.current) DarkContainerHighest else LightContainerHighest
+        if (LocalIsSimpleTheme.current) MaterialTheme.colorScheme.surfaceContainerHighest
+        else if (LocalIsDarkBrowserTheme.current) DarkContainerHighest else LightContainerHighest
 
     @Composable
     fun onSurfaceVariant(): Color =
-        if (LocalIsDarkBrowserTheme.current) DarkOnSurfaceVariant else LightOnSurfaceVariant
+        if (LocalIsSimpleTheme.current) MaterialTheme.colorScheme.onSurfaceVariant
+        else if (LocalIsDarkBrowserTheme.current) DarkOnSurfaceVariant else LightOnSurfaceVariant
 }

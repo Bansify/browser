@@ -40,7 +40,9 @@ import com.bansify.browser.ui.components.buildPolarFlowerPath
 import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.buildWaveRibbonPath
 import com.bansify.browser.ui.components.companionPastelPair
+import androidx.compose.foundation.shape.CircleShape
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 /**
  * Large expressive service entry card rendered inside Settings -> Bansify services.
@@ -52,14 +54,15 @@ internal fun BansifyServiceHubCard(
     isDark: Boolean,
     onClick: () -> Unit
 ) {
+    val isSimpleTheme = LocalIsSimpleTheme.current
     val pastel = service.pastel()
     val companion = companionPastelPair(pastel)
-    val cardBg = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val border = if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.16f)
-    val badgeFill = if (isDark) BansifyTokens.DarkContainerHighest else pastel.container
-    val badgeTint = if (isDark) pastel.container else pastel.onContainer
-    val openPillBg = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
-    val openPillFg = if (isDark) BansifyTokens.DarkOnPrimary else BansifyTokens.LightOnPrimary
+    val cardBg = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val border = if (isSimpleTheme) MaterialTheme.colorScheme.outlineVariant else if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.16f)
+    val badgeFill = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh else if (isDark) BansifyTokens.DarkContainerHighest else pastel.container
+    val badgeTint = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) pastel.container else pastel.onContainer
+    val openPillBg = if (isSimpleTheme) MaterialTheme.colorScheme.primary else if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
+    val openPillFg = if (isSimpleTheme) MaterialTheme.colorScheme.onPrimary else if (isDark) BansifyTokens.DarkOnPrimary else BansifyTokens.LightOnPrimary
     val shape = RoundedCornerShape(24.dp)
 
     Surface(
@@ -78,34 +81,52 @@ internal fun BansifyServiceHubCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .drawBehind {
-                    drawPath(
-                        path = buildWaveRibbonPath(size.width, size.height, startXRatio = 0.30f, crestRatio = 0.28f),
-                        color = if (isDark) companion.container.copy(alpha = 0.10f) else companion.container.copy(alpha = 0.44f)
-                    )
-                    drawPath(
-                        path = buildPolarFlowerPath(
-                            cx = size.width - 24.dp.toPx(),
-                            cy = size.height * 0.50f,
-                            baseRadius = 36.dp.toPx(),
-                            amplitude = 6.dp.toPx(),
-                            petals = 12,
-                            phaseRad = 0.18f
-                        ),
-                        color = if (isDark) pastel.container.copy(alpha = 0.14f) else pastel.container.copy(alpha = 0.65f)
-                    )
-                }
+                .then(
+                    if (!isSimpleTheme) {
+                        Modifier.drawBehind {
+                            drawPath(
+                                path = buildWaveRibbonPath(size.width, size.height, startXRatio = 0.30f, crestRatio = 0.28f),
+                                color = if (isDark) companion.container.copy(alpha = 0.10f) else companion.container.copy(alpha = 0.44f)
+                            )
+                            drawPath(
+                                path = buildPolarFlowerPath(
+                                    cx = size.width - 24.dp.toPx(),
+                                    cy = size.height * 0.50f,
+                                    baseRadius = 36.dp.toPx(),
+                                    amplitude = 6.dp.toPx(),
+                                    petals = 12,
+                                    phaseRad = 0.18f
+                                ),
+                                color = if (isDark) pastel.container.copy(alpha = 0.14f) else pastel.container.copy(alpha = 0.65f)
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
                 .padding(horizontal = 18.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier.size(54.dp),
+                modifier = Modifier
+                    .size(54.dp)
+                    .then(
+                        if (isSimpleTheme) {
+                            Modifier
+                                .clip(CircleShape)
+                                .background(badgeFill, CircleShape)
+                        } else {
+                            Modifier
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val path = buildScallop12Path(size)
-                    drawPath(path = path, color = badgeFill)
-                    drawPath(path = path, color = border, style = Stroke(width = 1.2.dp.toPx()))
+                if (!isSimpleTheme) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val path = buildScallop12Path(size)
+                        drawPath(path = path, color = badgeFill)
+                        drawPath(path = path, color = border, style = Stroke(width = 1.2.dp.toPx()))
+                    }
                 }
                 Icon(
                     imageVector = service.icon(),

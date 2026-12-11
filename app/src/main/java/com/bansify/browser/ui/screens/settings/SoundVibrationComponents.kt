@@ -64,7 +64,9 @@ import com.bansify.browser.ui.components.BansifyPillSwitch
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.ExpressivePastelIconBadge
 import com.bansify.browser.ui.components.buildScallop12Path
+import androidx.compose.material3.MaterialTheme
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import kotlin.math.roundToInt
 
 @Composable
@@ -372,21 +374,28 @@ internal fun FlowerPreviewButton(
     testTag: String = ""
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val fill = if (isDark) BansifyTokens.DarkContainerHighest else pastel.container.copy(alpha = 0.85f)
-    val stroke = if (isDark) pastel.container.copy(alpha = 0.30f) else pastel.onContainer.copy(alpha = 0.16f)
-    val tint = if (isDark) pastel.container else pastel.onContainer
+    val isSimpleTheme = LocalIsSimpleTheme.current
+    val fill = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh else if (isDark) BansifyTokens.DarkContainerHighest else pastel.container.copy(alpha = 0.85f)
+    val stroke = if (isSimpleTheme) MaterialTheme.colorScheme.outlineVariant else if (isDark) pastel.container.copy(alpha = 0.30f) else pastel.onContainer.copy(alpha = 0.16f)
+    val tint = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) pastel.container else pastel.onContainer
 
     Box(
         modifier = Modifier
             .size(36.dp)
+            .then(
+                if (isSimpleTheme) Modifier.clip(CircleShape).background(fill, CircleShape).border(1.dp, stroke, CircleShape)
+                else Modifier
+            )
             .clickable(onClick = onClick)
             .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val flower = buildScallop12Path(size)
-            drawPath(path = flower, color = fill)
-            drawPath(path = flower, color = stroke, style = Stroke(width = 1.1.dp.toPx()))
+        if (!isSimpleTheme) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val flower = buildScallop12Path(size)
+                drawPath(path = flower, color = fill)
+                drawPath(path = flower, color = stroke, style = Stroke(width = 1.1.dp.toPx()))
+            }
         }
         Icon(
             imageVector = Icons.Outlined.PlayArrow,
@@ -431,15 +440,18 @@ internal fun QuickPercentPill(
     onClick: () -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val bg = if (selected) {
-        pastel.container
-    } else {
-        if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.LightContainerHighest
+    val isSimpleTheme = LocalIsSimpleTheme.current
+    val bg = when {
+        isSimpleTheme && selected -> MaterialTheme.colorScheme.primary
+        isSimpleTheme -> MaterialTheme.colorScheme.surfaceContainerHigh
+        selected -> pastel.container
+        else -> if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.LightContainerHighest
     }
-    val fg = if (selected) {
-        pastel.onContainer
-    } else {
-        if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val fg = when {
+        isSimpleTheme && selected -> MaterialTheme.colorScheme.onPrimary
+        isSimpleTheme -> MaterialTheme.colorScheme.onSurfaceVariant
+        selected -> pastel.onContainer
+        else -> if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
     }
 
     Box(

@@ -46,6 +46,7 @@ import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.bansifyPastelPair
 import com.bansify.browser.ui.components.bansifyPastelPairForKey
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 internal fun LazyListScope.feedSectionRecentlyVisited(
     recentHistory: List<HistoryEntity>,
@@ -348,18 +349,22 @@ internal fun FeedItemRow(
                     size = 36.dp
                 )
             } else {
+                val isSimpleTheme = LocalIsSimpleTheme.current
                 Box(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(pastel.container),
+                        .background(
+                            if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh
+                            else pastel.container
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = badge,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = pastel.onContainer,
+                        color = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else pastel.onContainer,
                     )
                 }
             }

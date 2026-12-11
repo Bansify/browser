@@ -62,6 +62,7 @@ import com.bansify.browser.ui.components.buildPolarFlowerPath
 import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.buildWaveRibbonPath
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 @Composable
 internal fun TabGroupHeaderCard(
@@ -82,10 +83,12 @@ internal fun TabGroupHeaderCard(
     onCloseGroupClick: () -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
+    val isSimpleTheme = LocalIsSimpleTheme.current
     val accentColor = Color(groupColorHex)
     var groupMenuExpanded by remember { mutableStateOf(false) }
     val tintedBg = when {
-        isDropTargetHighlighted -> lerp(cardBgColor, accentColor, if (isDark) 0.30f else 0.38f)
+        isDropTargetHighlighted -> lerp(cardBgColor, accentColor, if (isDark) 0.26f else 0.32f)
+        isSimpleTheme -> cardBgColor
         isDark -> lerp(cardBgColor, accentColor, 0.14f)
         else -> lerp(cardBgColor, accentColor, 0.22f)
     }
@@ -94,8 +97,12 @@ internal fun TabGroupHeaderCard(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = tintedBg),
         border = BorderStroke(
-            width = if (isDropTargetHighlighted) 2.5.dp else 1.5.dp,
-            color = if (isDropTargetHighlighted) accentColor else accentColor.copy(alpha = 0.72f)
+            width = if (isDropTargetHighlighted) 2.5.dp else if (isSimpleTheme) 1.dp else 1.5.dp,
+            color = when {
+                isDropTargetHighlighted -> accentColor
+                isSimpleTheme -> MaterialTheme.colorScheme.outlineVariant
+                else -> accentColor.copy(alpha = 0.72f)
+            }
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -114,28 +121,34 @@ internal fun TabGroupHeaderCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .drawBehind {
-                    drawPath(
-                        path = buildWaveRibbonPath(
-                            width = size.width,
-                            height = size.height,
-                            startXRatio = 0.48f,
-                            crestRatio = 0.28f
-                        ),
-                        color = accentColor.copy(alpha = if (isDark) 0.12f else 0.18f)
-                    )
-                    drawPath(
-                        path = buildPolarFlowerPath(
-                            cx = size.width - 56.dp.toPx(),
-                            cy = size.height * 0.5f,
-                            baseRadius = 24.dp.toPx(),
-                            amplitude = 4.dp.toPx(),
-                            petals = 12,
-                            phaseRad = 0.2f
-                        ),
-                        color = accentColor.copy(alpha = if (isDark) 0.14f else 0.22f)
-                    )
-                }
+                .then(
+                    if (!isSimpleTheme) {
+                        Modifier.drawBehind {
+                            drawPath(
+                                path = buildWaveRibbonPath(
+                                    width = size.width,
+                                    height = size.height,
+                                    startXRatio = 0.48f,
+                                    crestRatio = 0.28f
+                                ),
+                                color = accentColor.copy(alpha = if (isDark) 0.12f else 0.18f)
+                            )
+                            drawPath(
+                                path = buildPolarFlowerPath(
+                                    cx = size.width - 56.dp.toPx(),
+                                    cy = size.height * 0.5f,
+                                    baseRadius = 24.dp.toPx(),
+                                    amplitude = 4.dp.toPx(),
+                                    petals = 12,
+                                    phaseRad = 0.2f
+                                ),
+                                color = accentColor.copy(alpha = if (isDark) 0.14f else 0.22f)
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             Row(
                 modifier = Modifier
@@ -148,15 +161,21 @@ internal fun TabGroupHeaderCard(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
+                        .then(
+                            if (isSimpleTheme) Modifier.background(accentColor.copy(alpha = 0.16f))
+                            else Modifier
+                        )
                         .clickable(onClick = onRecolorClick)
                         .testTag("tab_group_color_$groupName"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawPath(
-                            path = buildScallop12Path(size),
-                            color = accentColor.copy(alpha = 0.28f)
-                        )
+                    if (!isSimpleTheme) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            drawPath(
+                                path = buildScallop12Path(size),
+                                color = accentColor.copy(alpha = 0.28f)
+                            )
+                        }
                     }
                     Box(
                         modifier = Modifier
@@ -288,7 +307,7 @@ internal fun TabGroupHeaderCard(
                     groupTabs.forEach { tab ->
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = accentColor.copy(alpha = 0.22f),
+                            color = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh else accentColor.copy(alpha = 0.22f),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
                                 .clickable { onSelectTab(tab.id) }

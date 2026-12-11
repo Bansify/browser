@@ -29,7 +29,9 @@ import androidx.compose.ui.unit.dp
 import com.bansify.browser.R
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.BansifySimpleThemeMode
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -43,9 +45,10 @@ internal fun HomeFlowerToolbarButton(
     content: @Composable (tint: Color) -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
+    val isSimple = LocalIsSimpleTheme.current
     val fill = if (isDark) BansifyTokens.DarkContainerHighest else pastel.container.copy(alpha = 0.86f)
     val stroke = if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.14f)
-    val tint = if (isDark) pastel.container else pastel.onContainer
+    val tint = if (isSimple) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) pastel.container else pastel.onContainer
 
     Box(
         modifier = Modifier
@@ -74,14 +77,16 @@ internal fun HomeFlowerToolbarButton(
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val flowerPath = buildScallop12Path(this.size)
-            drawPath(path = flowerPath, color = fill)
-            drawPath(
-                path = flowerPath,
-                color = stroke,
-                style = Stroke(width = 1.15.dp.toPx())
-            )
+        if (!isSimple) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val flowerPath = buildScallop12Path(this.size)
+                drawPath(path = flowerPath, color = fill)
+                drawPath(
+                    path = flowerPath,
+                    color = stroke,
+                    style = Stroke(width = 1.15.dp.toPx())
+                )
+            }
         }
         content(tint)
     }
@@ -95,6 +100,7 @@ internal fun DrawScope.drawWebToolbarExpressiveBackdrop(
     isDark: Boolean,
     isIncognito: Boolean
 ) {
+    if (BansifySimpleThemeMode.isActive) return
     val leftAccent = BansifyPastelPalette.Purple.container
     val midAccent = if (isIncognito) BansifyPastelPalette.Blue.container else BansifyPastelPalette.Mint.container
     val rightAccent = if (isIncognito) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Cyan.container
@@ -178,6 +184,7 @@ internal fun ScallopSecurityBadge(
     isDark: Boolean,
     onClick: () -> Unit
 ) {
+    val isSimple = LocalIsSimpleTheme.current
     val fill = when {
         isIncognito -> if (isDark) BansifyPastelPalette.Purple.container.copy(alpha = 0.24f) else BansifyPastelPalette.Purple.container
         !isSecure -> MaterialTheme.colorScheme.errorContainer
@@ -189,6 +196,8 @@ internal fun ScallopSecurityBadge(
         else -> if (isDark) BansifyPastelPalette.Mint.container.copy(alpha = 0.32f) else BansifyPastelPalette.Mint.onContainer.copy(alpha = 0.16f)
     }
     val tint = when {
+        isSimple && !isSecure -> MaterialTheme.colorScheme.error
+        isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
         isIncognito -> if (isDark) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Purple.onContainer
         !isSecure -> MaterialTheme.colorScheme.error
         else -> if (isDark) BansifyPastelPalette.Mint.container else BansifyPastelPalette.Mint.onContainer
@@ -204,10 +213,12 @@ internal fun ScallopSecurityBadge(
             },
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val path = buildScallop12Path(size)
-            drawPath(path = path, color = fill)
-            drawPath(path = path, color = stroke, style = Stroke(width = 0.9.dp.toPx()))
+        if (!isSimple) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val path = buildScallop12Path(size)
+                drawPath(path = path, color = fill)
+                drawPath(path = path, color = stroke, style = Stroke(width = 0.9.dp.toPx()))
+            }
         }
         when {
             isIncognito -> IncognitoIcon(size = 14.dp, tint = tint)

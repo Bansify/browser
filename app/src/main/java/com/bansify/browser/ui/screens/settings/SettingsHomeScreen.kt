@@ -56,8 +56,10 @@ import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.BansifyPastelPalette
+import androidx.compose.material3.MaterialTheme
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import com.bansify.browser.ui.theme.resolveDeviceFormFactor
 
 internal data class SettingsRow(
@@ -93,11 +95,12 @@ fun BansifySettingsHome(
     onReplayOnboarding: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val canvas = if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
-    val container = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
-    val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
-    val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
+    val isSimple = LocalIsSimpleTheme.current
+    val canvas = if (isSimple) MaterialTheme.colorScheme.background else if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
+    val container = if (isSimple) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val onSurface = if (isSimple) MaterialTheme.colorScheme.onSurface else if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val onVariant = if (isSimple) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val accent = if (isSimple) MaterialTheme.colorScheme.primary else if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
 
     var query by remember { mutableStateOf("") }
 

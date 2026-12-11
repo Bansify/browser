@@ -49,8 +49,10 @@ import com.bansify.browser.ui.components.ChromeTabCountBadge
 import com.bansify.browser.ui.components.IncognitoIcon
 import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.buildWaveRibbonPath
+import androidx.compose.foundation.shape.CircleShape
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.IncognitoSurfaceContainerHigh
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 @Composable
 internal fun TabSwitcherTopBar(
@@ -91,15 +93,17 @@ internal fun TabSwitcherTopBar(
 
         Spacer(modifier = Modifier.weight(1f))
 
+        val isSimple = LocalIsSimpleTheme.current
         val pillContainer = when {
             showingIncognito -> IncognitoSurfaceContainerHigh
+            isSimple -> MaterialTheme.colorScheme.surfaceContainer
             isDark -> BansifyTokens.DarkContainer
             else -> BansifyTokens.LightContainer
         }
-        val pillBorder = if (isDark || showingIncognito) {
-            BansifyPastelPalette.Purple.container.copy(alpha = 0.22f)
-        } else {
-            BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.12f)
+        val pillBorder = when {
+            isSimple -> MaterialTheme.colorScheme.outlineVariant
+            isDark || showingIncognito -> BansifyPastelPalette.Purple.container.copy(alpha = 0.22f)
+            else -> BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.12f)
         }
 
         Box(
@@ -108,31 +112,43 @@ internal fun TabSwitcherTopBar(
                 .clip(RoundedCornerShape(22.dp))
                 .background(pillContainer)
                 .border(1.dp, pillBorder, RoundedCornerShape(22.dp))
-                .drawBehind {
-                    drawPath(
-                        path = buildWaveRibbonPath(
-                            width = size.width,
-                            height = size.height,
-                            startXRatio = 0.35f,
-                            crestRatio = 0.32f
-                        ),
-                        color = BansifyPastelPalette.Purple.container.copy(
-                            alpha = if (isDark || showingIncognito) 0.12f else 0.45f
-                        )
-                    )
-                }
+                .then(
+                    if (isSimple) {
+                        Modifier
+                    } else {
+                        Modifier.drawBehind {
+                            drawPath(
+                                path = buildWaveRibbonPath(
+                                    width = size.width,
+                                    height = size.height,
+                                    startXRatio = 0.35f,
+                                    crestRatio = 0.32f
+                                ),
+                                color = BansifyPastelPalette.Purple.container.copy(
+                                    alpha = if (isDark || showingIncognito) 0.12f else 0.45f
+                                )
+                            )
+                        }
+                    }
+                )
                 .padding(4.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val normalSelectedBg = if (!showingIncognito) {
-                    if (isDark) BansifyPastelPalette.Cyan.container.copy(alpha = 0.24f)
-                    else BansifyPastelPalette.Cyan.container
+                    when {
+                        isSimple -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        isDark -> BansifyPastelPalette.Cyan.container.copy(alpha = 0.24f)
+                        else -> BansifyPastelPalette.Cyan.container
+                    }
                 } else {
                     Color.Transparent
                 }
                 val normalSelectedFg = if (!showingIncognito) {
-                    if (isDark) BansifyPastelPalette.Cyan.container
-                    else BansifyPastelPalette.Cyan.onContainer
+                    when {
+                        isSimple -> MaterialTheme.colorScheme.onSurface
+                        isDark -> BansifyPastelPalette.Cyan.container
+                        else -> BansifyPastelPalette.Cyan.onContainer
+                    }
                 } else {
                     mutedColor
                 }
@@ -300,20 +316,33 @@ internal fun TabSwitcherEmptyState(
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val isSimpleEmpty = LocalIsSimpleTheme.current
             Box(
-                modifier = Modifier.size(74.dp),
+                modifier = Modifier
+                    .size(74.dp)
+                    .then(
+                        if (isSimpleEmpty) {
+                            Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        } else {
+                            Modifier
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val path = buildScallop12Path(size)
-                    drawPath(
-                        path = path,
-                        color = if (showingIncognito || isDark) {
-                            BansifyPastelPalette.Purple.container.copy(alpha = 0.20f)
-                        } else {
-                            BansifyPastelPalette.Purple.container
-                        }
-                    )
+                if (!isSimpleEmpty) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val path = buildScallop12Path(size)
+                        drawPath(
+                            path = path,
+                            color = if (showingIncognito || isDark) {
+                                BansifyPastelPalette.Purple.container.copy(alpha = 0.20f)
+                            } else {
+                                BansifyPastelPalette.Purple.container
+                            }
+                        )
+                    }
                 }
                 if (showingIncognito) {
                     IncognitoIcon(size = 36.dp, tint = textColor)
@@ -321,7 +350,7 @@ internal fun TabSwitcherEmptyState(
                     Icon(
                         imageVector = Icons.Outlined.Public,
                         contentDescription = null,
-                        tint = if (isDark) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Purple.onContainer,
+                        tint = if (isSimpleEmpty) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Purple.onContainer,
                         modifier = Modifier.size(34.dp)
                     )
                 }
@@ -372,21 +401,25 @@ internal fun TabSwitcherScallopButton(
     testTag: String,
     onClick: () -> Unit
 ) {
+    val isSimple = LocalIsSimpleTheme.current
     val fill = if (isDark) BansifyTokens.DarkContainerHighest else pastel.container.copy(alpha = 0.85f)
     val stroke = if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.14f)
-    val tint = if (isDark) pastel.container else pastel.onContainer
+    val tint = if (isSimple) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) pastel.container else pastel.onContainer
 
     Box(
         modifier = Modifier
             .size(46.dp)
+            .clip(CircleShape)
             .clickable(onClick = onClick)
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val path = buildScallop12Path(size)
-            drawPath(path = path, color = fill)
-            drawPath(path = path, color = stroke, style = Stroke(width = 1.2.dp.toPx()))
+        if (!isSimple) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val path = buildScallop12Path(size)
+                drawPath(path = path, color = fill)
+                drawPath(path = path, color = stroke, style = Stroke(width = 1.2.dp.toPx()))
+            }
         }
         Icon(
             imageVector = icon,

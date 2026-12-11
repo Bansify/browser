@@ -33,7 +33,7 @@ enum class AccentPalette(val displayName: String, val subtitle: String) {
     OCEAN("Ocean Lagoon", "Arctic teal & reef"),
     LAVENDER("Lavender", "Soft pastel amethyst"),
     MINT("Mint", "Fresh emerald"),
-    ROSE("Rose", "Warm petal crimson")
+    SIMPLE("Bansify Simple", "Clean Chrome minimal")
 }
 
 enum class DeviceFormFactor(val displayName: String, val subtitle: String) {

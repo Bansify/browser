@@ -74,6 +74,7 @@ import com.bansify.browser.ui.components.companionPastelPair
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.IncognitoBackground
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.launch
@@ -108,6 +109,7 @@ internal fun TabGridCard(
     cardIndex: Int = 0
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
+    val isSimpleTheme = LocalIsSimpleTheme.current
     val defaultTabTitle = if (tab.isIncognito) {
         stringResource(R.string.new_incognito_tab)
     } else {
@@ -126,6 +128,7 @@ internal fun TabGridCard(
 
     val expressiveCardBg = when {
         isDropTargetHighlighted -> lerp(cardBgColor, activeBorderColor, 0.25f)
+        isSimpleTheme -> if (tab.isIncognito) cardBgColor else MaterialTheme.colorScheme.surfaceContainer
         tab.isIncognito -> if (isActive) lerp(cardBgColor, cardPastel.container, 0.16f) else cardBgColor
         isDark -> lerp(BansifyTokens.DarkContainerHigh, cardPastel.container, if (isActive) 0.24f else 0.15f)
         else -> lerp(BansifyTokens.LightContainer, cardPastel.container, if (isActive) 0.72f else 0.52f)
@@ -133,17 +136,22 @@ internal fun TabGridCard(
 
     val headerTextColor = when {
         tab.isIncognito -> textColor
+        isSimpleTheme -> MaterialTheme.colorScheme.onSurface
         isDark -> BansifyTokens.DarkOnSurface
         else -> cardPastel.onContainer
     }
     val headerIconTint = when {
         tab.isIncognito -> mutedColor
+        isSimpleTheme -> MaterialTheme.colorScheme.onSurfaceVariant
         isDark -> cardPastel.container
         else -> cardPastel.onContainer.copy(alpha = 0.82f)
     }
 
     val borderStroke = when {
         isDropTargetHighlighted -> BorderStroke(3.dp, activeBorderColor)
+        isSimpleTheme && isActive -> BorderStroke(2.dp, activeBorderColor)
+        isSimpleTheme && groupAccent != null -> BorderStroke(1.5.dp, groupAccent.copy(alpha = 0.75f))
+        isSimpleTheme -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         isActive -> BorderStroke(
             width = 2.5.dp,
             color = if (tab.isIncognito) activeBorderColor else if (isDark) cardPastel.container else cardPastel.onContainer
@@ -263,30 +271,36 @@ internal fun TabGridCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .drawBehind {
-                    val waveAlpha = if (isDark) 0.12f else 0.35f
-                    val flowerAlpha = if (isDark) 0.14f else 0.42f
-                    drawPath(
-                        path = buildWaveRibbonPath(
-                            width = size.width,
-                            height = 46.dp.toPx(),
-                            startXRatio = 0.25f,
-                            crestRatio = 0.35f
-                        ),
-                        color = companionPastel.container.copy(alpha = waveAlpha)
-                    )
-                    drawPath(
-                        path = buildPolarFlowerPath(
-                            cx = size.width - 20.dp.toPx(),
-                            cy = 21.dp.toPx(),
-                            baseRadius = 16.dp.toPx(),
-                            amplitude = 2.8.dp.toPx(),
-                            petals = 12,
-                            phaseRad = 0.2f
-                        ),
-                        color = cardPastel.container.copy(alpha = flowerAlpha)
-                    )
-                }
+                .then(
+                    if (!isSimpleTheme) {
+                        Modifier.drawBehind {
+                            val waveAlpha = if (isDark) 0.12f else 0.35f
+                            val flowerAlpha = if (isDark) 0.14f else 0.42f
+                            drawPath(
+                                path = buildWaveRibbonPath(
+                                    width = size.width,
+                                    height = 46.dp.toPx(),
+                                    startXRatio = 0.25f,
+                                    crestRatio = 0.35f
+                                ),
+                                color = companionPastel.container.copy(alpha = waveAlpha)
+                            )
+                            drawPath(
+                                path = buildPolarFlowerPath(
+                                    cx = size.width - 20.dp.toPx(),
+                                    cy = 21.dp.toPx(),
+                                    baseRadius = 16.dp.toPx(),
+                                    amplitude = 2.8.dp.toPx(),
+                                    petals = 12,
+                                    phaseRad = 0.2f
+                                ),
+                                color = cardPastel.container.copy(alpha = flowerAlpha)
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             Row(
                 modifier = Modifier
@@ -307,7 +321,10 @@ internal fun TabGridCard(
                                 modifier = Modifier
                                     .size(24.dp)
                                     .clip(CircleShape)
-                                    .background(cardPastel.container.copy(alpha = 0.22f)),
+                                    .background(
+                                        if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh
+                                        else cardPastel.container.copy(alpha = 0.22f)
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 IncognitoIcon(size = 15.dp, tint = headerTextColor)
@@ -425,13 +442,14 @@ internal fun TabGridCard(
 
             val innerPreviewBg = when {
                 tab.isIncognito -> IncognitoBackground
+                isSimpleTheme && isDark -> MaterialTheme.colorScheme.background
                 isDark -> BansifyTokens.DarkBackground
                 else -> Color.White
             }
-            val innerBorderColor = if (isDark) {
-                cardPastel.container.copy(alpha = 0.18f)
-            } else {
-                cardPastel.onContainer.copy(alpha = 0.10f)
+            val innerBorderColor = when {
+                isSimpleTheme -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                isDark -> cardPastel.container.copy(alpha = 0.18f)
+                else -> cardPastel.onContainer.copy(alpha = 0.10f)
             }
 
             Box(
