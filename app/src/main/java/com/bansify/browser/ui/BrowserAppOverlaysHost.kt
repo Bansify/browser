@@ -120,6 +120,12 @@ internal fun BrowserAppOverflowMenuHost(
                         PrintAttributes.Builder().build()
                     )
                 }.onFailure { viewModel.showSnackbar(context.getString(R.string.snackbar_printing_unavailable)) }
+            } else if (!activeTab.isNewTab &&
+                activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
+            ) {
+                com.bansify.browser.browser.gecko.GeckoPageHelper.printPage(context, activeTab) { msg ->
+                    viewModel.showSnackbar(msg)
+                }
             } else {
                 viewModel.showSnackbar(context.getString(R.string.snackbar_nothing_to_print))
             }

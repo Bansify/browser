@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.StorageController
 
 /**
  * Isolated, thread-safe lazy singleton provider for Mozilla [GeckoRuntime].
@@ -37,6 +38,9 @@ object GeckoRuntimeProvider {
     @Volatile
     private var instance: GeckoRuntime? = null
     private val lock = Any()
+
+    @Volatile
+    private var pendingClearFlags: Long = 0L
 
     private val _status = MutableStateFlow(RuntimeStatus.UNINITIALIZED)
     val status: StateFlow<RuntimeStatus> = _status.asStateFlow()
@@ -82,6 +86,11 @@ object GeckoRuntimeProvider {
                     .forceUserScalableEnabled(settings?.forceEnableZoom ?: false)
 
                 val runtime = GeckoRuntime.create(appContext, runtimeSettingsBuilder.build())
+                val deferredFlags = pendingClearFlags
+                if (deferredFlags != 0L) {
+                    pendingClearFlags = 0L
+                    runCatching { runtime.storageController.clearData(deferredFlags) }
+                }
                 if (settings != null) {
                     applySettingsToRuntime(runtime, settings)
                 }
@@ -109,6 +118,82 @@ object GeckoRuntimeProvider {
         EngineCookieSyncBridge.cookiesEnabled = settings.cookiesEnabled
         val runtime = instance ?: return
         applySettingsToRuntime(runtime, settings)
+    }
+
+    /**
+     * Clears cookies, caches, and/or site storage inside Mozilla GeckoView's [StorageController].
+     * If GeckoRuntime is not yet initialized in this process, records the requested clear flags
+     * so they are applied immediately before any page loads if GeckoRuntime starts later.
+     */
+    fun clearBrowsingData(
+        clearCookies: Boolean,
+        clearCache: Boolean,
+        clearSiteData: Boolean,
+        onComplete: (() -> Unit)? = null
+    ) {
+        var flags = 0L
+        if (clearCookies) {
+            flags = flags or StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.AUTH_SESSIONS
+            EngineCookieSyncBridge.clearSyncedCache()
+        }
+        if (clearCache) {
+            flags = flags or StorageController.ClearFlags.ALL_CACHES
+        }
+        if (clearSiteData) {
+            flags = flags or StorageController.ClearFlags.SITE_DATA
+        }
+        if (flags == 0L) {
+            onComplete?.invoke()
+            return
+        }
+        val runtime = instance
+        if (runtime == null) {
+            pendingClearFlags = pendingClearFlags or flags
+            onComplete?.invoke()
+            return
+        }
+        runCatching {
+            runtime.storageController.clearData(flags).accept(
+                { _ ->
+                    onComplete?.invoke()
+                },
+                { t ->
+                    Log.w(TAG, "GeckoView clearData failed", t)
+                    onComplete?.invoke()
+                }
+            )
+        }.onFailure { t ->
+            Log.w(TAG, "GeckoView clearBrowsingData invocation failed", t)
+            onComplete?.invoke()
+        }
+    }
+
+    /**
+     * Clears cookies, site storage, and cache for [host] (and its registrable base host if `www.`)
+     * inside GeckoView so cleared site logins never survive or sync back to WebView.
+     */
+    fun clearSiteDataForHost(host: String) {
+        val cleanHost = host.trim().lowercase()
+        if (cleanHost.isBlank()) return
+        EngineCookieSyncBridge.clearSyncedCache()
+        val runtime = instance ?: return
+        val flags = StorageController.ClearFlags.COOKIES or
+            StorageController.ClearFlags.SITE_DATA or
+            StorageController.ClearFlags.ALL_CACHES
+        val targets = buildSet {
+            add(cleanHost)
+            val withoutWww = cleanHost.removePrefix("www.")
+            if (withoutWww.isNotBlank() && withoutWww != cleanHost) {
+                add(withoutWww)
+            }
+        }
+        targets.forEach { targetHost ->
+            runCatching {
+                runtime.storageController.clearDataFromHost(targetHost, flags)
+            }.onFailure { t ->
+                Log.w(TAG, "GeckoView clearDataFromHost failed for $targetHost", t)
+            }
+        }
     }
 
     private fun applySettingsToRuntime(runtime: GeckoRuntime, settings: BrowserSettings) {

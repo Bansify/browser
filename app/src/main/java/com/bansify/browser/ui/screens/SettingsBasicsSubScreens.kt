@@ -17,23 +17,35 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import android.webkit.WebView
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bansify.browser.R
 import com.bansify.browser.data.AddressBarPosition
@@ -330,7 +342,9 @@ internal fun LazyListScope.settingsAutofillItems(
     onUpdateSettings: ((BrowserSettings) -> BrowserSettings) -> Unit,
     onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit,
     onDeleteCredential: (Long) -> Unit,
-    onDeleteAllCredentials: () -> Unit
+    onDeleteAllCredentials: () -> Unit,
+    activeWebView: WebView? = null,
+    onShowSnackbar: (String) -> Unit = {}
 ) {
     val tokens = BansifyTokens
     item {
@@ -357,12 +371,216 @@ internal fun LazyListScope.settingsAutofillItems(
         )
     }
 
+    if (settings.autofillAddressesEnabled) {
+        item {
+            Spacer(modifier = Modifier.height(12.dp))
+            SavedAddressesSection(
+                activeWebView = activeWebView,
+                onShowSnackbar = onShowSnackbar
+            )
+        }
+    }
+
     item {
         PasswordManagerSection(
             credentials = credentials,
             onSaveCredential = onSaveCredential,
             onDeleteCredential = onDeleteCredential,
             onDeleteAllCredentials = onDeleteAllCredentials
+        )
+    }
+}
+
+@Composable
+private fun SavedAddressesSection(
+    activeWebView: WebView?,
+    onShowSnackbar: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val store = remember(context) { com.bansify.browser.data.SavedAddressStore(context.applicationContext) }
+    val addresses by store.addresses.collectAsState()
+    var showAddDialog by remember { mutableStateOf(false) }
+
+    ExpressiveSettingsSectionTitle("Saved addresses")
+
+    ExpressiveGroupedCard(index = 0, totalCount = 1) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (addresses.isEmpty()) {
+                Text(
+                    text = "No saved addresses yet. Add an address to quickly fill checkout and contact forms.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                addresses.forEach { addr ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = addr.fullName.ifBlank { "Saved address" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val line = addr.summaryLine
+                            if (line.isNotBlank()) {
+                                Text(
+                                    text = line,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (activeWebView != null) {
+                            TextButton(
+                                onClick = {
+                                    val js = com.bansify.browser.data.SavedAddressStore.buildAutofillJs(addr)
+                                    activeWebView.evaluateJavascript(js) { res ->
+                                        val filled = res?.trim()?.toIntOrNull() ?: 0
+                                        onShowSnackbar(
+                                            if (filled > 0) "Filled $filled address field(s) on current page"
+                                            else "No matching address fields found on this page"
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.testTag("autofill_address_fill_button")
+                            ) {
+                                Text("Fill")
+                            }
+                        }
+                        IconButton(
+                            onClick = {
+                                store.deleteAddress(addr.id)
+                                onShowSnackbar("Address removed")
+                            },
+                            modifier = Modifier.testTag("autofill_address_delete_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Delete,
+                                contentDescription = "Delete address",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = { showAddDialog = true },
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.testTag("autofill_add_address_button")
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Add address")
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        var fullName by remember { mutableStateOf("") }
+        var street by remember { mutableStateOf("") }
+        var city by remember { mutableStateOf("") }
+        var state by remember { mutableStateOf("") }
+        var postalCode by remember { mutableStateOf("") }
+        var phone by remember { mutableStateOf("") }
+        var email by remember { mutableStateOf("") }
+
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            title = { Text("Add address") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = fullName,
+                        onValueChange = { fullName = it.take(80) },
+                        label = { Text("Full name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = street,
+                        onValueChange = { street = it.take(160) },
+                        label = { Text("Street address") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = city,
+                            onValueChange = { city = it.take(60) },
+                            label = { Text("City") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = postalCode,
+                            onValueChange = { postalCode = it.take(20) },
+                            label = { Text("PIN / ZIP") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = state,
+                        onValueChange = { state = it.take(60) },
+                        label = { Text("State / Region") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it.take(30) },
+                        label = { Text("Phone (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it.take(100) },
+                        label = { Text("Email (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = fullName.isNotBlank() || street.isNotBlank(),
+                    onClick = {
+                        store.saveAddress(
+                            com.bansify.browser.data.SavedAddress(
+                                fullName = fullName,
+                                street = street,
+                                city = city,
+                                state = state,
+                                postalCode = postalCode,
+                                phone = phone,
+                                email = email
+                            )
+                        )
+                        onShowSnackbar("Address saved")
+                        showAddDialog = false
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddDialog = false }) {
+                    Text("Cancel")
+                }
+            }
         )
     }
 }

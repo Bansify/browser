@@ -57,9 +57,9 @@ interface BrowserDao {
     @Query("DELETE FROM history WHERE profileId = :profileId")
     suspend fun clearAllHistory(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID)
 
-    // --- Downloads ---
-    @Query("SELECT * FROM downloads ORDER BY downloadedAt DESC")
-    fun getAllDownloads(): Flow<List<DownloadEntity>>
+    // --- Downloads (profile-scoped) ---
+    @Query("SELECT * FROM downloads WHERE profileId = :profileId ORDER BY downloadedAt DESC")
+    fun getAllDownloads(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): Flow<List<DownloadEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDownload(download: DownloadEntity): Long
@@ -78,6 +78,9 @@ interface BrowserDao {
 
     @Query("DELETE FROM downloads WHERE id = :id")
     suspend fun deleteDownloadById(id: Long)
+
+    @Query("DELETE FROM downloads WHERE profileId = :profileId")
+    suspend fun deleteDownloadsForProfile(profileId: String)
 
     @Query("DELETE FROM downloads")
     suspend fun clearAllDownloads()
@@ -181,6 +184,7 @@ interface BrowserDao {
     suspend fun deleteAllDataForProfile(profileId: String) {
         deleteBookmarksForProfile(profileId)
         clearAllHistory(profileId)
+        deleteDownloadsForProfile(profileId)
         deleteShortcutsForProfile(profileId)
         clearSavedTabs(profileId)
         deleteAllCredentials(profileId)

@@ -51,6 +51,35 @@ object FaviconCache {
         _revision.value = _revision.value + 1
     }
 
+    private fun isPrivateOrLocalHost(host: String): Boolean {
+        val h = host.trim().lowercase().trimEnd('.')
+        if (h.isBlank() || !h.contains('.')) return true
+        if (h == "localhost" ||
+            h.endsWith(".localhost") ||
+            h.endsWith(".local") ||
+            h.endsWith(".lan") ||
+            h.endsWith(".internal") ||
+            h.endsWith(".home") ||
+            h.endsWith(".arpa")
+        ) {
+            return true
+        }
+        if (h.startsWith("[") || h.contains(':')) return true // IPv6 literal
+        val ipv4Parts = h.split('.')
+        if (ipv4Parts.size == 4 && ipv4Parts.all { part -> part.toIntOrNull()?.let { it in 0..255 } == true }) {
+            val a = ipv4Parts[0].toInt()
+            val b = ipv4Parts[1].toInt()
+            return a == 10 ||
+                a == 127 ||
+                a == 0 ||
+                (a == 169 && b == 254) ||
+                (a == 192 && b == 168) ||
+                (a == 172 && b in 16..31) ||
+                (a == 100 && b in 64..127)
+        }
+        return false
+    }
+
     suspend fun loadOrFetch(url: String?, explicitIconUrl: String? = null): Bitmap? {
         val key = hostKey(url)
         if (key.isEmpty()) return null
@@ -59,17 +88,25 @@ object FaviconCache {
 
         return try {
             withContext(Dispatchers.IO) {
+                val parsedScheme = runCatching {
+                    val trimmed = url?.trim().orEmpty()
+                    val withScheme = if (trimmed.contains("://")) trimmed else "https://$trimmed"
+                    Uri.parse(withScheme).scheme?.lowercase()
+                }.getOrNull()?.takeIf { it == "http" || it == "https" } ?: "https"
+
                 val candidates = buildList {
                     if (!explicitIconUrl.isNullOrBlank() &&
-                        (explicitIconUrl.startsWith("https://") || explicitIconUrl.startsWith("http://"))
+                        (explicitIconUrl.startsWith("https://", ignoreCase = true) ||
+                            explicitIconUrl.startsWith("http://", ignoreCase = true))
                     ) {
                         add(explicitIconUrl)
                     }
-                    // Google's PNG favicon endpoint decodes reliably via Android BitmapFactory
-                    add("https://www.google.com/s2/favicons?domain=$key&sz=128")
-                    add("https://icons.duckduckgo.com/ip3/$key.ico")
-                    add("https://$key/favicon.ico")
-                    add("https://www.$key/favicon.ico")
+                    // Fetch directly from the site itself — never leak visited domains to third-party proxies.
+                    add("$parsedScheme://$key/favicon.ico")
+                    if (!isPrivateOrLocalHost(key)) {
+                        add("https://www.$key/favicon.ico")
+                        add("https://$key/apple-touch-icon.png")
+                    }
                 }
 
                 for (candidate in candidates) {

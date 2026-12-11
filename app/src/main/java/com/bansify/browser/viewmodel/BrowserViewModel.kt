@@ -253,6 +253,39 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val profiles: StateFlow<List<BrowserProfile>> = profileStore.profiles
     val activeProfile: StateFlow<BrowserProfile> = profileStore.activeProfile
 
+    internal val addressStore = com.bansify.browser.data.SavedAddressStore(application)
+    val savedAddresses: StateFlow<List<com.bansify.browser.data.SavedAddress>> = addressStore.addresses
+
+    fun saveAddress(address: com.bansify.browser.data.SavedAddress) {
+        addressStore.saveAddress(address)
+        showSnackbar("Saved address")
+    }
+
+    fun deleteAddress(id: String) {
+        addressStore.deleteAddress(id)
+        showSnackbar("Address removed")
+    }
+
+    internal val _pendingDownloadConfirm = MutableStateFlow<PendingDownloadConfirmRequest?>(null)
+    val pendingDownloadConfirm: StateFlow<PendingDownloadConfirmRequest?> = _pendingDownloadConfirm.asStateFlow()
+
+    fun requestDownloadConfirmation(request: PendingDownloadConfirmRequest) {
+        _pendingDownloadConfirm.value?.let { prev -> runCatching { prev.onCancel() } }
+        _pendingDownloadConfirm.value = request
+    }
+
+    fun confirmPendingDownload(finalFileName: String) {
+        val pending = _pendingDownloadConfirm.value ?: return
+        _pendingDownloadConfirm.value = null
+        runCatching { pending.onConfirm(finalFileName) }
+    }
+
+    fun cancelPendingDownload() {
+        val pending = _pendingDownloadConfirm.value ?: return
+        _pendingDownloadConfirm.value = null
+        runCatching { pending.onCancel() }
+    }
+
     internal val _showProfileSwitcherSheet = MutableStateFlow(false)
     val showProfileSwitcherSheet: StateFlow<Boolean> = _showProfileSwitcherSheet.asStateFlow()
 
@@ -495,6 +528,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     ?: restored.maxByOrNull { it.lastAccessedAt }?.id
                     ?: restored.last().id
                 isInitialTabsRestored = true
+                pruneInactiveTabsIfEnabled()
                 persistNormalTabs()
                 launch(Dispatchers.IO) {
                     val thumbMap = merged.associate { tab ->
@@ -581,4 +615,14 @@ data class SafeBrowsingWarning(
     val url: String,
     val threatType: Int,
     val response: SafeBrowsingResponse
+)
+
+/** A download awaiting user filename confirmation when "Ask where to save" is enabled. */
+data class PendingDownloadConfirmRequest(
+    val suggestedFileName: String,
+    val url: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val onConfirm: (String) -> Unit,
+    val onCancel: () -> Unit
 )

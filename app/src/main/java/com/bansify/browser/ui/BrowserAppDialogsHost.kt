@@ -395,5 +395,27 @@ internal fun BrowserAppDialogsAndSheetsHost(
         com.bansify.browser.ui.components.ExtensionInstallDialog(prompt = prompt)
     }
 
+    val pendingDownloadConfirm = viewModel.pendingDownloadConfirm.collectAsState().value
+    pendingDownloadConfirm?.let { req ->
+        com.bansify.browser.ui.components.DownloadConfirmDialog(
+            request = req,
+            onConfirm = { finalName -> viewModel.confirmPendingDownload(finalName) },
+            onCancel = { viewModel.cancelPendingDownload() }
+        )
+    }
+
+    com.bansify.browser.ui.components.GeckoOverlayHosts(
+        onOpenInNewTab = { url, incog -> viewModel.createNewTab(url = url, isIncognito = incog) },
+        onCopyLink = { url -> copyBrowserUrlToClipboard(context, viewModel, url) },
+        onShareLink = { title, url -> shareBrowserText(context, title, url) },
+        onDownloadUrl = { url, suggestedName, incog ->
+            viewModel.enqueueDirectDownload(
+                url = url,
+                suggestedFileName = suggestedName,
+                isIncognito = incog
+            )
+        }
+    )
+
     com.bansify.browser.ui.components.GeckoPromptDialogHost()
 }

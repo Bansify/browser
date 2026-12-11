@@ -107,7 +107,16 @@ class MainActivity : ComponentActivity() {
         // Keep the last visible page as the tab's preview, so the switcher still has a real
         // card after the process is killed in the background.
         runCatching {
-            WebViewPool.active?.captureThumbnail(viewModel.activeTab.value.id)
+            val currentTab = viewModel.activeTab.value
+            if (!currentTab.isNewTab) {
+                if (currentTab.effectiveEngine(viewModel.settings.value) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(currentTab.id) { bmp ->
+                        viewModel.onThumbnailCaptured(currentTab.id, bmp)
+                    }
+                } else {
+                    WebViewPool.active?.captureThumbnail(currentTab.id)
+                }
+            }
         }
         super.onPause()
     }

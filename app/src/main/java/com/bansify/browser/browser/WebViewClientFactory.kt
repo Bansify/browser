@@ -93,42 +93,59 @@ internal fun WebViewPool.createWebView(tab: BrowserTab, settings: BrowserSetting
     webView.webChromeClient = buildBansifyWebChromeClient(tab)
 
     webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
-        val fileName = WebViewPool.sanitizeDownloadFileName(
+        val suggestedName = WebViewPool.sanitizeDownloadFileName(
             URLUtil.guessFileName(url, contentDisposition, mimeType)
         )
         val resolvedMime = mimeType.ifBlank { "application/octet-stream" }
-        var localPath = ""
-        var managerId = -1L
-        if (url.startsWith("http://", ignoreCase = true) ||
-            url.startsWith("https://", ignoreCase = true)
-        ) {
-            runCatching {
-                val request = DownloadManager.Request(Uri.parse(url)).apply {
-                    setMimeType(resolvedMime)
-                    val cookies = CookieManager.getInstance().getCookie(url)
-                    if (!cookies.isNullOrBlank()) addRequestHeader("cookie", cookies)
-                    addRequestHeader("User-Agent", userAgent)
-                    setTitle(fileName)
-                    setDescription("Downloading with Bansify Browser")
-                    setNotificationVisibility(
+        val startDownload: (String) -> Unit = { chosenFileName ->
+            val fileName = WebViewPool.sanitizeDownloadFileName(chosenFileName)
+            var managerId = -1L
+            if (url.startsWith("http://", ignoreCase = true) ||
+                url.startsWith("https://", ignoreCase = true)
+            ) {
+                runCatching {
+                    val notifyVisibility = if (currentSettings.downloadNotificationsEnabled) {
                         DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                    )
-                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                    } else {
+                        DownloadManager.Request.VISIBILITY_HIDDEN
+                    }
+                    val request = DownloadManager.Request(Uri.parse(url)).apply {
+                        setMimeType(resolvedMime)
+                        if (!tab.isIncognito) {
+                            val cookies = CookieManager.getInstance().getCookie(url)
+                            if (!cookies.isNullOrBlank()) addRequestHeader("cookie", cookies)
+                        }
+                        addRequestHeader("User-Agent", userAgent)
+                        setTitle(fileName)
+                        setDescription("Downloading with Bansify Browser")
+                        setNotificationVisibility(notifyVisibility)
+                        setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                    }
+                    val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    managerId = dm.enqueue(request)
                 }
-                val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                managerId = dm.enqueue(request)
-                // The file does not exist yet right after enqueue; resolve the URI when
-                // DownloadManager reports STATUS_SUCCESSFUL (watchDownloads).
             }
+            callbacks.onDownloadStarted(
+                fileName = fileName,
+                url = url,
+                mimeType = resolvedMime,
+                sizeBytes = contentLength.coerceAtLeast(0L),
+                localPath = "",
+                managerId = managerId
+            )
         }
-        callbacks.onDownloadStarted(
-            fileName = fileName,
-            url = url,
-            mimeType = resolvedMime,
-            sizeBytes = contentLength.coerceAtLeast(0L),
-            localPath = localPath,
-            managerId = managerId
-        )
+        if (currentSettings.askWhereToSaveDownloads) {
+            callbacks.onRequestDownloadConfirmation(
+                suggestedFileName = suggestedName,
+                url = url,
+                mimeType = resolvedMime,
+                sizeBytes = contentLength.coerceAtLeast(0L),
+                onConfirm = startDownload,
+                onCancel = {}
+            )
+        } else {
+            startDownload(suggestedName)
+        }
     }
 
     WebViewPool.pendingState?.let { bundle ->

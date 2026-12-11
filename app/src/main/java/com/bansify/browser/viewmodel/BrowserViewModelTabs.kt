@@ -407,7 +407,7 @@ fun BrowserViewModel.selectTab(tabId: String) {
             val leavingTab = _tabs.value.firstOrNull { it.id == leaving }
             if (leavingTab != null && !leavingTab.isNewTab) {
                 if (leavingTab.effectiveEngine(settings.value) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnail(leaving)?.let { bmp ->
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(leaving) { bmp ->
                         onThumbnailCaptured(leaving, bmp)
                     }
                 } else {
@@ -422,6 +422,40 @@ fun BrowserViewModel.selectTab(tabId: String) {
         _readingModeContent.value = null
         persistNormalTabs()
     }
+}
+
+/**
+ * Enforces [com.bansify.browser.data.BrowserSettings.autoCloseTabsDays] by closing inactive
+ * background normal tabs older than the configured day threshold (never closing the active tab,
+ * incognito tabs, or blank new tabs).
+ */
+fun BrowserViewModel.pruneInactiveTabsIfEnabled() {
+    val days = settings.value.autoCloseTabsDays
+    if (days <= 0) return
+    val cutoff = System.currentTimeMillis() - (days.toLong() * 24L * 60L * 60L * 1000L)
+    val activeId = _activeTabId.value
+    val currentTabs = _tabs.value
+    val stale = currentTabs.filter { tab ->
+        !tab.isIncognito &&
+            !tab.isNewTab &&
+            tab.id != activeId &&
+            tab.lastAccessedAt in 1L until cutoff
+    }
+    if (stale.isEmpty()) return
+    val staleIds = stale.map { it.id }.toSet()
+    stale.forEach { tab ->
+        _recentlyClosedTabs.update { list ->
+            (listOf(ClosedTab(title = tab.title, url = tab.url)) + list).take(25)
+        }
+        cleanupClosedTabState(tab.id, isIncognito = false)
+    }
+    val remaining = currentTabs.filterNot { it.id in staleIds }
+    _tabs.value = remaining.ifEmpty { listOf(BrowserTab(isIncognito = false)) }
+    if (_tabs.value.none { it.id == _activeTabId.value }) {
+        _activeTabId.value = _tabs.value.last().id
+    }
+    persistNormalTabs()
+    showSnackbar("Auto-closed ${stale.size} inactive tab${if (stale.size == 1) "" else "s"}")
 }
 
 fun BrowserViewModel.switchAdjacentTab(direction: Int) {

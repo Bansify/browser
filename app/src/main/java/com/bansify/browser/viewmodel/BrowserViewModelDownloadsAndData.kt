@@ -166,13 +166,18 @@ fun BrowserViewModel.retryDownload(id: Long) {
         val row = repository.getDownloadById(id) ?: return@launch
         val dm = downloadManager ?: return@launch
         val safeFileName = WebViewPool.sanitizeDownloadFileName(row.fileName)
+        val notifyVisibility = if (settings.value.downloadNotificationsEnabled) {
+            DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+        } else {
+            DownloadManager.Request.VISIBILITY_HIDDEN
+        }
         val newId = runCatching {
             dm.enqueue(
                 DownloadManager.Request(Uri.parse(row.url)).apply {
                     setMimeType(row.mimeType)
                     setTitle(safeFileName)
                     setDescription(getString(R.string.download_manager_description))
-                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setNotificationVisibility(notifyVisibility)
                     setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeFileName)
                 }
             )
@@ -184,6 +189,68 @@ fun BrowserViewModel.retryDownload(id: Long) {
         repository.updateDownloadManagerId(id, newId, "Downloading")
         _downloadProgress.update { it + (id to 0.02f) }
         showSnackbar(getString(R.string.snackbar_retrying_fmt, row.fileName))
+    }
+}
+
+fun BrowserViewModel.enqueueDirectDownload(
+    url: String,
+    suggestedFileName: String,
+    mimeType: String = "application/octet-stream",
+    isIncognito: Boolean = false
+) {
+    if (!url.startsWith("http://", ignoreCase = true) &&
+        !url.startsWith("https://", ignoreCase = true)
+    ) {
+        showSnackbar(getString(R.string.snackbar_download_restart_failed))
+        return
+    }
+    val currentSettings = settings.value
+    val startDownload: (String) -> Unit = { chosenName ->
+        val safeFileName = WebViewPool.sanitizeDownloadFileName(chosenName)
+        val dm = downloadManager
+        val notifyVisibility = if (currentSettings.downloadNotificationsEnabled) {
+            DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+        } else {
+            DownloadManager.Request.VISIBILITY_HIDDEN
+        }
+        val managerId = runCatching {
+            dm?.enqueue(
+                DownloadManager.Request(Uri.parse(url)).apply {
+                    setMimeType(mimeType)
+                    if (!isIncognito) {
+                        val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+                        if (!cookies.isNullOrBlank()) addRequestHeader("cookie", cookies)
+                    }
+                    setTitle(safeFileName)
+                    setDescription(getString(R.string.download_manager_description))
+                    setNotificationVisibility(notifyVisibility)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeFileName)
+                }
+            ) ?: -1L
+        }.getOrDefault(-1L)
+        onDownloadRecorded(
+            fileName = safeFileName,
+            url = url,
+            mimeType = mimeType,
+            sizeBytes = 0L,
+            localPath = "",
+            managerId = managerId
+        )
+    }
+
+    if (currentSettings.askWhereToSaveDownloads) {
+        requestDownloadConfirmation(
+            PendingDownloadConfirmRequest(
+                suggestedFileName = WebViewPool.sanitizeDownloadFileName(suggestedFileName),
+                url = url,
+                mimeType = mimeType,
+                sizeBytes = 0L,
+                onConfirm = startDownload,
+                onCancel = {}
+            )
+        )
+    } else {
+        startDownload(suggestedFileName)
     }
 }
 
@@ -331,7 +398,17 @@ fun BrowserViewModel.shareDownloadedFile(id: Long) {
 
 fun BrowserViewModel.openOverlay(overlay: BrowserOverlay) {
     if (overlay is BrowserOverlay.TabSwitcher) {
-        WebViewPool.active?.captureThumbnail(_activeTabId.value)
+        val currentId = _activeTabId.value
+        val currentTab = _tabs.value.firstOrNull { it.id == currentId }
+        if (currentTab != null && !currentTab.isNewTab) {
+            if (currentTab.effectiveEngine(settings.value) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(currentId) { bmp ->
+                    onThumbnailCaptured(currentId, bmp)
+                }
+            } else {
+                WebViewPool.active?.captureThumbnail(currentId)
+            }
+        }
     }
     _overlay.value = overlay
 }
@@ -589,6 +666,13 @@ fun BrowserViewModel.clearBrowsingData(
             WebViewPool.active?.clearAllCaches()
         }
         if (clearSiteData) WebStorage.getInstance().deleteAllData()
+        if (clearCookies || clearCache || clearSiteData) {
+            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+                clearCookies = clearCookies,
+                clearCache = clearCache,
+                clearSiteData = clearSiteData
+            )
+        }
         if (closeOpenTabs) closeAllTabs(incognitoOnly = false)
         _overlay.value = BrowserOverlay.None
         showSnackbar(getString(R.string.snackbar_cleared_browsing_data))
@@ -663,6 +747,7 @@ fun BrowserViewModel.clearSiteDataForActiveSite(onClearWebViewCache: () -> Unit)
             }
         }
         cookieManager.flush()
+        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
     }
     if (origin.isNotBlank()) runCatching { WebStorage.getInstance().deleteOrigin(origin) }
     onClearWebViewCache()

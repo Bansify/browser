@@ -80,9 +80,28 @@ fun BrowserViewModel.translateActivePageOnDevice(webView: WebView?, targetLangCo
         return
     }
     if (webView == null) {
+        // GeckoView tab: translate cleanly via Google Translate proxy URL and allow restoring original URL.
+        val encoded = URLEncoder.encode(tab.url, "UTF-8")
+        val translateUrl = "https://translate.google.com/translate?sl=auto&tl=$targetLangCode&u=$encoded"
+        val targetDisplay = SupportedTranslationLanguage.fromCode(targetLangCode)?.englishName ?: targetLangCode
+        geckoOriginalUrlsBeforeTranslate[tab.id] = tab.url
         updateTranslationState(tab.id) {
-            it.copy(errorMessage = getString(R.string.translate_no_active_page_error))
+            it.copy(
+                targetLanguageCode = targetLangCode,
+                isDetecting = false,
+                isDownloadingModel = false,
+                isTranslating = false,
+                isTranslated = true,
+                errorMessage = null
+            )
         }
+        _showTranslateSheet.value = false
+        openUrlInActiveTab(translateUrl)
+        showSnackbar(
+            message = getString(R.string.snackbar_page_translated_fmt, targetDisplay),
+            actionLabel = getString(R.string.translate_show_original),
+            onAction = { restoreOriginalPage(null) }
+        )
         return
     }
 
@@ -224,9 +243,28 @@ fun BrowserViewModel.translateActivePageOnDevice(webView: WebView?, targetLangCo
     }
 }
 
+private val geckoOriginalUrlsBeforeTranslate = java.util.concurrent.ConcurrentHashMap<String, String>()
+
 fun BrowserViewModel.restoreOriginalPage(webView: WebView?) {
     val tab = activeTab.value
-    if (webView == null) return
+    if (webView == null) {
+        val originalUrl = geckoOriginalUrlsBeforeTranslate.remove(tab.id)
+        updateTranslationState(tab.id) {
+            it.copy(
+                isTranslated = false,
+                isTranslating = false,
+                isDownloadingModel = false,
+                translatedCount = 0,
+                errorMessage = null
+            )
+        }
+        _showTranslateSheet.value = false
+        if (!originalUrl.isNullOrBlank()) {
+            openUrlInActiveTab(originalUrl)
+        }
+        showSnackbar(getString(R.string.snackbar_restored_original_page))
+        return
+    }
     viewModelScope.launch {
         runCatching {
             PageTranslator.evaluateJs(webView, PageTranslator.RESTORE_ORIGINAL_JS)

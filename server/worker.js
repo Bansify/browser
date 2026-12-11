@@ -14,6 +14,23 @@ const USERINFO = 'https://accounts.bansify.com/api/oauth/userinfo';
 const CHUNK_BYTES = 200 * 1024;
 const MAX_BACKUP_BYTES = 8 * 1024 * 1024;
 
+const MAX_BOOKMARKS_PUSH = 500;
+const MAX_TABS_PUSH = 200;
+const MAX_CREDENTIALS_PUSH = 500;
+const MAX_ID_LEN = 256;
+const MAX_URL_LEN = 2048;
+const MAX_TEXT_LEN = 512;
+const MAX_CIPHER_LEN = 8192;
+
+const WHOAMI_CACHE_TTL_MS = 60 * 1000;
+const WHOAMI_CACHE_MAX_ENTRIES = 500;
+const whoamiCache = new Map(); // sha256(token) -> { user, expiresAt }
+
+const RATE_WINDOW_MS = 60 * 1000;
+const RATE_MAX_REQUESTS = 60;
+const RATE_MAX_BUCKETS = 2000;
+const userRateBuckets = new Map(); // userId -> { count, resetAt }
+
 const ALLOWED_ORIGINS = new Set([
   'https://browser.bansify.com',
   'https://accounts.bansify.com',
@@ -36,30 +53,85 @@ function corsHeaders(request, allowPublic) {
   return headers;
 }
 
-function json(data, status, request, allowPublic) {
+function json(data, status, request, allowPublic, extraHeaders) {
   return new Response(JSON.stringify(data), {
     status: status || 200,
-    headers: Object.assign({ 'Content-Type': 'application/json' }, corsHeaders(request, allowPublic))
+    headers: Object.assign(
+      { 'Content-Type': 'application/json' },
+      corsHeaders(request, allowPublic),
+      extraHeaders || {}
+    )
   });
 }
 
+function clampString(value, maxLen) {
+  return String(value || '').slice(0, maxLen);
+}
+
 function scopeRecordId(userId, rawId) {
-  const clean = String(rawId || '').trim();
+  const clean = clampString(rawId, MAX_ID_LEN).trim();
   if (!clean) return '';
   const prefix = userId + ':';
   return clean.startsWith(prefix) ? clean : prefix + clean;
 }
 
+async function sha256Hex(text) {
+  const data = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function checkRateLimit(userId, now) {
+  if (userRateBuckets.size > RATE_MAX_BUCKETS) {
+    for (const [key, bucket] of userRateBuckets.entries()) {
+      if (bucket.resetAt <= now) userRateBuckets.delete(key);
+    }
+  }
+  let bucket = userRateBuckets.get(userId);
+  if (!bucket || bucket.resetAt <= now) {
+    bucket = { count: 1, resetAt: now + RATE_WINDOW_MS };
+    userRateBuckets.set(userId, bucket);
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  bucket.count += 1;
+  if (bucket.count > RATE_MAX_REQUESTS) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)) };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
 async function whoami(request) {
   const auth = request.headers.get('Authorization') || '';
   if (!auth.startsWith('Bearer ')) return null;
+  const token = auth.slice(7).trim();
+  if (!token) return null;
+
+  const now = Date.now();
+  const cacheKey = await sha256Hex(token);
+  const cached = whoamiCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.user;
+  }
+
   const res = await fetch(USERINFO, { headers: { Authorization: auth, Accept: 'application/json' } });
-  if (!res.ok) return null;
+  if (!res.ok) {
+    whoamiCache.delete(cacheKey);
+    return null;
+  }
   let body;
   try { body = await res.json(); } catch (e) { return null; }
   const id = body.sub || body.id || body.user_id;
   if (!id) return null;
-  return { id: String(id), email: body.email || '' };
+  const user = { id: String(id), email: String(body.email || '') };
+
+  if (whoamiCache.size >= WHOAMI_CACHE_MAX_ENTRIES) {
+    const firstKey = whoamiCache.keys().next().value;
+    if (firstKey) whoamiCache.delete(firstKey);
+  }
+  whoamiCache.set(cacheKey, { user, expiresAt: now + WHOAMI_CACHE_TTL_MS });
+  return user;
 }
 
 /** Splits a base64 string into chunk strings without decoding it. */
@@ -84,6 +156,17 @@ export default {
     if (!user) return json({ error: 'unauthorized' }, 401, request, false);
 
     const now = Date.now();
+    const rate = checkRateLimit(user.id, now);
+    if (!rate.allowed) {
+      return json(
+        { error: 'rate_limited' },
+        429,
+        request,
+        false,
+        { 'Retry-After': String(rate.retryAfterSec) }
+      );
+    }
+
     await env.DB.prepare(
       'INSERT INTO users (id,email,created_at) VALUES (?,?,?) ' +
       'ON CONFLICT(id) DO UPDATE SET email=excluded.email'
@@ -102,18 +185,51 @@ export default {
     // ---- sync -------------------------------------------------------------
 
     if (url.pathname === '/v1/sync/push' && request.method === 'POST') {
-      const body = await request.json();
-      const device = body.device || {};
-      const scopedDeviceId = device.id ? scopeRecordId(user.id, device.id) : '';
-      if (scopedDeviceId) {
-        await env.DB.prepare(
-          'INSERT INTO devices (id,user_id,name,platform,last_seen) VALUES (?,?,?,?,?) ' +
-          'ON CONFLICT(id) DO UPDATE SET name=excluded.name, platform=excluded.platform, last_seen=excluded.last_seen ' +
-          'WHERE devices.user_id = excluded.user_id'
-        ).bind(scopedDeviceId, user.id, device.name || 'Browser', device.platform || 'android', now).run();
+      let body;
+      try { body = await request.json(); } catch (e) {
+        return json({ error: 'invalid_json' }, 400, request, false);
       }
+      if (!body || typeof body !== 'object') {
+        return json({ error: 'invalid_payload' }, 400, request, false);
+      }
+
+      const bookmarks = Array.isArray(body.bookmarks) ? body.bookmarks : [];
+      const tabs = Array.isArray(body.tabs) ? body.tabs : [];
+      const credentials = Array.isArray(body.credentials) ? body.credentials : [];
+      if (bookmarks.length > MAX_BOOKMARKS_PUSH ||
+          tabs.length > MAX_TABS_PUSH ||
+          credentials.length > MAX_CREDENTIALS_PUSH) {
+        return json({
+          error: 'payload_too_large',
+          limits: {
+            bookmarks: MAX_BOOKMARKS_PUSH,
+            tabs: MAX_TABS_PUSH,
+            credentials: MAX_CREDENTIALS_PUSH
+          }
+        }, 413, request, false);
+      }
+
+      const device = body.device && typeof body.device === 'object' ? body.device : {};
+      const cleanDeviceId = clampString(device.id, MAX_ID_LEN).trim();
+      const scopedDeviceId = cleanDeviceId ? scopeRecordId(user.id, cleanDeviceId) : '';
       const stmts = [];
-      for (const b of (body.bookmarks || [])) {
+      if (scopedDeviceId) {
+        stmts.push(
+          env.DB.prepare(
+            'INSERT INTO devices (id,user_id,name,platform,last_seen) VALUES (?,?,?,?,?) ' +
+            'ON CONFLICT(id) DO UPDATE SET name=excluded.name, platform=excluded.platform, last_seen=excluded.last_seen ' +
+            'WHERE devices.user_id = excluded.user_id'
+          ).bind(
+            scopedDeviceId,
+            user.id,
+            clampString(device.name || 'Browser', MAX_TEXT_LEN),
+            clampString(device.platform || 'android', 64),
+            now
+          )
+        );
+      }
+      for (const b of bookmarks) {
+        if (!b || typeof b !== 'object') continue;
         const scopedId = scopeRecordId(user.id, b.id);
         if (!scopedId) continue;
         stmts.push(env.DB.prepare(
@@ -121,19 +237,40 @@ export default {
           'ON CONFLICT(id) DO UPDATE SET url=excluded.url,title=excluded.title,folder=excluded.folder,' +
           'sort_order=excluded.sort_order,updated_at=excluded.updated_at,deleted=excluded.deleted ' +
           'WHERE bookmarks.user_id = excluded.user_id'
-        ).bind(scopedId, user.id, b.url || '', b.title || '', b.folder || '', b.sortOrder || 0, now, b.deleted ? 1 : 0));
+        ).bind(
+          scopedId,
+          user.id,
+          clampString(b.url, MAX_URL_LEN),
+          clampString(b.title, MAX_TEXT_LEN),
+          clampString(b.folder, MAX_TEXT_LEN),
+          Number(b.sortOrder) || 0,
+          now,
+          b.deleted ? 1 : 0
+        ));
       }
-      for (const t of (body.tabs || [])) {
-        const scopedTabId = scopeRecordId(user.id, (device.id ? device.id + ':' : '') + (t.id || ''));
+      for (const t of tabs) {
+        if (!t || typeof t !== 'object') continue;
+        const rawTabId = clampString(t.id, MAX_ID_LEN).trim();
+        const scopedTabId = rawTabId ? scopeRecordId(user.id, (cleanDeviceId ? cleanDeviceId + ':' : '') + rawTabId) : '';
         if (!scopedTabId) continue;
         stmts.push(env.DB.prepare(
           'INSERT INTO tab_sessions (id,user_id,device_id,url,title,position,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?) ' +
           'ON CONFLICT(id) DO UPDATE SET device_id=excluded.device_id,url=excluded.url,title=excluded.title,position=excluded.position,' +
           'updated_at=excluded.updated_at,deleted=excluded.deleted ' +
           'WHERE tab_sessions.user_id = excluded.user_id'
-        ).bind(scopedTabId, user.id, device.id || 'unknown', t.url || '', t.title || '', t.position || 0, now, t.deleted ? 1 : 0));
+        ).bind(
+          scopedTabId,
+          user.id,
+          cleanDeviceId || 'unknown',
+          clampString(t.url, MAX_URL_LEN),
+          clampString(t.title, MAX_TEXT_LEN),
+          Number(t.position) || 0,
+          now,
+          t.deleted ? 1 : 0
+        ));
       }
-      for (const c of (body.credentials || [])) {
+      for (const c of credentials) {
+        if (!c || typeof c !== 'object') continue;
         const scopedCredId = scopeRecordId(user.id, c.id);
         if (!scopedCredId) continue;
         stmts.push(env.DB.prepare(
@@ -141,10 +278,20 @@ export default {
           'ON CONFLICT(id) DO UPDATE SET origin=excluded.origin,username=excluded.username,' +
           'password_cipher=excluded.password_cipher,iv=excluded.iv,updated_at=excluded.updated_at,deleted=excluded.deleted ' +
           'WHERE credentials.user_id = excluded.user_id'
-        ).bind(scopedCredId, user.id, c.origin || '', c.username || '', c.passwordCipher || '', c.iv || '', now, c.deleted ? 1 : 0));
+        ).bind(
+          scopedCredId,
+          user.id,
+          clampString(c.origin, MAX_URL_LEN),
+          clampString(c.username, MAX_TEXT_LEN),
+          clampString(c.passwordCipher, MAX_CIPHER_LEN),
+          clampString(c.iv, 256),
+          now,
+          c.deleted ? 1 : 0
+        ));
       }
       if (stmts.length) await env.DB.batch(stmts);
-      return json({ ok: true, pushed: stmts.length, at: now }, 200, request, false);
+      const pushedItems = Math.max(0, stmts.length - (scopedDeviceId ? 1 : 0));
+      return json({ ok: true, pushed: pushedItems, at: now }, 200, request, false);
     }
 
     if (url.pathname === '/v1/sync/pull') {
@@ -174,19 +321,27 @@ export default {
       }
 
       if (request.method === 'PUT') {
-        const body = await request.json();
-        const data = typeof body.data === 'string' ? body.data : '';
+        let body;
+        try { body = await request.json(); } catch (e) {
+          return json({ error: 'invalid_json' }, 400, request, false);
+        }
+        const data = body && typeof body.data === 'string' ? body.data : '';
         if (!data) return json({ error: 'data_required' }, 400, request, false);
         if (data.length > MAX_BACKUP_BYTES) return json({ error: 'backup_too_large' }, 413, request, false);
 
         const version = Number(body.version) || 1;
         const chunks = chunkify(data);
 
-        await env.DB.prepare('DELETE FROM backups WHERE user_id=? AND kind=?').bind(user.id, kind).run();
-        const stmts = chunks.map((chunk, index) =>
-          env.DB.prepare('INSERT INTO backups (user_id,kind,chunk_index,data) VALUES (?,?,?,?)')
-            .bind(user.id, kind, index, chunk)
-        );
+        // Atomic D1 transaction batch: delete old chunks, insert new chunks, and update metadata together.
+        const stmts = [
+          env.DB.prepare('DELETE FROM backups WHERE user_id=? AND kind=?').bind(user.id, kind)
+        ];
+        chunks.forEach((chunk, index) => {
+          stmts.push(
+            env.DB.prepare('INSERT INTO backups (user_id,kind,chunk_index,data) VALUES (?,?,?,?)')
+              .bind(user.id, kind, index, chunk)
+          );
+        });
         stmts.push(
           env.DB.prepare(
             'INSERT INTO backup_meta (user_id,kind,version,chunks,bytes,updated_at) VALUES (?,?,?,?,?,?) ' +
@@ -211,8 +366,10 @@ export default {
       }
 
       if (request.method === 'DELETE') {
-        await env.DB.prepare('DELETE FROM backups WHERE user_id=? AND kind=?').bind(user.id, kind).run();
-        await env.DB.prepare('DELETE FROM backup_meta WHERE user_id=? AND kind=?').bind(user.id, kind).run();
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM backups WHERE user_id=? AND kind=?').bind(user.id, kind),
+          env.DB.prepare('DELETE FROM backup_meta WHERE user_id=? AND kind=?').bind(user.id, kind)
+        ]);
         return json({ ok: true, deleted: kind }, 200, request, false);
       }
     }

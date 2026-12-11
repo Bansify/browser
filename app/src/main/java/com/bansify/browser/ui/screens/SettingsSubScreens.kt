@@ -91,7 +91,9 @@ fun SettingsSubScreenContent(
     onDeleteCredential: (Long) -> Unit = {},
     onDeleteAllCredentials: () -> Unit = {},
     onApplicationVersionClick: () -> Unit = {},
-    onOpenGeckoDiagnostics: () -> Unit = {}
+    onOpenGeckoDiagnostics: () -> Unit = {},
+    activeWebView: android.webkit.WebView? = null,
+    onShowSnackbar: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val tokens = BansifyTokens
@@ -273,7 +275,9 @@ fun SettingsSubScreenContent(
                             onUpdateSettings = onUpdateSettings,
                             onSaveCredential = onSaveCredential,
                             onDeleteCredential = onDeleteCredential,
-                            onDeleteAllCredentials = onDeleteAllCredentials
+                            onDeleteAllCredentials = onDeleteAllCredentials,
+                            activeWebView = activeWebView,
+                            onShowSnackbar = onShowSnackbar
                         )
                     }
 

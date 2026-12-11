@@ -1,15 +1,10 @@
 package com.bansify.browser.browser.gecko
 
-import android.app.DownloadManager
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.net.Uri
-import android.os.Environment
 import android.util.Log
-import android.webkit.URLUtil
 import com.bansify.browser.browser.GeckoEngineController
-import com.bansify.browser.browser.WebViewPool
 import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
@@ -50,6 +45,9 @@ object GeckoSessionRegistry {
         fun onPageError(tabId: String, url: String, message: String, isSslError: Boolean)
         fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int) {}
         fun onDownloadStarted(fileName: String, url: String, mimeType: String, sizeBytes: Long, localPath: String, managerId: Long) {}
+        fun onRequestDownloadConfirmation(request: PendingGeckoDownload) {
+            request.onConfirm(request.suggestedFileName)
+        }
         fun onSitePermissionRequest(tabId: String, origin: String, permission: SitePermission, onResult: (Boolean) -> Unit) {
             onResult(false)
         }
@@ -78,6 +76,7 @@ object GeckoSessionRegistry {
         val isSecure: StateFlow<Boolean> = _isSecure.asStateFlow()
         @Volatile var attachedView: GeckoView? = null
         @Volatile var lastAccessedAt: Long = System.currentTimeMillis()
+        internal val crashTimestamps = ArrayDeque<Long>()
     }
 
     private val managedSessions = ConcurrentHashMap<String, ManagedGeckoSession>()
@@ -88,6 +87,9 @@ object GeckoSessionRegistry {
 
     @Volatile
     private var appContextRef: Context? = null
+
+    @Volatile
+    private var latestSettings: BrowserSettings = BrowserSettings()
 
     val count: Int
         get() = managedSessions.size
@@ -108,6 +110,7 @@ object GeckoSessionRegistry {
         settings: BrowserSettings
     ): ManagedGeckoSession? {
         appContextRef = context.applicationContext
+        latestSettings = settings
         managedSessions[tab.id]?.let { existing ->
             existing.lastAccessedAt = System.currentTimeMillis()
             applyTabAndSettings(existing, tab, settings)
@@ -195,6 +198,7 @@ object GeckoSessionRegistry {
      * per-domain ETP bypasses change.
      */
     fun updateSettingsForAll(tabs: List<BrowserTab>, settings: BrowserSettings) {
+        latestSettings = settings
         GeckoRuntimeProvider.syncSettingsIfInitialized(settings)
         val tabMap = tabs.associateBy { it.id }
         managedSessions.forEach { (tabId, managed) ->
@@ -333,22 +337,85 @@ object GeckoSessionRegistry {
                 }
             }
 
+            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
+                GeckoContextMenuBridge.setFullscreen(tabId, fullScreen)
+            }
+
+            override fun onContextMenu(
+                session: GeckoSession,
+                screenX: Int,
+                screenY: Int,
+                element: GeckoSession.ContentDelegate.ContextElement
+            ) {
+                GeckoContextMenuBridge.showContextMenu(
+                    GeckoContextMenuRequest(
+                        tabId = tabId,
+                        linkUrl = element.linkUri,
+                        srcUrl = element.srcUri,
+                        title = element.title,
+                        altText = element.altText,
+                        isImage = element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE,
+                        isIncognito = managed.isIncognito
+                    )
+                )
+            }
+
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                 val downloadUrl = response.uri
                 if (ExtensionManager.isAmoInstallUrl(downloadUrl)) {
                     ExtensionManager.install(appContext, downloadUrl)
                     return
                 }
-                enqueueGeckoDownload(appContext, response)
+                val currentSettings = latestSettings
+                GeckoDownloadHelper.handleExternalResponse(
+                    context = appContext,
+                    response = response,
+                    isIncognito = managed.isIncognito,
+                    notificationsEnabled = currentSettings.downloadNotificationsEnabled,
+                    askBeforeSaving = currentSettings.askWhereToSaveDownloads,
+                    onRequestConfirm = { req ->
+                        val cb = callbacks
+                        if (cb != null) {
+                            cb.onRequestDownloadConfirmation(req)
+                        } else {
+                            req.onConfirm(req.suggestedFileName)
+                        }
+                    },
+                    onDownloadRecorded = { fileName, url, mimeType, sizeBytes, localPath, managerId ->
+                        callbacks?.onDownloadStarted(fileName, url, mimeType, sizeBytes, localPath, managerId)
+                    }
+                )
             }
 
             override fun onCrash(session: GeckoSession) {
-                Log.w(TAG, "Gecko content process crashed for tab=$tabId; reopening session")
+                val now = System.currentTimeMillis()
+                val recentCrashes = synchronized(managed.crashTimestamps) {
+                    while (managed.crashTimestamps.isNotEmpty() && now - managed.crashTimestamps.first() > 60_000L) {
+                        managed.crashTimestamps.removeFirst()
+                    }
+                    managed.crashTimestamps.addLast(now)
+                    managed.crashTimestamps.size
+                }
+                val lastUrl = managed._url.value
+                if (managed.attachedView == null) {
+                    Log.w(TAG, "Background Gecko content process crashed for tab=$tabId; deferring reopen")
+                    return
+                }
+                if (recentCrashes > 2) {
+                    Log.e(TAG, "Gecko tab=$tabId crashed $recentCrashes times in 60s; halting auto-reload")
+                    callbacks?.onPageError(
+                        tabId = tabId,
+                        url = lastUrl,
+                        message = "This tab crashed repeatedly. Tap Try again to reload.",
+                        isSslError = false
+                    )
+                    return
+                }
+                Log.w(TAG, "Gecko content process crashed for tab=$tabId (attempt $recentCrashes); reopening")
                 runCatching {
                     val rt = GeckoRuntimeProvider.currentOrNull
                     if (rt != null && !session.isOpen) {
                         session.open(rt)
-                        val lastUrl = managed._url.value
                         if (lastUrl.isNotBlank()) {
                             session.loadUri(lastUrl)
                         }
@@ -357,7 +424,11 @@ object GeckoSessionRegistry {
             }
 
             override fun onKill(session: GeckoSession) {
-                Log.i(TAG, "Gecko content process killed by OS for tab=$tabId; reopening on demand")
+                if (managed.attachedView == null) {
+                    Log.i(TAG, "Background Gecko content process killed by OS for tab=$tabId; will reopen lazily")
+                    return
+                }
+                Log.i(TAG, "Foreground Gecko content process killed by OS for tab=$tabId; reopening")
                 runCatching {
                     val rt = GeckoRuntimeProvider.currentOrNull
                     if (rt != null && !session.isOpen) {
@@ -381,6 +452,63 @@ object GeckoSessionRegistry {
         }
 
         session.permissionDelegate = object : GeckoSession.PermissionDelegate {
+            override fun onAndroidPermissionsRequest(
+                session: GeckoSession,
+                permissions: Array<out String>?,
+                callback: GeckoSession.PermissionDelegate.Callback
+            ) {
+                val permList = permissions?.filter { it.isNotBlank() }.orEmpty()
+                if (permList.isEmpty()) {
+                    callback.grant()
+                    return
+                }
+                GeckoContextMenuBridge.requestAndroidPermissions(tabId, permList) { granted ->
+                    if (granted) callback.grant() else callback.reject()
+                }
+            }
+
+            override fun onMediaPermissionRequest(
+                session: GeckoSession,
+                uri: String,
+                video: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+                audio: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+                callback: GeckoSession.PermissionDelegate.MediaCallback
+            ) {
+                val selectedVideo = video?.firstOrNull()
+                val selectedAudio = audio?.firstOrNull()
+                val cb = callbacks
+                if ((selectedVideo == null && selectedAudio == null) || cb == null) {
+                    callback.reject()
+                    return
+                }
+                val host = runCatching { Uri.parse(uri).host }.getOrNull().orEmpty().ifBlank { uri }
+                when {
+                    selectedVideo != null && selectedAudio != null -> {
+                        cb.onSitePermissionRequest(tabId, host, SitePermission.CAMERA) { camAllowed ->
+                            cb.onSitePermissionRequest(tabId, host, SitePermission.MICROPHONE) { micAllowed ->
+                                val grantVideo = if (camAllowed) selectedVideo else null
+                                val grantAudio = if (micAllowed) selectedAudio else null
+                                if (grantVideo != null || grantAudio != null) {
+                                    callback.grant(grantVideo, grantAudio)
+                                } else {
+                                    callback.reject()
+                                }
+                            }
+                        }
+                    }
+                    selectedVideo != null -> {
+                        cb.onSitePermissionRequest(tabId, host, SitePermission.CAMERA) { camAllowed ->
+                            if (camAllowed) callback.grant(selectedVideo, null) else callback.reject()
+                        }
+                    }
+                    else -> {
+                        cb.onSitePermissionRequest(tabId, host, SitePermission.MICROPHONE) { micAllowed ->
+                            if (micAllowed) callback.grant(null, selectedAudio) else callback.reject()
+                        }
+                    }
+                }
+            }
+
             override fun onContentPermissionRequest(
                 session: GeckoSession,
                 perm: GeckoSession.PermissionDelegate.ContentPermission
@@ -458,55 +586,8 @@ object GeckoSessionRegistry {
         }
     }
 
-    private fun enqueueGeckoDownload(context: Context, response: WebResponse) {
-        val url = response.uri
-        if (!url.startsWith("http://", ignoreCase = true) &&
-            !url.startsWith("https://", ignoreCase = true)
-        ) {
-            return
-        }
-        val headers = response.headers
-        val contentDisposition = headers["content-disposition"] ?: headers["Content-Disposition"] ?: ""
-        val rawMime = headers["content-type"] ?: headers["Content-Type"] ?: ""
-        val mimeType = rawMime.substringBefore(';').trim().ifBlank { "application/octet-stream" }
-        val contentLength = (headers["content-length"] ?: headers["Content-Length"])
-            ?.trim()
-            ?.toLongOrNull()
-            ?.coerceAtLeast(0L)
-            ?: 0L
-        val fileName = WebViewPool.sanitizeDownloadFileName(
-            URLUtil.guessFileName(url, contentDisposition, mimeType)
-        )
-        var managerId = -1L
-        runCatching {
-            val request = DownloadManager.Request(Uri.parse(url)).apply {
-                setMimeType(mimeType)
-                val cookies = runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull()
-                if (!cookies.isNullOrBlank()) addRequestHeader("cookie", cookies)
-                addRequestHeader("User-Agent", GeckoEngineController.buildGeckoUserAgent(isDesktop = false))
-                setTitle(fileName)
-                setDescription("Downloading with Bansify Browser (GeckoView)")
-                setNotificationVisibility(
-                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                )
-                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-            }
-            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            managerId = dm.enqueue(request)
-        }.onFailure { t ->
-            Log.w(TAG, "Failed to enqueue GeckoView download for $url", t)
-        }
-        callbacks?.onDownloadStarted(
-            fileName = fileName,
-            url = url,
-            mimeType = mimeType,
-            sizeBytes = contentLength,
-            localPath = "",
-            managerId = managerId
-        )
-    }
-
     fun loadUrl(tabId: String, url: String, settings: BrowserSettings? = null) {
+        if (settings != null) latestSettings = settings
         val managed = managedSessions[tabId] ?: return
         if (url.isBlank() || url == BrowserTab.NEW_TAB_URL) {
             runCatching { managed.session.stop() }
@@ -630,24 +711,38 @@ object GeckoSessionRegistry {
         }
     }
 
-    fun captureThumbnail(tabId: String): Bitmap? {
-        val view = managedSessions[tabId]?.attachedView ?: return null
-        if (view.width <= 0 || view.height <= 0) return null
-        return runCatching {
-            val scale = (440f / view.width.toFloat()).coerceIn(0.24f, 0.55f)
-            val targetW = (view.width * scale).toInt().coerceAtLeast(1)
-            val targetH = (view.height * scale).toInt()
-                .coerceAtLeast(1)
-                .coerceAtMost((targetW * 1.5f).toInt().coerceAtLeast(1))
-            val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            canvas.scale(scale, scale)
-            view.draw(canvas)
-            bitmap
-        }.getOrNull()
+    /**
+     * Captures a real GPU-rendered snapshot from [GeckoView.capturePixels] asynchronously,
+     * scaling it down to thumbnail dimensions so the Tab Switcher displays real previews instead
+     * of blank hardware SurfaceView frames.
+     */
+    fun captureThumbnailAsync(tabId: String, onCaptured: (Bitmap) -> Unit) {
+        val view = managedSessions[tabId]?.attachedView ?: return
+        if (view.width <= 0 || view.height <= 0) return
+        runCatching {
+            view.capturePixels().accept(
+                { rawBitmap ->
+                    if (rawBitmap == null || rawBitmap.width <= 0 || rawBitmap.height <= 0) return@accept
+                    runCatching {
+                        val scale = (440f / rawBitmap.width.toFloat()).coerceIn(0.24f, 0.65f)
+                        val targetW = (rawBitmap.width * scale).toInt().coerceAtLeast(1)
+                        val targetH = (rawBitmap.height * scale).toInt()
+                            .coerceAtLeast(1)
+                            .coerceAtMost((targetW * 1.5f).toInt().coerceAtLeast(1))
+                        val scaled = Bitmap.createScaledBitmap(rawBitmap, targetW, targetH, true)
+                        if (scaled !== rawBitmap) rawBitmap.recycle()
+                        onCaptured(scaled)
+                    }
+                },
+                { _ -> }
+            )
+        }
     }
 
     fun destroy(tabId: String) {
+        if (GeckoContextMenuBridge.fullscreenTabId.value == tabId) {
+            GeckoContextMenuBridge.setFullscreen(tabId, false)
+        }
         synchronized(lock) {
             managedSessions.remove(tabId)?.let { managed ->
                 runCatching { managed.attachedView?.releaseSession() }

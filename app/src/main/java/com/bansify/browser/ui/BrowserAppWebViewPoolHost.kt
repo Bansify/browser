@@ -216,6 +216,26 @@ internal fun rememberBrowserWebViewPool(
                         currentEngine = com.bansify.browser.data.BrowserEngine.WEBVIEW
                     )
                 }
+
+                override fun onRequestDownloadConfirmation(
+                    suggestedFileName: String,
+                    url: String,
+                    mimeType: String,
+                    sizeBytes: Long,
+                    onConfirm: (String) -> Unit,
+                    onCancel: () -> Unit
+                ) {
+                    viewModel.requestDownloadConfirmation(
+                        PendingDownloadConfirmRequest(
+                            suggestedFileName = suggestedFileName,
+                            url = url,
+                            mimeType = mimeType,
+                            sizeBytes = sizeBytes,
+                            onConfirm = onConfirm,
+                            onCancel = onCancel
+                        )
+                    )
+                }
             }
         )
     }

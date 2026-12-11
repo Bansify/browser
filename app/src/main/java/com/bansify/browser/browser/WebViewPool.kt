@@ -161,6 +161,18 @@ class WebViewPool(
 
         /** Called on main-frame http(s) navigation to hand off to GeckoView when a per-site rule matches. */
         fun onShouldHandoffToGecko(tabId: String, url: String): Boolean = false
+
+        /** Called when settings.askWhereToSaveDownloads is enabled so the user can confirm/rename before downloading. */
+        fun onRequestDownloadConfirmation(
+            suggestedFileName: String,
+            url: String,
+            mimeType: String,
+            sizeBytes: Long,
+            onConfirm: (String) -> Unit,
+            onCancel: () -> Unit
+        ) {
+            onConfirm(suggestedFileName)
+        }
     }
 
     internal val webViews = mutableMapOf<String, WebView>()
@@ -489,6 +501,17 @@ class WebViewPool(
 
     fun clearFindMatches(tabId: String) {
         webViews[tabId]?.clearMatches()
+    }
+
+    fun fillAddressInTab(tabId: String, address: com.bansify.browser.data.SavedAddress, onResult: (Int) -> Unit = {}) {
+        val wv = webViews[tabId] ?: run {
+            onResult(0)
+            return
+        }
+        wv.evaluateJavascript(com.bansify.browser.data.SavedAddressStore.buildAutofillJs(address)) { raw ->
+            val count = raw?.trim()?.toIntOrNull() ?: 0
+            onResult(count)
+        }
     }
 
     fun captureThumbnail(tabId: String) {

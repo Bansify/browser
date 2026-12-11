@@ -527,7 +527,20 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
         _passwordFieldOrigins.value = emptyMap()
         val fallback = activeProfile.value
         repository.setActiveProfile(fallback.id)
-        profileStore.restoreCookiesForProfile(fallback.id)
+        runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
+        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+            clearCookies = true,
+            clearCache = false,
+            clearSiteData = true
+        ) {
+            runCatching {
+                val cm = android.webkit.CookieManager.getInstance()
+                cm.removeAllCookies {
+                    profileStore.restoreCookiesForProfile(fallback.id)
+                }
+                cm.flush()
+            }
+        }
         val loadedTabs = profileStore.loadTabsForProfile(fallback.id).ifEmpty {
             listOf(com.bansify.browser.data.BrowserTab())
         }
