@@ -1,6 +1,11 @@
 package com.bansify.browser.ui.screens
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,12 +47,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.AccentPalette
 import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.BrowserThemeStyle
 import com.bansify.browser.data.SearchBarPosition
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.ThemeMode
@@ -57,6 +65,7 @@ import com.bansify.browser.ui.components.ExpressivePastelIconBadge
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalCompactDensity
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 internal fun LazyListScope.settingsAppearanceItems(
     settings: BrowserSettings,
@@ -67,12 +76,14 @@ internal fun LazyListScope.settingsAppearanceItems(
     item {
         val isDynamicColorSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         val isDark = LocalIsDarkBrowserTheme.current
-        val onSurface = if (isDark) tokens.DarkOnSurface else tokens.LightOnSurface
-        val onVariant = if (isDark) tokens.DarkOnSurfaceVariant else tokens.LightOnSurfaceVariant
+        val isSimpleTheme = LocalIsSimpleTheme.current
+        val isExpressiveSelected = settings.themeStyle == BrowserThemeStyle.EXPRESSIVE
+        val onSurface = if (isSimpleTheme) MaterialTheme.colorScheme.onSurface else if (isDark) tokens.DarkOnSurface else tokens.LightOnSurface
+        val onVariant = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) tokens.DarkOnSurfaceVariant else tokens.LightOnSurfaceVariant
         val primaryColor = MaterialTheme.colorScheme.primary
         val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
 
-        // 1. Theme mode 3-column grid (Light, Dark, System) matching HTML
+        // 1. Theme mode 3-column grid (Light, Dark, System)
         ExpressiveSettingsSectionTitle("Theme mode")
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -120,116 +131,184 @@ internal fun LazyListScope.settingsAppearanceItems(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 2. Browser themes & palettes 2-column Bento Grid (Bansify, Chrome, Firefox, Indian, Ocean, Lavender, Mint, Bansify Simple)
-        ExpressiveSettingsSectionTitle("Browser themes & palettes")
-        val accentOptions = listOf(
-            Triple(AccentPalette.INDIGO, BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue), listOf(Color(0xFF4B46C8), Color(0xFFC2C0FF), Color(0xFFE8D5FC))),
-            Triple(AccentPalette.CHROME, BansifyPastelPair(Color(0xFFD2E3FC), Color(0xFF0842A0)), listOf(Color(0xFF1A73E8), Color(0xFFEA4335), Color(0xFF34A853))),
-            Triple(AccentPalette.FIREFOX, BansifyPastelPair(Color(0xFFFFDEC7), Color(0xFF571E00)), listOf(Color(0xFFFF9400), Color(0xFFE66000), Color(0xFF7542E5))),
-            Triple(AccentPalette.INDIAN, BansifyPastelPair(Color(0xFFFFE0B2), Color(0xFF5C1D00)), listOf(Color(0xFFFF9933), Color(0xFF000080), Color(0xFF138808))),
-            Triple(AccentPalette.OCEAN, BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan), listOf(Color(0xFF00687B), Color(0xFF55D6F4), Color(0xFFC2EFF8))),
-            Triple(AccentPalette.LAVENDER, BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple), listOf(Color(0xFF6B3FA0), Color(0xFFD9B8FF), Color(0xFFE8D5FC))),
-            Triple(AccentPalette.MINT, BansifyPastelPair(tokens.CardMint, tokens.OnCardMint), listOf(Color(0xFF1A7F42), Color(0xFF8CE5B1), Color(0xFFCDEFD8))),
-            Triple(AccentPalette.SIMPLE, BansifyPastelPair(Color(0xFFECEEF1), Color(0xFF1F1F1F)), listOf(Color(0xFF1F1F1F), Color(0xFF5F6368), Color(0xFF1A73E8)))
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (rowIdx in 0 until (accentOptions.size / 2)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    for (colIdx in 0..1) {
-                        val idx = rowIdx * 2 + colIdx
-                        val (paletteOption, pastelPair, swatchDots) = accentOptions[idx]
-                        val isChosen = (!isDynamicColorSupported || !settings.useDynamicColor) &&
-                            settings.accentPalette == paletteOption
-                        val cardShape = RoundedCornerShape(22.dp)
-                        Surface(
-                            shape = cardShape,
-                            color = pastelPair.container,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(cardShape)
-                                .then(
-                                    if (isChosen) {
-                                        Modifier.border(2.dp, primaryColor, cardShape)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .clickable {
-                                    onUpdateSettings {
-                                        it.copy(
-                                            accentPalette = paletteOption,
-                                            useDynamicColor = false
-                                        )
-                                    }
-                                }
+        // 2. Browser Theme Style — divided cleanly into 2 parts: Bansify Expressive & Bansify Simple
+        ExpressiveSettingsSectionTitle("Browser theme")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ThemeStyleChoiceCard(
+                style = BrowserThemeStyle.EXPRESSIVE,
+                selected = isExpressiveSelected,
+                isDark = isDark,
+                isSimpleActive = isSimpleTheme,
+                primaryColor = primaryColor,
+                onPrimaryColor = onPrimaryColor,
+                onSurface = onSurface,
+                onVariant = onVariant,
+                previewAccents = expressivePreviewSwatches(settings.accentPalette),
+                testTag = "theme_style_expressive",
+                onClick = {
+                    onUpdateSettings { it.copy(themeStyle = BrowserThemeStyle.EXPRESSIVE) }
+                },
+                modifier = Modifier.weight(1f)
+            )
+            ThemeStyleChoiceCard(
+                style = BrowserThemeStyle.SIMPLE,
+                selected = !isExpressiveSelected,
+                isDark = isDark,
+                isSimpleActive = isSimpleTheme,
+                primaryColor = primaryColor,
+                onPrimaryColor = onPrimaryColor,
+                onSurface = onSurface,
+                onVariant = onVariant,
+                previewAccents = listOf(Color(0xFF1E1E1E), Color(0xFF5F6368), Color(0xFF8AB4F8)),
+                testTag = "theme_style_simple",
+                onClick = {
+                    onUpdateSettings { it.copy(themeStyle = BrowserThemeStyle.SIMPLE) }
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // 2B. Expressive-only color customization (all color palettes live inside Bansify Expressive)
+        AnimatedVisibility(
+            visible = isExpressiveSelected,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                ExpressiveSettingsSectionTitle("Expressive colors")
+
+                val accentOptions = listOf(
+                    Triple(AccentPalette.INDIGO, BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue), listOf(Color(0xFF4B46C8), Color(0xFFC2C0FF), Color(0xFFE8D5FC))),
+                    Triple(AccentPalette.CHROME, BansifyPastelPair(Color(0xFFD2E3FC), Color(0xFF0842A0)), listOf(Color(0xFF1A73E8), Color(0xFFEA4335), Color(0xFF34A853))),
+                    Triple(AccentPalette.FIREFOX, BansifyPastelPair(Color(0xFFFFDEC7), Color(0xFF571E00)), listOf(Color(0xFFFF9400), Color(0xFFE66000), Color(0xFF7542E5))),
+                    Triple(AccentPalette.INDIAN, BansifyPastelPair(Color(0xFFFFE0B2), Color(0xFF5C1D00)), listOf(Color(0xFFFF9933), Color(0xFF000080), Color(0xFF138808))),
+                    Triple(AccentPalette.OCEAN, BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan), listOf(Color(0xFF00687B), Color(0xFF55D6F4), Color(0xFFC2EFF8))),
+                    Triple(AccentPalette.LAVENDER, BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple), listOf(Color(0xFF6B3FA0), Color(0xFFD9B8FF), Color(0xFFE8D5FC))),
+                    Triple(AccentPalette.MINT, BansifyPastelPair(tokens.CardMint, tokens.OnCardMint), listOf(Color(0xFF1A7F42), Color(0xFF8CE5B1), Color(0xFFCDEFD8)))
+                )
+
+                val chunked = accentOptions.chunked(2)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    chunked.forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isChosen) primaryColor else swatchDots.first()),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isChosen) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Check,
-                                            contentDescription = null,
-                                            tint = onPrimaryColor,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = paletteOption.displayName,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = pastelPair.onContainer,
-                                            maxLines = 1
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            swatchDots.forEach { dot ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(7.dp)
-                                                        .clip(CircleShape)
-                                                        .background(dot)
+                            rowItems.forEach { (paletteOption, pastelPair, swatchDots) ->
+                                val isChosen = (!isDynamicColorSupported || !settings.useDynamicColor) &&
+                                    settings.accentPalette == paletteOption
+                                ExpressiveColorPaletteCard(
+                                    title = paletteOption.displayName,
+                                    subtitle = paletteOption.subtitle,
+                                    pastelPair = pastelPair,
+                                    swatchDots = swatchDots,
+                                    isChosen = isChosen,
+                                    primaryColor = primaryColor,
+                                    onPrimaryColor = onPrimaryColor,
+                                    testTag = "expressive_color_${paletteOption.name.lowercase()}",
+                                    onClick = {
+                                        onUpdateSettings {
+                                            it.copy(
+                                                themeStyle = BrowserThemeStyle.EXPRESSIVE,
+                                                accentPalette = paletteOption,
+                                                useDynamicColor = false
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (rowItems.size == 1) {
+                                if (isDynamicColorSupported) {
+                                    val isDynamicChosen = settings.useDynamicColor
+                                    ExpressiveColorPaletteCard(
+                                        title = "Wallpaper",
+                                        subtitle = "Material You",
+                                        pastelPair = BansifyPastelPair(tokens.CardRose, tokens.OnCardRose),
+                                        swatchDots = listOf(
+                                            MaterialTheme.colorScheme.primary,
+                                            MaterialTheme.colorScheme.secondary,
+                                            MaterialTheme.colorScheme.tertiary
+                                        ),
+                                        isChosen = isDynamicChosen,
+                                        primaryColor = primaryColor,
+                                        onPrimaryColor = onPrimaryColor,
+                                        testTag = "expressive_color_dynamic",
+                                        onClick = {
+                                            onUpdateSettings {
+                                                it.copy(
+                                                    themeStyle = BrowserThemeStyle.EXPRESSIVE,
+                                                    useDynamicColor = true
                                                 )
                                             }
-                                        }
-                                    }
-                                    Text(
-                                        text = paletteOption.subtitle,
-                                        fontSize = 11.5.sp,
-                                        color = pastelPair.onContainer.copy(alpha = 0.85f),
-                                        maxLines = 1
+                                        },
+                                        modifier = Modifier.weight(1f)
                                     )
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }
                     }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Expressive pastel cards toggle (belongs exclusively to Bansify Expressive)
+                ExpressiveSwitchCard(
+                    index = 0,
+                    totalCount = 1,
+                    title = "Expressive pastel cards",
+                    subtitle = "Soft tinted Bento tiles & floral artwork",
+                    checked = settings.expressivePastelCards,
+                    icon = Icons.Outlined.AutoAwesome,
+                    pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+                    onCheckedChange = { v ->
+                        onUpdateSettings { it.copy(expressivePastelCards = v) }
+                    }
+                )
+            }
+        }
+
+        if (!isExpressiveSelected) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Palette,
+                        contentDescription = null,
+                        tint = onVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Clean Chrome-minimal surfaces with zero decorative artwork. Switch to Bansify Expressive anytime to customize color palettes.",
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                        color = onVariant
+                    )
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 3. Layout & typography grouped rows (HTML items + all existing Appearance items)
+        // 3. Layout & typography grouped rows
         ExpressiveSettingsSectionTitle("Layout & typography")
-        val totalLayoutRows = 9
+        val totalLayoutRows = 8
         val compact = LocalCompactDensity.current
         val rowVertPad = if (compact) 10.dp else 14.dp
 
@@ -397,24 +476,9 @@ internal fun LazyListScope.settingsAppearanceItems(
         }
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Row 2: Expressive pastel cards (from HTML)
+        // Row 2: Compact density
         ExpressiveSwitchCard(
             index = 2,
-            totalCount = totalLayoutRows,
-            title = "Expressive pastel cards",
-            subtitle = "Soft tinted Bento tiles",
-            checked = settings.expressivePastelCards,
-            icon = Icons.Outlined.AutoAwesome,
-            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
-            onCheckedChange = { v ->
-                onUpdateSettings { it.copy(expressivePastelCards = v) }
-            }
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-
-        // Row 3: Compact density (from HTML)
-        ExpressiveSwitchCard(
-            index = 3,
             totalCount = totalLayoutRows,
             title = "Compact density",
             subtitle = "Fit more rows per screen",
@@ -427,8 +491,8 @@ internal fun LazyListScope.settingsAppearanceItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Row 4: Font size (from HTML, links to Accessibility text scaling)
-        ExpressiveGroupedCard(index = 4, totalCount = totalLayoutRows) {
+        // Row 3: Font size (links to Accessibility text scaling)
+        ExpressiveGroupedCard(index = 3, totalCount = totalLayoutRows) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -457,7 +521,7 @@ internal fun LazyListScope.settingsAppearanceItems(
                 Box(
                     modifier = Modifier
                         .clip(tokens.FullShape)
-                        .background(tokens.CardPeach)
+                        .background(if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh else tokens.CardPeach)
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -465,41 +529,39 @@ internal fun LazyListScope.settingsAppearanceItems(
                         text = if (settings.textZoomPercent == 100) "Default" else "${settings.textZoomPercent}%",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = tokens.OnCardPeach
+                        color = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else tokens.OnCardPeach
                     )
                 }
             }
         }
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Row 5: Dynamic color (Material You) switch (preserved feature & testTag)
+        // Row 4: Dynamic color (Material You) switch (preserved feature & testTag)
         ExpressiveSwitchCard(
-            index = 5,
+            index = 4,
             totalCount = totalLayoutRows,
             title = stringResource(R.string.appearance_dynamic_color_title),
-            subtitle = stringResource(
-                if (isDynamicColorSupported) {
-                    R.string.appearance_dynamic_color_subtitle
-                } else {
-                    R.string.appearance_dynamic_color_unsupported_subtitle
-                }
-            ),
-            checked = isDynamicColorSupported && settings.useDynamicColor,
-            enabled = isDynamicColorSupported,
+            subtitle = when {
+                !isDynamicColorSupported -> stringResource(R.string.appearance_dynamic_color_unsupported_subtitle)
+                !isExpressiveSelected -> "Available in Bansify Expressive theme"
+                else -> stringResource(R.string.appearance_dynamic_color_subtitle)
+            },
+            checked = isDynamicColorSupported && isExpressiveSelected && settings.useDynamicColor,
+            enabled = isDynamicColorSupported && isExpressiveSelected,
             icon = Icons.Outlined.Palette,
             pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
             testTag = "settings_dynamic_color_switch",
             onCheckedChange = { v ->
-                if (isDynamicColorSupported) {
+                if (isDynamicColorSupported && isExpressiveSelected) {
                     onUpdateSettings { it.copy(useDynamicColor = v) }
                 }
             }
         )
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Row 6: Toolbar shortcut (preserved feature)
+        // Row 5: Toolbar shortcut (preserved feature)
         ExpressiveSettingsCardRow(
-            index = 6,
+            index = 5,
             totalCount = totalLayoutRows,
             title = stringResource(R.string.toolbar_shortcut_title),
             subtitle = toolbarShortcutLabel(settings.toolbarShortcut),
@@ -509,9 +571,9 @@ internal fun LazyListScope.settingsAppearanceItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Row 7: Show recent cards on New Tab (preserved feature)
+        // Row 6: Show recent cards on New Tab (preserved feature)
         ExpressiveSwitchCard(
-            index = 7,
+            index = 6,
             totalCount = totalLayoutRows,
             title = stringResource(R.string.appearance_show_recent_cards_title),
             subtitle = stringResource(R.string.appearance_show_recent_cards_subtitle),
@@ -522,9 +584,9 @@ internal fun LazyListScope.settingsAppearanceItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Row 8: Theme sub-screen row (preserved feature & test navigation)
+        // Row 7: Theme sub-screen row (preserved feature & test navigation)
         ExpressiveSettingsCardRow(
-            index = 8,
+            index = 7,
             totalCount = totalLayoutRows,
             title = stringResource(R.string.theme_title),
             subtitle = themeModeLabel(settings.themeMode),
@@ -532,6 +594,266 @@ internal fun LazyListScope.settingsAppearanceItems(
             pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
             onClick = { onNavigateSubScreen(SettingsSubScreen.THEME) }
         )
+    }
+}
+
+private fun expressivePreviewSwatches(palette: AccentPalette): List<Color> = when (palette) {
+    AccentPalette.INDIGO -> listOf(Color(0xFF4B46C8), Color(0xFFC2C0FF), Color(0xFFE8D5FC))
+    AccentPalette.CHROME -> listOf(Color(0xFF1A73E8), Color(0xFFEA4335), Color(0xFF34A853))
+    AccentPalette.FIREFOX -> listOf(Color(0xFFFF9400), Color(0xFFE66000), Color(0xFF7542E5))
+    AccentPalette.INDIAN -> listOf(Color(0xFFFF9933), Color(0xFF000080), Color(0xFF138808))
+    AccentPalette.OCEAN -> listOf(Color(0xFF00687B), Color(0xFF55D6F4), Color(0xFFC2EFF8))
+    AccentPalette.LAVENDER -> listOf(Color(0xFF6B3FA0), Color(0xFFD9B8FF), Color(0xFFE8D5FC))
+    AccentPalette.MINT -> listOf(Color(0xFF1A7F42), Color(0xFF8CE5B1), Color(0xFFCDEFD8))
+}
+
+@Composable
+private fun ThemeStyleChoiceCard(
+    style: BrowserThemeStyle,
+    selected: Boolean,
+    isDark: Boolean,
+    isSimpleActive: Boolean,
+    primaryColor: Color,
+    onPrimaryColor: Color,
+    onSurface: Color,
+    onVariant: Color,
+    previewAccents: List<Color>,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cardShape = RoundedCornerShape(22.dp)
+    val cardBg = if (isSimpleActive) {
+        MaterialTheme.colorScheme.surfaceContainer
+    } else if (isDark) {
+        BansifyTokens.DarkContainer
+    } else {
+        BansifyTokens.LightContainer
+    }
+    val borderColor = if (selected) {
+        primaryColor
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+    val previewSurface = when {
+        style == BrowserThemeStyle.SIMPLE && isDark -> Color(0xFF121212)
+        style == BrowserThemeStyle.SIMPLE -> Color(0xFFF5F6F8)
+        isDark -> Color(0xFF1A1826)
+        else -> previewAccents.last().copy(alpha = 0.55f)
+    }
+    val previewTileBg = when {
+        style == BrowserThemeStyle.SIMPLE && isDark -> Color(0xFF242424)
+        style == BrowserThemeStyle.SIMPLE -> Color.White
+        isDark -> previewAccents.first().copy(alpha = 0.30f)
+        else -> Color.White.copy(alpha = 0.82f)
+    }
+
+    Surface(
+        shape = cardShape,
+        color = cardBg,
+        modifier = modifier
+            .clip(cardShape)
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = borderColor,
+                shape = cardShape
+            )
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Miniature live-style theme preview
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(previewSurface)
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(10.dp)
+                            .clip(BansifyTokens.FullShape)
+                            .background(previewTileBg)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        previewAccents.forEach { dot ->
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(dot)
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    repeat(3) { idx ->
+                        val tileColor = if (style == BrowserThemeStyle.EXPRESSIVE) {
+                            previewAccents[idx % previewAccents.size].copy(alpha = if (isDark) 0.36f else 0.72f)
+                        } else {
+                            previewTileBg
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(18.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(tileColor)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = style.displayName,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = style.subtitle,
+                        fontSize = 11.sp,
+                        color = onVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) primaryColor else Color.Transparent)
+                        .border(
+                            width = 1.5.dp,
+                            color = if (selected) primaryColor else onVariant.copy(alpha = 0.5f),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Outlined.Check,
+                            contentDescription = null,
+                            tint = onPrimaryColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpressiveColorPaletteCard(
+    title: String,
+    subtitle: String,
+    pastelPair: BansifyPastelPair,
+    swatchDots: List<Color>,
+    isChosen: Boolean,
+    primaryColor: Color,
+    onPrimaryColor: Color,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cardShape = RoundedCornerShape(22.dp)
+    Surface(
+        shape = cardShape,
+        color = pastelPair.container,
+        modifier = modifier
+            .clip(cardShape)
+            .then(
+                if (isChosen) {
+                    Modifier.border(2.dp, primaryColor, cardShape)
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(if (isChosen) primaryColor else swatchDots.first()),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isChosen) {
+                    Icon(
+                        imageVector = Icons.Outlined.Check,
+                        contentDescription = null,
+                        tint = onPrimaryColor,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = pastelPair.onContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        swatchDots.forEach { dot ->
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(dot)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = subtitle,
+                    fontSize = 11.5.sp,
+                    color = pastelPair.onContainer.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

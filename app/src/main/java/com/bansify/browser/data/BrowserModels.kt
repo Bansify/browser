@@ -25,15 +25,19 @@ enum class ThemeMode(val label: String) {
     DARK("Dark")
 }
 
+enum class BrowserThemeStyle(val displayName: String, val subtitle: String) {
+    EXPRESSIVE("Bansify Expressive", "Pastel artwork & custom colors"),
+    SIMPLE("Bansify Simple", "Clean Chrome minimal")
+}
+
 enum class AccentPalette(val displayName: String, val subtitle: String) {
     INDIGO("Bansify Indigo", "Signature expressive"),
-    CHROME("Chrome Classic", "Google blue & slate"),
-    FIREFOX("Firefox Photon", "Flame orange & violet"),
+    CHROME("Chrome Blue", "Google blue & slate"),
+    FIREFOX("Firefox Flame", "Warm orange & violet"),
     INDIAN("Bharat Tiranga", "Saffron, Green & Chakra"),
     OCEAN("Ocean Lagoon", "Arctic teal & reef"),
     LAVENDER("Lavender", "Soft pastel amethyst"),
-    MINT("Mint", "Fresh emerald"),
-    SIMPLE("Bansify Simple", "Clean Chrome minimal")
+    MINT("Mint", "Fresh emerald")
 }
 
 enum class DeviceFormFactor(val displayName: String, val subtitle: String) {
@@ -157,6 +161,7 @@ data class BrowserSettings(
     val addressBarPosition: AddressBarPosition = AddressBarPosition.TOP,
     val searchBarPosition: SearchBarPosition = SearchBarPosition.TOP,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeStyle: BrowserThemeStyle = BrowserThemeStyle.EXPRESSIVE,
     val accentPalette: AccentPalette = AccentPalette.INDIGO,
     val expressivePastelCards: Boolean = true,
     val compactDensity: Boolean = false,

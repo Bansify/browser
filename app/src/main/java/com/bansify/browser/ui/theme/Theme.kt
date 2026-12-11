@@ -25,10 +25,12 @@ import android.content.res.Configuration
 import android.util.DisplayMetrics
 import androidx.core.view.WindowCompat
 import com.bansify.browser.data.AccentPalette
+import com.bansify.browser.data.BrowserThemeStyle
 import com.bansify.browser.data.DeviceFormFactor
 import com.bansify.browser.data.ThemeMode
 
 val LocalIsDarkBrowserTheme = staticCompositionLocalOf { false }
+val LocalThemeStyle = staticCompositionLocalOf { BrowserThemeStyle.EXPRESSIVE }
 val LocalAccentPalette = staticCompositionLocalOf { AccentPalette.INDIGO }
 val LocalCompactDensity = staticCompositionLocalOf { false }
 val LocalExpressivePastelCards = staticCompositionLocalOf { true }
@@ -175,6 +177,7 @@ private val ChromeIncognitoColorScheme = darkColorScheme(
 @Composable
 fun BansifyBrowserTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    themeStyle: BrowserThemeStyle = BrowserThemeStyle.EXPRESSIVE,
     accentPalette: AccentPalette = AccentPalette.INDIGO,
     expressivePastelCards: Boolean = true,
     compactDensity: Boolean = false,
@@ -192,18 +195,71 @@ fun BansifyBrowserTheme(
         themeMode == ThemeMode.LIGHT -> false
         else -> systemDark
     }
+    val isSimpleTheme = themeStyle == BrowserThemeStyle.SIMPLE && !isIncognito
 
     val context = LocalContext.current
     val baseScheme = when {
         isIncognito -> ChromeIncognitoColorScheme
-        useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        !isSimpleTheme && useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         useDark -> ChromeDarkColorScheme
         else -> ChromeLightColorScheme
     }
 
-    val colorScheme = if (isIncognito || (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)) {
+    val colorScheme = if (isIncognito) {
+        baseScheme
+    } else if (isSimpleTheme) {
+        if (useDark) {
+            baseScheme.copy(
+                primary = Color(0xFF8AB4F8),
+                onPrimary = Color(0xFF062E6F),
+                primaryContainer = Color(0xFF28292C),
+                onPrimaryContainer = Color(0xFFE8EAED),
+                secondary = Color(0xFF9AA0A6),
+                onSecondary = Color(0xFF1F1F1F),
+                secondaryContainer = Color(0xFF2A2A2A),
+                onSecondaryContainer = Color(0xFFE8EAED),
+                background = Color(0xFF0E0E0E),
+                onBackground = Color(0xFFF1F1F1),
+                surface = Color(0xFF0E0E0E),
+                onSurface = Color(0xFFF1F1F1),
+                surfaceVariant = Color(0xFF222222),
+                onSurfaceVariant = Color(0xFFA0A0A0),
+                surfaceContainerLowest = Color(0xFF0A0A0A),
+                surfaceContainerLow = Color(0xFF161616),
+                surfaceContainer = Color(0xFF1E1E1E),
+                surfaceContainerHigh = Color(0xFF282828),
+                surfaceContainerHighest = Color(0xFF333333),
+                outline = Color(0xFF5F6368),
+                outlineVariant = Color(0xFF2C2C2C)
+            )
+        } else {
+            baseScheme.copy(
+                primary = Color(0xFF1A73E8),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFE8F0FE),
+                onPrimaryContainer = Color(0xFF174EA6),
+                secondary = Color(0xFF5F6368),
+                onSecondary = Color.White,
+                secondaryContainer = Color(0xFFECEEF1),
+                onSecondaryContainer = Color(0xFF1F1F1F),
+                background = Color(0xFFF5F6F8),
+                onBackground = Color(0xFF1F1F1F),
+                surface = Color(0xFFFFFFFF),
+                onSurface = Color(0xFF1F1F1F),
+                surfaceVariant = Color(0xFFECEEF1),
+                onSurfaceVariant = Color(0xFF5F6368),
+                surfaceContainerLowest = Color(0xFFFFFFFF),
+                surfaceContainerLow = Color(0xFFF8F9FA),
+                surfaceContainer = Color(0xFFFFFFFF),
+                surfaceContainerHigh = Color(0xFFECEEF1),
+                surfaceContainerHighest = Color(0xFFE0E3E7),
+                outline = Color(0xFF747775),
+                outlineVariant = Color(0xFFDADCE0)
+            )
+        }
+    } else if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         baseScheme
     } else if (useDark) {
         when (accentPalette) {
@@ -277,29 +333,6 @@ fun BansifyBrowserTheme(
                 primaryContainer = Color(0xFF115C2D),
                 onPrimaryContainer = Color(0xFFCDEFD8)
             )
-            AccentPalette.SIMPLE -> baseScheme.copy(
-                primary = Color(0xFF8AB4F8),
-                onPrimary = Color(0xFF062E6F),
-                primaryContainer = Color(0xFF28292C),
-                onPrimaryContainer = Color(0xFFE8EAED),
-                secondary = Color(0xFF9AA0A6),
-                onSecondary = Color(0xFF1F1F1F),
-                secondaryContainer = Color(0xFF2A2A2A),
-                onSecondaryContainer = Color(0xFFE8EAED),
-                background = Color(0xFF0E0E0E),
-                onBackground = Color(0xFFF1F1F1),
-                surface = Color(0xFF0E0E0E),
-                onSurface = Color(0xFFF1F1F1),
-                surfaceVariant = Color(0xFF222222),
-                onSurfaceVariant = Color(0xFFA0A0A0),
-                surfaceContainerLowest = Color(0xFF0A0A0A),
-                surfaceContainerLow = Color(0xFF161616),
-                surfaceContainer = Color(0xFF1E1E1E),
-                surfaceContainerHigh = Color(0xFF282828),
-                surfaceContainerHighest = Color(0xFF333333),
-                outline = Color(0xFF5F6368),
-                outlineVariant = Color(0xFF2C2C2C)
-            )
         }
     } else {
         when (accentPalette) {
@@ -371,29 +404,6 @@ fun BansifyBrowserTheme(
                 primaryContainer = Color(0xFFCDEFD8),
                 onPrimaryContainer = Color(0xFF115C2D)
             )
-            AccentPalette.SIMPLE -> baseScheme.copy(
-                primary = Color(0xFF1A73E8),
-                onPrimary = Color.White,
-                primaryContainer = Color(0xFFE8F0FE),
-                onPrimaryContainer = Color(0xFF174EA6),
-                secondary = Color(0xFF5F6368),
-                onSecondary = Color.White,
-                secondaryContainer = Color(0xFFECEEF1),
-                onSecondaryContainer = Color(0xFF1F1F1F),
-                background = Color(0xFFF5F6F8),
-                onBackground = Color(0xFF1F1F1F),
-                surface = Color(0xFFFFFFFF),
-                onSurface = Color(0xFF1F1F1F),
-                surfaceVariant = Color(0xFFECEEF1),
-                onSurfaceVariant = Color(0xFF5F6368),
-                surfaceContainerLowest = Color(0xFFFFFFFF),
-                surfaceContainerLow = Color(0xFFF8F9FA),
-                surfaceContainer = Color(0xFFFFFFFF),
-                surfaceContainerHigh = Color(0xFFECEEF1),
-                surfaceContainerHighest = Color(0xFFE0E3E7),
-                outline = Color(0xFF747775),
-                outlineVariant = Color(0xFFDADCE0)
-            )
         }
     }
 
@@ -427,12 +437,11 @@ fun BansifyBrowserTheme(
         )
     }
 
-    val isSimpleTheme = accentPalette == AccentPalette.SIMPLE &&
-        !(useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
     BansifySimpleThemeMode.isActive = isSimpleTheme
 
     CompositionLocalProvider(
         LocalIsDarkBrowserTheme provides useDark,
+        LocalThemeStyle provides themeStyle,
         LocalAccentPalette provides accentPalette,
         LocalCompactDensity provides compactDensity,
         LocalExpressivePastelCards provides (expressivePastelCards && !isSimpleTheme),

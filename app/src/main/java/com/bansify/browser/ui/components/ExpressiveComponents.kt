@@ -121,28 +121,28 @@ fun expressiveCardShape(index: Int, totalCount: Int): Shape {
 
 @Composable
 fun expressiveCanvasColor(): Color {
+    if (LocalIsSimpleTheme.current) return MaterialTheme.colorScheme.background
     val palette = com.bansify.browser.ui.theme.LocalAccentPalette.current
     val isDark = LocalIsDarkBrowserTheme.current
     return when (palette) {
         com.bansify.browser.data.AccentPalette.CHROME,
         com.bansify.browser.data.AccentPalette.FIREFOX,
         com.bansify.browser.data.AccentPalette.INDIAN,
-        com.bansify.browser.data.AccentPalette.OCEAN,
-        com.bansify.browser.data.AccentPalette.SIMPLE -> MaterialTheme.colorScheme.background
+        com.bansify.browser.data.AccentPalette.OCEAN -> MaterialTheme.colorScheme.background
         else -> if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
     }
 }
 
 @Composable
 fun expressiveCardColor(): Color {
+    if (LocalIsSimpleTheme.current) return MaterialTheme.colorScheme.surfaceContainer
     val palette = com.bansify.browser.ui.theme.LocalAccentPalette.current
     val isDark = LocalIsDarkBrowserTheme.current
     return when (palette) {
         com.bansify.browser.data.AccentPalette.CHROME,
         com.bansify.browser.data.AccentPalette.FIREFOX,
         com.bansify.browser.data.AccentPalette.INDIAN,
-        com.bansify.browser.data.AccentPalette.OCEAN,
-        com.bansify.browser.data.AccentPalette.SIMPLE -> MaterialTheme.colorScheme.surfaceContainer
+        com.bansify.browser.data.AccentPalette.OCEAN -> MaterialTheme.colorScheme.surfaceContainer
         else -> if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
     }
 }

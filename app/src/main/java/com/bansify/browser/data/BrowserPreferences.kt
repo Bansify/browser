@@ -61,6 +61,7 @@ class BrowserPreferences(private val context: Context) {
                 .putBoolean("onboarding_completed", settings.onboardingCompleted)
                 .putString("browser_engine", settings.browserEngine.name)
                 .putString("theme_mode", settings.themeMode.name)
+                .putString("theme_style", settings.themeStyle.name)
                 .putString("accent_palette", settings.accentPalette.name)
                 .putString("address_bar_position", settings.addressBarPosition.name)
                 .putString("search_bar_position", settings.searchBarPosition.name)
@@ -79,7 +80,11 @@ class BrowserPreferences(private val context: Context) {
         val themeMode = runCatching { bootCache.getString("theme_mode", null) }.getOrNull()
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM
-        val accentPalette = runCatching { bootCache.getString("accent_palette", null) }.getOrNull()
+        val rawAccentPalette = runCatching { bootCache.getString("accent_palette", null) }.getOrNull()
+        val themeStyle = runCatching { bootCache.getString("theme_style", null) }.getOrNull()
+            ?.let { runCatching { BrowserThemeStyle.valueOf(it) }.getOrNull() }
+            ?: if (rawAccentPalette == "SIMPLE") BrowserThemeStyle.SIMPLE else BrowserThemeStyle.EXPRESSIVE
+        val accentPalette = rawAccentPalette
             ?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
             ?: AccentPalette.INDIGO
         val addressBarPos = runCatching { bootCache.getString("address_bar_position", null) }.getOrNull()
@@ -98,6 +103,7 @@ class BrowserPreferences(private val context: Context) {
             onboardingCompleted = onboarding,
             browserEngine = browserEngine,
             themeMode = themeMode,
+            themeStyle = themeStyle,
             accentPalette = accentPalette,
             addressBarPosition = addressBarPos,
             searchBarPosition = searchBarPos,
@@ -117,6 +123,7 @@ class BrowserPreferences(private val context: Context) {
         val ADDRESS_BAR_POSITION = stringPreferencesKey("address_bar_position")
         val SEARCH_BAR_POSITION = stringPreferencesKey("search_bar_position")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val THEME_STYLE = stringPreferencesKey("theme_style")
         val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
         val EXPRESSIVE_PASTEL_CARDS = booleanPreferencesKey("expressive_pastel_cards")
         val COMPACT_DENSITY = booleanPreferencesKey("compact_density")
@@ -247,6 +254,9 @@ class BrowserPreferences(private val context: Context) {
             themeMode = prefs[Keys.THEME_MODE]
                 ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.SYSTEM,
+            themeStyle = prefs[Keys.THEME_STYLE]
+                ?.let { runCatching { BrowserThemeStyle.valueOf(it) }.getOrNull() }
+                ?: if (prefs[Keys.ACCENT_PALETTE] == "SIMPLE") BrowserThemeStyle.SIMPLE else BrowserThemeStyle.EXPRESSIVE,
             accentPalette = prefs[Keys.ACCENT_PALETTE]
                 ?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
                 ?: AccentPalette.INDIGO,
@@ -382,6 +392,7 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.ADDRESS_BAR_POSITION] = updated.addressBarPosition.name
         prefs[Keys.SEARCH_BAR_POSITION] = updated.searchBarPosition.name
         prefs[Keys.THEME_MODE] = updated.themeMode.name
+        prefs[Keys.THEME_STYLE] = updated.themeStyle.name
         prefs[Keys.ACCENT_PALETTE] = updated.accentPalette.name
         prefs[Keys.EXPRESSIVE_PASTEL_CARDS] = updated.expressivePastelCards
         prefs[Keys.COMPACT_DENSITY] = updated.compactDensity
