@@ -107,12 +107,17 @@ fun BrowserViewModel.signOutBansifyAccount() {
 fun BrowserViewModel.setSyncPassphrase(passphrase: String?) {
     val provider = accountProvider as? RealBansifyAccountProvider ?: return
     viewModelScope.launch {
-        provider.setSyncPassphrase(passphrase)
-        val cleared = passphrase.isNullOrBlank()
-        showSnackbar(
-            if (cleared) "Custom sync passphrase cleared (using account E2E key)"
-            else "Custom sync passphrase saved"
-        )
+        runCatching { provider.setSyncPassphrase(passphrase) }
+            .onSuccess {
+                val cleared = passphrase.isNullOrBlank()
+                showSnackbar(
+                    if (cleared) "Custom sync passphrase cleared (using account E2E key)"
+                    else "Custom sync passphrase saved"
+                )
+            }
+            .onFailure {
+                showSnackbar("Could not securely store sync passphrase; please try again")
+            }
     }
 }
 
@@ -236,7 +241,11 @@ fun BrowserViewModel.confirmSavePendingPassword(
     val finalUsername = editedUsername.trim()
     val finalPassword = editedPassword?.takeIf { it.isNotBlank() } ?: pending.plainPassword
     viewModelScope.launch {
-        val encrypted = PasswordCrypto.encrypt(finalPassword)
+        val encrypted = runCatching { PasswordCrypto.encrypt(finalPassword) }.getOrNull()
+        if (encrypted == null) {
+            showSnackbar("Could not securely encrypt password; please try again")
+            return@launch
+        }
         val existing = if (pending.existingCredentialId != null) {
             credentials.value.firstOrNull { it.id == pending.existingCredentialId }
         } else {
@@ -284,7 +293,11 @@ fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: St
     val cleanUsername = username.trim()
     if (cleanOrigin.isBlank() || plainPassword.isBlank()) return
     viewModelScope.launch {
-        val encrypted = PasswordCrypto.encrypt(plainPassword)
+        val encrypted = runCatching { PasswordCrypto.encrypt(plainPassword) }.getOrNull()
+        if (encrypted == null) {
+            showSnackbar("Could not securely encrypt password; please try again")
+            return@launch
+        }
         if (id == 0L) {
             val existing = repository.getCredentialByOriginAndUsername(cleanOrigin, cleanUsername)
             if (existing != null) {

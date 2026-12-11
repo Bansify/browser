@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Real Bansify Accounts provider: OAuth 2.0 + PKCE against accounts.bansify.com.
@@ -25,6 +27,8 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         /** How long a started sign-in stays valid before a new PKCE pair is generated. */
         const val PENDING_FLOW_TTL_MS = 10 * 60 * 1000L
     }
+
+    private val refreshMutex = Mutex()
 
     private object Keys {
         val IS_SIGNED_IN = booleanPreferencesKey("is_signed_in")
@@ -143,6 +147,8 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             prefs[Keys.USER_ID] = ""
             prefs[Keys.DISPLAY_NAME] = ""
             prefs[Keys.EMAIL] = ""
+            prefs.remove(Keys.AVATAR_URL)
+            prefs.remove(Keys.AVATAR_UPDATED)
             prefs.remove(Keys.ACCESS_CIPHER)
             prefs.remove(Keys.ACCESS_IV)
             prefs.remove(Keys.REFRESH_CIPHER)
@@ -281,37 +287,56 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
      * token works — the caller must treat that as a hard sign-in-required failure.
      */
     suspend fun usableAccessToken(failedToken: String? = null): String? {
-        val prefs = context.bansifyAccountDataStore.data.first()
-        val accessCipher = prefs[Keys.ACCESS_CIPHER]
-        val accessIv = prefs[Keys.ACCESS_IV]
-        val current = if (accessCipher != null && accessIv != null) {
-            PasswordCrypto.decrypt(accessCipher, accessIv)
+        val initialPrefs = context.bansifyAccountDataStore.data.first()
+        val initialCipher = initialPrefs[Keys.ACCESS_CIPHER]
+        val initialIv = initialPrefs[Keys.ACCESS_IV]
+        val initialCurrent = if (initialCipher != null && initialIv != null) {
+            PasswordCrypto.decrypt(initialCipher, initialIv)
         } else null
 
-        if (current != null && (failedToken == null || current != failedToken)) {
-            return current
+        if (initialCurrent != null && (failedToken == null || initialCurrent != failedToken)) {
+            return initialCurrent
         }
 
-        val refreshCipher = prefs[Keys.REFRESH_CIPHER]
-        val refreshIv = prefs[Keys.REFRESH_IV]
-        if (refreshCipher == null || refreshIv == null) return null
-        val refreshToken = runCatching { PasswordCrypto.decrypt(refreshCipher, refreshIv) }.getOrNull()
-        if (refreshToken.isNullOrBlank()) return null
+        return refreshMutex.withLock {
+            // Re-check under the lock in case a concurrent caller already rotated the token.
+            val prefs = context.bansifyAccountDataStore.data.first()
+            if (prefs[Keys.IS_SIGNED_IN] != true) return@withLock null
 
-        val tokens = BansifyOAuth.refresh(refreshToken).getOrNull() ?: return null
-        val newAccess = PasswordCrypto.encrypt(tokens.accessToken)
-        val newRefresh = tokens.refreshToken?.let { PasswordCrypto.encrypt(it) }
-        context.bansifyAccountDataStore.edit { p ->
-            // Sign-out may have raced the refresh — never resurrect a cleared session.
-            if (p[Keys.IS_SIGNED_IN] != true) return@edit
-            p[Keys.ACCESS_CIPHER] = newAccess.cipherBase64
-            p[Keys.ACCESS_IV] = newAccess.ivBase64
-            if (newRefresh != null) {
-                p[Keys.REFRESH_CIPHER] = newRefresh.cipherBase64
-                p[Keys.REFRESH_IV] = newRefresh.ivBase64
+            val accessCipher = prefs[Keys.ACCESS_CIPHER]
+            val accessIv = prefs[Keys.ACCESS_IV]
+            val current = if (accessCipher != null && accessIv != null) {
+                PasswordCrypto.decrypt(accessCipher, accessIv)
+            } else null
+
+            if (current != null && (failedToken == null || current != failedToken)) {
+                return@withLock current
             }
+
+            val refreshCipher = prefs[Keys.REFRESH_CIPHER]
+            val refreshIv = prefs[Keys.REFRESH_IV]
+            if (refreshCipher == null || refreshIv == null) return@withLock null
+            val refreshToken = runCatching { PasswordCrypto.decrypt(refreshCipher, refreshIv) }.getOrNull()
+            if (refreshToken.isNullOrBlank()) return@withLock null
+
+            val tokens = BansifyOAuth.refresh(refreshToken).getOrNull() ?: return@withLock null
+            val newAccess = runCatching { PasswordCrypto.encrypt(tokens.accessToken) }.getOrNull()
+                ?: return@withLock null
+            val newRefresh = tokens.refreshToken?.let { token ->
+                runCatching { PasswordCrypto.encrypt(token) }.getOrNull()
+            }
+            context.bansifyAccountDataStore.edit { p ->
+                // Sign-out may have raced the refresh — never resurrect a cleared session.
+                if (p[Keys.IS_SIGNED_IN] != true) return@edit
+                p[Keys.ACCESS_CIPHER] = newAccess.cipherBase64
+                p[Keys.ACCESS_IV] = newAccess.ivBase64
+                if (newRefresh != null) {
+                    p[Keys.REFRESH_CIPHER] = newRefresh.cipherBase64
+                    p[Keys.REFRESH_IV] = newRefresh.ivBase64
+                }
+            }
+            val stillSignedIn = context.bansifyAccountDataStore.data.first()[Keys.IS_SIGNED_IN] == true
+            if (stillSignedIn) tokens.accessToken else null
         }
-        val stillSignedIn = context.bansifyAccountDataStore.data.first()[Keys.IS_SIGNED_IN] == true
-        return if (stillSignedIn) tokens.accessToken else null
     }
 }

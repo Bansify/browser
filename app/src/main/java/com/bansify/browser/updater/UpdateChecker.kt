@@ -18,6 +18,19 @@ object UpdateChecker {
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/Bansify/browser/releases/latest"
+    private const val MAX_RELEASE_JSON_BYTES = 2 * 1024 * 1024
+
+    internal fun isTrustedReleaseAssetUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (!trimmed.startsWith("https://", ignoreCase = true)) return false
+        val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        if (!uri.userInfo.isNullOrEmpty()) return false
+        val host = uri.host?.lowercase(Locale.US)?.trimEnd('.') ?: return false
+        return host == "github.com" ||
+            host.endsWith(".github.com") ||
+            host.endsWith(".githubusercontent.com")
+    }
 
     @Volatile
     private var cachedEtag: String? = null
@@ -48,7 +61,7 @@ object UpdateChecker {
                 val raw = when {
                     code == HttpURLConnection.HTTP_NOT_MODIFIED && !existingJson.isNullOrBlank() -> existingJson
                     code == HttpURLConnection.HTTP_OK -> {
-                        val body = conn.inputStream.bufferedReader().use { it.readText() }
+                        val body = readBoundedUtf8(conn.inputStream, MAX_RELEASE_JSON_BYTES)
                         conn.getHeaderField("ETag")?.takeIf { it.isNotBlank() }?.let { etag ->
                             cachedEtag = etag
                             cachedReleaseJson = body
@@ -116,7 +129,7 @@ object UpdateChecker {
             val a = assets.getJSONObject(i)
             val name = a.optString("name", "").trim()
             val url = a.optString("browser_download_url", "").trim()
-            if (name.isEmpty() || url.isEmpty()) continue
+            if (name.isEmpty() || url.isEmpty() || !isTrustedReleaseAssetUrl(url)) continue
             val lower = name.lowercase(Locale.US)
 
             // Never consider Play Store AAB bundles for on-device updates.
@@ -214,6 +227,24 @@ object UpdateChecker {
             aSuffix.isEmpty() -> 1
             bSuffix.isEmpty() -> -1
             else -> aSuffix.compareTo(bSuffix)
+        }
+    }
+
+    private fun readBoundedUtf8(input: java.io.InputStream, maxBytes: Int): String {
+        input.use { stream ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val n = stream.read(buf)
+                if (n <= 0) break
+                total += n
+                if (total > maxBytes) {
+                    error("GitHub release metadata exceeded size limit")
+                }
+                out.write(buf, 0, n)
+            }
+            return out.toString(Charsets.UTF_8.name())
         }
     }
 }

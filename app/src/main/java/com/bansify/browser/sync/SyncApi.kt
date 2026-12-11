@@ -80,7 +80,8 @@ object SyncApi {
         val url: String,
         val title: String,
         val folder: String,
-        val deleted: Boolean
+        val deleted: Boolean,
+        val updatedAt: Long = 0L
     )
 
     data class PushCredential(
@@ -89,7 +90,8 @@ object SyncApi {
         val username: String,
         val passwordCipher: String,
         val iv: String,
-        val deleted: Boolean
+        val deleted: Boolean,
+        val updatedAt: Long = 0L
     )
 
     fun bookmarkSyncId(url: String): String =
@@ -105,7 +107,8 @@ object SyncApi {
                 url = it.url,
                 title = it.title,
                 folder = it.folder,
-                deleted = false
+                deleted = false,
+                updatedAt = it.createdAt
             )
         }
 
@@ -117,7 +120,8 @@ object SyncApi {
                 username = it.username,
                 passwordCipher = it.passwordCipher,
                 iv = it.iv,
-                deleted = false
+                deleted = false,
+                updatedAt = it.createdAt
             )
         }
 
@@ -155,6 +159,9 @@ object SyncApi {
                             put("folder", bookmark.folder)
                             put("sortOrder", 0)
                             put("deleted", bookmark.deleted)
+                            if (bookmark.updatedAt > 0L) {
+                                put("updatedAt", bookmark.updatedAt)
+                            }
                         }
                     )
                 }
@@ -168,6 +175,9 @@ object SyncApi {
                             put("title", tab.title)
                             put("position", tab.sortOrder)
                             put("deleted", false)
+                            if (tab.lastAccessedAt > 0L) {
+                                put("updatedAt", tab.lastAccessedAt)
+                            }
                         }
                     )
                 }
@@ -183,6 +193,9 @@ object SyncApi {
                             put("passwordCipher", credential.passwordCipher)
                             put("iv", credential.iv)
                             put("deleted", credential.deleted)
+                            if (credential.updatedAt > 0L) {
+                                put("updatedAt", credential.updatedAt)
+                            }
                         }
                     )
                 }

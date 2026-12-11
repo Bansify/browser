@@ -164,6 +164,12 @@ fun BrowserViewModel.cancelDownload(id: Long) {
 fun BrowserViewModel.retryDownload(id: Long) {
     viewModelScope.launch {
         val row = repository.getDownloadById(id) ?: return@launch
+        if (!row.url.startsWith("http://", ignoreCase = true) &&
+            !row.url.startsWith("https://", ignoreCase = true)
+        ) {
+            showSnackbar(getString(R.string.snackbar_download_restart_failed))
+            return@launch
+        }
         val dm = downloadManager ?: return@launch
         val safeFileName = WebViewPool.sanitizeDownloadFileName(row.fileName)
         val notifyVisibility = if (settings.value.downloadNotificationsEnabled) {
@@ -228,14 +234,19 @@ fun BrowserViewModel.enqueueDirectDownload(
                 }
             ) ?: -1L
         }.getOrDefault(-1L)
-        onDownloadRecorded(
-            fileName = safeFileName,
-            url = url,
-            mimeType = mimeType,
-            sizeBytes = 0L,
-            localPath = "",
-            managerId = managerId
-        )
+        if (managerId < 0L) {
+            BansifyFeedback.event(SoundEvent.DOWNLOAD_FAIL)
+            showSnackbar(getString(R.string.snackbar_download_restart_failed))
+        } else {
+            onDownloadRecorded(
+                fileName = safeFileName,
+                url = url,
+                mimeType = mimeType,
+                sizeBytes = 0L,
+                localPath = "",
+                managerId = managerId
+            )
+        }
     }
 
     if (currentSettings.askWhereToSaveDownloads) {
@@ -334,28 +345,82 @@ fun BrowserViewModel.saveOfflinePageForActiveTab(webViewPool: WebViewPool) {
         return
     }
     // GeckoView offline HTML snapshot fallback
+    val targetUrl = tab.url.trim()
+    if (!targetUrl.startsWith("http://", ignoreCase = true) &&
+        !targetUrl.startsWith("https://", ignoreCase = true)
+    ) {
+        showSnackbar("Could not save offline page snapshot")
+        return
+    }
+    val allowCookies = !tab.isIncognito && currentSettings.cookiesEnabled
     viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
         runCatching {
             val app = getApplication<Application>()
-            val safeName = (tab.title.ifBlank { UrlUtils.extractDisplayHost(tab.url).ifBlank { "page" } })
+            val baseStem = (tab.title.ifBlank { UrlUtils.extractDisplayHost(targetUrl).ifBlank { "page" } })
                 .replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                .take(40) + ".html"
+                .trim('_', '.')
+                .take(40)
+                .ifBlank { "page" }
             val dir = File(
                 app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: app.filesDir,
                 "saved_pages"
             )
             if (!dir.exists()) dir.mkdirs()
-            val destFile = File(dir, safeName)
-            val conn = (java.net.URL(tab.url).openConnection() as java.net.HttpURLConnection).apply {
-                connectTimeout = 8_000
-                readTimeout = 8_000
-                instanceFollowRedirects = true
+            var destFile = File(dir, "$baseStem.html")
+            var suffix = 1
+            while (destFile.exists() && suffix < 1000) {
+                destFile = File(dir, "${baseStem}_$suffix.html")
+                suffix++
             }
-            val html = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            destFile.writeText(html, Charsets.UTF_8)
+            val conn = (java.net.URL(targetUrl).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 10_000
+                instanceFollowRedirects = true
+                if (allowCookies) {
+                    val cookies = runCatching { CookieManager.getInstance().getCookie(targetUrl) }.getOrNull()
+                    if (!cookies.isNullOrBlank()) {
+                        setRequestProperty("Cookie", cookies)
+                    }
+                }
+            }
+            val maxBytes = 10 * 1024 * 1024 // 10 MB ceiling to prevent OOM
+            try {
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    error("HTTP $code")
+                }
+                val contentType = conn.contentType.orEmpty().lowercase()
+                if (contentType.isNotBlank() &&
+                    !contentType.contains("html") &&
+                    !contentType.startsWith("text/") &&
+                    !contentType.contains("xml")
+                ) {
+                    error("Unsupported offline snapshot content type")
+                }
+                val buf = ByteArray(16 * 1024)
+                var total = 0L
+                conn.inputStream.use { input ->
+                    destFile.outputStream().use { output ->
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            total += n
+                            if (total > maxBytes) {
+                                error("Page exceeds 10 MB offline snapshot limit")
+                            }
+                            output.write(buf, 0, n)
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                runCatching { destFile.delete() }
+                throw t
+            } finally {
+                conn.disconnect()
+            }
             onDownloadRecorded(
-                fileName = safeName,
-                url = tab.url,
+                fileName = destFile.name,
+                url = targetUrl,
                 mimeType = "text/html",
                 sizeBytes = destFile.length(),
                 localPath = destFile.absolutePath,

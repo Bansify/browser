@@ -14,6 +14,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
@@ -180,13 +181,17 @@ fun BansifyBrowserTheme(
         else -> systemDark
     }
 
+    val context = LocalContext.current
     val baseScheme = when {
         isIncognito -> ChromeIncognitoColorScheme
+        useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
         useDark -> ChromeDarkColorScheme
         else -> ChromeLightColorScheme
     }
 
-    val colorScheme = if (isIncognito) {
+    val colorScheme = if (isIncognito || (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)) {
         baseScheme
     } else if (useDark) {
         when (accentPalette) {
