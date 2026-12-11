@@ -228,8 +228,8 @@ fun ChromeHomeScreen(
                         Spacer(Modifier.height(14.dp))
                     }
 
-                    // 3. Continue where you left off (Recent open tabs) when enabled in Homepage settings
-                    if (settings.showRecentCardsOnNtp && recentTabs.isNotEmpty()) {
+                    // 3. Continue where you left off (Recent open tabs) — OFF by default; opt-in via Settings -> Homepage
+                    if (settings.showRecentTabsOnNtp && recentTabs.isNotEmpty()) {
                         RecentTabsPreviewRow(
                             recentTabs = recentTabs,
                             onSelectTab = onSelectTab,

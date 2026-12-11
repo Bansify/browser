@@ -271,6 +271,14 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             ) {
                 viewModel.onSitePermissionRequest(tabId, origin, permission, onResult)
             }
+
+            override fun onShouldHandoffToWebView(tabId: String, url: String): Boolean {
+                return viewModel.handoffTabEngineIfRuleMatches(
+                    tabId = tabId,
+                    url = url,
+                    currentEngine = com.bansify.browser.data.BrowserEngine.GECKOVIEW
+                )
+            }
         }
         com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks = geckoCallbacks
         onDispose {
@@ -312,8 +320,18 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         webViewPool.adBlockAllowlistHosts = allowed
         webViewPool.adsAllowedFor = { host -> AdBlocker.matchHost(host, allowed) }
     }
+    LaunchedEffect(tabs, bookmarks, shortcuts, history) {
+        val knownUrls = buildList {
+            tabs.filter { !it.isIncognito && !it.isNewTab }.forEach { add(it.url) }
+            bookmarks.forEach { add(it.url) }
+            shortcuts.forEach { add(it.url) }
+            history.take(40).forEach { add(it.url) }
+        }
+        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.registerKnownUrls(knownUrls)
+    }
     LaunchedEffect(activeTab.id) { webViewPool.updateRendererPriorities(activeTab.id) }
 
+    val isIncognitoLocked by viewModel.isIncognitoLocked.collectAsStateWithLifecycle()
     val hasIncognitoTab = tabs.any { it.isIncognito }
     DisposableEffect(hasIncognitoTab) {
         val window = (context as? Activity)?.window
@@ -324,8 +342,15 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     var hadIncognitoTab by remember { mutableStateOf(false) }
     LaunchedEffect(hasIncognitoTab) {
+        if (!hasIncognitoTab && isIncognitoLocked) {
+            viewModel.unlockIncognitoTabs()
+        }
         if (hadIncognitoTab && !hasIncognitoTab) {
-            webViewPool.clearIncognitoData()
+            val activeNormalHosts = tabs
+                .filter { !it.isIncognito && !it.isNewTab }
+                .mapNotNull { runCatching { Uri.parse(it.url).host?.lowercase() }.getOrNull() }
+                .toSet()
+            webViewPool.clearIncognitoData(activeNormalHosts)
             com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroyIncognitoSessions()
         }
         hadIncognitoTab = hasIncognitoTab
@@ -348,12 +373,14 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         settings = currentSettings
                     )
                     if (managed != null) {
+                        webViewPool.stopLoading(tabId)
                         com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(tabId, url, currentSettings)
                     } else {
                         webViewPool.getOrCreateWebView(tab, currentSettings)
                         webViewPool.loadUrl(tabId, url, currentSettings)
                     }
                 } else {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.stopLoading(tabId)
                     webViewPool.getOrCreateWebView(tab, currentSettings)
                     webViewPool.loadUrl(tabId, url, currentSettings)
                 }
@@ -624,6 +651,17 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 onOverflowMenuChange = { overflowMenuExpanded = it },
                 onNavigateBackInCurrentTab = { navigateBackInCurrentTab() }
             )
+
+            val viewingIncognitoContent = (overlay == BrowserOverlay.None && activeTab.isIncognito) ||
+                (overlay is BrowserOverlay.Omnibox && activeTab.isIncognito) ||
+                (overlay is BrowserOverlay.TabSwitcher && (overlay as BrowserOverlay.TabSwitcher).showIncognito)
+            if (isIncognitoLocked && hasIncognitoTab && viewingIncognitoContent) {
+                com.bansify.browser.ui.components.IncognitoLockOverlay(
+                    incognitoTabCount = tabs.count { it.isIncognito },
+                    onUnlocked = { viewModel.unlockIncognitoTabs() },
+                    onSwitchToNormalTabs = { viewModel.switchToNormalTabFromIncognitoLock() }
+                )
+            }
         }
     }
 }

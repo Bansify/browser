@@ -80,6 +80,8 @@ fun BansifyAccountScreen(
     onSignOut: () -> Unit,
     onUpdateSync: ((BansifyAccountState) -> BansifyAccountState) -> Unit,
     onSyncNow: () -> Unit,
+    hasSyncPassphrase: Boolean = false,
+    onSetSyncPassphrase: (String?) -> Unit = {},
     onHelpClick: (() -> Unit)? = null
 ) {
     BackHandler { onBack() }
@@ -87,6 +89,7 @@ fun BansifyAccountScreen(
     val isDark = LocalIsDarkBrowserTheme.current
     val canvasBg = expressiveCanvasColor()
     var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showPassphraseDialog by remember { mutableStateOf(false) }
     val syncingBadge = stringResource(R.string.account_badge_syncing)
     val notSyncingBadge = stringResource(R.string.account_badge_not_syncing)
 
@@ -397,6 +400,53 @@ fun BansifyAccountScreen(
                             }
                         )
                     }
+
+                    item(key = "sync_encryption_header") {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        ExpressiveSettingsSectionTitle("End-to-end encryption")
+                    }
+
+                    item(key = "sync_passphrase_card") {
+                        ExpressiveGroupedCard(index = 0, totalCount = 1) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (hasSyncPassphrase) {
+                                            "Custom sync passphrase active"
+                                        } else {
+                                            "Sync passphrase (optional)"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = if (hasSyncPassphrase) {
+                                            "Passwords, shortcuts, and settings are encrypted with your own zero-knowledge passphrase before leaving this device."
+                                        } else {
+                                            "Passwords are already E2E encrypted across devices. Add your own passphrase for extra zero-knowledge protection."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                FilledTonalButton(
+                                    onClick = { showPassphraseDialog = true },
+                                    shape = RoundedCornerShape(18.dp),
+                                    modifier = Modifier.testTag("bansify_sync_passphrase_button")
+                                ) {
+                                    Text(if (hasSyncPassphrase) "Change" else "Set")
+                                }
+                            }
+                        }
+                    }
                 }
 
                 item { Spacer(modifier = Modifier.height(28.dp)) }
@@ -411,6 +461,61 @@ fun BansifyAccountScreen(
             onSave = { name, email, colorHex ->
                 onUpdateProfile(name, email, colorHex)
                 showEditProfileDialog = false
+            }
+        )
+    }
+
+    if (showPassphraseDialog) {
+        var draft by remember { mutableStateOf("") }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showPassphraseDialog = false },
+            title = { Text("Sync Passphrase") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Enter the same passphrase on all your devices to decrypt synced passwords, shortcuts, and settings. Leave empty or tap Clear to revert to default account encryption.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        label = { Text("Passphrase") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("bansify_sync_passphrase_input")
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSetSyncPassphrase(draft.trim().takeIf { it.isNotEmpty() })
+                        showPassphraseDialog = false
+                    },
+                    modifier = Modifier.testTag("bansify_sync_passphrase_save")
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (hasSyncPassphrase) {
+                        TextButton(
+                            onClick = {
+                                onSetSyncPassphrase(null)
+                                showPassphraseDialog = false
+                            }
+                        ) {
+                            Text("Clear")
+                        }
+                    }
+                    TextButton(onClick = { showPassphraseDialog = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
             }
         )
     }

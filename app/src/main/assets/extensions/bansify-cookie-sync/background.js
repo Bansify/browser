@@ -44,9 +44,18 @@
     }
   }
 
+  function isLikelySessionCookie(name) {
+    const lower = String(name || "").toLowerCase();
+    return (
+      /^(csrf|xsrf|_csrf|phpsessid|jsessionid|aspsession|asp\.net_sessionid|connect\.sid|session_?id|__host-csrf)/.test(lower) ||
+      /(csrf|xsrf|nonce|oauth_state|pkce|session_?id)$/.test(lower)
+    );
+  }
+
   async function importWebViewCookies(entries, isInitialBootstrap) {
     if (!Array.isArray(entries) || entries.length === 0) return;
-    const oneYearFromNow = Math.floor(Date.now() / 1000) + 365 * 24 * 3600;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const defaultPersistentExpiry = nowSec + 90 * 24 * 3600;
     let appliedCount = 0;
 
     for (let i = 0; i < entries.length; i++) {
@@ -63,9 +72,11 @@
         if (!cookieName) continue;
         const cookieValue = String(pair.value || "");
 
+        const isHostPrefix = cookieName.startsWith("__Host-");
+        const isSecurePrefix = cookieName.startsWith("__Secure-") || isHostPrefix;
+        let existing = null;
         try {
-          // Check if Gecko already has an identical cookie value to avoid redundant writes
-          const existing = await browser.cookies.get({
+          existing = await browser.cookies.get({
             url: targetUrl,
             name: cookieName
           });
@@ -73,33 +84,51 @@
             continue;
           }
 
-          const isHostPrefix = cookieName.startsWith("__Host-");
-          const isSecurePrefix = cookieName.startsWith("__Secure-") || isHostPrefix;
           const setDetails = {
             url: targetUrl,
             name: cookieName,
             value: cookieValue,
-            path: "/",
-            secure: isHttps || isSecurePrefix,
-            sameSite: "lax",
-            expirationDate: oneYearFromNow
+            path: existing && existing.path ? String(existing.path) : "/",
+            secure: existing ? Boolean(existing.secure || isSecurePrefix) : (isHttps || isSecurePrefix),
+            httpOnly: existing ? Boolean(existing.httpOnly) : false,
+            sameSite: existing && existing.sameSite ? String(existing.sameSite) : "lax"
           };
-          if (explicitDomain && !isHostPrefix) {
-            setDetails.domain = explicitDomain;
+
+          // Preserve session status and expiry from existing Gecko cookie; avoid forcing persistence on session/CSRF tokens
+          if (existing) {
+            if (!existing.session && typeof existing.expirationDate === "number" && existing.expirationDate > nowSec) {
+              setDetails.expirationDate = existing.expirationDate;
+            }
+          } else if (!isLikelySessionCookie(cookieName)) {
+            setDetails.expirationDate = defaultPersistentExpiry;
           }
+
+          if (!isHostPrefix) {
+            if (existing && existing.domain && !existing.hostOnly) {
+              setDetails.domain = String(existing.domain);
+            } else if (explicitDomain) {
+              setDetails.domain = explicitDomain;
+            }
+          }
+
           await browser.cookies.set(setDetails);
           appliedCount++;
         } catch (e) {
           // Fallback without explicit domain if domain attribute was rejected for host-only cookie
           try {
-            await browser.cookies.set({
+            const fallbackDetails = {
               url: targetUrl,
               name: cookieName,
               value: cookieValue,
-              path: "/",
-              secure: isHttps,
-              expirationDate: oneYearFromNow
-            });
+              path: existing && existing.path ? String(existing.path) : "/",
+              secure: isHttps || isSecurePrefix
+            };
+            if (!existing || !existing.session) {
+              if (!isLikelySessionCookie(cookieName)) {
+                fallbackDetails.expirationDate = defaultPersistentExpiry;
+              }
+            }
+            await browser.cookies.set(fallbackDetails);
             appliedCount++;
           } catch (_) {}
         }

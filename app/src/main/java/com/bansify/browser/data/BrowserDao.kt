@@ -10,12 +10,12 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface BrowserDao {
-    // --- Bookmarks ---
-    @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
-    fun getAllBookmarks(): Flow<List<BookmarkEntity>>
+    // --- Bookmarks (profile-scoped) ---
+    @Query("SELECT * FROM bookmarks WHERE profileId = :profileId ORDER BY createdAt DESC")
+    fun getAllBookmarks(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): Flow<List<BookmarkEntity>>
 
-    @Query("SELECT * FROM bookmarks WHERE url = :url LIMIT 1")
-    suspend fun getBookmarkByUrl(url: String): BookmarkEntity?
+    @Query("SELECT * FROM bookmarks WHERE profileId = :profileId AND url = :url LIMIT 1")
+    suspend fun getBookmarkByUrl(url: String, profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): BookmarkEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBookmark(bookmark: BookmarkEntity): Long
@@ -26,30 +26,36 @@ interface BrowserDao {
     @Query("DELETE FROM bookmarks WHERE id = :id")
     suspend fun deleteBookmarkById(id: Long)
 
-    @Query("DELETE FROM bookmarks WHERE url = :url")
-    suspend fun deleteBookmarkByUrl(url: String)
+    @Query("DELETE FROM bookmarks WHERE profileId = :profileId AND url = :url")
+    suspend fun deleteBookmarkByUrl(url: String, profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID)
 
-    // --- History ---
-    @Query("SELECT * FROM history ORDER BY visitedAt DESC LIMIT 500")
-    fun getAllHistory(): Flow<List<HistoryEntity>>
+    @Query("DELETE FROM bookmarks WHERE profileId = :profileId")
+    suspend fun deleteBookmarksForProfile(profileId: String)
+
+    // --- History (profile-scoped) ---
+    @Query("SELECT * FROM history WHERE profileId = :profileId ORDER BY visitedAt DESC LIMIT 500")
+    fun getAllHistory(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): Flow<List<HistoryEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHistory(entry: HistoryEntity)
 
-    @Query("DELETE FROM history WHERE url = :url")
-    suspend fun deleteHistoryByUrl(url: String)
+    @Query("DELETE FROM history WHERE profileId = :profileId AND url = :url")
+    suspend fun deleteHistoryByUrl(url: String, profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID)
 
     @Query("DELETE FROM history WHERE id = :id")
     suspend fun deleteHistoryById(id: Long)
 
-    @Query("DELETE FROM history WHERE visitedAt >= :sinceTimestamp")
-    suspend fun deleteHistorySince(sinceTimestamp: Long)
+    @Query("DELETE FROM history WHERE profileId = :profileId AND visitedAt >= :sinceTimestamp")
+    suspend fun deleteHistorySince(sinceTimestamp: Long, profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID)
 
-    @Query("DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY visitedAt DESC LIMIT :keep)")
-    suspend fun pruneHistoryTo(keep: Int)
+    @Query(
+        "DELETE FROM history WHERE profileId = :profileId AND id NOT IN " +
+            "(SELECT id FROM history WHERE profileId = :profileId ORDER BY visitedAt DESC LIMIT :keep)"
+    )
+    suspend fun pruneHistoryTo(keep: Int, profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID)
 
-    @Query("DELETE FROM history")
-    suspend fun clearAllHistory()
+    @Query("DELETE FROM history WHERE profileId = :profileId")
+    suspend fun clearAllHistory(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID)
 
     // --- Downloads ---
     @Query("SELECT * FROM downloads ORDER BY downloadedAt DESC")
@@ -76,12 +82,12 @@ interface BrowserDao {
     @Query("DELETE FROM downloads")
     suspend fun clearAllDownloads()
 
-    // --- Quick Shortcuts ---
-    @Query("SELECT * FROM shortcuts ORDER BY sortOrder ASC, id ASC")
-    fun getAllShortcuts(): Flow<List<ShortcutEntity>>
+    // --- Quick Shortcuts (profile-scoped) ---
+    @Query("SELECT * FROM shortcuts WHERE profileId = :profileId ORDER BY sortOrder ASC, id ASC")
+    fun getAllShortcuts(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): Flow<List<ShortcutEntity>>
 
-    @Query("SELECT COUNT(*) FROM shortcuts")
-    suspend fun getShortcutCount(): Int
+    @Query("SELECT COUNT(*) FROM shortcuts WHERE profileId = :profileId")
+    suspend fun getShortcutCount(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertShortcuts(shortcuts: List<ShortcutEntity>)
@@ -95,35 +101,44 @@ interface BrowserDao {
     @Query("DELETE FROM shortcuts WHERE id = :id")
     suspend fun deleteShortcutById(id: Long)
 
-    // --- Saved Tabs ---
-    @Query("SELECT * FROM saved_tabs ORDER BY sortOrder ASC, lastAccessedAt ASC")
-    suspend fun getSavedTabsOnce(): List<SavedTabEntity>
+    @Query("DELETE FROM shortcuts WHERE profileId = :profileId")
+    suspend fun deleteShortcutsForProfile(profileId: String)
+
+    // --- Saved Tabs (profile-scoped) ---
+    @Query("SELECT * FROM saved_tabs WHERE profileId = :profileId ORDER BY sortOrder ASC, lastAccessedAt ASC")
+    suspend fun getSavedTabsOnce(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): List<SavedTabEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveTabs(tabs: List<SavedTabEntity>)
 
-    @Query("DELETE FROM saved_tabs")
-    suspend fun clearSavedTabs()
+    @Query("DELETE FROM saved_tabs WHERE profileId = :profileId")
+    suspend fun clearSavedTabs(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID)
 
-    /**
-     * Replaces the whole saved-tab list in one transaction, so a crash mid-write can never
-     * leave the user with zero tabs. Tab groups persist through [SavedTabEntity].
-     */
     @Transaction
-    suspend fun replaceSavedTabs(tabs: List<SavedTabEntity>) {
-        clearSavedTabs()
+    suspend fun replaceSavedTabs(
+        tabs: List<SavedTabEntity>,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ) {
+        clearSavedTabs(profileId)
         if (tabs.isNotEmpty()) saveTabs(tabs)
     }
 
-    // --- Encrypted Credentials (Local Password Manager) ---
-    @Query("SELECT * FROM credentials ORDER BY origin ASC, username ASC")
-    fun getAllCredentials(): Flow<List<CredentialEntity>>
+    // --- Encrypted Credentials (profile-scoped) ---
+    @Query("SELECT * FROM credentials WHERE profileId = :profileId ORDER BY origin ASC, username ASC")
+    fun getAllCredentials(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): Flow<List<CredentialEntity>>
 
-    @Query("SELECT * FROM credentials WHERE origin = :origin ORDER BY createdAt DESC")
-    suspend fun getCredentialsForOrigin(origin: String): List<CredentialEntity>
+    @Query("SELECT * FROM credentials WHERE profileId = :profileId AND origin = :origin ORDER BY createdAt DESC")
+    suspend fun getCredentialsForOrigin(
+        origin: String,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): List<CredentialEntity>
 
-    @Query("SELECT * FROM credentials WHERE origin = :origin AND username = :username LIMIT 1")
-    suspend fun getCredentialByOriginAndUsername(origin: String, username: String): CredentialEntity?
+    @Query("SELECT * FROM credentials WHERE profileId = :profileId AND origin = :origin AND username = :username LIMIT 1")
+    suspend fun getCredentialByOriginAndUsername(
+        origin: String,
+        username: String,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): CredentialEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCredential(credential: CredentialEntity): Long
@@ -134,15 +149,15 @@ interface BrowserDao {
     @Query("DELETE FROM credentials WHERE id = :id")
     suspend fun deleteCredentialById(id: Long)
 
-    @Query("DELETE FROM credentials")
-    suspend fun deleteAllCredentials()
+    @Query("DELETE FROM credentials WHERE profileId = :profileId")
+    suspend fun deleteAllCredentials(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID)
 
-    // --- Reading List ---
-    @Query("SELECT * FROM reading_list ORDER BY savedAt DESC")
-    fun getAllReadingList(): Flow<List<ReadingListEntity>>
+    // --- Reading List (profile-scoped) ---
+    @Query("SELECT * FROM reading_list WHERE profileId = :profileId ORDER BY savedAt DESC")
+    fun getAllReadingList(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): Flow<List<ReadingListEntity>>
 
-    @Query("SELECT * FROM reading_list WHERE url = :url LIMIT 1")
-    suspend fun getReadingListByUrl(url: String): ReadingListEntity?
+    @Query("SELECT * FROM reading_list WHERE profileId = :profileId AND url = :url LIMIT 1")
+    suspend fun getReadingListByUrl(url: String, profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): ReadingListEntity?
 
     @Query("SELECT * FROM reading_list WHERE id = :id LIMIT 1")
     suspend fun getReadingListById(id: Long): ReadingListEntity?
@@ -158,4 +173,17 @@ interface BrowserDao {
 
     @Query("DELETE FROM reading_list WHERE id = :id")
     suspend fun deleteReadingListById(id: Long)
+
+    @Query("DELETE FROM reading_list WHERE profileId = :profileId")
+    suspend fun deleteReadingListForProfile(profileId: String)
+
+    @Transaction
+    suspend fun deleteAllDataForProfile(profileId: String) {
+        deleteBookmarksForProfile(profileId)
+        clearAllHistory(profileId)
+        deleteShortcutsForProfile(profileId)
+        clearSavedTabs(profileId)
+        deleteAllCredentials(profileId)
+        deleteReadingListForProfile(profileId)
+    }
 }

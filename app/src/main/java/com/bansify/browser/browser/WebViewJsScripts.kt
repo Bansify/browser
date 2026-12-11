@@ -458,17 +458,31 @@ internal class TabPasswordBridge(
     private val tabId: String,
     @Volatile var currentPageOrigin: String
 ) {
+    @Volatile
+    private var lastSubmissionMs: Long = 0L
+
     @JavascriptInterface
     fun onCredentialsSubmitted(origin: String, username: String, password: String) {
         val activeOrigin = currentPageOrigin
         if (activeOrigin.isBlank() || !pool.currentSettings.saveFormDataEnabled || !isInternalBridgeAllowedOrigin(origin)) return
         val claimed = PasswordCrypto.extractOrigin(origin)
-        if (claimed != activeOrigin || claimed.isBlank() || password.isBlank()) return
+        val cleanUser = username.trim()
+        if (claimed != activeOrigin ||
+            claimed.isBlank() ||
+            password.isBlank() ||
+            cleanUser.length > MAX_USERNAME_LEN ||
+            password.length > MAX_PASSWORD_LEN
+        ) return
+        val now = System.currentTimeMillis()
+        if (now - lastSubmissionMs < MIN_SUBMISSION_INTERVAL_MS) return
+        lastSubmissionMs = now
         webView.post {
+            val liveOrigin = PasswordCrypto.extractOrigin(webView.url.orEmpty())
+            if (liveOrigin != claimed || !isInternalBridgeAllowedOrigin(webView.url)) return@post
             pool.callbacks.onPasswordCaptureSubmitted(
                 tabId = tabId,
                 origin = claimed,
-                username = username.trim(),
+                username = cleanUser,
                 plainPassword = password
             )
         }
@@ -481,12 +495,20 @@ internal class TabPasswordBridge(
         val claimed = PasswordCrypto.extractOrigin(origin)
         if (claimed != activeOrigin) return
         webView.post {
+            val liveOrigin = PasswordCrypto.extractOrigin(webView.url.orEmpty())
+            if (liveOrigin != claimed) return@post
             pool.callbacks.onPasswordFieldDetected(
                 tabId = tabId,
                 origin = claimed,
                 hasPasswordField = hasPasswordField
             )
         }
+    }
+
+    companion object {
+        private const val MIN_SUBMISSION_INTERVAL_MS = 1_500L
+        private const val MAX_USERNAME_LEN = 256
+        private const val MAX_PASSWORD_LEN = 512
     }
 }
 

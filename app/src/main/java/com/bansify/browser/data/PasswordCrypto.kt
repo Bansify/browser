@@ -113,8 +113,8 @@ object PasswordCrypto {
     /**
      * JavaScript injected on page finish to:
      * 1. Detect `<input type="password">` presence so the browser can offer user-initiated autofill.
-     * 2. Capture credentials on `<form>` submit or same-origin `fetch`/`XMLHttpRequest` when a
-     *    password input has a non-empty value, forwarding to `window.BansifyPasswordBridge`.
+     * 2. Capture credentials on `<form>` submit, submit-button click, or Enter key in a password
+     *    field without monkey-patching global `fetch` or `XMLHttpRequest`.
      */
     val PASSWORD_CAPTURE_JS: String = """
         (function() {
@@ -183,33 +183,35 @@ object PasswordCrypto {
                 if (creds) notifyCapture(creds);
             }, true);
 
+            document.addEventListener('click', function(e) {
+                var target = e.target && e.target.closest
+                    ? e.target.closest('button, input[type="submit"], [role="button"]')
+                    : null;
+                if (!target) return;
+                var btnType = (target.getAttribute('type') || '').toLowerCase();
+                if (target.tagName === 'BUTTON' && btnType === 'button') {
+                    var scope = target.form || document;
+                    var creds = findCredentialsInRoot(scope);
+                    if (creds) notifyCapture(creds);
+                } else if (btnType === 'submit' || target.tagName === 'BUTTON') {
+                    var formScope = target.form || document;
+                    var submitCreds = findCredentialsInRoot(formScope);
+                    if (submitCreds) notifyCapture(submitCreds);
+                }
+            }, true);
+
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT' && e.target.type === 'password') {
+                    var creds = findCredentialsInRoot(e.target.form || document);
+                    if (creds) notifyCapture(creds);
+                }
+            }, true);
+
             document.addEventListener('focusin', function(e) {
                 if (e.target && e.target.tagName === 'INPUT') {
                     window.__bansifyCheckPwdFields();
                 }
             }, true);
-
-            if (window.fetch) {
-                var origFetch = window.fetch;
-                window.fetch = function() {
-                    try {
-                        var creds = findCredentialsInRoot(document);
-                        if (creds) notifyCapture(creds);
-                    } catch (err) {}
-                    return origFetch.apply(this, arguments);
-                };
-            }
-
-            if (window.XMLHttpRequest && window.XMLHttpRequest.prototype) {
-                var origSend = window.XMLHttpRequest.prototype.send;
-                window.XMLHttpRequest.prototype.send = function() {
-                    try {
-                        var creds = findCredentialsInRoot(document);
-                        if (creds) notifyCapture(creds);
-                    } catch (err) {}
-                    return origSend.apply(this, arguments);
-                };
-            }
 
             window.__bansifyCheckPwdFields();
         })();

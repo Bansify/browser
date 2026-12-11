@@ -3,6 +3,7 @@ package com.bansify.browser.sync
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.SavedTabEntity
+import com.bansify.browser.data.SyncCrypto
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -11,8 +12,8 @@ import java.net.URL
 /**
  * Bansify Browser sync API — Cloudflare Worker `browser` (source: `server/`) on top of D1 `browser`.
  *
- * Only three things ever leave the device: bookmarks, open tabs, and credentials that are
- * already encrypted with the device key. History is never sent, by design.
+ * Syncs bookmarks, open tabs, end-to-end encrypted credentials, and encrypted backups of
+ * shortcuts & settings. History is never sent, by design.
  */
 object SyncApi {
 
@@ -26,6 +27,23 @@ object SyncApi {
         val deleted: Boolean
     )
 
+    data class RemoteTab(
+        val id: String,
+        val deviceId: String,
+        val url: String,
+        val title: String,
+        val position: Int,
+        val updatedAt: Long,
+        val deleted: Boolean
+    )
+
+    data class RemoteDevice(
+        val id: String,
+        val name: String,
+        val platform: String,
+        val lastSeen: Long
+    )
+
     data class RemoteCredential(
         val id: String,
         val origin: String,
@@ -37,13 +55,23 @@ object SyncApi {
 
     data class Pulled(
         val bookmarks: List<RemoteBookmark>,
+        val tabs: List<RemoteTab> = emptyList(),
         val credentials: List<RemoteCredential>,
+        val devices: List<RemoteDevice> = emptyList(),
         val cursor: Long
     )
 
+    data class RemoteBackup(
+        val kind: String,
+        val version: Int,
+        val updatedAt: Long,
+        val data: String
+    )
+
     /**
-     * One bookmark row on the wire. Local rows use their Room id; tombstones carry a
-     * stable id derived from the URL so the server can upsert the deletion.
+     * One bookmark row on the wire. Uses a deterministic content-based SHA-256 ID derived
+     * from the URL so different devices never collide on local Room auto-increment IDs and
+     * tombstones cleanly overwrite the same server row.
      */
     data class PushBookmark(
         val id: String,
@@ -62,10 +90,16 @@ object SyncApi {
         val deleted: Boolean
     )
 
+    fun bookmarkSyncId(url: String): String =
+        SyncCrypto.stableHashId("bm", url.trim())
+
+    fun credentialSyncId(origin: String, username: String): String =
+        SyncCrypto.stableHashId("cr", origin.trim().lowercase(), username.trim())
+
     fun pushBookmarksFromLocal(bookmarks: List<BookmarkEntity>): List<PushBookmark> =
         bookmarks.map {
             PushBookmark(
-                id = "bm_${it.id}",
+                id = bookmarkSyncId(it.url),
                 url = it.url,
                 title = it.title,
                 folder = it.folder,
@@ -76,7 +110,7 @@ object SyncApi {
     fun pushCredentialsFromLocal(credentials: List<CredentialEntity>): List<PushCredential> =
         credentials.map {
             PushCredential(
-                id = "cr_${it.id}",
+                id = credentialSyncId(it.origin, it.username),
                 origin = it.origin,
                 username = it.username,
                 passwordCipher = it.passwordCipher,
@@ -85,12 +119,11 @@ object SyncApi {
             )
         }
 
-    /** Stable tombstone id so re-pushing a deletion upserts rather than duplicates. */
-    fun bookmarkTombstoneId(url: String): String =
-        "bm_del_" + Integer.toHexString(url.trim().hashCode())
+    /** Stable tombstone id matching [bookmarkSyncId] so deletion updates the exact server row. */
+    fun bookmarkTombstoneId(url: String): String = bookmarkSyncId(url)
 
     fun credentialTombstoneId(origin: String, username: String): String =
-        "cr_del_" + Integer.toHexString("${origin.trim()}\u0000${username.trim()}".hashCode())
+        credentialSyncId(origin, username)
 
     /** Uploads the current local state (plus optional tombstones). Returns rows accepted. */
     fun push(
@@ -144,7 +177,7 @@ object SyncApi {
                             put("id", credential.id)
                             put("origin", credential.origin)
                             put("username", credential.username)
-                            // Already ciphertext: the server never sees a password.
+                            // Portable E2E ciphertext: the server never sees a password.
                             put("passwordCipher", credential.passwordCipher)
                             put("iv", credential.iv)
                             put("deleted", credential.deleted)
@@ -174,6 +207,23 @@ object SyncApi {
                 )
             }
         }
+        val tabs = mutableListOf<RemoteTab>()
+        json.optJSONArray("tabs")?.let { array ->
+            for (i in 0 until array.length()) {
+                val row = array.optJSONObject(i) ?: continue
+                tabs.add(
+                    RemoteTab(
+                        id = row.optString("id"),
+                        deviceId = row.optString("device_id").ifBlank { row.optString("deviceId") },
+                        url = row.optString("url"),
+                        title = row.optString("title"),
+                        position = row.optInt("position", 0),
+                        updatedAt = row.optLong("updated_at", row.optLong("updatedAt", 0L)),
+                        deleted = row.optBoolean("deleted") || row.optInt("deleted", 0) == 1
+                    )
+                )
+            }
+        }
         val credentials = mutableListOf<RemoteCredential>()
         json.optJSONArray("credentials")?.let { array ->
             for (i in 0 until array.length()) {
@@ -192,16 +242,74 @@ object SyncApi {
                 )
             }
         }
-        // Prefer the server-provided cursor; fall back to "now" only when absent so a
-        // clock-skewed device cannot silently skip rows forever.
+        val devices = mutableListOf<RemoteDevice>()
+        json.optJSONArray("devices")?.let { array ->
+            for (i in 0 until array.length()) {
+                val row = array.optJSONObject(i) ?: continue
+                devices.add(
+                    RemoteDevice(
+                        id = row.optString("id"),
+                        name = row.optString("name"),
+                        platform = row.optString("platform"),
+                        lastSeen = row.optLong("last_seen", 0L)
+                    )
+                )
+            }
+        }
         val cursor = when {
             json.has("cursor") -> json.optLong("cursor", 0L)
             else -> System.currentTimeMillis()
         }
-        Pulled(bookmarks, credentials, cursor)
+        Pulled(
+            bookmarks = bookmarks,
+            tabs = tabs,
+            credentials = credentials,
+            devices = devices,
+            cursor = cursor
+        )
+    }
+
+    /** Uploads an encrypted snapshot for `kind` (`shortcuts` or `settings`) to `/v1/backup/<kind>`. */
+    fun putBackup(
+        token: String,
+        kind: String,
+        encryptedPayload: String,
+        version: Int = 1
+    ): Result<Long> = runCatching {
+        val body = JSONObject().apply {
+            put("data", encryptedPayload)
+            put("version", version)
+        }
+        val json = request("$BASE_URL/v1/backup/$kind", "PUT", token, body.toString())
+        json.optLong("at", System.currentTimeMillis())
+    }
+
+    /** Downloads an encrypted snapshot for `kind`. Returns `null` when none exists yet (404). */
+    fun getBackup(token: String, kind: String): Result<RemoteBackup?> = runCatching {
+        val (code, text) = rawRequest("$BASE_URL/v1/backup/$kind", "GET", token, null)
+        if (code == 404) return@runCatching null
+        if (code !in 200..299) error("Backup API returned $code")
+        val json = JSONObject(text)
+        RemoteBackup(
+            kind = json.optString("kind", kind),
+            version = json.optInt("version", 1),
+            updatedAt = json.optLong("updated_at", 0L),
+            data = json.optString("data")
+        )
     }
 
     private fun request(url: String, method: String, token: String, body: String?): JSONObject {
+        val (code, text) = rawRequest(url, method, token, body)
+        if (code !in 200..299) error("Sync API returned $code")
+        return JSONObject(text)
+    }
+
+    private fun rawRequest(
+        url: String,
+        method: String,
+        token: String,
+        body: String?
+    ): Pair<Int, String> {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 20_000
@@ -218,8 +326,7 @@ object SyncApi {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) error("Sync API returned $code")
-            return JSONObject(text)
+            return code to text
         } finally {
             connection.disconnect()
         }

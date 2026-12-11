@@ -216,9 +216,18 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                 val forceHttps = currentSettings.httpsFirstEnabled ||
                     (resolveEffectiveEngine(tab.id, currentSettings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW &&
                         currentSettings.geckoHttpsOnlyMode)
+                val targetUrl = if (scheme == "http" && forceHttps && request.isForMainFrame) {
+                    uri.buildUpon().scheme("https").build().toString()
+                } else {
+                    uri.toString()
+                }
+                if (request.isForMainFrame && !tab.isIncognito &&
+                    callbacks.onShouldHandoffToGecko(tab.id, targetUrl)
+                ) {
+                    return true
+                }
                 if (scheme == "http" && forceHttps && request.isForMainFrame) {
-                    val upgraded = uri.buildUpon().scheme("https").build().toString()
-                    loadUrl(tab.id, upgraded, currentSettings)
+                    loadUrl(tab.id, targetUrl, currentSettings)
                     return true
                 }
                 return false

@@ -158,6 +158,9 @@ class WebViewPool(
             videoUrl: String,
             videoTitle: String
         ) {}
+
+        /** Called on main-frame http(s) navigation to hand off to GeckoView when a per-site rule matches. */
+        fun onShouldHandoffToGecko(tabId: String, url: String): Boolean = false
     }
 
     internal val webViews = mutableMapOf<String, WebView>()
@@ -570,16 +573,28 @@ class WebViewPool(
     /**
      * Called when the last incognito tab closes.
      *
-     * IMPORTANT (P0-2 fix): Never call `clearCache(true)` or `clearFormData()` on normal tabs'
-     * WebViews, as `clearCache(true)` wipes the global disk cache for all normal tabs. Instead,
-     * only clear cookies for [incognitoHosts] and clear memory cache/form data/history strictly
-     * on incognito WebViews tracked in [incognitoTabIds].
+     * Incognito tabs default to GeckoView private mode (isolated in-memory cookie jar). When
+     * WebView fallback was used, only clear cookies for [incognitoHosts] that are NOT currently
+     * open in active normal tabs so closing Incognito never logs out active normal sessions.
      */
-    fun clearIncognitoData() {
+    fun clearIncognitoData(activeNormalHosts: Set<String> = emptySet()) {
+        val protectedHosts = buildSet {
+            addAll(activeNormalHosts.map { it.lowercase() })
+            activePageHosts.forEach { (tabId, host) ->
+                if (tabId !in incognitoTabIds && host.isNotBlank()) {
+                    add(host.lowercase())
+                }
+            }
+        }
         val cookieManager = CookieManager.getInstance()
         val hosts = incognitoHosts.toList()
         incognitoHosts.clear()
         hosts.forEach { host ->
+            val lowerHost = host.lowercase()
+            val isProtectedByNormalTab = protectedHosts.any { normal ->
+                normal == lowerHost || normal.endsWith(".$lowerHost") || lowerHost.endsWith(".$normal")
+            }
+            if (isProtectedByNormalTab) return@forEach
             listOf("https://$host/", "http://$host/").forEach { url ->
                 val cookies = cookieManager.getCookie(url).orEmpty()
                 if (cookies.isBlank()) return@forEach

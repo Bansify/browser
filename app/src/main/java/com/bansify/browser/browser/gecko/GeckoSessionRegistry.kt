@@ -53,6 +53,8 @@ object GeckoSessionRegistry {
         fun onSitePermissionRequest(tabId: String, origin: String, permission: SitePermission, onResult: (Boolean) -> Unit) {
             onResult(false)
         }
+        /** Returns true if a per-site engine rule hands this navigation off to WebView. */
+        fun onShouldHandoffToWebView(tabId: String, url: String): Boolean = false
     }
 
     class ManagedGeckoSession(
@@ -214,6 +216,8 @@ object GeckoSessionRegistry {
         val tabId = managed.tabId
         val session = managed.session
 
+        session.promptDelegate = GeckoPromptBridge.createDelegate()
+
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLoadRequest(
                 session: GeckoSession,
@@ -224,7 +228,38 @@ object GeckoSessionRegistry {
                     ExtensionManager.install(appContext, targetUri)
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
+                if (!managed.isIncognito &&
+                    !request.isRedirect &&
+                    request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT &&
+                    (targetUri.startsWith("http://", ignoreCase = true) ||
+                        targetUri.startsWith("https://", ignoreCase = true)) &&
+                    callbacks?.onShouldHandoffToWebView(tabId, targetUri) == true
+                ) {
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
                 return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+            }
+
+            override fun onLoadError(
+                session: GeckoSession,
+                uri: String?,
+                error: org.mozilla.geckoview.WebRequestError
+            ): GeckoResult<String>? {
+                val failedUrl = uri.orEmpty().ifBlank { managed._url.value }
+                val isSsl = error.category == org.mozilla.geckoview.WebRequestError.ERROR_CATEGORY_SECURITY
+                val message = when (error.category) {
+                    org.mozilla.geckoview.WebRequestError.ERROR_CATEGORY_SECURITY ->
+                        "Secure connection failed — SSL/TLS certificate is invalid or untrusted"
+                    org.mozilla.geckoview.WebRequestError.ERROR_CATEGORY_NETWORK ->
+                        "Unable to connect — check your internet connection and try again"
+                    org.mozilla.geckoview.WebRequestError.ERROR_CATEGORY_URI ->
+                        "Invalid or unreachable web address"
+                    org.mozilla.geckoview.WebRequestError.ERROR_CATEGORY_PROXY ->
+                        "Proxy server refused the connection"
+                    else -> "This page could not be loaded (error ${error.code})"
+                }
+                callbacks?.onPageError(tabId, failedUrl, message, isSsl)
+                return GeckoResult.fromValue(null)
             }
 
             override fun onLocationChange(

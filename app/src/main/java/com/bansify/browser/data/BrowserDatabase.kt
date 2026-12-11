@@ -7,22 +7,22 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-    @Database(
-        entities = [
-            BookmarkEntity::class,
-            HistoryEntity::class,
-            DownloadEntity::class,
-            ShortcutEntity::class,
-            SavedTabEntity::class,
-            CredentialEntity::class,
-            ReadingListEntity::class
-        ],
-        version = 4,
-        // Schema export needs a dedicated KSP/Room schemaLocation setup that currently
-        // crashes this project's KSP runtime (ApplicationManager null). Keep false until
-        // the toolchain is upgraded; migrations remain explicit in code (AGENTS.md rule 5).
-        exportSchema = false
-    )
+@Database(
+    entities = [
+        BookmarkEntity::class,
+        HistoryEntity::class,
+        DownloadEntity::class,
+        ShortcutEntity::class,
+        SavedTabEntity::class,
+        CredentialEntity::class,
+        ReadingListEntity::class
+    ],
+    version = 5,
+    // Schema export needs a dedicated KSP/Room schemaLocation setup that currently
+    // crashes this project's KSP runtime (ApplicationManager null). Keep false until
+    // the toolchain is upgraded; migrations remain explicit in code (AGENTS.md rule 5).
+    exportSchema = false
+)
 abstract class BrowserDatabase : RoomDatabase() {
     abstract fun browserDao(): BrowserDao
 
@@ -52,20 +52,30 @@ abstract class BrowserDatabase : RoomDatabase() {
                     `title` TEXT NOT NULL,
                     `url` TEXT NOT NULL,
                     `folder` TEXT NOT NULL,
-                    `createdAt` INTEGER NOT NULL
+                    `createdAt` INTEGER NOT NULL,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
                 )
                 """.trimIndent()
             )
+            if (!hasColumn(db, "bookmarks", "profileId")) {
+                db.execSQL("ALTER TABLE bookmarks ADD COLUMN profileId TEXT NOT NULL DEFAULT 'profile_personal'")
+            }
+
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS `history` (
                     `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                     `title` TEXT NOT NULL,
                     `url` TEXT NOT NULL,
-                    `visitedAt` INTEGER NOT NULL
+                    `visitedAt` INTEGER NOT NULL,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
                 )
                 """.trimIndent()
             )
+            if (!hasColumn(db, "history", "profileId")) {
+                db.execSQL("ALTER TABLE history ADD COLUMN profileId TEXT NOT NULL DEFAULT 'profile_personal'")
+            }
+
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS `downloads` (
@@ -93,10 +103,15 @@ abstract class BrowserDatabase : RoomDatabase() {
                     `title` TEXT NOT NULL,
                     `url` TEXT NOT NULL,
                     `accentColor` INTEGER NOT NULL,
-                    `sortOrder` INTEGER NOT NULL
+                    `sortOrder` INTEGER NOT NULL,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
                 )
                 """.trimIndent()
             )
+            if (!hasColumn(db, "shortcuts", "profileId")) {
+                db.execSQL("ALTER TABLE shortcuts ADD COLUMN profileId TEXT NOT NULL DEFAULT 'profile_personal'")
+            }
+
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS `saved_tabs` (
@@ -108,6 +123,8 @@ abstract class BrowserDatabase : RoomDatabase() {
                     `groupName` TEXT DEFAULT NULL,
                     `groupColor` INTEGER DEFAULT NULL,
                     `sortOrder` INTEGER NOT NULL DEFAULT 0,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal',
+                    `engineOverride` TEXT DEFAULT NULL,
                     PRIMARY KEY(`tabId`)
                 )
                 """.trimIndent()
@@ -121,6 +138,12 @@ abstract class BrowserDatabase : RoomDatabase() {
             if (!hasColumn(db, "saved_tabs", "sortOrder")) {
                 db.execSQL("ALTER TABLE saved_tabs ADD COLUMN sortOrder INTEGER NOT NULL DEFAULT 0")
             }
+            if (!hasColumn(db, "saved_tabs", "profileId")) {
+                db.execSQL("ALTER TABLE saved_tabs ADD COLUMN profileId TEXT NOT NULL DEFAULT 'profile_personal'")
+            }
+            if (!hasColumn(db, "saved_tabs", "engineOverride")) {
+                db.execSQL("ALTER TABLE saved_tabs ADD COLUMN engineOverride TEXT DEFAULT NULL")
+            }
 
             db.execSQL(
                 """
@@ -130,10 +153,15 @@ abstract class BrowserDatabase : RoomDatabase() {
                     `username` TEXT NOT NULL,
                     `passwordCipher` TEXT NOT NULL,
                     `iv` TEXT NOT NULL,
-                    `createdAt` INTEGER NOT NULL
+                    `createdAt` INTEGER NOT NULL,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
                 )
                 """.trimIndent()
             )
+            if (!hasColumn(db, "credentials", "profileId")) {
+                db.execSQL("ALTER TABLE credentials ADD COLUMN profileId TEXT NOT NULL DEFAULT 'profile_personal'")
+            }
+
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS `reading_list` (
@@ -144,10 +172,14 @@ abstract class BrowserDatabase : RoomDatabase() {
                     `articleText` TEXT NOT NULL,
                     `thumbnailBase64` TEXT NOT NULL,
                     `isRead` INTEGER NOT NULL DEFAULT 0,
-                    `savedAt` INTEGER NOT NULL
+                    `savedAt` INTEGER NOT NULL,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
                 )
                 """.trimIndent()
             )
+            if (!hasColumn(db, "reading_list", "profileId")) {
+                db.execSQL("ALTER TABLE reading_list ADD COLUMN profileId TEXT NOT NULL DEFAULT 'profile_personal'")
+            }
         }
 
         /** Adds the DownloadManager id to existing download rows without dropping user data. */
@@ -172,9 +204,7 @@ abstract class BrowserDatabase : RoomDatabase() {
         }
 
         /**
-         * Version 3 -> 4 schema reconciliation migration:
-         * Reconciles any pre-existing v3 database created across intermediate builds by
-         * verifying all tables and columns idempotently without losing user data.
+         * Version 3 -> 4 schema reconciliation migration.
          */
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -188,13 +218,32 @@ abstract class BrowserDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 4 -> 5 real schema migration (AGENTS.md Rule 5):
+         * - Adds `profileId` column (defaulting existing user records to `profile_personal`) to
+         *   bookmarks, history, shortcuts, saved_tabs, credentials, and reading_list so browser
+         *   profiles are genuinely isolated.
+         * - Adds `engineOverride` column to `saved_tabs` so per-tab engine overrides survive restarts.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureAllTablesAndColumns(db)
+            }
+        }
+
         fun getInstance(context: Context): BrowserDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     BrowserDatabase::class.java,
                     "bansify_browser.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_3)
+                ).addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_3,
+                    MIGRATION_4_5
+                )
                     .build()
                     .also { INSTANCE = it }
             }

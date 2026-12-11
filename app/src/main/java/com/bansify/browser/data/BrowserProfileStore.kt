@@ -162,7 +162,11 @@ class BrowserProfileStore(context: Context) {
         val updated = current.filterNot { it.id == profileId }
         _profiles.value = updated
         persistProfiles(updated)
-        prefs.edit().remove("profile_tabs_$profileId").apply()
+        prefs.edit()
+            .remove("profile_tabs_$profileId")
+            .remove("profile_cookies_cipher_$profileId")
+            .remove("profile_cookies_iv_$profileId")
+            .apply()
 
         if (_activeProfile.value.id == profileId) {
             val fallback = updated.first()
@@ -170,6 +174,75 @@ class BrowserProfileStore(context: Context) {
             _activeProfile.value = fallback
         }
         return _activeProfile.value
+    }
+
+    /**
+     * Snapshots current WebView cookies for [urls] into an Android Keystore AES-GCM encrypted
+     * per-profile store so switching profiles isolates website sessions.
+     */
+    fun saveCookiesForProfile(profileId: String, urls: Collection<String>) {
+        runCatching {
+            val cm = android.webkit.CookieManager.getInstance()
+            val origins = urls.mapNotNull { raw ->
+                val uri = android.net.Uri.parse(raw)
+                val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val scheme = uri.scheme?.lowercase()?.takeIf { it == "http" || it == "https" } ?: "https"
+                "$scheme://$host/"
+            }.distinct()
+
+            val obj = JSONObject()
+            origins.forEach { origin ->
+                val cookieHeader = cm.getCookie(origin)
+                if (!cookieHeader.isNullOrBlank()) {
+                    obj.put(origin, cookieHeader)
+                }
+            }
+            if (obj.length() > 0) {
+                val enc = PasswordCrypto.encrypt(obj.toString())
+                prefs.edit()
+                    .putString("profile_cookies_cipher_$profileId", enc.cipherBase64)
+                    .putString("profile_cookies_iv_$profileId", enc.ivBase64)
+                    .apply()
+            }
+        }
+    }
+
+    /**
+     * Clears the shared WebView cookie jar and restores the target profile's encrypted cookie
+     * snapshot so each profile has its own login sessions.
+     */
+    fun swapCookieJarToProfile(outgoingProfileId: String, targetProfileId: String, knownUrls: Collection<String>) {
+        saveCookiesForProfile(outgoingProfileId, knownUrls)
+        runCatching {
+            val cm = android.webkit.CookieManager.getInstance()
+            cm.removeAllCookies {
+                restoreCookiesForProfile(targetProfileId)
+            }
+            cm.flush()
+        }
+    }
+
+    fun restoreCookiesForProfile(profileId: String) {
+        runCatching {
+            val cipher = prefs.getString("profile_cookies_cipher_$profileId", null) ?: return
+            val iv = prefs.getString("profile_cookies_iv_$profileId", null) ?: return
+            val raw = PasswordCrypto.decrypt(cipher, iv) ?: return
+            val obj = JSONObject(raw)
+            val cm = android.webkit.CookieManager.getInstance()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val origin = keys.next()
+                val cookieHeader = obj.optString(origin)
+                if (cookieHeader.isBlank()) continue
+                cookieHeader.split(';').forEach { pair ->
+                    val trimmed = pair.trim()
+                    if (trimmed.contains('=')) {
+                        cm.setCookie(origin, "$trimmed; Path=/")
+                    }
+                }
+            }
+            cm.flush()
+        }
     }
 
     fun saveTabsForProfile(profileId: String, tabs: List<BrowserTab>) {

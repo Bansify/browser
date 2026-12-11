@@ -136,6 +136,41 @@ object EngineCookieSyncBridge {
         extension.setMessageDelegate(messageDelegate, NATIVE_APP_NAME)
     }
 
+    private const val MAX_TRACKED_URLS = 250
+
+    /**
+     * Dynamically seeds [trackedUrls] from the user's open tabs, bookmarks, shortcuts, and recent
+     * history so dual-engine cookie sync covers any website the user actually uses, not only the
+     * built-in default SSO list.
+     */
+    fun registerKnownUrls(urls: Collection<String>) {
+        if (!cookiesEnabled || urls.isEmpty()) return
+        val newlyAdded = mutableSetOf<String>()
+        for (rawUrl in urls) {
+            if (trackedUrls.size >= MAX_TRACKED_URLS) break
+            val normalized = normalizeOriginUrl(rawUrl) ?: continue
+            if (trackedUrls.add(normalized)) {
+                newlyAdded.add(normalized)
+            }
+            val host = runCatching { Uri.parse(normalized).host?.lowercase() }.getOrNull().orEmpty()
+            val baseDomain = extractBaseDomainFromHost(host)
+            if (baseDomain.isNotBlank() && baseDomain != host && trackedUrls.size < MAX_TRACKED_URLS) {
+                val baseUrl = "https://$baseDomain"
+                if (trackedUrls.add(baseUrl)) {
+                    newlyAdded.add(baseUrl)
+                }
+            }
+        }
+        if (newlyAdded.isNotEmpty()) {
+            val port = activePort
+            if (port != null) {
+                pushWebViewCookiesForUrls(port, newlyAdded, isInitialBootstrap = false)
+            } else {
+                pendingUrlQueue.addAll(newlyAdded)
+            }
+        }
+    }
+
     /**
      * Called when WebView starts or finishes loading a non-incognito page, or before switching
      * engines to GeckoView. Pushes all WebView cookies for [url] (and related SSO domains) to GeckoView.
@@ -144,7 +179,9 @@ object EngineCookieSyncBridge {
         if (isIncognito || !cookiesEnabled || url.isNullOrBlank()) return
         val relatedUrls = expandRelatedCookieUrls(url)
         if (relatedUrls.isEmpty()) return
-        trackedUrls.addAll(relatedUrls)
+        if (trackedUrls.size < MAX_TRACKED_URLS) {
+            trackedUrls.addAll(relatedUrls)
+        }
 
         val port = activePort
         if (port == null) {

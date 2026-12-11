@@ -106,6 +106,27 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     internal val _isSyncing = MutableStateFlow(false)
 
+    val remoteTabs: StateFlow<List<com.bansify.browser.sync.SyncedRemoteTab>> = syncEngine.remoteTabs
+        .catch { emit(emptyList()) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    val hasSyncPassphrase: StateFlow<Boolean> =
+        ((accountProvider as? RealBansifyAccountProvider)?.hasSyncPassphrase
+            ?: kotlinx.coroutines.flow.flowOf(false))
+            .catch { emit(false) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = false
+            )
+
+    internal val _isIncognitoLocked = MutableStateFlow(false)
+    val isIncognitoLocked: StateFlow<Boolean> = _isIncognitoLocked.asStateFlow()
+
     val accountState: StateFlow<BansifyAccountState> = combine(
         accountProvider.accountState.catch { emit(BansifyAccountState()) },
         _isSyncing
@@ -419,9 +440,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     init {
         runCatching { com.bansify.browser.browser.BansifyCrashGuardian.install(application) }
         runCatching { BansifyFeedback.init(application) }
+        repository.setActiveProfile(activeProfile.value.id)
         watchDownloads()
         viewModelScope.launch(com.bansify.browser.browser.BansifyCrashGuardian.coroutineExceptionHandler("VM_INIT")) {
-            runCatching { repository.ensureDefaultShortcuts() }
+            runCatching { repository.ensureDefaultShortcuts(activeProfile.value.id) }
                 .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("SEED_SHORTCUTS", it, application) }
 
             val safeBootActive = com.bansify.browser.browser.BansifyCrashGuardian.consumeSafeRecoveryBootFlag()
@@ -431,11 +453,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
 
-            val saved = runCatching { repository.loadSavedTabs() }
+            val saved = runCatching { repository.loadSavedTabs(activeProfile.value.id) }
                 .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("LOAD_SAVED_TABS", it, application) }
                 .getOrDefault(emptyList())
 
             val restoredFromRoom = saved.map {
+                val parsedEngine = it.engineOverride?.takeIf { raw -> raw.isNotBlank() }?.let { raw ->
+                    runCatching { com.bansify.browser.data.BrowserEngine.valueOf(raw) }.getOrNull()
+                }
                 BrowserTab(
                     id = it.tabId,
                     url = it.url,
@@ -444,6 +469,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     isDesktopSite = it.isDesktopSite,
                     groupName = it.groupName,
                     groupColor = it.groupColor,
+                    engineOverride = parsedEngine,
                     isSecure = it.url.startsWith("https://", ignoreCase = true),
                     lastAccessedAt = it.lastAccessedAt
                 )
@@ -496,6 +522,30 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal fun updateTab(tabId: String, transform: (BrowserTab) -> BrowserTab) {
         _tabs.update { list ->
             list.map { if (it.id == tabId) transform(it) else it }
+        }
+    }
+
+    fun lockIncognitoTabsIfEnabled() {
+        if (settings.value.lockIncognitoOnLeave && _tabs.value.any { it.isIncognito }) {
+            _isIncognitoLocked.value = true
+        }
+    }
+
+    fun unlockIncognitoTabs() {
+        _isIncognitoLocked.value = false
+    }
+
+    fun switchToNormalTabFromIncognitoLock() {
+        val normalTab = _tabs.value.lastOrNull { !it.isIncognito }
+        if (normalTab != null) {
+            _activeTabId.value = normalTab.id
+            _overlay.value = BrowserOverlay.None
+        } else {
+            val fresh = BrowserTab(isIncognito = false)
+            _tabs.update { it + fresh }
+            _activeTabId.value = fresh.id
+            _overlay.value = BrowserOverlay.None
+            persistNormalTabs()
         }
     }
 
