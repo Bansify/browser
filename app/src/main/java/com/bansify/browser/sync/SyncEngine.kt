@@ -387,62 +387,6 @@ class SyncEngine(
                     if (accountId.isBlank()) decodeCredentialKeys(prefsSnapshot[Keys.LEGACY_DELETED_CREDENTIAL_KEYS]) else emptySet()
                 val pendingDeletedShortcuts = decodeSet(prefsSnapshot[shortcutTombstoneKey])
 
-                val bookmarks = if (options.bookmarks) repository.bookmarks.first() else emptyList()
-                val tabs = if (options.openTabs) repository.loadSavedTabs() else emptyList()
-                val credentials = if (options.passwords) repository.credentials.first() else emptyList()
-
-                val pushBookmarks: List<SyncApi.PushBookmark> = buildList {
-                    if (options.bookmarks) {
-                        addAll(SyncApi.pushBookmarksFromLocal(bookmarks))
-                        pendingDeletedBookmarks.forEach { url ->
-                            add(
-                                SyncApi.PushBookmark(
-                                    id = SyncApi.bookmarkTombstoneId(url),
-                                    url = url,
-                                    title = "",
-                                    folder = "",
-                                    deleted = true
-                                )
-                            )
-                        }
-                    }
-                }
-
-                // Re-encrypt local Android Keystore passwords into portable cross-device E2E
-                // envelopes so another device signed into this Bansify account can decrypt them.
-                val pushCredentials: List<SyncApi.PushCredential> = buildList {
-                    if (options.passwords) {
-                        credentials.forEach { cred ->
-                            val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
-                            if (!plain.isNullOrEmpty()) {
-                                val env = SyncCrypto.encryptForSync(plain, accountId, syncPassphrase, accountEmail)
-                                add(
-                                    SyncApi.PushCredential(
-                                        id = SyncApi.credentialSyncId(cred.origin, cred.username),
-                                        origin = cred.origin,
-                                        username = cred.username,
-                                        passwordCipher = env.cipherField,
-                                        iv = env.ivField,
-                                        deleted = false
-                                    )
-                                )
-                            }
-                        }
-                        pendingDeletedCredentials.forEach { (origin, username) ->
-                            add(
-                                SyncApi.PushCredential(
-                                    id = SyncApi.credentialTombstoneId(origin, username),
-                                    origin = origin,
-                                    username = username,
-                                    passwordCipher = "",
-                                    iv = "",
-                                    deleted = true
-                                )
-                            )
-                        }
-                    }
-                }
-
                 var pushed = 0
                 var pulledCursor = System.currentTimeMillis()
                 var newBookmarksCount = 0
@@ -450,17 +394,8 @@ class SyncEngine(
                 var mergedRemoteTabs: List<SyncedRemoteTab>? = null
 
                 if (options.bookmarks || options.openTabs || options.passwords) {
-                    pushed += SyncApi.push(
-                        token = token,
-                        deviceId = deviceId,
-                        deviceName = resolvedDeviceName,
-                        bookmarks = pushBookmarks,
-                        tabs = tabs,
-                        credentials = pushCredentials
-                    ).getOrThrow()
-
-                    // When openTabs is enabled, pull with since=0 if we don't have remote tabs cached yet
-                    // so other devices' open tabs show up immediately.
+                    // Pull BEFORE pushing so newer remote edits/tombstones are merged locally first
+                    // and stale offline local records cannot overwrite newer server state.
                     val pullSince = if (options.openTabs && prefsSnapshot[Keys.REMOTE_TABS_JSON].isNullOrBlank()) {
                         0L
                     } else {
@@ -469,9 +404,12 @@ class SyncEngine(
                     val pulled = SyncApi.pull(token, pullSince).getOrThrow()
                     pulledCursor = pulled.cursor
 
+                    val localBookmarksBeforeMerge = if (options.bookmarks) repository.bookmarks.first() else emptyList()
+                    val localCredentialsBeforeMerge = if (options.passwords) repository.credentials.first() else emptyList()
+
                     val bookmarkPlan = if (options.bookmarks) {
                         planBookmarkMerge(
-                            localBookmarks = bookmarks,
+                            localBookmarks = localBookmarksBeforeMerge,
                             pulledBookmarks = pulled.bookmarks,
                             locallyDeletedUrls = pendingDeletedBookmarks
                         )
@@ -500,7 +438,7 @@ class SyncEngine(
 
                     val credentialPlan = if (options.passwords) {
                         planCredentialMerge(
-                            localCredentials = credentials,
+                            localCredentials = localCredentialsBeforeMerge,
                             pulledCredentials = pulled.credentials,
                             locallyDeletedKeys = pendingDeletedCredentials
                         )
@@ -518,17 +456,19 @@ class SyncEngine(
                                 PasswordCrypto.decrypt(remote.passwordCipher, remote.iv)
                         }
                         if (!decryptedPlain.isNullOrEmpty()) {
-                            val localEncrypted = PasswordCrypto.encrypt(decryptedPlain)
-                            repository.insertCredential(
-                                CredentialEntity(
-                                    origin = remote.origin,
-                                    username = remote.username,
-                                    passwordCipher = localEncrypted.cipherBase64,
-                                    iv = localEncrypted.ivBase64,
-                                    createdAt = remote.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+                            val localEncrypted = runCatching { PasswordCrypto.encrypt(decryptedPlain) }.getOrNull()
+                            if (localEncrypted != null) {
+                                repository.insertCredential(
+                                    CredentialEntity(
+                                        origin = remote.origin,
+                                        username = remote.username,
+                                        passwordCipher = localEncrypted.cipherBase64,
+                                        iv = localEncrypted.ivBase64,
+                                        createdAt = remote.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+                                    )
                                 )
-                            )
-                            newCredentialsCount++
+                                newCredentialsCount++
+                            }
                         }
                     }
                     credentialPlan.toUpdate.forEach { (local, remote) ->
@@ -540,14 +480,16 @@ class SyncEngine(
                         if (!decryptedPlain.isNullOrEmpty()) {
                             val currentLocalPlain = PasswordCrypto.decrypt(local.passwordCipher, local.iv)
                             if (currentLocalPlain != decryptedPlain) {
-                                val localEncrypted = PasswordCrypto.encrypt(decryptedPlain)
-                                repository.updateCredential(
-                                    local.copy(
-                                        passwordCipher = localEncrypted.cipherBase64,
-                                        iv = localEncrypted.ivBase64,
-                                        createdAt = remote.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+                                val localEncrypted = runCatching { PasswordCrypto.encrypt(decryptedPlain) }.getOrNull()
+                                if (localEncrypted != null) {
+                                    repository.updateCredential(
+                                        local.copy(
+                                            passwordCipher = localEncrypted.cipherBase64,
+                                            iv = localEncrypted.ivBase64,
+                                            createdAt = remote.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+                                        )
                                     )
-                                )
+                                }
                             }
                         }
                     }
@@ -579,6 +521,76 @@ class SyncEngine(
                             .sortedByDescending { it.updatedAt }
                             .take(60)
                     }
+
+                    // Build push payloads from post-merge state with real timestamps + explicit tombstones.
+                    val bookmarksAfterMerge = if (options.bookmarks) repository.bookmarks.first() else emptyList()
+                    val tabsAfterMerge = if (options.openTabs) repository.loadSavedTabs() else emptyList()
+                    val credentialsAfterMerge = if (options.passwords) repository.credentials.first() else emptyList()
+                    val tombstoneNow = System.currentTimeMillis()
+
+                    val pushBookmarks: List<SyncApi.PushBookmark> = buildList {
+                        if (options.bookmarks) {
+                            addAll(SyncApi.pushBookmarksFromLocal(bookmarksAfterMerge))
+                            pendingDeletedBookmarks.forEach { url ->
+                                add(
+                                    SyncApi.PushBookmark(
+                                        id = SyncApi.bookmarkTombstoneId(url),
+                                        url = url,
+                                        title = "",
+                                        folder = "",
+                                        deleted = true,
+                                        updatedAt = tombstoneNow
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    // Re-encrypt local Android Keystore passwords into portable cross-device E2E
+                    // envelopes so another device signed into this Bansify account can decrypt them.
+                    val pushCredentials: List<SyncApi.PushCredential> = buildList {
+                        if (options.passwords) {
+                            credentialsAfterMerge.forEach { cred ->
+                                val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
+                                if (!plain.isNullOrEmpty()) {
+                                    val env = SyncCrypto.encryptForSync(plain, accountId, syncPassphrase, accountEmail)
+                                    add(
+                                        SyncApi.PushCredential(
+                                            id = SyncApi.credentialSyncId(cred.origin, cred.username),
+                                            origin = cred.origin,
+                                            username = cred.username,
+                                            passwordCipher = env.cipherField,
+                                            iv = env.ivField,
+                                            deleted = false,
+                                            updatedAt = cred.createdAt
+                                        )
+                                    )
+                                }
+                            }
+                            pendingDeletedCredentials.forEach { (origin, username) ->
+                                add(
+                                    SyncApi.PushCredential(
+                                        id = SyncApi.credentialTombstoneId(origin, username),
+                                        origin = origin,
+                                        username = username,
+                                        passwordCipher = "",
+                                        iv = "",
+                                        deleted = true,
+                                        updatedAt = tombstoneNow
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    pushed += SyncApi.push(
+                        token = token,
+                        deviceId = deviceId,
+                        deviceName = resolvedDeviceName,
+                        bookmarks = pushBookmarks,
+                        tabs = tabsAfterMerge,
+                        credentials = pushCredentials
+                    ).getOrThrow()
                 }
 
                 // --- Shortcuts Sync via encrypted /v1/backup/shortcuts ---
@@ -692,8 +704,19 @@ class SyncEngine(
             }
         }
         val env = SyncCrypto.encryptForSync(outArr.toString(), accountId, syncPassphrase, accountEmail)
-        SyncApi.putBackup(token, "shortcuts", env.cipherField, version = 1)
+        SyncApi.putBackup(token, "shortcuts", env.cipherField, version = 1).getOrThrow()
         return added
+    }
+
+    private fun sanitizeSyncedHomepageUrl(raw: String, fallback: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.length in 1..2048 &&
+            (trimmed.startsWith("https://", ignoreCase = true) ||
+                trimmed.startsWith("http://", ignoreCase = true))
+        ) {
+            return trimmed
+        }
+        return fallback
     }
 
     private suspend fun syncSettingsBackup(
@@ -703,12 +726,18 @@ class SyncEngine(
         accountEmail: String,
         lastAppliedAt: Long
     ): Long {
-        val remoteBackup = SyncApi.getBackup(token, "settings").getOrNull()
-        if (remoteBackup != null && remoteBackup.updatedAt > lastAppliedAt && remoteBackup.data.isNotBlank()) {
-            val decrypted = SyncCrypto.decryptFromSync(remoteBackup.data, accountId, syncPassphrase, accountEmail)
-            if (!decrypted.isNullOrBlank()) {
+        val remoteBackup = SyncApi.getBackup(token, "settings").getOrThrow()
+        var remoteDecryptedJson: String? = null
+        if (remoteBackup != null && remoteBackup.data.isNotBlank()) {
+            remoteDecryptedJson = SyncCrypto.decryptFromSync(
+                remoteBackup.data,
+                accountId,
+                syncPassphrase,
+                accountEmail
+            )
+            if (remoteBackup.updatedAt > lastAppliedAt && !remoteDecryptedJson.isNullOrBlank()) {
                 runCatching {
-                    val obj = JSONObject(decrypted)
+                    val obj = JSONObject(remoteDecryptedJson)
                     repository.updateSettings { cur ->
                         cur.copy(
                             searchEngine = runCatching {
@@ -723,7 +752,10 @@ class SyncEngine(
                                 )
                             }.getOrDefault(cur.addressBarPosition),
                             useCustomHomepage = obj.optBoolean("useCustomHomepage", cur.useCustomHomepage),
-                            customHomepageUrl = obj.optString("customHomepageUrl", cur.customHomepageUrl),
+                            customHomepageUrl = sanitizeSyncedHomepageUrl(
+                                obj.optString("customHomepageUrl", cur.customHomepageUrl),
+                                cur.customHomepageUrl
+                            ),
                             adBlockEnabled = obj.optBoolean("adBlockEnabled", cur.adBlockEnabled),
                             doNotTrackEnabled = obj.optBoolean("doNotTrackEnabled", cur.doNotTrackEnabled),
                             httpsFirstEnabled = obj.optBoolean("httpsFirstEnabled", cur.httpsFirstEnabled),
@@ -762,9 +794,12 @@ class SyncEngine(
             put("showRecentCardsOnNtp", current.showRecentCardsOnNtp)
             put("browserEngine", current.browserEngine.name)
         }
-        val env = SyncCrypto.encryptForSync(payload.toString(), accountId, syncPassphrase, accountEmail)
-        return SyncApi.putBackup(token, "settings", env.cipherField, version = 1)
-            .getOrDefault(System.currentTimeMillis())
+        val payloadStr = payload.toString()
+        if (remoteBackup != null && remoteDecryptedJson == payloadStr) {
+            return remoteBackup.updatedAt
+        }
+        val env = SyncCrypto.encryptForSync(payloadStr, accountId, syncPassphrase, accountEmail)
+        return SyncApi.putBackup(token, "settings", env.cipherField, version = 1).getOrThrow()
     }
 
     private suspend fun deviceId(): String {

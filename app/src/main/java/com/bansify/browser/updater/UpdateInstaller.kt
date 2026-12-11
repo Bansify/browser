@@ -50,6 +50,53 @@ object UpdateInstaller {
         return dir
     }
 
+    private const val MAX_APK_BYTES = 180L * 1024L * 1024L
+    private const val MAX_SHA256_BYTES = 8 * 1024
+    private const val MAX_REDIRECTS = 5
+
+    internal fun isTrustedUpdateUrl(rawUrl: String): Boolean =
+        UpdateChecker.isTrustedReleaseAssetUrl(rawUrl)
+
+    internal fun sanitizeVersionSegment(rawVersion: String): String =
+        rawVersion.trim()
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .trim('.', '_')
+            .take(48)
+            .ifBlank { "update" }
+
+    private fun openTrustedHttpsConnection(
+        initialUrl: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int
+    ): HttpURLConnection {
+        var currentUrl = initialUrl.trim()
+        for (hop in 0..MAX_REDIRECTS) {
+            if (!isTrustedUpdateUrl(currentUrl)) {
+                error("Blocked untrusted update URL")
+            }
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "BansifyBrowser/${BuildConfig.VERSION_NAME}")
+            }
+            val code = conn.responseCode
+            if (code in setOf(301, 302, 303, 307, 308)) {
+                val location = conn.getHeaderField("Location").orEmpty().trim()
+                conn.disconnect()
+                if (location.isBlank() || hop == MAX_REDIRECTS) {
+                    error("Invalid or excessive redirect while downloading update")
+                }
+                val resolved = runCatching { URL(URL(currentUrl), location).toString() }.getOrNull()
+                    ?: error("Malformed update redirect URL")
+                currentUrl = resolved
+                continue
+            }
+            return conn
+        }
+        error("Too many redirects while downloading update")
+    }
+
     suspend fun download(
         context: Context,
         release: RemoteRelease,
@@ -59,13 +106,18 @@ object UpdateInstaller {
             if (!BuildConfig.SELF_UPDATE_ENABLED) {
                 error("Self-update is disabled in this build")
             }
-            if (release.apkUrl.isBlank()) {
-                error("Release has no matching APK asset for this build variant")
+            if (release.apkUrl.isBlank() || !isTrustedUpdateUrl(release.apkUrl)) {
+                error("Release has no trusted HTTPS APK asset for this build variant")
             }
 
             val dir = resolveUpdatesDirectory(context)
             val variantSuffix = if (release.isDebugAsset) "Debug" else "Release"
-            val target = File(dir, "BansifyBrowser-v${release.versionName}-$variantSuffix.apk")
+            val safeVersion = sanitizeVersionSegment(release.versionName)
+            val target = File(dir, "BansifyBrowser-v$safeVersion-$variantSuffix.apk")
+            val dirPrefix = dir.canonicalPath + File.separator
+            if (!target.canonicalPath.startsWith(dirPrefix)) {
+                error("Invalid update target path")
+            }
             val partFile = File(dir, "${target.name}.part")
             dir.listFiles()?.forEach { file ->
                 if (file != target && file != partFile) {
@@ -82,12 +134,11 @@ object UpdateInstaller {
                 null
             }
 
-            val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "BansifyBrowser/${BuildConfig.VERSION_NAME}")
-            }
+            val conn = openTrustedHttpsConnection(
+                initialUrl = release.apkUrl,
+                connectTimeoutMs = 15_000,
+                readTimeoutMs = 30_000
+            )
             val digest = MessageDigest.getInstance("SHA-256")
             var downloaded = 0L
             try {
@@ -95,6 +146,9 @@ object UpdateInstaller {
                     error("Download server returned HTTP ${conn.responseCode}")
                 }
                 val contentLen = conn.contentLengthLong.takeIf { it > 0 } ?: release.sizeBytes
+                if (contentLen > MAX_APK_BYTES) {
+                    error("Update APK exceeds maximum allowed size")
+                }
                 conn.inputStream.use { input ->
                     FileOutputStream(partFile).use { output ->
                         val buf = ByteArray(16 * 1024)
@@ -102,9 +156,12 @@ object UpdateInstaller {
                             currentCoroutineContext().ensureActive()
                             val n = input.read(buf)
                             if (n <= 0) break
+                            downloaded += n
+                            if (downloaded > MAX_APK_BYTES) {
+                                error("Update APK stream exceeded maximum allowed size")
+                            }
                             output.write(buf, 0, n)
                             digest.update(buf, 0, n)
-                            downloaded += n
                             val progress = if (contentLen > 0) {
                                 (downloaded.toFloat() / contentLen).coerceIn(0f, 1f)
                             } else {
@@ -155,14 +212,26 @@ object UpdateInstaller {
     }
 
     private fun fetchExpectedSha256(url: String): String? = runCatching {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 10_000
-            readTimeout = 10_000
-            instanceFollowRedirects = true
-        }
+        val conn = openTrustedHttpsConnection(
+            initialUrl = url,
+            connectTimeoutMs = 10_000,
+            readTimeoutMs = 10_000
+        )
         try {
             if (conn.responseCode != 200) return null
-            val token = conn.inputStream.bufferedReader().use { it.readText() }
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(1024)
+            var total = 0
+            conn.inputStream.use { input ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > MAX_SHA256_BYTES) return null
+                    out.write(buf, 0, n)
+                }
+            }
+            val token = out.toString(Charsets.UTF_8.name())
                 .trim()
                 .split(Regex("\\s+"))
                 .firstOrNull()

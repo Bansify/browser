@@ -141,7 +141,8 @@ internal fun LazyListScope.settingsAppearanceItems(
                     for (colIdx in 0..1) {
                         val idx = rowIdx * 2 + colIdx
                         val (paletteOption, pastelPair, swatchDots) = accentOptions[idx]
-                        val isChosen = settings.accentPalette == paletteOption
+                        val isChosen = (!isDynamicColorSupported || !settings.useDynamicColor) &&
+                            settings.accentPalette == paletteOption
                         val cardShape = RoundedCornerShape(22.dp)
                         Surface(
                             shape = cardShape,
@@ -157,7 +158,12 @@ internal fun LazyListScope.settingsAppearanceItems(
                                     }
                                 )
                                 .clickable {
-                                    onUpdateSettings { it.copy(accentPalette = paletteOption) }
+                                    onUpdateSettings {
+                                        it.copy(
+                                            accentPalette = paletteOption,
+                                            useDynamicColor = false
+                                        )
+                                    }
                                 }
                         ) {
                             Row(

@@ -130,6 +130,13 @@ jobs:
           DEBUG_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
           cp "$DEBUG_APK" "output_apks/BansifyBrowser-v${V_NAME}-Debug.apk"
 
+          (
+            cd output_apks
+            for f in *.apk; do
+              sha256sum "$f" > "${f}.sha256"
+            done
+          )
+
           rm -f release.keystore aligned-release.apk
           ls -lh output_apks/
 
@@ -139,7 +146,9 @@ jobs:
           name: BansifyBrowser-v${{ steps.version.outputs.name }}-APKs
           path: |
             output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Debug.apk
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Debug.apk.sha256
             output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Release.apk
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Release.apk.sha256
           if-no-files-found: error
 
       - name: Create Automatic GitHub Release
@@ -154,4 +163,6 @@ jobs:
           generate_release_notes: true
           files: |
             output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Release.apk
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Release.apk.sha256
             output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Debug.apk
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Debug.apk.sha256

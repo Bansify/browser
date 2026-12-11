@@ -15,6 +15,11 @@
         <exclude domain="file" path="mozilla" />
         <exclude domain="sharedpref" path="bansify_profiles_store.xml" />
         <exclude domain="sharedpref" path="bansify_addresses_store.xml" />
+        <exclude domain="sharedpref" path="bansify_installed_webapps.xml" />
+        <exclude domain="sharedpref" path="bansify_crash_guardian_prefs.xml" />
+        <exclude domain="file" path="bansify_crash_reports.json" />
+        <exclude domain="file" path="bansify_last_fatal_crash.json" />
+        <exclude domain="file" path="saved_pages" />
         <exclude domain="root" path="app_webview" />
         <exclude domain="root" path="app_mozilla" />
     </cloud-backup>
@@ -28,6 +33,11 @@
         <exclude domain="file" path="mozilla" />
         <exclude domain="sharedpref" path="bansify_profiles_store.xml" />
         <exclude domain="sharedpref" path="bansify_addresses_store.xml" />
+        <exclude domain="sharedpref" path="bansify_installed_webapps.xml" />
+        <exclude domain="sharedpref" path="bansify_crash_guardian_prefs.xml" />
+        <exclude domain="file" path="bansify_crash_reports.json" />
+        <exclude domain="file" path="bansify_last_fatal_crash.json" />
+        <exclude domain="file" path="saved_pages" />
         <exclude domain="root" path="app_webview" />
         <exclude domain="root" path="app_mozilla" />
     </device-transfer>
