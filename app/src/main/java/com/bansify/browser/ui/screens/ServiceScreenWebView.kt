@@ -263,8 +263,12 @@ internal fun configureServiceWebView(
     ws.displayZoomControls = false
     ws.setSupportZoom(true)
     ws.allowFileAccess = false
-    ws.allowContentAccess = true
-    ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+    ws.allowContentAccess = false
+    ws.mixedContentMode = if (settings.httpsFirstEnabled || settings.geckoHttpsOnlyMode) {
+        WebSettings.MIXED_CONTENT_NEVER_ALLOW
+    } else {
+        WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+    }
     ws.cacheMode = WebSettings.LOAD_DEFAULT
     ws.setSupportMultipleWindows(true)
     ws.useWideViewPort = true
@@ -291,8 +295,9 @@ internal fun configureServiceWebView(
 
     webView.attachWebViewStepScrollSound()
 
-    // Same host-based ad blocker as regular tabs; main frame is never blocked, and user allowlist is respected.
-    val serviceAdBlocker = com.bansify.browser.browser.AdBlocker(context)
+    // Reuse the shared AdBlocker instance; main frame is never blocked, and user allowlist is respected.
+    val serviceAdBlocker = com.bansify.browser.browser.WebViewPool.active?.adBlockerInstance()
+        ?: com.bansify.browser.browser.AdBlocker(context.applicationContext)
     var currentPageHost = ""
 
     webView.webViewClient = object : WebViewClient() {
@@ -349,7 +354,7 @@ internal fun configureServiceWebView(
                     true
                 }
                 is ServiceNavAction.OpenExternalScheme -> {
-                    launchExternalScheme(context, action.uriString)
+                    launchExternalScheme(context, action.uriString, onFallbackUrl = onOpenInRealTab)
                     true
                 }
             }
@@ -404,17 +409,30 @@ internal fun configureServiceWebView(
             val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
             val popupProbe = WebView(context)
             var dispatched = false
+            var destroyed = false
+
+            fun destroyProbeOnce() {
+                if (destroyed) return
+                destroyed = true
+                destroyServiceWebView(popupProbe)
+            }
+
+            val cleanupRunnable = Runnable { destroyProbeOnce() }
+            popupProbe.postDelayed(cleanupRunnable, 4_000L)
 
             fun dispatchAndDispose(targetUrl: String) {
                 if (dispatched) return
                 val trimmed = targetUrl.trim()
                 if (trimmed.isEmpty() || trimmed == "about:blank") return
                 dispatched = true
+                popupProbe.removeCallbacks(cleanupRunnable)
                 when (val action = classifyServiceNavigation(trimmed)) {
-                    is ServiceNavAction.OpenExternalScheme -> launchExternalScheme(context, action.uriString)
+                    is ServiceNavAction.OpenExternalScheme -> {
+                        launchExternalScheme(context, action.uriString, onFallbackUrl = onOpenInRealTab)
+                    }
                     else -> onOpenInRealTab(stripServiceEmbedParam(trimmed))
                 }
-                popupProbe.post { destroyServiceWebView(popupProbe) }
+                popupProbe.post { destroyProbeOnce() }
             }
 
             popupProbe.webViewClient = object : WebViewClient() {
@@ -462,13 +480,18 @@ internal fun configureServiceWebView(
         )
         val resolvedMime = mimeType.ifBlank { "application/octet-stream" }
         runCatching {
+            val notifyVisibility = if (settings.downloadNotificationsEnabled) {
+                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+            } else {
+                DownloadManager.Request.VISIBILITY_HIDDEN
+            }
             val request = DownloadManager.Request(url.toUri()).apply {
                 setMimeType(resolvedMime)
                 val cookies = CookieManager.getInstance().getCookie(url)
                 if (!cookies.isNullOrBlank()) addRequestHeader("cookie", cookies)
                 addRequestHeader("User-Agent", userAgent)
                 setTitle(fileName)
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setNotificationVisibility(notifyVisibility)
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
             }
             val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -489,15 +512,58 @@ internal fun destroyServiceWebView(webView: WebView) {
     }
 }
 
-private fun launchExternalScheme(context: Context, rawUri: String) {
+private val BLOCKED_SERVICE_EXTERNAL_SCHEMES = setOf(
+    "javascript",
+    "file",
+    "content",
+    "data",
+    "blob",
+    "about",
+    "vbscript"
+)
+
+private fun launchExternalScheme(
+    context: Context,
+    rawUri: String,
+    onFallbackUrl: ((String) -> Unit)? = null
+) {
+    val uri = runCatching { rawUri.toUri() }.getOrNull() ?: return
+    val scheme = uri.scheme?.lowercase().orEmpty()
+    if (scheme.isBlank() || scheme in BLOCKED_SERVICE_EXTERNAL_SCHEMES) return
+    var fallbackUrl: String? = null
     runCatching {
-        val uri = rawUri.toUri()
-        val intent = if (uri.scheme.equals("intent", ignoreCase = true)) {
-            Intent.parseUri(rawUri, Intent.URI_INTENT_SCHEME)
+        val intent = if (scheme == "intent") {
+            val parsed = Intent.parseUri(rawUri, Intent.URI_INTENT_SCHEME)
+            fallbackUrl = parsed.getStringExtra("browser_fallback_url")
+                ?.trim()
+                ?.takeIf {
+                    it.startsWith("http://", ignoreCase = true) ||
+                        it.startsWith("https://", ignoreCase = true)
+                }
+            parsed.component = null
+            parsed.selector = null
+            parsed.addCategory(Intent.CATEGORY_BROWSABLE)
+            parsed.flags = parsed.flags and (
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                ).inv()
+            if (parsed.`package`?.equals(context.packageName, ignoreCase = true) == true) return
+            val targetDataScheme = parsed.data?.scheme?.lowercase().orEmpty()
+            if (targetDataScheme in BLOCKED_SERVICE_EXTERNAL_SCHEMES) return
+            parsed
         } else {
-            Intent(Intent.ACTION_VIEW, uri)
+            Intent(Intent.ACTION_VIEW, uri).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+            }
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
+    }.onFailure {
+        val safeFallback = fallbackUrl
+        if (!safeFallback.isNullOrBlank()) {
+            onFallbackUrl?.invoke(safeFallback)
+        }
     }
 }

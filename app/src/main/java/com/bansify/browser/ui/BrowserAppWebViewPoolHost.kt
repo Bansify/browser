@@ -258,6 +258,38 @@ internal fun copyBrowserUrlToClipboard(context: Context, viewModel: BrowserViewM
 
 internal const val EXTRA_STANDALONE_WEBAPP = "com.bansify.browser.EXTRA_STANDALONE_WEBAPP"
 internal const val EXTRA_STANDALONE_LABEL = "com.bansify.browser.EXTRA_STANDALONE_LABEL"
+internal const val EXTRA_STANDALONE_TOKEN = "com.bansify.browser.EXTRA_STANDALONE_TOKEN"
+
+private const val STANDALONE_PREFS_NAME = "bansify_installed_webapps"
+private const val KEY_STANDALONE_SECRET = "install_secret"
+private const val KEY_STANDALONE_URLS = "installed_urls"
+
+internal fun computeStandaloneWebAppToken(context: Context, url: String): String {
+    val prefs = context.applicationContext.getSharedPreferences(STANDALONE_PREFS_NAME, Context.MODE_PRIVATE)
+    var secret = prefs.getString(KEY_STANDALONE_SECRET, null)
+    if (secret.isNullOrBlank()) {
+        val bytes = ByteArray(24).also { java.security.SecureRandom().nextBytes(it) }
+        secret = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        prefs.edit().putString(KEY_STANDALONE_SECRET, secret).apply()
+    }
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest("$secret|${url.trim()}".toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { "%02x".format(it) }
+}
+
+internal fun isAuthorizedStandaloneWebAppIntent(context: Context, intent: Intent, url: String): Boolean {
+    if (!intent.getBooleanExtra(EXTRA_STANDALONE_WEBAPP, false)) return false
+    val suppliedToken = intent.getStringExtra(EXTRA_STANDALONE_TOKEN)?.trim().orEmpty()
+    if (suppliedToken.isBlank()) return false
+    val prefs = context.applicationContext.getSharedPreferences(STANDALONE_PREFS_NAME, Context.MODE_PRIVATE)
+    val installedUrls = prefs.getStringSet(KEY_STANDALONE_URLS, emptySet()).orEmpty()
+    if (url.trim() !in installedUrls) return false
+    val expected = computeStandaloneWebAppToken(context, url)
+    return java.security.MessageDigest.isEqual(
+        suppliedToken.toByteArray(Charsets.UTF_8),
+        expected.toByteArray(Charsets.UTF_8)
+    )
+}
 
 internal fun createBrowserLauncherShortcut(
     context: Context,
@@ -267,23 +299,36 @@ internal fun createBrowserLauncherShortcut(
     startUrl: String,
     mode: com.bansify.browser.ui.components.HomeScreenPinMode = com.bansify.browser.ui.components.HomeScreenPinMode.CREATE_SHORTCUT
 ) {
-    val isWebApp = mode == com.bansify.browser.ui.components.HomeScreenPinMode.INSTALL_WEB_APP
+    val cleanUrl = startUrl.trim()
+    val isWebApp = mode == com.bansify.browser.ui.components.HomeScreenPinMode.INSTALL_WEB_APP &&
+        (cleanUrl.startsWith("https://", ignoreCase = true) || cleanUrl.startsWith("http://", ignoreCase = true))
     // Also add to Bansify Quick Access on the Home screen so it's immediately accessible in-app
-    viewModel.addShortcut(label, startUrl)
+    viewModel.addShortcut(label, cleanUrl)
 
     if (ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
+        val standaloneToken = if (isWebApp) {
+            val prefs = context.applicationContext.getSharedPreferences(STANDALONE_PREFS_NAME, Context.MODE_PRIVATE)
+            val updatedUrls = (prefs.getStringSet(KEY_STANDALONE_URLS, emptySet()).orEmpty() + cleanUrl)
+            prefs.edit().putStringSet(KEY_STANDALONE_URLS, updatedUrls).apply()
+            computeStandaloneWebAppToken(context, cleanUrl)
+        } else {
+            null
+        }
         val shortcutIntent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            data = Uri.parse(startUrl)
+            data = Uri.parse(cleanUrl)
             putExtra(EXTRA_STANDALONE_WEBAPP, isWebApp)
             putExtra(EXTRA_STANDALONE_LABEL, label)
+            if (standaloneToken != null) {
+                putExtra(EXTRA_STANDALONE_TOKEN, standaloneToken)
+            }
         }
         val icon = activeTab.favicon?.let { IconCompat.createWithBitmap(it) }
             ?: IconCompat.createWithResource(context, R.mipmap.ic_launcher)
         val shortcutId = if (isWebApp) {
-            "bansify_webapp_${startUrl.hashCode()}"
+            "bansify_webapp_${cleanUrl.hashCode()}"
         } else {
-            "bansify_shortcut_${startUrl.hashCode()}"
+            "bansify_shortcut_${cleanUrl.hashCode()}"
         }
         val shortcutInfo = ShortcutInfoCompat.Builder(context, shortcutId)
             .setShortLabel(label.take(24))

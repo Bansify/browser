@@ -33,7 +33,7 @@ android {
   }
 
   androidResources {
-    localeFilters += listOf("en", "hi", "mr")
+    localeFilters += listOf("en", "hi", "mr", "bn", "gu", "kn", "ta", "te")
   }
 
   // Release signing comes from the environment (CI secrets); a missing keystore only

@@ -153,17 +153,27 @@ class MainActivity : ComponentActivity() {
                 return
             }
             if (intent?.action == Intent.ACTION_VIEW) {
-                val url = intent.dataString
+                val rawUrl = intent.dataString?.trim().orEmpty()
+                val scheme = intent.data?.scheme?.lowercase().orEmpty()
+                val isAllowedWebUrl = (scheme == "http" || scheme == "https") &&
+                    rawUrl.isNotBlank() &&
+                    rawUrl.length <= 8_192
+                if (!isAllowedWebUrl) {
+                    viewModel.setStandaloneWebAppMode(false)
+                    return
+                }
                 val isStandaloneApp = runCatching {
-                    intent.getBooleanExtra("com.bansify.browser.EXTRA_STANDALONE_WEBAPP", false)
+                    com.bansify.browser.ui.isAuthorizedStandaloneWebAppIntent(
+                        context = applicationContext,
+                        intent = intent,
+                        url = rawUrl
+                    )
                 }.getOrDefault(false)
                 viewModel.setStandaloneWebAppMode(isStandaloneApp)
-                if (!url.isNullOrBlank()) {
-                    if (viewModel.settings.value.openExternalLinksInNewTab) {
-                        viewModel.createNewTab(url = url, isIncognito = false)
-                    } else {
-                        viewModel.openUrlInActiveTab(url)
-                    }
+                if (viewModel.settings.value.openExternalLinksInNewTab) {
+                    viewModel.createNewTab(url = rawUrl, isIncognito = false)
+                } else {
+                    viewModel.openUrlInActiveTab(rawUrl)
                 }
             }
         }
