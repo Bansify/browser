@@ -365,6 +365,30 @@ fun BrowserViewModel.createTabGroupWithTabs(tabIds: List<String>, groupName: Str
     persistNormalTabs()
 }
 
+fun BrowserViewModel.createNewTabInGroup(groupName: String, groupColor: Long, isIncognito: Boolean) {
+    val cleanName = groupName.trim()
+    if (cleanName.isBlank()) return
+    val currentSettings = settings.value
+    val newTab = BrowserTab(
+        url = BrowserTab.NEW_TAB_URL,
+        title = if (isIncognito) getString(R.string.new_incognito_tab) else getString(R.string.new_tab),
+        isIncognito = isIncognito,
+        isDesktopSite = currentSettings.defaultDesktopSite,
+        groupName = cleanName,
+        groupColor = groupColor
+    )
+    _tabs.update { it + newTab }
+    _activeTabId.value = newTab.id
+    _overlay.value = BrowserOverlay.None
+    _findInPage.value = com.bansify.browser.data.FindInPageState()
+    _readingModeContent.value = null
+    com.bansify.browser.feedback.BansifyFeedback.event(
+        com.bansify.browser.feedback.SoundEvent.TAB_OPEN,
+        isIncognito = isIncognito
+    )
+    persistNormalTabs()
+}
+
 fun BrowserViewModel.renameTabGroup(oldName: String, newName: String, isIncognito: Boolean) {
     val cleanNew = newName.trim()
     if (cleanNew.isBlank() || cleanNew == oldName) return

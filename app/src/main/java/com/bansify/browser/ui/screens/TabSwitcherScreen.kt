@@ -1,6 +1,13 @@
 package com.bansify.browser.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.scrollBy
@@ -13,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -20,14 +28,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FolderOff
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,11 +51,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +94,24 @@ internal sealed interface TabDropTarget {
     data class CreateGroupWithTab(val targetTabId: String) : TabDropTarget
     data class AddToExistingGroup(val groupName: String, val groupColor: Long?) : TabDropTarget
     data object RemoveFromGroup : TabDropTarget
+}
+
+private sealed interface TabGridEntry {
+    val key: String
+
+    data class GroupFolder(
+        val groupName: String,
+        val groupColorHex: Long,
+        val tabs: List<BrowserTab>
+    ) : TabGridEntry {
+        override val key: String = "group_folder_$groupName"
+    }
+
+    data class SingleTab(
+        val tab: BrowserTab
+    ) : TabGridEntry {
+        override val key: String = "tab_${tab.id}"
+    }
 }
 
 internal fun resolveTabDropTarget(
@@ -143,6 +166,9 @@ fun TabSwitcherScreen(
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
     onCreateNewTab: (isIncognito: Boolean) -> Unit,
+    onCreateNewTabInGroup: (groupName: String, groupColor: Long, isIncognito: Boolean) -> Unit = { _, _, incog ->
+        onCreateNewTab(incog)
+    },
     onCloseAllTabs: (incognitoOnly: Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     groupColors: List<Long> = DEFAULT_GROUP_COLORS,
@@ -154,8 +180,6 @@ fun TabSwitcherScreen(
     onUngroupAll: (groupName: String, isIncognito: Boolean) -> Unit = { _, _ -> },
     onCloseGroup: (groupName: String, isIncognito: Boolean) -> Unit = { _, _ -> }
 ) {
-    BackHandler { onDismiss() }
-
     val isDark = LocalIsDarkBrowserTheme.current
     val density = LocalDensity.current
     var showingIncognito by remember(initialShowIncognito) { mutableStateOf(initialShowIncognito) }
@@ -171,12 +195,52 @@ fun TabSwitcherScreen(
             .filter { !it.groupName.isNullOrBlank() }
             .groupBy { it.groupName.orEmpty() }
     }
-    val ungroupedTabs = remember(displayedTabs) {
-        displayedTabs.filter { it.groupName.isNullOrBlank() }
-    }
     val existingGroupNames = remember(groupedMap) { groupedMap.keys.toList() }
 
-    var collapsedGroupNames by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    // Unified Chrome 2-column grid entries: GroupFolder cards + SingleTab cards in natural order
+    val gridEntries = remember(displayedTabs, groupedMap) {
+        val seenGroups = HashSet<String>()
+        val result = ArrayList<TabGridEntry>(displayedTabs.size)
+        for (tab in displayedTabs) {
+            val gName = tab.groupName?.takeIf { it.isNotBlank() }
+            if (gName != null) {
+                if (seenGroups.add(gName)) {
+                    val gTabs = groupedMap[gName].orEmpty()
+                    if (gTabs.isNotEmpty()) {
+                        result.add(
+                            TabGridEntry.GroupFolder(
+                                groupName = gName,
+                                groupColorHex = gTabs.first().groupColor ?: DEFAULT_GROUP_COLORS.first(),
+                                tabs = gTabs
+                            )
+                        )
+                    }
+                }
+            } else {
+                result.add(TabGridEntry.SingleTab(tab))
+            }
+        }
+        result
+    }
+
+    // Currently open Chrome Tab Group Folder modal (null = showing main grid)
+    var expandedGroupName by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Close expanded group modal automatically if its tabs were all closed/ungrouped
+    LaunchedEffect(groupedMap, expandedGroupName) {
+        val openName = expandedGroupName
+        if (openName != null && groupedMap[openName].isNullOrEmpty()) {
+            expandedGroupName = null
+        }
+    }
+
+    BackHandler {
+        if (expandedGroupName != null) {
+            expandedGroupName = null
+        } else {
+            onDismiss()
+        }
+    }
 
     var showCreateGroupDialog by remember { mutableStateOf(false) }
     var renamingGroup by remember { mutableStateOf<String?>(null) }
@@ -184,28 +248,27 @@ fun TabSwitcherScreen(
     var closingGroupConfirm by remember { mutableStateOf<String?>(null) }
     var movingTabToGroup by remember { mutableStateOf<BrowserTab?>(null) }
 
-    // Drag-to-group state
+    // Tap-and-hold drag-to-group state on the main 2-column grid
     val gridState = rememberLazyGridState()
     var draggedTab by remember { mutableStateOf<BrowserTab?>(null) }
     var dragPointerInRoot by remember { mutableStateOf(Offset.Zero) }
     var dragTotalDistance by remember { mutableFloatStateOf(0f) }
     var containerOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     var gridBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
-    var ungroupDropBounds by remember { mutableStateOf<Rect?>(null) }
     val tabBounds = remember { mutableStateMapOf<String, Rect>() }
-    val groupHeaderBounds = remember { mutableStateMapOf<String, Rect>() }
+    val groupFolderBounds = remember { mutableStateMapOf<String, Rect>() }
 
-    LaunchedEffect(displayedTabs, collapsedGroupNames) {
-        val visibleIds = displayedTabs
-            .filter { it.groupName.isNullOrBlank() || it.groupName !in collapsedGroupNames }
-            .map { it.id }
+    LaunchedEffect(gridEntries) {
+        val visibleTabIds = gridEntries
+            .filterIsInstance<TabGridEntry.SingleTab>()
+            .map { it.tab.id }
             .toSet()
         tabBounds.keys.toList().forEach { id ->
-            if (id !in visibleIds) tabBounds.remove(id)
+            if (id !in visibleTabIds) tabBounds.remove(id)
         }
         val activeGroups = groupedMap.keys
-        groupHeaderBounds.keys.toList().forEach { name ->
-            if (name !in activeGroups) groupHeaderBounds.remove(name)
+        groupFolderBounds.keys.toList().forEach { name ->
+            if (name !in activeGroups) groupFolderBounds.remove(name)
         }
     }
 
@@ -215,8 +278,8 @@ fun TabSwitcherScreen(
             resolveTabDropTarget(
                 draggedTab = active,
                 pointerInRoot = dragPointerInRoot,
-                ungroupDropBounds = ungroupDropBounds,
-                groupHeaderBounds = groupHeaderBounds,
+                ungroupDropBounds = null,
+                groupHeaderBounds = groupFolderBounds,
                 tabBounds = tabBounds,
                 tabsById = displayedTabsById
             )
@@ -247,6 +310,7 @@ fun TabSwitcherScreen(
         val dragged = draggedTab
         val target = activeDropTarget
         val movedDistance = dragTotalDistance
+        val tapThresholdPx = with(density) { 14.dp.toPx() }
         draggedTab = null
         dragTotalDistance = 0f
 
@@ -276,7 +340,7 @@ fun TabSwitcherScreen(
                     BansifyFeedback.selection()
                 }
                 null -> {
-                    if (movedDistance < 18f) {
+                    if (movedDistance < tapThresholdPx) {
                         movingTabToGroup = dragged
                     }
                 }
@@ -360,64 +424,20 @@ fun TabSwitcherScreen(
                     hasDisplayedTabs = displayedTabs.isNotEmpty(),
                     mutedColor = mutedColor,
                     menuExpanded = menuExpanded,
-                    onSelectNormalSegment = { showingIncognito = false },
-                    onSelectIncognitoSegment = { showingIncognito = true },
+                    onSelectNormalSegment = {
+                        expandedGroupName = null
+                        showingIncognito = false
+                    },
+                    onSelectIncognitoSegment = {
+                        expandedGroupName = null
+                        showingIncognito = true
+                    },
                     onCreateNewTab = onCreateNewTab,
                     onOpenNewGroupDialog = { showCreateGroupDialog = true },
                     onSetMenuExpanded = { menuExpanded = it },
                     onCloseAllTabs = onCloseAllTabs,
                     onOpenSettings = onOpenSettings
                 )
-
-                // Drop target banner when dragging a grouped tab to remove it from its group
-                val showUngroupDropZone =
-                    draggedTab != null && !draggedTab?.groupName.isNullOrBlank()
-                if (showUngroupDropZone) {
-                    val isUngroupHighlighted = activeDropTarget is TabDropTarget.RemoveFromGroup
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .onGloballyPositioned { coords ->
-                                if (coords.isAttached) {
-                                    ungroupDropBounds = coords.boundsInRoot()
-                                }
-                            }
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                if (isUngroupHighlighted) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    cardBgColor
-                                }
-                            )
-                            .border(
-                                width = if (isUngroupHighlighted) 2.dp else 1.dp,
-                                color = if (isUngroupHighlighted) activeBorderColor else mutedColor.copy(alpha = 0.35f),
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                            .testTag("tab_switcher_ungroup_drop_zone"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.FolderOff,
-                            contentDescription = null,
-                            tint = if (isUngroupHighlighted) activeBorderColor else textColor,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.tab_group_drop_to_ungroup),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isUngroupHighlighted) activeBorderColor else textColor
-                        )
-                    }
-                } else {
-                    ungroupDropBounds = null
-                }
 
                 if (displayedTabs.isEmpty()) {
                     TabSwitcherEmptyState(
@@ -428,7 +448,7 @@ fun TabSwitcherScreen(
                         onCreateNewTab = onCreateNewTab
                     )
                 } else {
-                    // Exact Chrome 2-Column Tab Grid on handhelds, adaptive multi-column on tablets/desktop
+                    // Authentic Chrome 2-Column Tab Grid (folders + tabs side-by-side)
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
@@ -454,52 +474,41 @@ fun TabSwitcherScreen(
                                 .fillMaxSize()
                                 .stepScrollSound()
                         ) {
-                            groupedMap.forEach { (groupName, groupTabs) ->
-                                val groupColorHex = groupTabs.firstOrNull()?.groupColor ?: DEFAULT_GROUP_COLORS.first()
-                                val isCollapsed = collapsedGroupNames.contains(groupName)
-                                val isGroupDropHighlighted =
-                                    (activeDropTarget as? TabDropTarget.AddToExistingGroup)?.groupName == groupName
+                            itemsIndexed(gridEntries, key = { _, entry -> entry.key }) { idx, entry ->
+                                when (entry) {
+                                    is TabGridEntry.GroupFolder -> {
+                                        val isGroupDropHighlighted =
+                                            (activeDropTarget as? TabDropTarget.AddToExistingGroup)?.groupName == entry.groupName
+                                        val containsActive = entry.tabs.any { it.id == activeTabId }
+                                        TabGroupFolderCard(
+                                            groupName = entry.groupName,
+                                            groupColorHex = entry.groupColorHex,
+                                            groupTabs = entry.tabs,
+                                            containsActiveTab = containsActive,
+                                            cardBgColor = cardBgColor,
+                                            textColor = textColor,
+                                            mutedColor = mutedColor,
+                                            activeBorderColor = activeBorderColor,
+                                            isDropTargetHighlighted = isGroupDropHighlighted,
+                                            onBoundsChanged = { rect ->
+                                                groupFolderBounds[entry.groupName] = rect
+                                            },
+                                            onOpenGroup = { expandedGroupName = entry.groupName },
+                                            onRenameClick = { renamingGroup = entry.groupName },
+                                            onRecolorClick = { recoloringGroup = entry.groupName to entry.groupColorHex },
+                                            onUngroupAllClick = {
+                                                if (expandedGroupName == entry.groupName) expandedGroupName = null
+                                                onUngroupAll(entry.groupName, showingIncognito)
+                                            },
+                                            onCloseGroupClick = { closingGroupConfirm = entry.groupName }
+                                        )
+                                    }
 
-                                item(
-                                    key = "group_header_$groupName",
-                                    span = { GridItemSpan(maxLineSpan) }
-                                ) {
-                                    TabGroupHeaderCard(
-                                        groupName = groupName,
-                                        groupColorHex = groupColorHex,
-                                        groupTabs = groupTabs,
-                                        isCollapsed = isCollapsed,
-                                        cardBgColor = cardBgColor,
-                                        textColor = textColor,
-                                        mutedColor = mutedColor,
-                                        isDropTargetHighlighted = isGroupDropHighlighted,
-                                        onBoundsChanged = { rect ->
-                                            groupHeaderBounds[groupName] = rect
-                                        },
-                                        onToggleCollapse = {
-                                            collapsedGroupNames = if (isCollapsed) {
-                                                collapsedGroupNames - groupName
-                                            } else {
-                                                collapsedGroupNames + groupName
-                                            }
-                                        },
-                                        onSelectTab = onSelectTab,
-                                        onRenameClick = { renamingGroup = groupName },
-                                        onRecolorClick = { recoloringGroup = groupName to groupColorHex },
-                                        onUngroupAllClick = {
-                                            collapsedGroupNames = collapsedGroupNames - groupName
-                                            onUngroupAll(groupName, showingIncognito)
-                                        },
-                                        onCloseGroupClick = { closingGroupConfirm = groupName }
-                                    )
-                                }
-
-                                if (!isCollapsed) {
-                                    itemsIndexed(groupTabs, key = { _, tab -> "grouped_${tab.id}" }) { idx, tab ->
+                                    is TabGridEntry.SingleTab -> {
+                                        val tab = entry.tab
                                         val isActive = tab.id == activeTabId
                                         val isDropHighlighted =
-                                            (activeDropTarget as? TabDropTarget.AddToExistingGroup)?.groupName == groupName &&
-                                                tabBounds[tab.id]?.contains(dragPointerInRoot) == true
+                                            (activeDropTarget as? TabDropTarget.CreateGroupWithTab)?.targetTabId == tab.id
                                         TabGridCard(
                                             tab = tab,
                                             isActive = isActive,
@@ -509,6 +518,7 @@ fun TabSwitcherScreen(
                                             activeBorderColor = activeBorderColor,
                                             isBeingDragged = draggedTab?.id == tab.id,
                                             isDropTargetHighlighted = isDropHighlighted,
+                                            showGroupChip = false,
                                             onBoundsChanged = { rect -> tabBounds[tab.id] = rect },
                                             onDragStart = { startRootPos ->
                                                 BansifyFeedback.selection()
@@ -528,115 +538,141 @@ fun TabSwitcherScreen(
                                             onSelect = { onSelectTab(tab.id) },
                                             onClose = { onCloseTab(tab.id) },
                                             onMoveOrGroupClick = { movingTabToGroup = tab },
-                                            onUngroupClick = { onRemoveTabFromGroup(tab.id) },
+                                            onUngroupClick = null,
                                             cardIndex = idx
                                         )
                                     }
                                 }
-                            }
-
-                            itemsIndexed(ungroupedTabs, key = { _, tab -> tab.id }) { idx, tab ->
-                                val isActive = tab.id == activeTabId
-                                val isDropHighlighted =
-                                    (activeDropTarget as? TabDropTarget.CreateGroupWithTab)?.targetTabId == tab.id
-                                TabGridCard(
-                                    tab = tab,
-                                    isActive = isActive,
-                                    cardBgColor = cardBgColor,
-                                    textColor = textColor,
-                                    mutedColor = mutedColor,
-                                    activeBorderColor = activeBorderColor,
-                                    isBeingDragged = draggedTab?.id == tab.id,
-                                    isDropTargetHighlighted = isDropHighlighted,
-                                    onBoundsChanged = { rect -> tabBounds[tab.id] = rect },
-                                    onDragStart = { startRootPos ->
-                                        BansifyFeedback.selection()
-                                        draggedTab = tab
-                                        dragPointerInRoot = startRootPos
-                                        dragTotalDistance = 0f
-                                    },
-                                    onDragBy = { delta ->
-                                        dragPointerInRoot += delta
-                                        dragTotalDistance += delta.getDistance()
-                                    },
-                                    onDragEnd = completeTabDragDrop,
-                                    onDragCancel = {
-                                        draggedTab = null
-                                        dragTotalDistance = 0f
-                                    },
-                                    onSelect = { onSelectTab(tab.id) },
-                                    onClose = { onCloseTab(tab.id) },
-                                    onMoveOrGroupClick = { movingTabToGroup = tab },
-                                    onUngroupClick = null,
-                                    cardIndex = idx
-                                )
                             }
                         }
                     }
                 }
             }
 
-            // Floating lifted preview card while dragging a tab
+            // Floating lifted miniature card while dragging a tab to group
             val activeDraggedTab = draggedTab
             if (activeDraggedTab != null) {
                 val localPos = dragPointerInRoot - containerOriginInRoot
+                val thumb = remember(activeDraggedTab.thumbnail) { activeDraggedTab.thumbnail?.asImageBitmap() }
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = cardBgColor,
-                    shadowElevation = 12.dp,
+                    shadowElevation = 14.dp,
                     tonalElevation = 6.dp,
                     modifier = Modifier
                         .offset {
                             IntOffset(
-                                x = (localPos.x - 95.dp.toPx()).roundToInt().coerceAtLeast(8),
-                                y = (localPos.y - 36.dp.toPx()).roundToInt().coerceAtLeast(8)
+                                x = (localPos.x - 86.dp.toPx()).roundToInt().coerceAtLeast(8),
+                                y = (localPos.y - 54.dp.toPx()).roundToInt().coerceAtLeast(8)
                             )
                         }
-                        .width(196.dp)
+                        .width(172.dp)
                         .graphicsLayer {
-                            scaleX = 1.05f
-                            scaleY = 1.05f
+                            scaleX = 1.04f
+                            scaleY = 1.04f
                         }
-                        .border(2.dp, activeBorderColor, RoundedCornerShape(18.dp))
+                        .border(2.dp, activeBorderColor, RoundedCornerShape(20.dp))
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SiteAvatar(
-                            title = activeDraggedTab.title,
-                            url = activeDraggedTab.url,
-                            favicon = activeDraggedTab.favicon,
-                            size = 24.dp
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.padding(8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SiteAvatar(
+                                title = activeDraggedTab.title,
+                                url = activeDraggedTab.url,
+                                favicon = activeDraggedTab.favicon,
+                                size = 20.dp
+                            )
                             Text(
                                 text = activeDraggedTab.title.ifBlank { stringResource(R.string.new_tab) },
-                                fontSize = 13.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = textColor,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = when (val drop = activeDropTarget) {
-                                    is TabDropTarget.CreateGroupWithTab ->
-                                        stringResource(R.string.tab_group_new_group)
-                                    is TabDropTarget.AddToExistingGroup ->
-                                        drop.groupName
-                                    TabDropTarget.RemoveFromGroup ->
-                                        stringResource(R.string.tab_group_action_remove_from_group)
-                                    null ->
-                                        stringResource(R.string.tab_group_drag_hint)
-                                },
-                                fontSize = 11.sp,
-                                color = activeBorderColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
                         }
+                        if (thumb != null && !activeDraggedTab.isNewTab) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Image(
+                                bitmap = thumb,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                alignment = Alignment.TopCenter,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(74.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = when (val drop = activeDropTarget) {
+                                is TabDropTarget.CreateGroupWithTab ->
+                                    stringResource(R.string.tab_group_new_group)
+                                is TabDropTarget.AddToExistingGroup ->
+                                    drop.groupName
+                                TabDropTarget.RemoveFromGroup ->
+                                    stringResource(R.string.tab_group_action_remove_from_group)
+                                null ->
+                                    stringResource(R.string.tab_group_drag_hint)
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = activeBorderColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                }
+            }
+
+            // Chrome-style Expanded Tab Group Folder Modal
+            val openGroup = expandedGroupName
+            val openGroupTabs = if (openGroup != null) groupedMap[openGroup].orEmpty() else emptyList()
+            AnimatedVisibility(
+                visible = openGroup != null && openGroupTabs.isNotEmpty(),
+                enter = fadeIn(tween(150)) + scaleIn(tween(170), initialScale = 0.94f),
+                exit = fadeOut(tween(120)) + scaleOut(tween(130), targetScale = 0.95f)
+            ) {
+                if (openGroup != null && openGroupTabs.isNotEmpty()) {
+                    val openColor = openGroupTabs.first().groupColor ?: DEFAULT_GROUP_COLORS.first()
+                    TabGroupExpandedModal(
+                        groupName = openGroup,
+                        groupColorHex = openColor,
+                        groupTabs = openGroupTabs,
+                        activeTabId = activeTabId,
+                        groupColors = groupColors,
+                        cardBgColor = cardBgColor,
+                        textColor = textColor,
+                        mutedColor = mutedColor,
+                        activeBorderColor = activeBorderColor,
+                        onDismiss = { expandedGroupName = null },
+                        onSelectTab = { tabId ->
+                            expandedGroupName = null
+                            onSelectTab(tabId)
+                        },
+                        onCloseTab = onCloseTab,
+                        onCreateTabInGroup = {
+                            expandedGroupName = null
+                            onCreateNewTabInGroup(openGroup, openColor, showingIncognito)
+                        },
+                        onRemoveTabFromGroup = onRemoveTabFromGroup,
+                        onMoveTabToGroupClick = { tab -> movingTabToGroup = tab },
+                        onRenameClick = { renamingGroup = openGroup },
+                        onSelectColor = { newColor ->
+                            onRecolorGroup(openGroup, newColor, showingIncognito)
+                        },
+                        onUngroupAllClick = {
+                            expandedGroupName = null
+                            onUngroupAll(openGroup, showingIncognito)
+                        },
+                        onCloseGroupClick = {
+                            closingGroupConfirm = openGroup
+                        }
+                    )
                 }
             }
         }
@@ -659,13 +695,23 @@ fun TabSwitcherScreen(
         groupedMap = groupedMap,
         existingGroupNames = existingGroupNames,
         groupColors = groupColors,
-        collapsedGroupNames = collapsedGroupNames,
-        onUpdateCollapsedGroupNames = { collapsedGroupNames = it },
+        collapsedGroupNames = emptySet(),
+        onUpdateCollapsedGroupNames = {},
         onCreateGroupWithTabs = onCreateGroupWithTabs,
         onAssignTabToGroup = onAssignTabToGroup,
         onRemoveTabFromGroup = onRemoveTabFromGroup,
-        onRenameGroup = onRenameGroup,
+        onRenameGroup = { oldName, newName, isIncog ->
+            if (expandedGroupName == oldName) {
+                expandedGroupName = newName
+            }
+            onRenameGroup(oldName, newName, isIncog)
+        },
         onRecolorGroup = onRecolorGroup,
-        onCloseGroup = onCloseGroup
+        onCloseGroup = { groupName, isIncog ->
+            if (expandedGroupName == groupName) {
+                expandedGroupName = null
+            }
+            onCloseGroup(groupName, isIncog)
+        }
     )
 }

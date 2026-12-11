@@ -1,10 +1,10 @@
 package com.bansify.browser.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,16 +12,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOff
@@ -31,7 +29,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,8 +43,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
@@ -55,28 +54,39 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.ui.components.IncognitoIcon
 import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.buildPolarFlowerPath
-import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.buildWaveRibbonPath
+import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.IncognitoBackground
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
+/**
+ * Chrome Android-style Tab Group Folder Card living directly in the 2-column tab grid:
+ * - Exact same `238.dp` height and 1-column footprint as [TabGridCard].
+ * - Header: Colored group dot + group title + 3-dot options menu.
+ * - Body: Clean 2×2 folder grid of miniature tab previews (up to 4 tabs, or 3 tabs + `+N` tile).
+ * - Tapping opens [TabGroupExpandedModal]; dragging another tab onto this card adds it to the group.
+ */
 @Composable
-internal fun TabGroupHeaderCard(
+internal fun TabGroupFolderCard(
     groupName: String,
     groupColorHex: Long,
     groupTabs: List<BrowserTab>,
-    isCollapsed: Boolean,
+    containsActiveTab: Boolean,
     cardBgColor: Color,
     textColor: Color,
     mutedColor: Color,
+    activeBorderColor: Color,
     isDropTargetHighlighted: Boolean = false,
     onBoundsChanged: (Rect) -> Unit = {},
-    onToggleCollapse: () -> Unit,
-    onSelectTab: (String) -> Unit,
+    onOpenGroup: () -> Unit,
     onRenameClick: () -> Unit,
     onRecolorClick: () -> Unit,
     onUngroupAllClick: () -> Unit,
@@ -86,253 +96,401 @@ internal fun TabGroupHeaderCard(
     val isSimpleTheme = LocalIsSimpleTheme.current
     val accentColor = Color(groupColorHex)
     var groupMenuExpanded by remember { mutableStateOf(false) }
-    val tintedBg = when {
-        isDropTargetHighlighted -> lerp(cardBgColor, accentColor, if (isDark) 0.26f else 0.32f)
+
+    val folderBg = when {
+        isDropTargetHighlighted -> lerp(cardBgColor, accentColor, if (isDark) 0.30f else 0.34f)
         isSimpleTheme -> cardBgColor
-        isDark -> lerp(cardBgColor, accentColor, 0.14f)
-        else -> lerp(cardBgColor, accentColor, 0.22f)
+        isDark -> lerp(BansifyTokens.DarkContainerHigh, accentColor, if (containsActiveTab) 0.22f else 0.14f)
+        else -> lerp(BansifyTokens.LightContainer, accentColor, if (containsActiveTab) 0.34f else 0.22f)
+    }
+
+    val borderStroke = when {
+        isDropTargetHighlighted -> BorderStroke(3.dp, accentColor)
+        containsActiveTab -> BorderStroke(2.2.dp, if (isSimpleTheme) activeBorderColor else accentColor)
+        isSimpleTheme -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        else -> BorderStroke(1.25.dp, accentColor.copy(alpha = if (isDark) 0.42f else 0.36f))
     }
 
     Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = tintedBg),
-        border = BorderStroke(
-            width = if (isDropTargetHighlighted) 2.5.dp else if (isSimpleTheme) 1.dp else 1.5.dp,
-            color = when {
-                isDropTargetHighlighted -> accentColor
-                isSimpleTheme -> MaterialTheme.colorScheme.outlineVariant
-                else -> accentColor.copy(alpha = 0.72f)
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = folderBg),
+        border = borderStroke,
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = when {
+                isDropTargetHighlighted -> 8.dp
+                containsActiveTab -> 5.dp
+                else -> 1.5.dp
             }
         ),
         modifier = Modifier
             .fillMaxWidth()
+            .height(238.dp)
             .onGloballyPositioned { coords ->
                 if (coords.isAttached) {
                     onBoundsChanged(coords.boundsInRoot())
                 }
             }
             .graphicsLayer {
-                val s = if (isDropTargetHighlighted) 1.02f else 1f
+                val s = if (isDropTargetHighlighted) 1.04f else 1f
                 scaleX = s
                 scaleY = s
             }
+            .clip(RoundedCornerShape(22.dp))
+            .clickable {
+                BansifyFeedback.click()
+                onOpenGroup()
+            }
             .testTag("tab_group_card_$groupName")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (!isSimpleTheme) {
-                        Modifier.drawBehind {
-                            drawPath(
-                                path = buildWaveRibbonPath(
-                                    width = size.width,
-                                    height = size.height,
-                                    startXRatio = 0.48f,
-                                    crestRatio = 0.28f
-                                ),
-                                color = accentColor.copy(alpha = if (isDark) 0.12f else 0.18f)
-                            )
-                            drawPath(
-                                path = buildPolarFlowerPath(
-                                    cx = size.width - 56.dp.toPx(),
-                                    cy = size.height * 0.5f,
-                                    baseRadius = 24.dp.toPx(),
-                                    amplitude = 4.dp.toPx(),
-                                    petals = 12,
-                                    phaseRad = 0.2f
-                                ),
-                                color = accentColor.copy(alpha = if (isDark) 0.14f else 0.22f)
-                            )
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
-        ) {
-            Row(
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onToggleCollapse)
-                    .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .then(
-                            if (isSimpleTheme) Modifier.background(accentColor.copy(alpha = 0.16f))
-                            else Modifier
-                        )
-                        .clickable(onClick = onRecolorClick)
-                        .testTag("tab_group_color_$groupName"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!isSimpleTheme) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawPath(
-                                path = buildScallop12Path(size),
-                                color = accentColor.copy(alpha = 0.28f)
-                            )
+                    .fillMaxSize()
+                    .then(
+                        if (!isSimpleTheme) {
+                            Modifier.drawBehind {
+                                drawPath(
+                                    path = buildWaveRibbonPath(
+                                        width = size.width,
+                                        height = 46.dp.toPx(),
+                                        startXRatio = 0.28f,
+                                        crestRatio = 0.32f
+                                    ),
+                                    color = accentColor.copy(alpha = if (isDark) 0.12f else 0.20f)
+                                )
+                                drawPath(
+                                    path = buildPolarFlowerPath(
+                                        cx = size.width - 20.dp.toPx(),
+                                        cy = 21.dp.toPx(),
+                                        baseRadius = 15.dp.toPx(),
+                                        amplitude = 2.6.dp.toPx(),
+                                        petals = 12,
+                                        phaseRad = 0.2f
+                                    ),
+                                    color = accentColor.copy(alpha = if (isDark) 0.14f else 0.24f)
+                                )
+                            }
+                        } else {
+                            Modifier
                         }
-                    }
+                    )
+            ) {
+                // Header: Colored dot + group name + 3-dot menu
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .padding(start = 10.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
                             .size(11.dp)
                             .clip(CircleShape)
                             .background(accentColor)
+                            .testTag("tab_group_color_$groupName")
                     )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Text(
+                        text = groupName,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tab_group_title_$groupName")
+                    )
+
+                    Spacer(modifier = Modifier.width(2.dp))
+
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    BansifyFeedback.click()
+                                    groupMenuExpanded = true
+                                }
+                                .testTag("tab_group_menu_$groupName"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.cd_tab_group_options),
+                                tint = mutedColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = groupMenuExpanded,
+                            onDismissRequest = { groupMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                                text = { Text(stringResource(R.string.tab_group_action_rename)) },
+                                onClick = {
+                                    groupMenuExpanded = false
+                                    onRenameClick()
+                                }
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
+                                text = { Text(stringResource(R.string.tab_group_action_change_color)) },
+                                onClick = {
+                                    groupMenuExpanded = false
+                                    onRecolorClick()
+                                }
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Outlined.FolderOff, contentDescription = null) },
+                                text = { Text(stringResource(R.string.tab_group_action_ungroup)) },
+                                onClick = {
+                                    groupMenuExpanded = false
+                                    onUngroupAllClick()
+                                }
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.tab_group_action_close_group),
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                onClick = {
+                                    groupMenuExpanded = false
+                                    onCloseGroupClick()
+                                }
+                            )
+                        }
+                    }
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+
+                // Body: Chrome 2x2 miniature tab preview folder grid
+                val slotEmptyBg = when {
+                    isSimpleTheme -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+                    isDark -> Color.White.copy(alpha = 0.06f)
+                    else -> Color.Black.copy(alpha = 0.05f)
+                }
+                val slotBorder = when {
+                    isSimpleTheme -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    isDark -> Color.White.copy(alpha = 0.09f)
+                    else -> Color.Black.copy(alpha = 0.08f)
+                }
+                val overflowCount = (groupTabs.size - 3).coerceAtLeast(0)
+                val showOverflowInFourthSlot = groupTabs.size > 4
+
                 Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onRenameClick)
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .testTag("tab_group_title_$groupName")
+                        .fillMaxSize()
+                        .padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text(
-                            text = groupName,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = textColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                        FolderMiniTabTile(
+                            tab = groupTabs.getOrNull(0),
+                            isDark = isDark,
+                            isSimpleTheme = isSimpleTheme,
+                            emptyBg = slotEmptyBg,
+                            borderColor = slotBorder,
+                            textColor = textColor,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
                         )
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = stringResource(R.string.tab_group_action_rename),
-                            tint = mutedColor.copy(alpha = 0.75f),
-                            modifier = Modifier.size(13.dp)
+                        FolderMiniTabTile(
+                            tab = groupTabs.getOrNull(1),
+                            isDark = isDark,
+                            isSimpleTheme = isSimpleTheme,
+                            emptyBg = slotEmptyBg,
+                            borderColor = slotBorder,
+                            textColor = textColor,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
                         )
                     }
-                    Text(
-                        text = stringResource(R.string.tab_group_tabs_count_fmt, groupTabs.size),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = mutedColor
-                    )
-                }
-
-                IconButton(
-                    onClick = onToggleCollapse,
-                    modifier = Modifier.testTag("tab_group_collapse_$groupName")
-                ) {
-                    Icon(
-                        imageVector = if (isCollapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                        contentDescription = stringResource(
-                            if (isCollapsed) R.string.cd_expand_tab_group else R.string.cd_collapse_tab_group
-                        ),
-                        tint = textColor
-                    )
-                }
-
-                Box {
-                    IconButton(
-                        onClick = { groupMenuExpanded = true },
-                        modifier = Modifier.testTag("tab_group_menu_$groupName")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = stringResource(R.string.cd_tab_group_options),
-                            tint = mutedColor
+                        FolderMiniTabTile(
+                            tab = groupTabs.getOrNull(2),
+                            isDark = isDark,
+                            isSimpleTheme = isSimpleTheme,
+                            emptyBg = slotEmptyBg,
+                            borderColor = slotBorder,
+                            textColor = textColor,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
                         )
-                    }
-                    DropdownMenu(
-                        expanded = groupMenuExpanded,
-                        onDismissRequest = { groupMenuExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
-                            text = { Text(stringResource(R.string.tab_group_action_rename)) },
-                            onClick = {
-                                groupMenuExpanded = false
-                                onRenameClick()
-                            }
-                        )
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
-                            text = { Text(stringResource(R.string.tab_group_action_change_color)) },
-                            onClick = {
-                                groupMenuExpanded = false
-                                onRecolorClick()
-                            }
-                        )
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(Icons.Outlined.FolderOff, contentDescription = null) },
-                            text = { Text(stringResource(R.string.tab_group_action_ungroup)) },
-                            onClick = {
-                                groupMenuExpanded = false
-                                onUngroupAllClick()
-                            }
-                        )
-                        DropdownMenuItem(
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            },
-                            text = {
+                        if (showOverflowInFourthSlot) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(
+                                        if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh
+                                        else accentColor.copy(alpha = if (isDark) 0.24f else 0.28f)
+                                    )
+                                    .border(0.75.dp, slotBorder, RoundedCornerShape(11.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Text(
-                                    text = stringResource(R.string.tab_group_action_close_group),
-                                    color = MaterialTheme.colorScheme.error
+                                    text = "+$overflowCount",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textColor
                                 )
-                            },
-                            onClick = {
-                                groupMenuExpanded = false
-                                onCloseGroupClick()
                             }
-                        )
+                        } else {
+                            FolderMiniTabTile(
+                                tab = groupTabs.getOrNull(3),
+                                isDark = isDark,
+                                isSimpleTheme = isSimpleTheme,
+                                emptyBg = slotEmptyBg,
+                                borderColor = slotBorder,
+                                textColor = textColor,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize()
+                            )
+                        }
                     }
                 }
             }
 
-            if (isCollapsed) {
-                Row(
+            if (isDropTargetHighlighted) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = accentColor,
+                    shadowElevation = 4.dp,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 12.dp)
                 ) {
-                    groupTabs.forEach { tab ->
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh else accentColor.copy(alpha = 0.22f),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable { onSelectTab(tab.id) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                SiteAvatar(
-                                    title = tab.title,
-                                    url = tab.url,
-                                    favicon = tab.favicon,
-                                    size = 18.dp
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = tab.title.ifBlank { stringResource(R.string.new_tab) }.take(22),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = textColor,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = groupName,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.Black,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderMiniTabTile(
+    tab: BrowserTab?,
+    isDark: Boolean,
+    isSimpleTheme: Boolean,
+    emptyBg: Color,
+    borderColor: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val tileShape = RoundedCornerShape(11.dp)
+    if (tab == null) {
+        Box(
+            modifier = modifier
+                .clip(tileShape)
+                .background(emptyBg)
+        )
+        return
+    }
+
+    val tileBg = when {
+        tab.isIncognito -> IncognitoBackground
+        isSimpleTheme && isDark -> MaterialTheme.colorScheme.background
+        isDark -> BansifyTokens.DarkBackground
+        else -> Color.White
+    }
+    val thumb = remember(tab.thumbnail) { tab.thumbnail?.asImageBitmap() }
+
+    Box(
+        modifier = modifier
+            .clip(tileShape)
+            .background(tileBg)
+            .border(0.75.dp, borderColor, tileShape)
+    ) {
+        if (thumb != null && !tab.isNewTab) {
+            Image(
+                bitmap = thumb,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize()
+            )
+            // Small favicon pill in top-left corner just like Chrome's folder mini-tiles
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(4.dp)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(tileBg.copy(alpha = 0.88f)),
+                contentAlignment = Alignment.Center
+            ) {
+                SiteAvatar(
+                    title = tab.title,
+                    url = tab.url,
+                    favicon = tab.favicon,
+                    size = 14.dp
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(6.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (tab.isIncognito && tab.isNewTab) {
+                    IncognitoIcon(size = 18.dp, tint = textColor.copy(alpha = 0.85f))
+                } else {
+                    SiteAvatar(
+                        title = tab.title,
+                        url = tab.url,
+                        favicon = tab.favicon,
+                        size = 20.dp
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = tab.title.ifBlank { stringResource(R.string.new_tab) },
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = textColor.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

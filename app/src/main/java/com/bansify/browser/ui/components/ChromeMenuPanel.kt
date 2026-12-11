@@ -111,7 +111,7 @@ internal fun MenuTopQuickActionsCard(
     activeTab: BrowserTab,
     isWebPage: Boolean,
     isBookmarked: Boolean,
-    cardContainer: Color,
+    @Suppress("UNUSED_PARAMETER") cardContainer: Color,
     tagSuffix: String,
     onDismiss: () -> Unit,
     onBack: () -> Unit,
@@ -120,17 +120,16 @@ internal fun MenuTopQuickActionsCard(
     onDownloadPage: () -> Unit,
     onReloadOrStop: () -> Unit
 ) {
-    MenuGroupedItemBox(
-        index = 0,
-        totalCount = 1,
-        containerColor = cardContainer
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.Center
         ) {
             CompactMenuFlowerAction(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -144,7 +143,12 @@ internal fun MenuTopQuickActionsCard(
                     onBack()
                 }
             )
+        }
 
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
             CompactMenuFlowerAction(
                 icon = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = stringResource(R.string.cd_forward),
@@ -157,7 +161,12 @@ internal fun MenuTopQuickActionsCard(
                     onForward()
                 }
             )
+        }
 
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
             CompactMenuFlowerAction(
                 icon = if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder,
                 contentDescription = stringResource(R.string.cd_bookmark),
@@ -170,7 +179,12 @@ internal fun MenuTopQuickActionsCard(
                     onToggleBookmark()
                 }
             )
+        }
 
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
             CompactMenuFlowerAction(
                 icon = Icons.Outlined.Download,
                 contentDescription = stringResource(R.string.cd_download_page),
@@ -183,7 +197,12 @@ internal fun MenuTopQuickActionsCard(
                     onDownloadPage()
                 }
             )
+        }
 
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
             CompactMenuFlowerAction(
                 icon = if (activeTab.isLoading) Icons.Default.Close else Icons.Default.Refresh,
                 contentDescription = stringResource(if (activeTab.isLoading) R.string.cd_stop else R.string.cd_reload),
