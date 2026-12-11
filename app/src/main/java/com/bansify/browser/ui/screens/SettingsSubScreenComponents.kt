@@ -128,10 +128,14 @@ internal fun resolveSubScreenHeroSpec(
         )
         SettingsSubScreen.APPEARANCE -> SubScreenHeroSpec(
             title = stringResource(R.string.appearance_title),
-            subtitle = "Theme, accent colors, font & toolbar",
+            subtitle = "Theme style, Expressive colors, font & toolbar",
             icon = Icons.Outlined.Palette,
             pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
-            badgeText = "${themeModeShortLabel(settings.themeMode)} • ${settings.accentPalette.displayName}"
+            badgeText = if (settings.themeStyle == com.bansify.browser.data.BrowserThemeStyle.SIMPLE) {
+                "${themeModeShortLabel(settings.themeMode)} • Bansify Simple"
+            } else {
+                "${themeModeShortLabel(settings.themeMode)} • Expressive (${settings.accentPalette.displayName})"
+            }
         )
         SettingsSubScreen.SOUND_VIBRATION -> SubScreenHeroSpec(
             title = "Sound & vibration",
