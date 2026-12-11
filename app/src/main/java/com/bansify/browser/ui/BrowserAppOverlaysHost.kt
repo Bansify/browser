@@ -266,6 +266,9 @@ internal fun BrowserAppOverlaysHost(
                 onSelectTab = { tabId -> viewModel.selectTab(tabId) },
                 onCloseTab = { tabId -> viewModel.closeTab(tabId) },
                 onCreateNewTab = { incognito -> viewModel.createNewTab(isIncognito = incognito) },
+                onCreateNewTabInGroup = { groupName, groupColor, incognito ->
+                    viewModel.createNewTabInGroup(groupName, groupColor, incognito)
+                },
                 onCloseAllTabs = { incognitoOnly -> viewModel.closeAllTabs(incognitoOnly) },
                 onOpenSettings = {
                     viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.MAIN))

@@ -590,8 +590,8 @@ internal fun CompactMenuFlowerAction(
 @Composable
 internal fun MenuHairlineDivider(color: Color) {
     HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 1.dp),
-        thickness = 0.5.dp,
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+        thickness = 0.75.dp,
         color = color
     )
 }
@@ -648,7 +648,7 @@ internal fun UnifiedMenuRow(
     ) {
         Box(
             modifier = Modifier
-                .size(30.dp)
+                .size(28.dp)
                 .clip(BansifyTokens.BadgeShape)
                 .background(badgeBg),
             contentAlignment = Alignment.Center
@@ -656,7 +656,7 @@ internal fun UnifiedMenuRow(
             if (isIncognitoIcon) {
                 IncognitoIcon(size = 16.dp, tint = badgeFg)
             } else if (icon != null) {
-                Icon(imageVector = icon, contentDescription = null, tint = badgeFg, modifier = Modifier.size(17.dp))
+                Icon(imageVector = icon, contentDescription = null, tint = badgeFg, modifier = Modifier.size(18.dp))
             }
         }
         Spacer(modifier = Modifier.width(10.dp))
@@ -748,10 +748,10 @@ internal fun UnifiedMenuZoomRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier.size(30.dp).clip(BansifyTokens.BadgeShape).background(leadingIconBg),
+            modifier = Modifier.size(28.dp).clip(BansifyTokens.BadgeShape).background(leadingIconBg),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Outlined.ZoomIn, contentDescription = null, tint = badgeFg, modifier = Modifier.size(17.dp))
+            Icon(Icons.Outlined.ZoomIn, contentDescription = null, tint = badgeFg, modifier = Modifier.size(18.dp))
         }
         Spacer(modifier = Modifier.width(10.dp))
         Text(
