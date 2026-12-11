@@ -154,7 +154,8 @@ fun BrowserViewModel.triggerManualSync() {
                 deviceName = deviceName,
                 options = options,
                 accountId = accountId,
-                syncPassphrase = passphrase
+                syncPassphrase = passphrase,
+                accountEmail = state.email
             ).getOrNull()
             if (summary == null && provider != null) {
                 // Access token may have been rejected server-side — refresh once and retry.
@@ -165,7 +166,8 @@ fun BrowserViewModel.triggerManualSync() {
                         deviceName = deviceName,
                         options = options,
                         accountId = accountId,
-                        syncPassphrase = passphrase
+                        syncPassphrase = passphrase,
+                        accountEmail = state.email
                     ).getOrNull()
                 }
             }

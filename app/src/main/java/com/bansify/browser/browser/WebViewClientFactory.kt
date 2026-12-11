@@ -250,7 +250,9 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                 return false
             }
             if (scheme == "about" || scheme == "data" || scheme == "blob") return false
-            return handleExternalScheme(uri)
+            return handleExternalScheme(uri) { fallbackUrl ->
+                loadUrl(tab.id, fallbackUrl, currentSettings)
+            }
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {

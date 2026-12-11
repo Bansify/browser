@@ -531,8 +531,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 pruneInactiveTabsIfEnabled()
                 persistNormalTabs()
                 launch(Dispatchers.IO) {
-                    val thumbMap = merged.associate { tab ->
-                        tab.id to runCatching { thumbnails.load(tab.id) }.getOrNull()
+                    val activeId = _activeTabId.value
+                    val recentThumbIds = merged
+                        .sortedByDescending { if (it.id == activeId) Long.MAX_VALUE else it.lastAccessedAt }
+                        .take(MAX_IN_MEMORY_THUMBNAILS)
+                        .map { it.id }
+                        .toSet()
+                    val thumbMap = recentThumbIds.associateWith { id ->
+                        runCatching { thumbnails.load(id) }.getOrNull()
                     }
                     _tabs.update { current ->
                         current.map { tab ->

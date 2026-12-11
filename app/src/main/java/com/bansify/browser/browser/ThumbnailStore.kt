@@ -29,8 +29,27 @@ class ThumbnailStore(private val context: Context) {
 
     fun load(tabId: String): Bitmap? = runCatching {
         val file = fileFor(tabId)
-        if (!file.exists() || file.length() == 0L) null else BitmapFactory.decodeFile(file.absolutePath)
+        if (!file.exists() || file.length() == 0L) return@runCatching null
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
+        if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return@runCatching null
+
+        var sampleSize = 1
+        while (boundsOpts.outWidth / sampleSize > MAX_THUMB_EDGE_PX ||
+            boundsOpts.outHeight / sampleSize > MAX_THUMB_EDGE_PX
+        ) {
+            sampleSize *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
     }.getOrNull()
+
+    companion object {
+        private const val MAX_THUMB_EDGE_PX = 720
+    }
 
     fun delete(tabId: String) {
         runCatching { fileFor(tabId).delete() }

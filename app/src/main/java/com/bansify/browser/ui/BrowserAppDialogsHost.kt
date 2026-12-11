@@ -136,6 +136,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
             customFullscreenView = customFullscreenView,
             activeWebView = activeWebView,
             userAgent = webViewPool.getEffectiveUserAgent(activeTab, settings),
+            isIncognito = activeTab.isIncognito,
             onClose = {
                 if (customFullscreenView != null) {
                     activeWebView?.evaluateJavascript(

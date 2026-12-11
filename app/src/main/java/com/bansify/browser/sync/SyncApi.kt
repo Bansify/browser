@@ -24,7 +24,8 @@ object SyncApi {
         val url: String,
         val title: String,
         val folder: String,
-        val deleted: Boolean
+        val deleted: Boolean,
+        val updatedAt: Long = 0L
     )
 
     data class RemoteTab(
@@ -50,7 +51,8 @@ object SyncApi {
         val username: String,
         val passwordCipher: String,
         val iv: String,
-        val deleted: Boolean
+        val deleted: Boolean,
+        val updatedAt: Long = 0L
     )
 
     data class Pulled(
@@ -202,7 +204,8 @@ object SyncApi {
                         url = row.optString("url"),
                         title = row.optString("title"),
                         folder = row.optString("folder"),
-                        deleted = row.optBoolean("deleted") || row.optInt("deleted", 0) == 1
+                        deleted = row.optBoolean("deleted") || row.optInt("deleted", 0) == 1,
+                        updatedAt = row.optLong("updated_at", row.optLong("updatedAt", 0L))
                     )
                 )
             }
@@ -237,7 +240,8 @@ object SyncApi {
                             row.optString("passwordCipher")
                         },
                         iv = row.optString("iv"),
-                        deleted = row.optBoolean("deleted") || row.optInt("deleted", 0) == 1
+                        deleted = row.optBoolean("deleted") || row.optInt("deleted", 0) == 1,
+                        updatedAt = row.optLong("updated_at", row.optLong("updatedAt", 0L))
                     )
                 )
             }

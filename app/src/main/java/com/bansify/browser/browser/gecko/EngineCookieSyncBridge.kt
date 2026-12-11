@@ -1,8 +1,11 @@
 package com.bansify.browser.browser.gecko
 
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.webkit.CookieManager
+import com.bansify.browser.data.PasswordCrypto
 import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,8 +37,13 @@ object EngineCookieSyncBridge {
     @Volatile
     var cookiesEnabled: Boolean = true
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val recentSyncedSignatures = ConcurrentHashMap<String, Long>()
+    private val lastWebViewCookieNamesByOrigin = ConcurrentHashMap<String, Set<String>>()
     private val pendingUrlQueue: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    @Volatile
+    private var lastGeckoPasswordSubmitMs: Long = 0L
 
     /**
      * Known URLs and primary authentication domains whose cookies are synchronized between
@@ -196,7 +204,32 @@ object EngineCookieSyncBridge {
      */
     fun clearSyncedCache() {
         recentSyncedSignatures.clear()
+        lastWebViewCookieNamesByOrigin.clear()
         pendingUrlQueue.clear()
+    }
+
+    /**
+     * Requests the built-in GeckoView content script to fill a saved credential on the matching
+     * non-incognito HTTPS tab without using `javascript:` URIs.
+     */
+    fun fillCredentialInGecko(
+        origin: String,
+        username: String,
+        plainPassword: String
+    ): Boolean {
+        if (!origin.startsWith("https://", ignoreCase = true)) return false
+        val port = activePort ?: return false
+        return runCatching {
+            port.postMessage(
+                JSONObject().apply {
+                    put("type", "fill_gecko_credential")
+                    put("origin", origin)
+                    put("username", username)
+                    put("password", plainPassword)
+                }
+            )
+            true
+        }.getOrDefault(false)
     }
 
     /**
@@ -248,41 +281,61 @@ object EngineCookieSyncBridge {
         runCatching {
             val cookieManager = CookieManager.getInstance()
             val entriesArray = JSONArray()
+            val removalsArray = JSONArray()
             val now = System.currentTimeMillis()
             pruneExpiredSignatures(now)
 
             for (rawUrl in urls) {
                 val cleanUrl = normalizeOriginUrl(rawUrl) ?: continue
-                val cookieHeader = runCatching { cookieManager.getCookie(cleanUrl) }.getOrNull()
-                if (cookieHeader.isNullOrBlank()) continue
-
                 val host = runCatching { Uri.parse(cleanUrl).host?.lowercase() }.getOrNull().orEmpty()
                 if (host.isBlank()) continue
                 val baseDomain = extractBaseDomainFromHost(host)
 
+                val cookieHeader = runCatching { cookieManager.getCookie(cleanUrl) }.getOrNull()
+                val currentNames = LinkedHashSet<String>()
                 val cookiesJson = JSONArray()
-                val pairs = cookieHeader.split(';')
-                for (rawPair in pairs) {
-                    val trimmed = rawPair.trim()
-                    val eqIdx = trimmed.indexOf('=')
-                    if (eqIdx <= 0) continue
-                    val name = trimmed.substring(0, eqIdx).trim()
-                    val value = trimmed.substring(eqIdx + 1).trim()
-                    if (name.isEmpty()) continue
 
-                    val sig = "$baseDomain|$name|$value"
-                    val lastSynced = recentSyncedSignatures[sig]
-                    if (!isInitialBootstrap && lastSynced != null && (now - lastSynced) < DEDUP_WINDOW_MS) {
-                        continue
-                    }
-                    recentSyncedSignatures[sig] = now
+                if (!cookieHeader.isNullOrBlank()) {
+                    val pairs = cookieHeader.split(';')
+                    for (rawPair in pairs) {
+                        val trimmed = rawPair.trim()
+                        val eqIdx = trimmed.indexOf('=')
+                        if (eqIdx <= 0) continue
+                        val name = trimmed.substring(0, eqIdx).trim()
+                        val value = trimmed.substring(eqIdx + 1).trim()
+                        if (name.isEmpty()) continue
+                        currentNames.add(name)
 
-                    cookiesJson.put(
-                        JSONObject().apply {
-                            put("name", name)
-                            put("value", value)
+                        val sig = "$baseDomain|$name|$value"
+                        val lastSynced = recentSyncedSignatures[sig]
+                        if (!isInitialBootstrap && lastSynced != null && (now - lastSynced) < DEDUP_WINDOW_MS) {
+                            continue
                         }
-                    )
+                        recentSyncedSignatures[sig] = now
+
+                        cookiesJson.put(
+                            JSONObject().apply {
+                                put("name", name)
+                                put("value", value)
+                            }
+                        )
+                    }
+                }
+
+                val previousNames = lastWebViewCookieNamesByOrigin.put(cleanUrl, currentNames)
+                if (!isInitialBootstrap && previousNames != null && previousNames.isNotEmpty()) {
+                    val removedNames = previousNames - currentNames
+                    if (removedNames.isNotEmpty()) {
+                        val removedJson = JSONArray()
+                        removedNames.forEach { removedJson.put(it) }
+                        removalsArray.put(
+                            JSONObject().apply {
+                                put("url", cleanUrl)
+                                put("domain", baseDomain)
+                                put("names", removedJson)
+                            }
+                        )
+                    }
                 }
 
                 if (cookiesJson.length() > 0) {
@@ -305,6 +358,15 @@ object EngineCookieSyncBridge {
                 }
             }
 
+            if (removalsArray.length() > 0) {
+                port.postMessage(
+                    JSONObject().apply {
+                        put("type", "remove_webview_cookies")
+                        put("entries", removalsArray)
+                    }
+                )
+            }
+
             if (entriesArray.length() > 0) {
                 val payload = JSONObject().apply {
                     put("type", "import_webview_cookies")
@@ -319,12 +381,44 @@ object EngineCookieSyncBridge {
     }
 
     private fun handleExtensionMessage(message: Any) {
-        if (!cookiesEnabled) return
         val json = when (message) {
             is JSONObject -> message
             is String -> runCatching { JSONObject(message) }.getOrNull()
             else -> null
         } ?: return
+
+        when (json.optString("type")) {
+            "gecko_password_field" -> {
+                val rawOrigin = json.optString("origin").trim()
+                if (!rawOrigin.startsWith("https://", ignoreCase = true)) return
+                val origin = PasswordCrypto.extractOrigin(rawOrigin)
+                if (origin.isBlank()) return
+                val hasField = json.optBoolean("hasPasswordField", false)
+                val tabId = GeckoSessionRegistry.findNonIncognitoTabIdForOrigin(origin) ?: return
+                mainHandler.post {
+                    GeckoSessionRegistry.callbacks?.onPasswordFieldDetected(tabId, origin, hasField)
+                }
+                return
+            }
+            "gecko_password_submitted" -> {
+                val rawOrigin = json.optString("origin").trim()
+                if (!rawOrigin.startsWith("https://", ignoreCase = true)) return
+                val origin = PasswordCrypto.extractOrigin(rawOrigin)
+                val username = json.optString("username").trim()
+                val password = json.optString("password")
+                if (origin.isBlank() || password.isBlank() || username.length > 256 || password.length > 512) return
+                val now = System.currentTimeMillis()
+                if (now - lastGeckoPasswordSubmitMs < 1_500L) return
+                lastGeckoPasswordSubmitMs = now
+                val tabId = GeckoSessionRegistry.findNonIncognitoTabIdForOrigin(origin) ?: return
+                mainHandler.post {
+                    GeckoSessionRegistry.callbacks?.onPasswordCaptureSubmitted(tabId, origin, username, password)
+                }
+                return
+            }
+        }
+
+        if (!cookiesEnabled) return
 
         when (json.optString("type")) {
             "gecko_cookie_changed" -> {
@@ -410,6 +504,15 @@ object EngineCookieSyncBridge {
 
             val cm = CookieManager.getInstance()
             cm.setCookie(targetUrl, header)
+            val originKey = "$scheme://$cleanHost"
+            if (removed) {
+                lastWebViewCookieNamesByOrigin[originKey]?.let { existingNames ->
+                    lastWebViewCookieNamesByOrigin[originKey] = existingNames - name
+                }
+            } else {
+                val existingNames = lastWebViewCookieNamesByOrigin[originKey].orEmpty()
+                lastWebViewCookieNamesByOrigin[originKey] = existingNames + name
+            }
             if (flushImmediately) {
                 cm.flush()
             }

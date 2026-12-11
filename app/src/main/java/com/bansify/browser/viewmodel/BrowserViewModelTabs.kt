@@ -672,9 +672,32 @@ fun BrowserViewModel.onWebFaviconReceived(tabId: String, icon: Bitmap?) {
     }
 }
 
+internal const val MAX_IN_MEMORY_THUMBNAILS = 8
+
 fun BrowserViewModel.onThumbnailCaptured(tabId: String, bitmap: Bitmap) {
     val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
-    updateTab(tabId) { it.copy(thumbnail = bitmap) }
+    val activeId = _activeTabId.value
+    _tabs.update { list ->
+        val updated = list.map { if (it.id == tabId) it.copy(thumbnail = bitmap) else it }
+        val keepIds = updated
+            .filter { it.thumbnail != null }
+            .sortedByDescending {
+                when (it.id) {
+                    tabId, activeId -> Long.MAX_VALUE
+                    else -> it.lastAccessedAt
+                }
+            }
+            .take(MAX_IN_MEMORY_THUMBNAILS)
+            .map { it.id }
+            .toSet()
+        updated.map { item ->
+            if (item.thumbnail != null && item.id !in keepIds) {
+                item.copy(thumbnail = null)
+            } else {
+                item
+            }
+        }
+    }
     if (!tab.isIncognito) {
         viewModelScope.launch(Dispatchers.IO) { thumbnails.save(tabId, bitmap) }
     }

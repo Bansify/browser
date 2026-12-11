@@ -52,6 +52,21 @@
     );
   }
 
+  function isCrossSiteSsoCookie(name, targetUrl) {
+    const n = String(name || "");
+    const u = String(targetUrl || "").toLowerCase();
+    if (n.startsWith("__Secure-")) return true;
+    if (/^(SAPISID|APISID|HSID|SSID|SID|SIDCC|NID|LOGIN_INFO|ESTSAUTH|ESTSAUTHPERSISTENT)$/.test(n)) {
+      return true;
+    }
+    return (
+      u.indexOf("accounts.google.com") !== -1 ||
+      u.indexOf("accounts.bansify.com") !== -1 ||
+      u.indexOf("login.microsoftonline.com") !== -1 ||
+      u.indexOf("login.live.com") !== -1
+    );
+  }
+
   async function importWebViewCookies(entries, isInitialBootstrap) {
     if (!Array.isArray(entries) || entries.length === 0) return;
     const nowSec = Math.floor(Date.now() / 1000);
@@ -84,14 +99,27 @@
             continue;
           }
 
+          const inferredSameSite =
+            existing && existing.sameSite
+              ? String(existing.sameSite)
+              : isHttps && isCrossSiteSsoCookie(cookieName, targetUrl)
+                ? "no_restriction"
+                : "lax";
+          const effectiveSecure =
+            inferredSameSite === "no_restriction"
+              ? true
+              : existing
+                ? Boolean(existing.secure || isSecurePrefix)
+                : isHttps || isSecurePrefix;
+
           const setDetails = {
             url: targetUrl,
             name: cookieName,
             value: cookieValue,
             path: existing && existing.path ? String(existing.path) : "/",
-            secure: existing ? Boolean(existing.secure || isSecurePrefix) : (isHttps || isSecurePrefix),
+            secure: effectiveSecure,
             httpOnly: existing ? Boolean(existing.httpOnly) : false,
-            sameSite: existing && existing.sameSite ? String(existing.sameSite) : "lax"
+            sameSite: inferredSameSite
           };
 
           // Preserve session status and expiry from existing Gecko cookie; avoid forcing persistence on session/CSRF tokens
@@ -121,8 +149,12 @@
               name: cookieName,
               value: cookieValue,
               path: existing && existing.path ? String(existing.path) : "/",
-              secure: isHttps || isSecurePrefix
+              secure: isHttps || isSecurePrefix,
+              httpOnly: existing ? Boolean(existing.httpOnly) : false
             };
+            if (existing && existing.sameSite) {
+              fallbackDetails.sameSite = String(existing.sameSite);
+            }
             if (!existing || !existing.session) {
               if (!isLikelySessionCookie(cookieName)) {
                 fallbackDetails.expirationDate = defaultPersistentExpiry;
@@ -144,6 +176,71 @@
     }
   }
 
+  async function removeWebViewCookies(entries) {
+    if (!Array.isArray(entries) || entries.length === 0) return;
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (!entry || !entry.url || !Array.isArray(entry.names)) continue;
+      const targetUrl = String(entry.url);
+      const baseDomain = entry.domain ? String(entry.domain) : "";
+      for (let j = 0; j < entry.names.length; j++) {
+        const cookieName = String(entry.names[j] || "").trim();
+        if (!cookieName) continue;
+        try {
+          await browser.cookies.remove({ url: targetUrl, name: cookieName });
+        } catch (_) {}
+        if (baseDomain) {
+          try {
+            const matches = await browser.cookies.getAll({ name: cookieName, domain: baseDomain });
+            for (let k = 0; k < matches.length; k++) {
+              const c = matches[k];
+              if (!c || (c.storeId && String(c.storeId).includes("private"))) continue;
+              const cleanHost = String(c.domain || "").replace(/^\./, "");
+              if (!cleanHost) continue;
+              const scheme = c.secure ? "https://" : "http://";
+              const path = c.path || "/";
+              try {
+                await browser.cookies.remove({
+                  url: scheme + cleanHost + path,
+                  name: cookieName,
+                  storeId: c.storeId
+                });
+              } catch (_) {}
+            }
+          } catch (_) {}
+        }
+      }
+    }
+  }
+
+  async function fillGeckoCredential(msg) {
+    try {
+      const origin = String(msg.origin || "");
+      if (!origin.startsWith("https://")) return;
+      const tabs = await browser.tabs.query({});
+      for (let i = 0; i < tabs.length; i++) {
+        const tab = tabs[i];
+        if (!tab || tab.incognito || typeof tab.id !== "number" || !tab.url) continue;
+        let tabOrigin = "";
+        try {
+          tabOrigin = new URL(tab.url).origin;
+        } catch (_) {
+          continue;
+        }
+        if (tabOrigin === origin) {
+          try {
+            await browser.tabs.sendMessage(tab.id, {
+              type: "fill_gecko_credential",
+              origin: origin,
+              username: String(msg.username || ""),
+              password: String(msg.password || "")
+            });
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
   function connectNativePort() {
     try {
       port = browser.runtime.connectNative(NATIVE_APP);
@@ -151,8 +248,12 @@
         if (!msg || typeof msg !== "object") return;
         if (msg.type === "import_webview_cookies") {
           importWebViewCookies(msg.entries, msg.isInitialBootstrap);
+        } else if (msg.type === "remove_webview_cookies") {
+          removeWebViewCookies(msg.entries);
         } else if (msg.type === "export_gecko_cookies") {
           dumpAllGeckoCookies(msg.domain || null, msg.reason || "manual");
+        } else if (msg.type === "fill_gecko_credential") {
+          fillGeckoCredential(msg);
         }
       });
       port.onDisconnect.addListener(() => {
@@ -164,6 +265,43 @@
       setTimeout(connectNativePort, 2000);
     }
   }
+
+  browser.runtime.onMessage.addListener((msg, sender) => {
+    if (!port || !msg || typeof msg !== "object") return undefined;
+    if (!sender || !sender.tab || sender.tab.incognito) return undefined;
+    const senderUrl = String(sender.url || sender.tab.url || "");
+    if (!senderUrl.startsWith("https://")) return undefined;
+    let verifiedOrigin = "";
+    try {
+      verifiedOrigin = new URL(senderUrl).origin;
+    } catch (_) {
+      return undefined;
+    }
+    if (String(msg.origin || "") !== verifiedOrigin) return undefined;
+
+    if (msg.type === "gecko_password_field") {
+      try {
+        port.postMessage({
+          type: "gecko_password_field",
+          origin: verifiedOrigin,
+          hasPasswordField: Boolean(msg.hasPasswordField)
+        });
+      } catch (_) {}
+    } else if (msg.type === "gecko_password_submitted") {
+      const password = String(msg.password || "");
+      const username = String(msg.username || "").trim();
+      if (!password || password.length > 512 || username.length > 256) return undefined;
+      try {
+        port.postMessage({
+          type: "gecko_password_submitted",
+          origin: verifiedOrigin,
+          username: username,
+          password: password
+        });
+      } catch (_) {}
+    }
+    return undefined;
+  });
 
   browser.cookies.onChanged.addListener((changeInfo) => {
     if (!port || !changeInfo || !changeInfo.cookie) return;

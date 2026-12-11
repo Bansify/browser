@@ -294,6 +294,27 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     currentEngine = com.bansify.browser.data.BrowserEngine.GECKOVIEW
                 )
             }
+
+            override fun onPasswordFieldDetected(
+                tabId: String,
+                origin: String,
+                hasPasswordField: Boolean
+            ) {
+                if (viewModel.settings.value.saveFormDataEnabled) {
+                    viewModel.onPasswordFieldDetected(tabId, origin, hasPasswordField)
+                }
+            }
+
+            override fun onPasswordCaptureSubmitted(
+                tabId: String,
+                origin: String,
+                username: String,
+                plainPassword: String
+            ) {
+                if (viewModel.settings.value.saveFormDataEnabled) {
+                    viewModel.onPasswordCaptureSubmitted(tabId, origin, username, plainPassword)
+                }
+            }
         }
         com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks = geckoCallbacks
         onDispose {
