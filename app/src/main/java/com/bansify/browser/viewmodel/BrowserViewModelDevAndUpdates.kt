@@ -392,6 +392,7 @@ fun BrowserViewModel.checkForUpdatesOnLaunch() {
  *   so any new release (or previously dismissed release) is shown on app open.
  */
 fun BrowserViewModel.onActivityResumed() {
+    runCatching { pruneInactiveTabsIfEnabled() }
     val app = getApplication<Application>()
     if (pendingInstallAfterPermissionGrant && _updateState.value is UpdateState.ReadyToInstall) {
         if (UpdateInstaller.canInstallPackages(app)) {

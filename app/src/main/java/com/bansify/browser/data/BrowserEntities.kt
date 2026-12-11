@@ -37,7 +37,9 @@ data class DownloadEntity(
     val downloadedAt: Long = System.currentTimeMillis(),
     val localPath: String = "",
     /** DownloadManager id, so progress, cancel and retry can act on the real download. */
-    val managerId: Long = -1L
+    val managerId: Long = -1L,
+    @ColumnInfo(defaultValue = "'profile_personal'")
+    val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
 )
 
 @Entity(tableName = "shortcuts")

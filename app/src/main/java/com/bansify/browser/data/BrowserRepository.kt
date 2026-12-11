@@ -32,7 +32,9 @@ class BrowserRepository(
     val history: Flow<List<HistoryEntity>> = _activeProfileId.flatMapLatest { pid ->
         dao.getAllHistory(pid)
     }
-    val downloads: Flow<List<DownloadEntity>> = dao.getAllDownloads()
+    val downloads: Flow<List<DownloadEntity>> = _activeProfileId.flatMapLatest { pid ->
+        dao.getAllDownloads(pid)
+    }
     val shortcuts: Flow<List<ShortcutEntity>> = _activeProfileId.flatMapLatest { pid ->
         dao.getAllShortcuts(pid)
     }
@@ -203,8 +205,9 @@ class BrowserRepository(
         }
     }
 
-    // Downloads
-    suspend fun insertDownload(download: DownloadEntity): Long = dao.insertDownload(download)
+    // Downloads (profile-scoped)
+    suspend fun insertDownload(download: DownloadEntity): Long =
+        dao.insertDownload(download.copy(profileId = download.profileId.ifBlank { activeProfileId() }))
 
     suspend fun updateDownloadStatus(id: Long, status: String, sizeBytes: Long, localPath: String) {
         dao.updateDownloadStatus(id, status, sizeBytes, localPath)
@@ -220,7 +223,7 @@ class BrowserRepository(
 
     suspend fun deleteDownload(id: Long) = dao.deleteDownloadById(id)
 
-    suspend fun clearAllDownloads() = dao.clearAllDownloads()
+    suspend fun clearAllDownloads() = dao.deleteDownloadsForProfile(activeProfileId())
 
     // Shortcuts
     suspend fun addShortcut(title: String, url: String, accentColor: Long) {

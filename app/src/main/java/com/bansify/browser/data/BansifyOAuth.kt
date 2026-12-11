@@ -150,6 +150,39 @@ object BansifyOAuth {
         )
     }
 
+    /**
+     * Best-effort OAuth 2.0 RFC 7009 token revocation against [REVOKE_URL].
+     * Never throws; returns `true` when the server accepts the revocation request.
+     */
+    suspend fun revoke(token: String, tokenTypeHint: String? = null): Boolean =
+        withContext(Dispatchers.IO) {
+            if (token.isBlank()) return@withContext false
+            runCatching {
+                val params = buildList {
+                    add("token" to token)
+                    add("client_id" to CLIENT_ID)
+                    if (!tokenTypeHint.isNullOrBlank()) {
+                        add("token_type_hint" to tokenTypeHint)
+                    }
+                }
+                val body = params.joinToString("&") { (k, v) -> "$k=${Uri.encode(v)}" }
+                val connection = (URL(REVOKE_URL).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    setRequestProperty("Accept", "application/json")
+                }
+                try {
+                    connection.outputStream.use { it.write(body.toByteArray()) }
+                    connection.responseCode in 200..299
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrDefault(false)
+        }
+
     /** Bearer GET on the IO dispatcher: doing this on Main throws NetworkOnMainThreadException. */
     private suspend fun getJson(url: String, accessToken: String): JSONObject =
         withContext(Dispatchers.IO) {
@@ -161,7 +194,13 @@ object BansifyOAuth {
                 setRequestProperty("Accept", "application/json")
             }
             try {
-                JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) {
+                    error("Account request failed (HTTP $code)")
+                }
+                JSONObject(text)
             } finally {
                 connection.disconnect()
             }

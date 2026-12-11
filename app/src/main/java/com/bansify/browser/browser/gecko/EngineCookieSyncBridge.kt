@@ -192,6 +192,14 @@ object EngineCookieSyncBridge {
     }
 
     /**
+     * Clears deduplication signatures and queued URLs after a browsing-data clear or profile switch.
+     */
+    fun clearSyncedCache() {
+        recentSyncedSignatures.clear()
+        pendingUrlQueue.clear()
+    }
+
+    /**
      * Pushes all known WebView cookies across all tracked URLs and SSO domains into GeckoView.
      */
     fun pushAllWebViewCookiesToGecko(isInitialBootstrap: Boolean = false) {

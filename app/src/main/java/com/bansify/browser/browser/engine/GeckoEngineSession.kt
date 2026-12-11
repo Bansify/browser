@@ -84,7 +84,7 @@ class GeckoEngineSession(
         callback?.invoke("")
     }
 
-    override fun captureThumbnail(): Bitmap? = GeckoSessionRegistry.captureThumbnail(tabId)
+    override fun captureThumbnail(): Bitmap? = null
 
     override fun findInPage(query: String) {
         GeckoSessionRegistry.findInPage(tabId, query)

@@ -79,12 +79,15 @@ internal fun BrowserAppMainScaffold(
     downloads: List<DownloadEntity>,
     readingList: List<ReadingListEntity>,
     pageError: PageError?,
-    onLaunchVoiceSearch: () -> Unit
+    onLaunchVoiceSearch: () -> Unit,
+    onOpenReadingMode: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var dismissedFillTabId by remember { mutableStateOf<String?>(null) }
+    var dismissedSimplifiedUrl by remember { mutableStateOf<String?>(null) }
 
     val activeProfile by viewModel.activeProfile.collectAsState()
+    val geckoFullscreenTabId by com.bansify.browser.browser.gecko.GeckoContextMenuBridge.fullscreenTabId.collectAsState()
 
     val toolbarComposable: @Composable (Boolean) -> Unit = { inScrollableHome ->
         ChromeToolbar(
@@ -121,7 +124,7 @@ internal fun BrowserAppMainScaffold(
             onTabSwitcherClick = {
                 if (!activeTab.isNewTab) {
                     if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnail(activeTab.id)?.let { bmp ->
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(activeTab.id) { bmp ->
                             viewModel.onThumbnailCaptured(activeTab.id, bmp)
                         }
                     } else {
@@ -137,7 +140,7 @@ internal fun BrowserAppMainScaffold(
             onSwipeSwitchTab = { direction ->
                 if (!activeTab.isNewTab) {
                     if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnail(activeTab.id)?.let { bmp ->
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(activeTab.id) { bmp ->
                             viewModel.onThumbnailCaptured(activeTab.id, bmp)
                         }
                     } else {
@@ -207,7 +210,7 @@ internal fun BrowserAppMainScaffold(
     val captureActiveTabThumbnail: () -> Unit = {
         if (!activeTab.isNewTab) {
             if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnail(activeTab.id)?.let { bmp ->
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(activeTab.id) { bmp ->
                     viewModel.onThumbnailCaptured(activeTab.id, bmp)
                 }
             } else {
@@ -240,9 +243,11 @@ internal fun BrowserAppMainScaffold(
     }
 
     val isStandaloneApp by viewModel.isStandaloneWebAppMode.collectAsState()
-    val hideChromeForWebApp = isStandaloneApp && !activeTab.isNewTab
+    val isGeckoFullscreen = geckoFullscreenTabId != null && geckoFullscreenTabId == activeTab.id && !activeTab.isNewTab
+    val hideChromeForWebApp = (isStandaloneApp && !activeTab.isNewTab) || isGeckoFullscreen
 
     val scaffoldBg = when {
+        isGeckoFullscreen -> Color.Black
         activeTab.isIncognito -> com.bansify.browser.ui.theme.IncognitoBackground
         !activeTab.isNewTab && (isBottomAddressBar || hideChromeForWebApp) -> MaterialTheme.colorScheme.surface
         else -> com.bansify.browser.ui.components.expressiveCanvasColor()
@@ -331,6 +336,25 @@ internal fun BrowserAppMainScaffold(
                     },
                     onDismiss = {
                         dismissedFillTabId = activeTab.id
+                    }
+                )
+            }
+
+            if (!activeTab.isNewTab &&
+                !isGeckoFullscreen &&
+                !activeTab.isLoading &&
+                settings.simplifiedViewEnabled &&
+                pageError == null &&
+                dismissedSimplifiedUrl != activeTab.url &&
+                com.bansify.browser.browser.gecko.GeckoPageHelper.isLikelyReadableArticleUrl(activeTab.url)
+            ) {
+                com.bansify.browser.ui.components.SimplifiedViewBanner(
+                    onOpenSimplified = {
+                        dismissedSimplifiedUrl = activeTab.url
+                        onOpenReadingMode()
+                    },
+                    onDismiss = {
+                        dismissedSimplifiedUrl = activeTab.url
                     }
                 )
             }
@@ -424,6 +448,13 @@ internal fun BrowserAppMainScaffold(
                                 .padding(end = 16.dp, bottom = 16.dp)
                         )
                     }
+                }
+
+                if (isGeckoFullscreen) {
+                    com.bansify.browser.ui.components.GeckoFullscreenExitPill(
+                        onExit = { com.bansify.browser.browser.gecko.GeckoContextMenuBridge.exitFullscreen() },
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd)
+                    )
                 }
 
                 if (pageError != null && pageError.tabId == activeTab.id) {

@@ -125,6 +125,19 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         error("Profile is edited on accounts.bansify.com, not in the browser")
 
     override suspend fun signOut() {
+        val prefsSnapshot = runCatching { context.bansifyAccountDataStore.data.first() }.getOrNull()
+        val refreshToRevoke = prefsSnapshot?.let { p ->
+            val c = p[Keys.REFRESH_CIPHER]
+            val iv = p[Keys.REFRESH_IV]
+            if (c != null && iv != null) runCatching { PasswordCrypto.decrypt(c, iv) }.getOrNull() else null
+        }
+        val accessToRevoke = prefsSnapshot?.let { p ->
+            val c = p[Keys.ACCESS_CIPHER]
+            val iv = p[Keys.ACCESS_IV]
+            if (c != null && iv != null) runCatching { PasswordCrypto.decrypt(c, iv) }.getOrNull() else null
+        }
+
+        // Always wipe local tokens first so sign-out cannot fail even when offline, then revoke server-side.
         context.bansifyAccountDataStore.edit { prefs ->
             prefs[Keys.IS_SIGNED_IN] = false
             prefs[Keys.USER_ID] = ""
@@ -136,9 +149,17 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             prefs.remove(Keys.REFRESH_IV)
             prefs.remove(Keys.PENDING_VERIFIER)
             prefs.remove(Keys.PENDING_STATE)
+            prefs.remove(Keys.PENDING_AT)
             prefs.remove(Keys.SYNC_PASSPHRASE_CIPHER)
             prefs.remove(Keys.SYNC_PASSPHRASE_IV)
             prefs[Keys.LAST_SYNCED_AT] = 0L
+        }
+
+        if (!refreshToRevoke.isNullOrBlank()) {
+            BansifyOAuth.revoke(refreshToRevoke, tokenTypeHint = "refresh_token")
+        }
+        if (!accessToRevoke.isNullOrBlank()) {
+            BansifyOAuth.revoke(accessToRevoke, tokenTypeHint = "access_token")
         }
     }
 
@@ -273,11 +294,11 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
 
         val refreshCipher = prefs[Keys.REFRESH_CIPHER]
         val refreshIv = prefs[Keys.REFRESH_IV]
-        if (refreshCipher == null || refreshIv == null) return current
+        if (refreshCipher == null || refreshIv == null) return null
         val refreshToken = runCatching { PasswordCrypto.decrypt(refreshCipher, refreshIv) }.getOrNull()
-        if (refreshToken.isNullOrBlank()) return current
+        if (refreshToken.isNullOrBlank()) return null
 
-        val tokens = BansifyOAuth.refresh(refreshToken).getOrNull() ?: return current
+        val tokens = BansifyOAuth.refresh(refreshToken).getOrNull() ?: return null
         val newAccess = PasswordCrypto.encrypt(tokens.accessToken)
         val newRefresh = tokens.refreshToken?.let { PasswordCrypto.encrypt(it) }
         context.bansifyAccountDataStore.edit { p ->
@@ -291,6 +312,6 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             }
         }
         val stillSignedIn = context.bansifyAccountDataStore.data.first()[Keys.IS_SIGNED_IN] == true
-        return if (stillSignedIn) tokens.accessToken else current
+        return if (stillSignedIn) tokens.accessToken else null
     }
 }

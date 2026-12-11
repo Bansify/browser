@@ -263,6 +263,21 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 viewModel.onDownloadRecorded(fileName, url, mimeType, sizeBytes, localPath, managerId)
             }
 
+            override fun onRequestDownloadConfirmation(
+                request: com.bansify.browser.browser.gecko.PendingGeckoDownload
+            ) {
+                viewModel.requestDownloadConfirmation(
+                    PendingDownloadConfirmRequest(
+                        suggestedFileName = request.suggestedFileName,
+                        url = request.url,
+                        mimeType = request.mimeType,
+                        sizeBytes = request.sizeBytes,
+                        onConfirm = request.onConfirm,
+                        onCancel = request.onCancel
+                    )
+                )
+            }
+
             override fun onSitePermissionRequest(
                 tabId: String,
                 origin: String,
@@ -432,15 +447,27 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     fun pinCurrentPageToHomeScreen() {
         if (activeTab.isNewTab) return
-        webViewPool.inspectWebAppManifest(activeTab) { manifestInfo ->
-            viewModel.showAddToHomeScreenSheet(manifestInfo)
+        if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+            com.bansify.browser.browser.gecko.GeckoPageHelper.inspectWebAppManifest(activeTab) { manifestInfo ->
+                viewModel.showAddToHomeScreenSheet(manifestInfo)
+            }
+        } else {
+            webViewPool.inspectWebAppManifest(activeTab) { manifestInfo ->
+                viewModel.showAddToHomeScreenSheet(manifestInfo)
+            }
         }
     }
 
     fun addCurrentPageToReadingList() {
         if (activeTab.isNewTab) return
-        webViewPool.extractReadableArticle(activeTab.id) { extractedTitle, paragraphs ->
-            viewModel.addActiveTabToReadingList(extractedTitle, paragraphs)
+        if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+            com.bansify.browser.browser.gecko.GeckoPageHelper.extractReadableArticle(activeTab) { extractedTitle, paragraphs ->
+                viewModel.addActiveTabToReadingList(extractedTitle, paragraphs)
+            }
+        } else {
+            webViewPool.extractReadableArticle(activeTab.id) { extractedTitle, paragraphs ->
+                viewModel.addActiveTabToReadingList(extractedTitle, paragraphs)
+            }
         }
     }
 
@@ -457,7 +484,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     fun openReadingModeForCurrentTab() {
         if (activeTab.isNewTab) return
-        webViewPool.extractReadableArticle(activeTab.id) { title, paragraphs ->
+        val showArticle: (String, List<String>) -> Unit = { title, paragraphs ->
             viewModel.showReadingMode(
                 ReadingModeContent(
                     title = title.ifBlank { activeTab.title },
@@ -466,6 +493,11 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     paragraphs = paragraphs
                 )
             )
+        }
+        if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+            com.bansify.browser.browser.gecko.GeckoPageHelper.extractReadableArticle(activeTab, showArticle)
+        } else {
+            webViewPool.extractReadableArticle(activeTab.id, showArticle)
         }
     }
 
@@ -563,7 +595,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 downloads = downloads,
                 readingList = readingList,
                 pageError = pageError,
-                onLaunchVoiceSearch = { launchVoiceSearch() }
+                onLaunchVoiceSearch = { launchVoiceSearch() },
+                onOpenReadingMode = { openReadingModeForCurrentTab() }
             )
 
             BrowserAppOverflowMenuHost(

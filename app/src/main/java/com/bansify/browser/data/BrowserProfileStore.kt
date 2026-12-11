@@ -208,32 +208,43 @@ class BrowserProfileStore(context: Context) {
     }
 
     /**
-     * Clears the shared WebView cookie jar and restores the target profile's encrypted cookie
-     * snapshot so each profile has its own login sessions.
+     * Clears the shared WebView cookie jar, WebStorage (localStorage/IndexedDB), and GeckoView
+     * cookies/site storage, then restores the target profile's encrypted cookie snapshot into both
+     * engines so each profile has genuinely isolated login sessions.
      */
     fun swapCookieJarToProfile(outgoingProfileId: String, targetProfileId: String, knownUrls: Collection<String>) {
         saveCookiesForProfile(outgoingProfileId, knownUrls)
-        runCatching {
-            val cm = android.webkit.CookieManager.getInstance()
-            cm.removeAllCookies {
-                restoreCookiesForProfile(targetProfileId)
+        runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
+        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+            clearCookies = true,
+            clearCache = false,
+            clearSiteData = true
+        ) {
+            runCatching {
+                val cm = android.webkit.CookieManager.getInstance()
+                cm.removeAllCookies {
+                    restoreCookiesForProfile(targetProfileId)
+                }
+                cm.flush()
             }
-            cm.flush()
         }
     }
 
     fun restoreCookiesForProfile(profileId: String) {
         runCatching {
-            val cipher = prefs.getString("profile_cookies_cipher_$profileId", null) ?: return
-            val iv = prefs.getString("profile_cookies_iv_$profileId", null) ?: return
+            val cipher = prefs.getString("profile_cookies_cipher_$profileId", null)
+            val iv = prefs.getString("profile_cookies_iv_$profileId", null)
+            if (cipher == null || iv == null) return
             val raw = PasswordCrypto.decrypt(cipher, iv) ?: return
             val obj = JSONObject(raw)
             val cm = android.webkit.CookieManager.getInstance()
+            val restoredUrls = mutableListOf<String>()
             val keys = obj.keys()
             while (keys.hasNext()) {
                 val origin = keys.next()
                 val cookieHeader = obj.optString(origin)
                 if (cookieHeader.isBlank()) continue
+                restoredUrls.add(origin)
                 cookieHeader.split(';').forEach { pair ->
                     val trimmed = pair.trim()
                     if (trimmed.contains('=')) {
@@ -242,6 +253,12 @@ class BrowserProfileStore(context: Context) {
                 }
             }
             cm.flush()
+            if (restoredUrls.isNotEmpty()) {
+                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.registerKnownUrls(restoredUrls)
+                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.pushAllWebViewCookiesToGecko(
+                    isInitialBootstrap = false
+                )
+            }
         }
     }
 

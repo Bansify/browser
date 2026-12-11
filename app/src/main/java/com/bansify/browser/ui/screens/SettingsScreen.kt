@@ -258,7 +258,9 @@ fun SettingsScreen(
                 onDeleteCredential = onDeleteCredential,
                 onDeleteAllCredentials = onDeleteAllCredentials,
                 onApplicationVersionClick = onApplicationVersionClick,
-                onOpenGeckoDiagnostics = onOpenGeckoDiagnostics
+                onOpenGeckoDiagnostics = onOpenGeckoDiagnostics,
+                activeWebView = activeWebView,
+                onShowSnackbar = onShowSnackbar
             )
         }
     }
