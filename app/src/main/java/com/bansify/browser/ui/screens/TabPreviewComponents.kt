@@ -39,8 +39,10 @@ import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.IncognitoIcon
 import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import androidx.compose.material3.MaterialTheme
 import com.bansify.browser.ui.theme.IncognitoBackground
 import com.bansify.browser.ui.theme.IncognitoSurface
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 /**
  * Miniature 12-petal Bansify header badge for New Tab cards in the Tab Switcher header row,
@@ -52,6 +54,25 @@ internal fun NewTabHeaderBadge(
     isDark: Boolean,
     size: Dp = 24.dp
 ) {
+    val isSimpleTheme = LocalIsSimpleTheme.current
+    if (isSimpleTheme) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Home,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(size * 0.56f)
+            )
+        }
+        return
+    }
+
     val fill = if (isDark) pastel.container.copy(alpha = 0.24f) else pastel.container
     val stroke = if (isDark) pastel.container.copy(alpha = 0.45f) else pastel.onContainer.copy(alpha = 0.22f)
     val iconTint = if (isDark) pastel.container else pastel.onContainer
@@ -88,13 +109,22 @@ internal fun NewTabPageCardPreview(
         return
     }
 
-    val canvasBg = if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
-    val surfaceBg = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val surfaceHigh = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh
-    val titleColor = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
-    val subColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
-    val searchBadgeBg = if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.CardPurple
-    val searchBadgeIcon = if (isDark) BansifyTokens.CardPurple else BansifyTokens.OnCardPurple
+    val isSimpleTheme = LocalIsSimpleTheme.current
+    val canvasBg = if (isSimpleTheme) MaterialTheme.colorScheme.background else if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
+    val surfaceBg = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val surfaceHigh = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh else if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh
+    val titleColor = if (isSimpleTheme) MaterialTheme.colorScheme.onSurface else if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val subColor = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val searchBadgeBg = when {
+        isSimpleTheme -> surfaceHigh
+        isDark -> BansifyTokens.DarkContainerHighest
+        else -> BansifyTokens.CardPurple
+    }
+    val searchBadgeIcon = when {
+        isSimpleTheme -> subColor
+        isDark -> BansifyTokens.CardPurple
+        else -> BansifyTokens.OnCardPurple
+    }
 
     val bentoColors = listOf(
         BansifyTokens.CardPurple to BansifyTokens.OnCardPurple,
@@ -112,7 +142,7 @@ internal fun NewTabPageCardPreview(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Miniature top bar: avatar dot on left, pill + flower dots on right
+        // Miniature top bar: avatar dot on left, pill + dots on right
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -121,7 +151,10 @@ internal fun NewTabPageCardPreview(
                 modifier = Modifier
                     .size(12.dp)
                     .clip(CircleShape)
-                    .background(BansifyTokens.CardPurple.copy(alpha = if (isDark) 0.35f else 0.85f))
+                    .background(
+                        if (isSimpleTheme) surfaceHigh
+                        else BansifyTokens.CardPurple.copy(alpha = if (isDark) 0.35f else 0.85f)
+                    )
             )
             Spacer(modifier = Modifier.weight(1f))
             Box(
@@ -129,14 +162,20 @@ internal fun NewTabPageCardPreview(
                     .width(22.dp)
                     .height(10.dp)
                     .clip(BansifyTokens.FullShape)
-                    .background(BansifyTokens.CardMint.copy(alpha = if (isDark) 0.30f else 0.85f))
+                    .background(
+                        if (isSimpleTheme) surfaceHigh
+                        else BansifyTokens.CardMint.copy(alpha = if (isDark) 0.30f else 0.85f)
+                    )
             )
             Spacer(modifier = Modifier.width(4.dp))
             Box(
                 modifier = Modifier
                     .size(10.dp)
                     .clip(CircleShape)
-                    .background(BansifyTokens.CardBlue.copy(alpha = if (isDark) 0.32f else 0.85f))
+                    .background(
+                        if (isSimpleTheme) surfaceHigh
+                        else BansifyTokens.CardBlue.copy(alpha = if (isDark) 0.32f else 0.85f)
+                    )
             )
         }
 
@@ -197,8 +236,11 @@ internal fun NewTabPageCardPreview(
                     .size(14.dp)
                     .clip(CircleShape)
                     .background(
-                        if (isDark) BansifyTokens.CardPurple.copy(alpha = 0.24f)
-                        else BansifyTokens.CardPurple
+                        when {
+                            isSimpleTheme -> surfaceHigh
+                            isDark -> BansifyTokens.CardPurple.copy(alpha = 0.24f)
+                            else -> BansifyTokens.CardPurple
+                        }
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -213,7 +255,7 @@ internal fun NewTabPageCardPreview(
 
         Spacer(modifier = Modifier.height(7.dp))
 
-        // Miniature 2x3 pastel quick-access bento grid
+        // Miniature 2x3 quick-access shortcut grid
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -225,8 +267,16 @@ internal fun NewTabPageCardPreview(
                 ) {
                     for (col in 0 until 3) {
                         val (bg, fg) = bentoColors[row * 3 + col]
-                        val tileBg = if (isDark) bg.copy(alpha = 0.20f) else bg
-                        val tileFg = if (isDark) bg else fg
+                        val tileBg = when {
+                            isSimpleTheme -> surfaceBg
+                            isDark -> bg.copy(alpha = 0.20f)
+                            else -> bg
+                        }
+                        val tileFg = when {
+                            isSimpleTheme -> subColor
+                            isDark -> bg
+                            else -> fg
+                        }
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -240,14 +290,14 @@ internal fun NewTabPageCardPreview(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(tileFg.copy(alpha = 0.75f))
+                                    .background(tileFg.copy(alpha = if (isSimpleTheme) 0.45f else 0.75f))
                             )
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(0.75f)
                                     .height(3.dp)
                                     .clip(BansifyTokens.FullShape)
-                                    .background(tileFg.copy(alpha = 0.65f))
+                                    .background(tileFg.copy(alpha = if (isSimpleTheme) 0.35f else 0.65f))
                             )
                         }
                     }
@@ -272,7 +322,10 @@ internal fun NewTabPageCardPreview(
                 modifier = Modifier
                     .size(10.dp)
                     .clip(CircleShape)
-                    .background(BansifyTokens.CardMint.copy(alpha = if (isDark) 0.45f else 0.95f))
+                    .background(
+                        if (isSimpleTheme) subColor.copy(alpha = 0.40f)
+                        else BansifyTokens.CardMint.copy(alpha = if (isDark) 0.45f else 0.95f)
+                    )
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -389,21 +442,22 @@ internal fun NeutralPagePreviewPlaceholder(
     pastel: BansifyPastelPair,
     isDark: Boolean
 ) {
-    val pageBg = if (isDark) BansifyTokens.DarkBackground else Color.White
-    val blockPrimary = if (isDark) {
-        pastel.container.copy(alpha = 0.16f)
-    } else {
-        pastel.container.copy(alpha = 0.55f)
+    val isSimpleTheme = LocalIsSimpleTheme.current
+    val pageBg = if (isSimpleTheme && isDark) MaterialTheme.colorScheme.background else if (isDark) BansifyTokens.DarkBackground else Color.White
+    val blockPrimary = when {
+        isSimpleTheme -> MaterialTheme.colorScheme.surfaceContainerHigh
+        isDark -> pastel.container.copy(alpha = 0.16f)
+        else -> pastel.container.copy(alpha = 0.55f)
     }
-    val blockNeutral = if (isDark) {
-        BansifyTokens.DarkContainerHigh
-    } else {
-        BansifyTokens.LightContainerHigh
+    val blockNeutral = when {
+        isSimpleTheme -> MaterialTheme.colorScheme.surfaceContainer
+        isDark -> BansifyTokens.DarkContainerHigh
+        else -> BansifyTokens.LightContainerHigh
     }
-    val lineTone = if (isDark) {
-        BansifyTokens.DarkOnSurfaceVariant.copy(alpha = 0.26f)
-    } else {
-        BansifyTokens.LightOnSurfaceVariant.copy(alpha = 0.20f)
+    val lineTone = when {
+        isSimpleTheme -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
+        isDark -> BansifyTokens.DarkOnSurfaceVariant.copy(alpha = 0.26f)
+        else -> BansifyTokens.LightOnSurfaceVariant.copy(alpha = 0.20f)
     }
 
     Column(

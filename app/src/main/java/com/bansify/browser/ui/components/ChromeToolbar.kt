@@ -128,10 +128,12 @@ fun ChromeToolbar(
     var addressBarMenuExpanded by remember { mutableStateOf(false) }
     var pillDragOffsetX by remember { mutableFloatStateOf(0f) }
     val isDark = LocalIsDarkBrowserTheme.current
+    val isSimple = com.bansify.browser.ui.theme.LocalIsSimpleTheme.current
 
     val toolbarBg = when {
         inScrollableHome -> Color.Transparent
         activeTab.isIncognito -> com.bansify.browser.ui.theme.IncognitoSurface
+        isSimple -> MaterialTheme.colorScheme.surface
         isBottomPlacement -> if (isDark) BansifyTokens.DarkSurfaceContainerLow else BansifyTokens.LightSurfaceContainerLow
         else -> expressiveCanvasColor()
     }
@@ -142,26 +144,31 @@ fun ChromeToolbar(
         else -> Modifier.statusBarsPadding()
     }
 
-    val urlPillBg = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainer
-    val urlPillBorderBrush = remember(isDark, activeTab.isIncognito) {
-        val alpha = if (isDark) 0.28f else 0.18f
-        if (activeTab.isIncognito) {
-            Brush.horizontalGradient(
-                listOf(
-                    BansifyPastelPalette.Purple.container.copy(alpha = alpha),
-                    BansifyPastelPalette.Blue.container.copy(alpha = alpha)
-                )
-            )
+    val urlPillBg = if (isSimple) MaterialTheme.colorScheme.surfaceContainerHigh else if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainer
+    val simpleOutlineVariant = MaterialTheme.colorScheme.outlineVariant
+    val urlPillBorderBrush = remember(isDark, isSimple, activeTab.isIncognito, simpleOutlineVariant) {
+        if (isSimple) {
+            androidx.compose.ui.graphics.SolidColor(simpleOutlineVariant)
         } else {
-            val startColor = if (isDark) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Purple.onContainer
-            val endColor = if (isDark) BansifyPastelPalette.Cyan.container else BansifyPastelPalette.Cyan.onContainer
-            Brush.horizontalGradient(
-                listOf(startColor.copy(alpha = alpha), endColor.copy(alpha = alpha))
-            )
+            val alpha = if (isDark) 0.28f else 0.18f
+            if (activeTab.isIncognito) {
+                Brush.horizontalGradient(
+                    listOf(
+                        BansifyPastelPalette.Purple.container.copy(alpha = alpha),
+                        BansifyPastelPalette.Blue.container.copy(alpha = alpha)
+                    )
+                )
+            } else {
+                val startColor = if (isDark) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Purple.onContainer
+                val endColor = if (isDark) BansifyPastelPalette.Cyan.container else BansifyPastelPalette.Cyan.onContainer
+                Brush.horizontalGradient(
+                    listOf(startColor.copy(alpha = alpha), endColor.copy(alpha = alpha))
+                )
+            }
         }
     }
 
-    val showExpressiveWebBackdrop = !activeTab.isNewTab && !inScrollableHome && !findInPage.isActive
+    val showExpressiveWebBackdrop = !activeTab.isNewTab && !inScrollableHome && !findInPage.isActive && !isSimple
 
     val handleTabDragSelect: (Int) -> Unit = { idx ->
         tabQuickMenuExpanded = false
@@ -244,20 +251,20 @@ fun ChromeToolbar(
 
                     // Left side (exchanged with Browser Profile icon): Simple 44.dp circular Bansify Account profile picture
                     if (!activeTab.isIncognito) {
-                        val avatarCircleBg = if (isDark) {
-                            BansifyTokens.DarkContainerHighest
-                        } else {
-                            BansifyPastelPalette.Blue.container.copy(alpha = 0.86f)
+                        val avatarCircleBg = when {
+                            isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            isDark -> BansifyTokens.DarkContainerHighest
+                            else -> BansifyPastelPalette.Blue.container.copy(alpha = 0.86f)
                         }
-                        val avatarCircleBorder = if (isDark) {
-                            BansifyPastelPalette.Blue.container.copy(alpha = 0.30f)
-                        } else {
-                            BansifyPastelPalette.Blue.onContainer.copy(alpha = 0.16f)
+                        val avatarCircleBorder = when {
+                            isSimple -> MaterialTheme.colorScheme.outlineVariant
+                            isDark -> BansifyPastelPalette.Blue.container.copy(alpha = 0.30f)
+                            else -> BansifyPastelPalette.Blue.onContainer.copy(alpha = 0.16f)
                         }
-                        val avatarIconTint = if (isDark) {
-                            BansifyPastelPalette.Blue.container
-                        } else {
-                            BansifyPastelPalette.Blue.onContainer
+                        val avatarIconTint = when {
+                            isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+                            isDark -> BansifyPastelPalette.Blue.container
+                            else -> BansifyPastelPalette.Blue.onContainer
                         }
 
                         Box(

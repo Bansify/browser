@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.BansifySimpleThemeMode
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -30,6 +31,7 @@ fun DrawScope.drawSpanningGroupArtwork(
     isDark: Boolean,
     rowGapDp: Dp = 2.dp
 ) {
+    if (BansifySimpleThemeMode.isActive) return
     val safeTotal = totalRows.coerceAtLeast(1)
     val safeIndex = rowIndex.coerceIn(0, safeTotal - 1)
     val gapPx = rowGapDp.toPx()
@@ -301,6 +303,7 @@ fun DrawScope.drawAmbientSettingsCanvas(
     primaryPastel: BansifyPastelPair = BansifyPastelPalette.Purple,
     includeTopGradientWash: Boolean = true
 ) {
+    if (BansifySimpleThemeMode.isActive) return
     val companion = companionPastelPair(primaryPastel)
 
     val topBlossomColor = if (isDark) {

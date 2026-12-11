@@ -75,6 +75,7 @@ import com.bansify.browser.ui.components.buildWaveRibbonPath
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.screens.settings.drawSearchBarFluidArt
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import com.bansify.browser.ui.theme.PlusJakartaSansFontFamily
 import kotlinx.coroutines.launch
 
@@ -165,40 +166,37 @@ internal fun SearchPill(
     onVoiceSearchClick: () -> Unit,
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val surface = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val pillBorder = if (isDark) {
-        BansifyTokens.CardPurple.copy(alpha = 0.26f)
-    } else {
-        BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
+    val isSimple = LocalIsSimpleTheme.current
+    val surface = if (isSimple) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val pillBorder = when {
+        isSimple -> MaterialTheme.colorScheme.outlineVariant
+        isDark -> BansifyTokens.CardPurple.copy(alpha = 0.26f)
+        else -> BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
     }
-    val searchIconTint = if (isIncognito) {
-        Color(0xFFC2C0FF)
-    } else if (isDark) {
-        BansifyTokens.DarkPrimary
-    } else {
-        BansifyTokens.LightPrimary
+    val searchIconTint = when {
+        isIncognito -> Color(0xFFC2C0FF)
+        isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+        isDark -> BansifyTokens.DarkPrimary
+        else -> BansifyTokens.LightPrimary
     }
     val micPastel = BansifyPastelPalette.Purple
-    val micFill = if (isIncognito) {
-        Color(0xFF3A3846)
-    } else if (isDark) {
-        BansifyTokens.DarkContainerHighest
-    } else {
-        micPastel.container.copy(alpha = 0.85f)
+    val micFill = when {
+        isIncognito -> Color(0xFF3A3846)
+        isSimple -> MaterialTheme.colorScheme.surfaceContainer
+        isDark -> BansifyTokens.DarkContainerHighest
+        else -> micPastel.container.copy(alpha = 0.85f)
     }
-    val micStroke = if (isIncognito) {
-        Color.White.copy(alpha = 0.16f)
-    } else if (isDark) {
-        micPastel.container.copy(alpha = 0.28f)
-    } else {
-        micPastel.onContainer.copy(alpha = 0.14f)
+    val micStroke = when {
+        isIncognito -> Color.White.copy(alpha = 0.16f)
+        isSimple -> MaterialTheme.colorScheme.outlineVariant
+        isDark -> micPastel.container.copy(alpha = 0.28f)
+        else -> micPastel.onContainer.copy(alpha = 0.14f)
     }
-    val micTint = if (isIncognito) {
-        Color(0xFFC2C0FF)
-    } else if (isDark) {
-        micPastel.container
-    } else {
-        micPastel.onContainer
+    val micTint = when {
+        isIncognito -> Color(0xFFC2C0FF)
+        isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+        isDark -> micPastel.container
+        else -> micPastel.onContainer
     }
 
     Row(
@@ -208,7 +206,7 @@ internal fun SearchPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Left (outside pill): 44.dp Search Engine Flower Button matching header icons
+        // Left (outside pill): 44.dp Search Engine Button matching header icons
         com.bansify.browser.ui.components.FlowerSearchEnginePickerButton(
             currentEngine = currentSearchEngine,
             onSelectEngine = onSelectSearchEngine,
@@ -225,11 +223,13 @@ internal fun SearchPill(
                 .clip(RoundedCornerShape(22.dp))
                 .background(surface)
                 .border(1.dp, pillBorder, RoundedCornerShape(22.dp))
-                .drawBehind {
-                    if (!isIncognito) {
-                        drawSearchBarFluidArt(isDark = isDark)
+                .then(
+                    if (isSimple || isIncognito) {
+                        Modifier
+                    } else {
+                        Modifier.drawBehind { drawSearchBarFluidArt(isDark = isDark) }
                     }
-                }
+                )
                 .clickable {
                     BansifyFeedback.click()
                     onSearchClick()
@@ -255,18 +255,27 @@ internal fun SearchPill(
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.Medium
                 ),
-                color = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant,
+                color = if (isSimple) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
 
-        // Right (outside pill): 44.dp Mic Flower Button matching header icons
+        // Right (outside pill): 44.dp Mic Button matching header icons
         Box(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
+                .then(
+                    if (isSimple) {
+                        Modifier
+                            .background(micFill, CircleShape)
+                            .border(1.dp, micStroke, CircleShape)
+                    } else {
+                        Modifier
+                    }
+                )
                 .clickable {
                     BansifyFeedback.click()
                     onVoiceSearchClick()
@@ -274,14 +283,16 @@ internal fun SearchPill(
                 .testTag("ntp_mic_button"),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val flowerPath = buildScallop12Path(this.size)
-                drawPath(path = flowerPath, color = micFill)
-                drawPath(
-                    path = flowerPath,
-                    color = micStroke,
-                    style = Stroke(width = 1.1.dp.toPx())
-                )
+            if (!isSimple) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val flowerPath = buildScallop12Path(this.size)
+                    drawPath(path = flowerPath, color = micFill)
+                    drawPath(
+                        path = flowerPath,
+                        color = micStroke,
+                        style = Stroke(width = 1.1.dp.toPx())
+                    )
+                }
             }
             Icon(
                 imageVector = Icons.Filled.Mic,
@@ -307,13 +318,14 @@ internal fun QuickActionIconRow(
     onNewIncognitoTabClick: () -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val cardContainer = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val cardBorder = if (isDark) {
-        BansifyTokens.CardPurple.copy(alpha = 0.20f)
-    } else {
-        BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
+    val isSimple = LocalIsSimpleTheme.current
+    val cardContainer = if (isSimple) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val cardBorder = when {
+        isSimple -> MaterialTheme.colorScheme.outlineVariant
+        isDark -> BansifyTokens.CardPurple.copy(alpha = 0.20f)
+        else -> BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
     }
-    val labelColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val labelColor = if (isSimple) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
 
     val actions = listOf(
         QuickAction(
@@ -375,22 +387,28 @@ internal fun QuickActionIconRow(
             .padding(horizontal = 16.dp)
             .clip(dockShape)
             .border(1.dp, cardBorder, dockShape)
-            .drawBehind {
-                val waveColor = if (isDark) {
-                    BansifyTokens.CardPurple.copy(alpha = 0.07f)
+            .then(
+                if (isSimple) {
+                    Modifier
                 } else {
-                    BansifyTokens.CardPurple.copy(alpha = 0.42f)
+                    Modifier.drawBehind {
+                        val waveColor = if (isDark) {
+                            BansifyTokens.CardPurple.copy(alpha = 0.07f)
+                        } else {
+                            BansifyTokens.CardPurple.copy(alpha = 0.42f)
+                        }
+                        drawPath(
+                            path = buildWaveRibbonPath(
+                                width = size.width,
+                                height = size.height,
+                                startXRatio = 0.48f,
+                                crestRatio = 0.28f
+                            ),
+                            color = waveColor
+                        )
+                    }
                 }
-                drawPath(
-                    path = buildWaveRibbonPath(
-                        width = size.width,
-                        height = size.height,
-                        startXRatio = 0.48f,
-                        crestRatio = 0.28f
-                    ),
-                    color = waveColor
-                )
-            }
+            )
     ) {
         Row(
             modifier = Modifier
@@ -401,20 +419,20 @@ internal fun QuickActionIconRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             actions.forEach { action ->
-                val fill = if (isDark) {
-                    BansifyTokens.DarkContainerHighest
-                } else {
-                    action.pastel.container.copy(alpha = 0.85f)
+                val fill = when {
+                    isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    isDark -> BansifyTokens.DarkContainerHighest
+                    else -> action.pastel.container.copy(alpha = 0.85f)
                 }
                 val stroke = if (isDark) {
                     action.pastel.container.copy(alpha = 0.28f)
                 } else {
                     action.pastel.onContainer.copy(alpha = 0.14f)
                 }
-                val iconTint = if (isDark) {
-                    action.pastel.container
-                } else {
-                    action.pastel.onContainer
+                val iconTint = when {
+                    isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+                    isDark -> action.pastel.container
+                    else -> action.pastel.onContainer
                 }
 
                 Column(
@@ -429,17 +447,21 @@ internal fun QuickActionIconRow(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
-                        modifier = Modifier.size(42.dp),
+                        modifier = Modifier
+                            .size(42.dp)
+                            .then(if (isSimple) Modifier.clip(CircleShape).background(fill) else Modifier),
                         contentAlignment = Alignment.Center
                     ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val flowerPath = buildScallop12Path(this.size)
-                            drawPath(path = flowerPath, color = fill)
-                            drawPath(
-                                path = flowerPath,
-                                color = stroke,
-                                style = Stroke(width = 1.1.dp.toPx())
-                            )
+                        if (!isSimple) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val flowerPath = buildScallop12Path(this.size)
+                                drawPath(path = flowerPath, color = fill)
+                                drawPath(
+                                    path = flowerPath,
+                                    color = stroke,
+                                    style = Stroke(width = 1.1.dp.toPx())
+                                )
+                            }
                         }
                         if (action.isIncognitoIcon) {
                             IncognitoIcon(
@@ -486,13 +508,14 @@ internal fun BansifyWorkspaceSuiteSection(
     onOpenFiles: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val cardContainer = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val cardBorder = if (isDark) {
-        BansifyTokens.CardPurple.copy(alpha = 0.20f)
-    } else {
-        BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
+    val isSimple = LocalIsSimpleTheme.current
+    val cardContainer = if (isSimple) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val cardBorder = when {
+        isSimple -> MaterialTheme.colorScheme.outlineVariant
+        isDark -> BansifyTokens.CardPurple.copy(alpha = 0.20f)
+        else -> BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
     }
-    val labelColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val labelColor = if (isSimple) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
     val dockShape = RoundedCornerShape(24.dp)
 
     val services = remember {
@@ -513,22 +536,28 @@ internal fun BansifyWorkspaceSuiteSection(
             .padding(horizontal = 16.dp)
             .clip(dockShape)
             .border(1.dp, cardBorder, dockShape)
-            .drawBehind {
-                val waveColor = if (isDark) {
-                    BansifyTokens.CardMint.copy(alpha = 0.07f)
+            .then(
+                if (isSimple) {
+                    Modifier
                 } else {
-                    BansifyTokens.CardMint.copy(alpha = 0.38f)
+                    Modifier.drawBehind {
+                        val waveColor = if (isDark) {
+                            BansifyTokens.CardMint.copy(alpha = 0.07f)
+                        } else {
+                            BansifyTokens.CardMint.copy(alpha = 0.38f)
+                        }
+                        drawPath(
+                            path = buildWaveRibbonPath(
+                                width = size.width,
+                                height = size.height,
+                                startXRatio = 0.42f,
+                                crestRatio = 0.26f
+                            ),
+                            color = waveColor
+                        )
+                    }
                 }
-                drawPath(
-                    path = buildWaveRibbonPath(
-                        width = size.width,
-                        height = size.height,
-                        startXRatio = 0.42f,
-                        crestRatio = 0.26f
-                    ),
-                    color = waveColor
-                )
-            }
+            )
     ) {
         Row(
             modifier = Modifier
@@ -539,20 +568,20 @@ internal fun BansifyWorkspaceSuiteSection(
         ) {
             services.forEach { service ->
                 val pastel = service.pastel()
-                val fill = if (isDark) {
-                    BansifyTokens.DarkContainerHighest
-                } else {
-                    pastel.container.copy(alpha = 0.85f)
+                val fill = when {
+                    isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    isDark -> BansifyTokens.DarkContainerHighest
+                    else -> pastel.container.copy(alpha = 0.85f)
                 }
                 val stroke = if (isDark) {
                     pastel.container.copy(alpha = 0.28f)
                 } else {
                     pastel.onContainer.copy(alpha = 0.14f)
                 }
-                val iconTint = if (isDark) {
-                    pastel.container
-                } else {
-                    pastel.onContainer
+                val iconTint = when {
+                    isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+                    isDark -> pastel.container
+                    else -> pastel.onContainer
                 }
 
                 Column(
@@ -567,17 +596,21 @@ internal fun BansifyWorkspaceSuiteSection(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
-                        modifier = Modifier.size(42.dp),
+                        modifier = Modifier
+                            .size(42.dp)
+                            .then(if (isSimple) Modifier.clip(CircleShape).background(fill) else Modifier),
                         contentAlignment = Alignment.Center
                     ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val flowerPath = buildScallop12Path(this.size)
-                            drawPath(path = flowerPath, color = fill)
-                            drawPath(
-                                path = flowerPath,
-                                color = stroke,
-                                style = Stroke(width = 1.1.dp.toPx())
-                            )
+                        if (!isSimple) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val flowerPath = buildScallop12Path(this.size)
+                                drawPath(path = flowerPath, color = fill)
+                                drawPath(
+                                    path = flowerPath,
+                                    color = stroke,
+                                    style = Stroke(width = 1.1.dp.toPx())
+                                )
+                            }
                         }
                         Icon(
                             imageVector = service.icon(),
@@ -601,20 +634,20 @@ internal fun BansifyWorkspaceSuiteSection(
 
             // 6th item: Files (File Manager)
             val filesPastel = BansifyPastelPalette.Rose
-            val filesFill = if (isDark) {
-                BansifyTokens.DarkContainerHighest
-            } else {
-                filesPastel.container.copy(alpha = 0.85f)
+            val filesFill = when {
+                isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh
+                isDark -> BansifyTokens.DarkContainerHighest
+                else -> filesPastel.container.copy(alpha = 0.85f)
             }
             val filesStroke = if (isDark) {
                 filesPastel.container.copy(alpha = 0.28f)
             } else {
                 filesPastel.onContainer.copy(alpha = 0.14f)
             }
-            val filesTint = if (isDark) {
-                filesPastel.container
-            } else {
-                filesPastel.onContainer
+            val filesTint = when {
+                isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+                isDark -> filesPastel.container
+                else -> filesPastel.onContainer
             }
 
             Column(
@@ -629,17 +662,21 @@ internal fun BansifyWorkspaceSuiteSection(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
-                    modifier = Modifier.size(42.dp),
+                    modifier = Modifier
+                        .size(42.dp)
+                        .then(if (isSimple) Modifier.clip(CircleShape).background(filesFill) else Modifier),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val flowerPath = buildScallop12Path(this.size)
-                        drawPath(path = flowerPath, color = filesFill)
-                        drawPath(
-                            path = flowerPath,
-                            color = filesStroke,
-                            style = Stroke(width = 1.1.dp.toPx())
-                        )
+                    if (!isSimple) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val flowerPath = buildScallop12Path(this.size)
+                            drawPath(path = flowerPath, color = filesFill)
+                            drawPath(
+                                path = flowerPath,
+                                color = filesStroke,
+                                style = Stroke(width = 1.1.dp.toPx())
+                            )
+                        }
                     }
                     Icon(
                         imageVector = Icons.Outlined.Folder,
@@ -680,16 +717,19 @@ internal fun MostVisitedSingleRow(
     onEditShortcut: (ShortcutEntity) -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
-    val cardContainer = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val cardBorder = if (isDark) {
-        BansifyTokens.CardPurple.copy(alpha = 0.20f)
-    } else {
-        BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
+    val isSimple = LocalIsSimpleTheme.current
+    val accent = if (isSimple) MaterialTheme.colorScheme.primary else if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
+    val cardContainer = if (isSimple) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val cardBorder = when {
+        isSimple -> MaterialTheme.colorScheme.outlineVariant
+        isDark -> BansifyTokens.CardPurple.copy(alpha = 0.20f)
+        else -> BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
     }
-    val labelColor = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
-    val activeDotColor = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
-    val inactiveDotColor = if (isDark) {
+    val labelColor = if (isSimple) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val activeDotColor = if (isSimple) MaterialTheme.colorScheme.primary else if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
+    val inactiveDotColor = if (isSimple) {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+    } else if (isDark) {
         BansifyTokens.DarkOnSurfaceVariant.copy(alpha = 0.35f)
     } else {
         BansifyTokens.LightOnSurfaceVariant.copy(alpha = 0.30f)
@@ -721,22 +761,28 @@ internal fun MostVisitedSingleRow(
             .padding(horizontal = 16.dp)
             .clip(dockShape)
             .border(1.dp, cardBorder, dockShape)
-            .drawBehind {
-                val waveColor = if (isDark) {
-                    BansifyTokens.CardBlue.copy(alpha = 0.07f)
+            .then(
+                if (isSimple) {
+                    Modifier
                 } else {
-                    BansifyTokens.CardBlue.copy(alpha = 0.38f)
+                    Modifier.drawBehind {
+                        val waveColor = if (isDark) {
+                            BansifyTokens.CardBlue.copy(alpha = 0.07f)
+                        } else {
+                            BansifyTokens.CardBlue.copy(alpha = 0.38f)
+                        }
+                        drawPath(
+                            path = buildWaveRibbonPath(
+                                width = size.width,
+                                height = size.height,
+                                startXRatio = 0.35f,
+                                crestRatio = 0.30f
+                            ),
+                            color = waveColor
+                        )
+                    }
                 }
-                drawPath(
-                    path = buildWaveRibbonPath(
-                        width = size.width,
-                        height = size.height,
-                        startXRatio = 0.35f,
-                        crestRatio = 0.30f
-                    ),
-                    color = waveColor
-                )
-            }
+            )
             .testTag("ntp_most_visited_section")
     ) {
         Column(

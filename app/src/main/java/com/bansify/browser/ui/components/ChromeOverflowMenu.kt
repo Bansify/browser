@@ -139,14 +139,15 @@ fun ChromeOverflowMenu(
 
     val isWebPage = !activeTab.isNewTab
     val isDark = LocalIsDarkBrowserTheme.current
+    val isSimple = com.bansify.browser.ui.theme.LocalIsSimpleTheme.current
     val expressivePastel = LocalExpressivePastelCards.current
 
     val menuCanvasBg = expressiveCanvasColor()
     val cardContainer = expressiveCardColor()
-    val menuBorder = if (isDark) {
-        BansifyPastelPalette.Purple.container.copy(alpha = 0.24f)
-    } else {
-        BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.14f)
+    val menuBorder = when {
+        isSimple -> androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
+        isDark -> BansifyPastelPalette.Purple.container.copy(alpha = 0.24f)
+        else -> BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.14f)
     }
     val scrollState = rememberScrollState()
 

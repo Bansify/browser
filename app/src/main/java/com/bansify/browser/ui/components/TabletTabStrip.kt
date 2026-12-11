@@ -60,6 +60,7 @@ import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import kotlin.math.roundToInt
 
 /**
@@ -82,6 +83,7 @@ fun TabletTabStrip(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
+    val isSimpleTheme = LocalIsSimpleTheme.current
     val visibleTabs = remember(tabs, activeTab.isIncognito) {
         tabs.filter { it.isIncognito == activeTab.isIncognito }
     }
@@ -93,8 +95,8 @@ fun TabletTabStrip(
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
 
     // Tonal backdrop behind the tabs; the active tab matches the toolbar directly below it
-    val stripBackdrop = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh
-    val toolbarSurface = if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
+    val stripBackdrop = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerLow else if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh
+    val toolbarSurface = if (isSimpleTheme) MaterialTheme.colorScheme.surface else if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
 
     Surface(
         color = stripBackdrop,
@@ -108,18 +110,24 @@ fun TabletTabStrip(
                 .statusBarsPadding()
                 .fillMaxWidth()
                 .height(46.dp)
-                .drawBehind {
-                    // Subtle ambient fluid wave in the strip backdrop
-                    drawPath(
-                        path = buildWaveRibbonPath(
-                            width = size.width,
-                            height = size.height,
-                            startXRatio = 0.55f,
-                            crestRatio = 0.26f
-                        ),
-                        color = BansifyPastelPalette.Purple.container.copy(alpha = if (isDark) 0.08f else 0.25f)
-                    )
-                }
+                .then(
+                    if (!isSimpleTheme) {
+                        Modifier.drawBehind {
+                            // Subtle ambient fluid wave in the strip backdrop
+                            drawPath(
+                                path = buildWaveRibbonPath(
+                                    width = size.width,
+                                    height = size.height,
+                                    startXRatio = 0.55f,
+                                    crestRatio = 0.26f
+                                ),
+                                color = BansifyPastelPalette.Purple.container.copy(alpha = if (isDark) 0.08f else 0.25f)
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
                 .padding(start = 8.dp, end = 8.dp, top = 6.dp),
             verticalAlignment = Alignment.Bottom
         ) {
@@ -155,15 +163,19 @@ fun TabletTabStrip(
 
                     val tabBg = when {
                         isSelected -> toolbarSurface
+                        isSimpleTheme -> MaterialTheme.colorScheme.surfaceContainer
                         isDark -> lerp(BansifyTokens.DarkContainer, tabPastel.container, 0.14f)
                         else -> lerp(BansifyTokens.LightContainer, tabPastel.container, 0.45f)
                     }
 
                     val tabTextColor = when {
+                        isSimpleTheme && isSelected -> MaterialTheme.colorScheme.onSurface
+                        isSimpleTheme -> MaterialTheme.colorScheme.onSurfaceVariant
                         isSelected -> if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
                         isDark -> BansifyTokens.DarkOnSurfaceVariant
                         else -> tabPastel.onContainer
                     }
+                    val simpleBorderColor = MaterialTheme.colorScheme.outlineVariant
 
                     Box(
                         modifier = Modifier
@@ -180,7 +192,7 @@ fun TabletTabStrip(
                                 if (!isSelected) {
                                     Modifier.border(
                                         width = 1.dp,
-                                        color = accentTone.copy(alpha = if (isDark) 0.22f else 0.14f),
+                                        color = if (isSimpleTheme) simpleBorderColor else accentTone.copy(alpha = if (isDark) 0.22f else 0.14f),
                                         shape = tabShape
                                     )
                                 } else {
@@ -188,26 +200,37 @@ fun TabletTabStrip(
                                 }
                             )
                             .drawBehind {
-                                // Colorful pastel top accent strip + subtle corner flower inside the tab
-                                val topBarColor = groupColor ?: tabPastel.container
-                                drawRect(
-                                    color = topBarColor.copy(alpha = if (isSelected) (if (isDark) 0.75f else 0.95f) else 0.35f),
-                                    topLeft = Offset.Zero,
-                                    size = Size(size.width, if (isSelected) 3.dp.toPx() else 2.dp.toPx())
-                                )
-                                drawPath(
-                                    path = buildPolarFlowerPath(
-                                        cx = size.width - 18.dp.toPx(),
-                                        cy = size.height * 0.52f,
-                                        baseRadius = 14.dp.toPx(),
-                                        amplitude = 2.4.dp.toPx(),
-                                        petals = 12,
-                                        phaseRad = 0.2f
-                                    ),
-                                    color = tabPastel.container.copy(
-                                        alpha = if (isSelected) (if (isDark) 0.14f else 0.45f) else (if (isDark) 0.08f else 0.25f)
+                                if (isSimpleTheme) {
+                                    // Chrome-minimal: only draw top accent line if tab belongs to a group
+                                    if (groupColor != null) {
+                                        drawRect(
+                                            color = groupColor.copy(alpha = if (isSelected) 0.9f else 0.55f),
+                                            topLeft = Offset.Zero,
+                                            size = Size(size.width, if (isSelected) 2.5.dp.toPx() else 2.dp.toPx())
+                                        )
+                                    }
+                                } else {
+                                    // Colorful pastel top accent strip + subtle corner flower inside the tab
+                                    val topBarColor = groupColor ?: tabPastel.container
+                                    drawRect(
+                                        color = topBarColor.copy(alpha = if (isSelected) (if (isDark) 0.75f else 0.95f) else 0.35f),
+                                        topLeft = Offset.Zero,
+                                        size = Size(size.width, if (isSelected) 3.dp.toPx() else 2.dp.toPx())
                                     )
-                                )
+                                    drawPath(
+                                        path = buildPolarFlowerPath(
+                                            cx = size.width - 18.dp.toPx(),
+                                            cy = size.height * 0.52f,
+                                            baseRadius = 14.dp.toPx(),
+                                            amplitude = 2.4.dp.toPx(),
+                                            petals = 12,
+                                            phaseRad = 0.2f
+                                        ),
+                                        color = tabPastel.container.copy(
+                                            alpha = if (isSelected) (if (isDark) 0.14f else 0.45f) else (if (isDark) 0.08f else 0.25f)
+                                        )
+                                    )
+                                }
                             }
                             .clickable {
                                 BansifyFeedback.selection()
@@ -308,16 +331,26 @@ fun TabletTabStrip(
                     }
                 }
 
-                // 12-lobe Scallop Flower "+" button right after the last tab
+                // "+" button right after the last tab
                 val addPastel = BansifyPastelPalette.Mint
-                val addFill = if (isDark) BansifyTokens.DarkContainerHighest else addPastel.container
-                val addStroke = if (isDark) addPastel.container.copy(alpha = 0.28f) else addPastel.onContainer.copy(alpha = 0.15f)
-                val addTint = if (isDark) addPastel.container else addPastel.onContainer
+                val addFill = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh else if (isDark) BansifyTokens.DarkContainerHighest else addPastel.container
+                val addStroke = if (isSimpleTheme) MaterialTheme.colorScheme.outlineVariant else if (isDark) addPastel.container.copy(alpha = 0.28f) else addPastel.onContainer.copy(alpha = 0.15f)
+                val addTint = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) addPastel.container else addPastel.onContainer
 
                 Box(
                     modifier = Modifier
                         .padding(start = 2.dp, bottom = 3.dp)
                         .size(34.dp)
+                        .then(
+                            if (isSimpleTheme) {
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(addFill, CircleShape)
+                                    .border(1.dp, addStroke, CircleShape)
+                            } else {
+                                Modifier
+                            }
+                        )
                         .clickable {
                             BansifyFeedback.click()
                             onNewTabClick()
@@ -325,10 +358,12 @@ fun TabletTabStrip(
                         .testTag("tablet_strip_new_tab_button"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val flower = buildScallop12Path(size)
-                        drawPath(path = flower, color = addFill)
-                        drawPath(path = flower, color = addStroke, style = Stroke(width = 1.1.dp.toPx()))
+                    if (!isSimpleTheme) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val flower = buildScallop12Path(size)
+                            drawPath(path = flower, color = addFill)
+                            drawPath(path = flower, color = addStroke, style = Stroke(width = 1.1.dp.toPx()))
+                        }
                     }
                     Icon(
                         imageVector = Icons.Default.Add,
@@ -343,9 +378,9 @@ fun TabletTabStrip(
 
             // Right-pinned Tab Switcher Grid + Count Pill Button
             val gridPastel = BansifyPastelPalette.Cyan
-            val gridFill = if (isDark) BansifyTokens.DarkContainerHighest else gridPastel.container
-            val gridStroke = if (isDark) gridPastel.container.copy(alpha = 0.28f) else gridPastel.onContainer.copy(alpha = 0.15f)
-            val gridTint = if (isDark) gridPastel.container else gridPastel.onContainer
+            val gridFill = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainerHigh else if (isDark) BansifyTokens.DarkContainerHighest else gridPastel.container
+            val gridStroke = if (isSimpleTheme) MaterialTheme.colorScheme.outlineVariant else if (isDark) gridPastel.container.copy(alpha = 0.28f) else gridPastel.onContainer.copy(alpha = 0.15f)
+            val gridTint = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) gridPastel.container else gridPastel.onContainer
 
             Row(
                 modifier = Modifier

@@ -53,6 +53,7 @@ import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalDeviceFormFactor
 import com.bansify.browser.ui.theme.LocalExpressivePastelCards
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import kotlin.math.abs
 
 data class BansifyPastelPair(
@@ -126,7 +127,8 @@ fun expressiveCanvasColor(): Color {
         com.bansify.browser.data.AccentPalette.CHROME,
         com.bansify.browser.data.AccentPalette.FIREFOX,
         com.bansify.browser.data.AccentPalette.INDIAN,
-        com.bansify.browser.data.AccentPalette.OCEAN -> MaterialTheme.colorScheme.background
+        com.bansify.browser.data.AccentPalette.OCEAN,
+        com.bansify.browser.data.AccentPalette.SIMPLE -> MaterialTheme.colorScheme.background
         else -> if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
     }
 }
@@ -139,7 +141,8 @@ fun expressiveCardColor(): Color {
         com.bansify.browser.data.AccentPalette.CHROME,
         com.bansify.browser.data.AccentPalette.FIREFOX,
         com.bansify.browser.data.AccentPalette.INDIAN,
-        com.bansify.browser.data.AccentPalette.OCEAN -> MaterialTheme.colorScheme.surfaceContainer
+        com.bansify.browser.data.AccentPalette.OCEAN,
+        com.bansify.browser.data.AccentPalette.SIMPLE -> MaterialTheme.colorScheme.surfaceContainer
         else -> if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
     }
 }
@@ -216,19 +219,34 @@ fun ExpressivePastelIconBadge(
     iconSize: Dp = 20.dp,
     shape: Shape = CircleShape
 ) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(shape)
-            .background(pastel.container),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = pastel.onContainer,
-            modifier = Modifier.size(iconSize)
-        )
+    val isSimple = LocalIsSimpleTheme.current
+    if (isSimple) {
+        Box(
+            modifier = modifier.size(size),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size((iconSize + 2.dp).coerceAtMost(size))
+            )
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .size(size)
+                .clip(shape)
+                .background(pastel.container),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = pastel.onContainer,
+                modifier = Modifier.size(iconSize)
+            )
+        }
     }
 }
 
@@ -243,10 +261,19 @@ fun BansifyPillSwitch(
     enabled: Boolean = true
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
+    val isSimple = LocalIsSimpleTheme.current
     val primary = MaterialTheme.colorScheme.primary
     val onPrimary = MaterialTheme.colorScheme.onPrimary
-    val uncheckedTrack = if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.LightContainerHighest
-    val uncheckedThumb = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val uncheckedTrack = when {
+        isSimple -> MaterialTheme.colorScheme.surfaceContainerHighest
+        isDark -> BansifyTokens.DarkContainerHighest
+        else -> BansifyTokens.LightContainerHighest
+    }
+    val uncheckedThumb = when {
+        isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+        isDark -> BansifyTokens.DarkOnSurfaceVariant
+        else -> BansifyTokens.LightOnSurfaceVariant
+    }
 
     val trackColor = if (checked) {
         if (enabled) primary else primary.copy(alpha = 0.45f)
@@ -289,10 +316,11 @@ fun ExpressivePillSearchBar(
     testTag: String = ""
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val container = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
-    val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
-    val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
+    val isSimple = LocalIsSimpleTheme.current
+    val container = if (isSimple) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val onSurface = if (isSimple) MaterialTheme.colorScheme.onSurface else if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
+    val onVariant = if (isSimple) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val accent = if (isSimple) MaterialTheme.colorScheme.primary else if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
 
     Surface(
         shape = BansifyTokens.FullShape,
