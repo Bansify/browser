@@ -226,6 +226,24 @@ fun InAppDocumentViewerOverlay(
     }
 }
 
+private class SafePdfRendererHolder(
+    val pfd: ParcelFileDescriptor,
+    val renderer: PdfRenderer
+) {
+    val lock = Any()
+    @Volatile
+    var closed: Boolean = false
+
+    fun closeSafely() {
+        synchronized(lock) {
+            if (closed) return
+            closed = true
+            runCatching { renderer.close() }
+            runCatching { pfd.close() }
+        }
+    }
+}
+
 @Composable
 private fun InAppPdfRendererView(
     localPath: String,
@@ -235,32 +253,40 @@ private fun InAppPdfRendererView(
     var pageCount by remember(localPath) { mutableIntStateOf(0) }
     var errorMessage by remember(localPath) { mutableStateOf<String?>(null) }
     var rendererHolder by remember(localPath) {
-        mutableStateOf<Pair<ParcelFileDescriptor, PdfRenderer>?>(null)
+        mutableStateOf<SafePdfRendererHolder?>(null)
     }
 
-    DisposableEffect(localPath) {
-        val opened = runCatching {
-            val pfd = if (localPath.startsWith("content://")) {
-                context.contentResolver.openFileDescriptor(Uri.parse(localPath), "r")
-            } else {
-                ParcelFileDescriptor.open(File(localPath), ParcelFileDescriptor.MODE_READ_ONLY)
-            } ?: throw IllegalStateException("Could not open PDF file descriptor")
-            val pdfRenderer = PdfRenderer(pfd)
-            pfd to pdfRenderer
+    LaunchedEffect(localPath) {
+        errorMessage = null
+        val opened = withContext(Dispatchers.IO) {
+            runCatching {
+                val pfd = if (localPath.startsWith("content://")) {
+                    context.contentResolver.openFileDescriptor(Uri.parse(localPath), "r")
+                } else {
+                    ParcelFileDescriptor.open(File(localPath), ParcelFileDescriptor.MODE_READ_ONLY)
+                } ?: throw IllegalStateException("Could not open PDF file descriptor")
+                val pdfRenderer = PdfRenderer(pfd)
+                SafePdfRendererHolder(pfd, pdfRenderer)
+            }
+        }
+        opened.onSuccess { holder ->
+            rendererHolder = holder
+            pageCount = synchronized(holder.lock) {
+                if (holder.closed) 0 else holder.renderer.pageCount
+            }
         }.onFailure { t ->
             errorMessage = t.message ?: "Unable to render PDF document."
-        }.getOrNull()
-
-        rendererHolder = opened
-        pageCount = opened?.second?.pageCount ?: 0
-
-        onDispose {
-            runCatching { opened?.second?.close() }
-            runCatching { opened?.first?.close() }
         }
     }
 
-    val activeRenderer = rendererHolder?.second
+    DisposableEffect(rendererHolder) {
+        val current = rendererHolder
+        onDispose {
+            current?.closeSafely()
+        }
+    }
+
+    val activeHolder = rendererHolder
     when {
         errorMessage != null -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -271,7 +297,7 @@ private fun InAppPdfRendererView(
                 )
             }
         }
-        activeRenderer == null -> {
+        activeHolder == null -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
@@ -284,7 +310,7 @@ private fun InAppPdfRendererView(
             ) {
                 items(pageCount, key = { it }) { pageIndex ->
                     PdfPageCard(
-                        renderer = activeRenderer,
+                        holder = activeHolder,
                         pageIndex = pageIndex,
                         totalPages = pageCount,
                         zoomFactor = zoomFactor
@@ -297,27 +323,29 @@ private fun InAppPdfRendererView(
 
 @Composable
 private fun PdfPageCard(
-    renderer: PdfRenderer,
+    holder: SafePdfRendererHolder,
     pageIndex: Int,
     totalPages: Int,
     zoomFactor: Float
 ) {
-    var bitmap by remember(pageIndex, zoomFactor) { mutableStateOf<Bitmap?>(null) }
-    var aspectRatio by remember(pageIndex) { mutableFloatStateOf(0.707f) }
+    var bitmap by remember(holder, pageIndex, zoomFactor) { mutableStateOf<Bitmap?>(null) }
+    var aspectRatio by remember(holder, pageIndex) { mutableFloatStateOf(0.707f) }
 
-    LaunchedEffect(renderer, pageIndex, zoomFactor) {
+    LaunchedEffect(holder, pageIndex, zoomFactor) {
         val rendered = withContext(Dispatchers.Default) {
-            synchronized(renderer) {
+            synchronized(holder.lock) {
+                if (holder.closed) return@synchronized null
                 runCatching {
-                    renderer.openPage(pageIndex).use { page ->
+                    holder.renderer.openPage(pageIndex).use { page ->
                         val ratio = if (page.height > 0) {
                             page.width.toFloat() / page.height.toFloat()
                         } else {
                             0.707f
                         }
-                        val targetWidth = (1080 * zoomFactor).toInt().coerceIn(720, 2400)
-                        val targetHeight = (targetWidth / ratio.coerceAtLeast(0.2f)).toInt().coerceIn(720, 3400)
-                        val bmp = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+                        val targetWidth = (960 * zoomFactor).toInt().coerceIn(640, 1800)
+                        val targetHeight = (targetWidth / ratio.coerceAtLeast(0.25f)).toInt().coerceIn(640, 2600)
+                        // Render opaque PDF pages into RGB_565 to halve RAM usage per page.
+                        val bmp = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.RGB_565)
                         bmp.eraseColor(android.graphics.Color.WHITE)
                         page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                         ratio to bmp
@@ -326,8 +354,21 @@ private fun PdfPageCard(
             }
         }
         if (rendered != null) {
+            val previous = bitmap
             aspectRatio = rendered.first
             bitmap = rendered.second
+            if (previous != null && previous !== rendered.second && !previous.isRecycled) {
+                previous.recycle()
+            }
+        }
+    }
+
+    DisposableEffect(bitmap) {
+        val current = bitmap
+        onDispose {
+            if (current != null && !current.isRecycled) {
+                current.recycle()
+            }
         }
     }
 
@@ -354,33 +395,38 @@ private fun PdfPageCard(
             }
         }
         val scrollState = rememberScrollState()
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = Color.White,
-            shadowElevation = 4.dp,
+        androidx.compose.foundation.layout.BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .then(if (zoomFactor > 1.0f) Modifier.horizontalScroll(scrollState) else Modifier)
         ) {
-            val bmp = bitmap
-            if (bmp != null) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = "PDF page ${pageIndex + 1}",
-                    contentScale = ContentScale.FillWidth,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(aspectRatio.coerceIn(0.3f, 3.0f))
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(360.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+            val zoomedWidth = maxWidth * zoomFactor.coerceIn(1.0f, 2.5f)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.White,
+                shadowElevation = 4.dp,
+                modifier = Modifier.width(zoomedWidth)
+            ) {
+                val bmp = bitmap
+                if (bmp != null && !bmp.isRecycled) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "PDF page ${pageIndex + 1}",
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(aspectRatio.coerceIn(0.3f, 3.0f))
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                    }
                 }
             }
         }
@@ -391,32 +437,116 @@ private fun PdfPageCard(
 private fun InAppOfflineArchiveWebView(
     localPath: String
 ) {
+    val isRawHtmlFile = localPath.endsWith(".html", ignoreCase = true) ||
+        localPath.endsWith(".htm", ignoreCase = true)
+    val allowedCanonicalPath = remember(localPath) {
+        if (localPath.startsWith("content://")) {
+            localPath
+        } else {
+            runCatching { File(localPath.removePrefix("file://")).canonicalPath }.getOrNull().orEmpty()
+        }
+    }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.let { wv ->
+                runCatching {
+                    (wv.parent as? ViewGroup)?.removeView(wv)
+                    wv.stopLoading()
+                    wv.loadUrl("about:blank")
+                    wv.onPause()
+                    wv.clearHistory()
+                    wv.removeAllViews()
+                    wv.destroy()
+                }
+            }
+            webViewRef = null
+        }
+    }
+
     AndroidView(
         factory = { ctx ->
             WebView(ctx).apply {
+                webViewRef = this
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
                 settings.javaScriptEnabled = false
-                settings.allowFileAccess = true
-                settings.allowContentAccess = true
+                settings.blockNetworkLoads = true
+                settings.allowFileAccess = !isRawHtmlFile && !localPath.startsWith("content://")
+                settings.allowContentAccess = localPath.startsWith("content://")
+                @Suppress("DEPRECATION")
+                settings.allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.allowUniversalAccessFromFileURLs = false
                 settings.builtInZoomControls = true
                 settings.displayZoomControls = false
                 settings.useWideViewPort = true
                 settings.loadWithOverviewMode = true
-                webViewClient = WebViewClient()
+                webViewClient = object : WebViewClient() {
+                    private fun emptyBlockedResponse(): android.webkit.WebResourceResponse =
+                        android.webkit.WebResourceResponse(
+                            "text/plain",
+                            "utf-8",
+                            java.io.ByteArrayInputStream(ByteArray(0))
+                        )
+
+                    override fun shouldInterceptRequest(
+                        view: WebView?,
+                        request: android.webkit.WebResourceRequest?
+                    ): android.webkit.WebResourceResponse? {
+                        val reqUri = request?.url ?: return null
+                        val scheme = reqUri.scheme?.lowercase().orEmpty()
+                        // Strictly block outbound network requests and arbitrary local files.
+                        if (scheme == "http" || scheme == "https") {
+                            return emptyBlockedResponse()
+                        }
+                        if (scheme == "file") {
+                            val reqCanonical = runCatching {
+                                File(reqUri.path.orEmpty()).canonicalPath
+                            }.getOrNull().orEmpty()
+                            if (allowedCanonicalPath.isBlank() || reqCanonical != allowedCanonicalPath) {
+                                return emptyBlockedResponse()
+                            }
+                        }
+                        return null
+                    }
+
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: android.webkit.WebResourceRequest?
+                    ): Boolean {
+                        // Offline reader stays locked on the opened document; block all navigations.
+                        return true
+                    }
+                }
                 val fileUrl = if (localPath.startsWith("file://") || localPath.startsWith("content://")) {
                     localPath
                 } else {
                     Uri.fromFile(File(localPath)).toString()
                 }
-                if (localPath.endsWith(".html", ignoreCase = true) || localPath.endsWith(".htm", ignoreCase = true)) {
-                    val html = runCatching { File(localPath).readText(Charsets.UTF_8) }.getOrNull()
+                if (isRawHtmlFile) {
+                    val html = runCatching {
+                        if (localPath.startsWith("content://")) {
+                            ctx.contentResolver.openInputStream(Uri.parse(localPath))
+                                ?.bufferedReader(Charsets.UTF_8)
+                                ?.use { it.readText() }
+                        } else {
+                            File(localPath.removePrefix("file://")).readText(Charsets.UTF_8)
+                        }
+                    }.getOrNull()
                     if (!html.isNullOrBlank()) {
-                        loadDataWithBaseURL(fileUrl, html, "text/html", "UTF-8", null)
+                        loadDataWithBaseURL("about:blank", html, "text/html", "UTF-8", null)
                     } else {
-                        loadUrl(fileUrl)
+                        loadDataWithBaseURL(
+                            "about:blank",
+                            "<html><body><p>Unable to open offline HTML archive.</p></body></html>",
+                            "text/html",
+                            "UTF-8",
+                            null
+                        )
                     }
                 } else {
                     loadUrl(fileUrl)

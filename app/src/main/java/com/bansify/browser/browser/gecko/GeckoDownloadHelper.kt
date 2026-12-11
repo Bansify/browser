@@ -110,6 +110,20 @@ object GeckoDownloadHelper {
         }
     }
 
+    private fun resolveUniqueFile(dir: File, fileName: String): File {
+        var candidate = File(dir, fileName)
+        if (!candidate.exists()) return candidate
+        val dot = fileName.lastIndexOf('.')
+        val base = if (dot > 0) fileName.substring(0, dot) else fileName
+        val ext = if (dot > 0) fileName.substring(dot) else ""
+        var index = 1
+        while (candidate.exists() && index < 10_000) {
+            candidate = File(dir, "$base ($index)$ext")
+            index++
+        }
+        return candidate
+    }
+
     private fun streamBodyToDownloads(
         context: Context,
         inputStream: InputStream,
@@ -121,6 +135,9 @@ object GeckoDownloadHelper {
         ioScope.launch {
             var bytesWritten = 0L
             var savedPathOrUri = ""
+            var finalFileName = fileName
+            var pendingMediaStoreUri: Uri? = null
+            var fallbackDestFile: File? = null
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
@@ -132,7 +149,10 @@ object GeckoDownloadHelper {
                     val resolver = context.contentResolver
                     val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     if (uri != null) {
-                        resolver.openOutputStream(uri)?.use { out ->
+                        pendingMediaStoreUri = uri
+                        val outStream = resolver.openOutputStream(uri)
+                            ?: throw java.io.IOException("Failed to open MediaStore output stream")
+                        outStream.use { out ->
                             inputStream.use { input ->
                                 bytesWritten = input.copyTo(out)
                             }
@@ -140,31 +160,52 @@ object GeckoDownloadHelper {
                         values.clear()
                         values.put(MediaStore.Downloads.IS_PENDING, 0)
                         resolver.update(uri, values, null, null)
+                        pendingMediaStoreUri = null
                         savedPathOrUri = uri.toString()
                     }
                 }
                 if (savedPathOrUri.isBlank()) {
                     val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
                     if (!dir.exists()) dir.mkdirs()
-                    val destFile = File(dir, fileName)
+                    val destFile = resolveUniqueFile(dir, fileName)
+                    fallbackDestFile = destFile
+                    finalFileName = destFile.name
                     FileOutputStream(destFile).use { out ->
                         inputStream.use { input ->
                             bytesWritten = input.copyTo(out)
                         }
                     }
+                    fallbackDestFile = null
                     savedPathOrUri = destFile.absolutePath
                 }
-                onDownloadRecorded(
-                    fileName,
-                    url,
-                    mimeType,
-                    bytesWritten,
-                    savedPathOrUri,
-                    -1L
-                )
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    onDownloadRecorded(
+                        finalFileName,
+                        url,
+                        mimeType,
+                        bytesWritten,
+                        savedPathOrUri,
+                        -1L
+                    )
+                }
             } catch (t: Throwable) {
                 Log.w(TAG, "Failed streaming GeckoView download $fileName", t)
                 runCatching { inputStream.close() }
+                pendingMediaStoreUri?.let { orphanUri ->
+                    runCatching { context.contentResolver.delete(orphanUri, null, null) }
+                }
+                fallbackDestFile?.let { partialFile ->
+                    runCatching { if (partialFile.exists()) partialFile.delete() }
+                }
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    runCatching {
+                        android.widget.Toast.makeText(
+                            context,
+                            "Download failed: $fileName",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
             }
         }
     }

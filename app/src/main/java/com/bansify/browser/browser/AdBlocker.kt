@@ -25,9 +25,11 @@ import java.util.concurrent.atomic.AtomicLong
  */
 class AdBlocker(private val context: Context) {
 
-    private var hosts: Set<String> = emptySet()
-
     companion object {
+        @Volatile
+        private var sharedHosts: Set<String> = emptySet()
+        private val sharedLoadLock = Any()
+
         private val blocked = AtomicLong(0)
         private val savedBytes = AtomicLong(0)
 
@@ -248,13 +250,11 @@ class AdBlocker(private val context: Context) {
         """.trimIndent()
     }
 
-    private val loadLock = Any()
-
     private fun ensureLoaded(): Set<String> {
-        val cached = hosts
+        val cached = sharedHosts
         if (cached.isNotEmpty()) return cached
-        synchronized(loadLock) {
-            val again = hosts
+        synchronized(sharedLoadLock) {
+            val again = sharedHosts
             if (again.isNotEmpty()) return again
             val loaded = runCatching {
                 context.resources.openRawResource(R.raw.adblock_hosts).bufferedReader().useLines { lines ->
@@ -263,7 +263,7 @@ class AdBlocker(private val context: Context) {
                         .toSet()
                 }
             }.getOrDefault(emptySet())
-            hosts = loaded
+            sharedHosts = loaded
             return loaded
         }
     }

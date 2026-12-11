@@ -103,6 +103,28 @@ object GeckoSessionSettingsMapper {
     }
 
     /**
+     * Resolves GeckoView's HTTPS-Only policy from [BrowserSettings.geckoHttpsOnlyMode].
+     */
+    fun resolveAllowInsecureConnections(settings: BrowserSettings): Int {
+        return if (settings.geckoHttpsOnlyMode) {
+            org.mozilla.geckoview.GeckoRuntimeSettings.HTTPS_ONLY
+        } else {
+            org.mozilla.geckoview.GeckoRuntimeSettings.ALLOW_ALL
+        }
+    }
+
+    /**
+     * Maps Bansify [com.bansify.browser.data.ThemeMode] to GeckoView `prefers-color-scheme`.
+     */
+    fun resolvePreferredColorScheme(settings: BrowserSettings): Int {
+        return when (settings.themeMode) {
+            com.bansify.browser.data.ThemeMode.DARK -> org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_DARK
+            com.bansify.browser.data.ThemeMode.LIGHT -> org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
+            com.bansify.browser.data.ThemeMode.SYSTEM -> org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
+        }
+    }
+
+    /**
      * Applies runtime-wide [BrowserSettings] to an initialized [GeckoRuntime].
      */
     fun applyRuntimeSettings(runtime: GeckoRuntime, settings: BrowserSettings) {
@@ -110,8 +132,11 @@ object GeckoSessionSettingsMapper {
             val rs = runtime.settings
             rs.javaScriptEnabled = settings.javascriptEnabled
             rs.remoteDebuggingEnabled = settings.isRemoteDebuggingActive
+            rs.setAboutConfigEnabled(settings.developerModeUnlocked && settings.developerOptionsEnabled)
             rs.forceUserScalableEnabled = settings.forceEnableZoom
             rs.fontSizeFactor = (settings.textZoomPercent.coerceIn(50, 200) / 100f)
+            rs.setAllowInsecureConnections(resolveAllowInsecureConnections(settings))
+            rs.setPreferredColorScheme(resolvePreferredColorScheme(settings))
             rs.contentBlocking.setAntiTracking(resolveAntiTrackingFlags(settings))
             rs.contentBlocking.setCookieBehavior(resolveCookieBehavior(settings))
             rs.contentBlocking.setSafeBrowsing(resolveSafeBrowsingFlags(settings.safeBrowsingLevel))

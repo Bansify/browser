@@ -80,6 +80,10 @@ object FaviconCache {
         return false
     }
 
+    private const val MAX_FAVICON_BYTES = 512 * 1024
+    private const val MAX_FAVICON_REDIRECTS = 3
+    private const val MAX_FAVICON_DIM_PX = 192
+
     suspend fun loadOrFetch(url: String?, explicitIconUrl: String? = null): Bitmap? {
         val key = hostKey(url)
         if (key.isEmpty()) return null
@@ -94,23 +98,27 @@ object FaviconCache {
                     Uri.parse(withScheme).scheme?.lowercase()
                 }.getOrNull()?.takeIf { it == "http" || it == "https" } ?: "https"
 
+                val originIsPrivate = isPrivateOrLocalHost(key)
                 val candidates = buildList {
                     if (!explicitIconUrl.isNullOrBlank() &&
                         (explicitIconUrl.startsWith("https://", ignoreCase = true) ||
                             explicitIconUrl.startsWith("http://", ignoreCase = true))
                     ) {
-                        add(explicitIconUrl)
+                        val explicitHost = runCatching { Uri.parse(explicitIconUrl).host }.getOrNull().orEmpty()
+                        if (originIsPrivate || !isPrivateOrLocalHost(explicitHost)) {
+                            add(explicitIconUrl)
+                        }
                     }
                     // Fetch directly from the site itself — never leak visited domains to third-party proxies.
                     add("$parsedScheme://$key/favicon.ico")
-                    if (!isPrivateOrLocalHost(key)) {
+                    if (!originIsPrivate) {
                         add("https://www.$key/favicon.ico")
                         add("https://$key/apple-touch-icon.png")
                     }
                 }
 
                 for (candidate in candidates) {
-                    val bmp = downloadBitmap(candidate)
+                    val bmp = downloadBitmap(candidate, allowPrivateTargets = originIsPrivate)
                     if (bmp != null) {
                         put(url, bmp)
                         return@withContext bmp
@@ -123,24 +131,72 @@ object FaviconCache {
         }
     }
 
-    private fun downloadBitmap(iconUrl: String): Bitmap? = runCatching {
-        val conn = (URL(iconUrl).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 4_000
-            readTimeout = 4_000
-            instanceFollowRedirects = true
-            setRequestProperty(
-                "User-Agent",
-                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-            )
-            setRequestProperty("Accept", "image/png,image/webp,image/*,*/*;q=0.8")
+    private fun downloadBitmap(iconUrl: String, allowPrivateTargets: Boolean): Bitmap? = runCatching {
+        var currentUrl = iconUrl
+        var redirects = 0
+        while (redirects <= MAX_FAVICON_REDIRECTS) {
+            val parsed = URL(currentUrl)
+            val protocol = parsed.protocol.lowercase()
+            if (protocol != "http" && protocol != "https") return null
+            if (!allowPrivateTargets && isPrivateOrLocalHost(parsed.host.orEmpty())) return null
+
+            val conn = (parsed.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 4_000
+                readTimeout = 4_000
+                instanceFollowRedirects = false
+                setRequestProperty(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                )
+                setRequestProperty("Accept", "image/png,image/webp,image/*,*/*;q=0.8")
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val location = conn.getHeaderField("Location")?.trim().orEmpty()
+                    if (location.isBlank() || redirects >= MAX_FAVICON_REDIRECTS) return null
+                    currentUrl = URL(parsed, location).toString()
+                    redirects++
+                    continue
+                }
+                if (code !in 200..299) return null
+                val contentLength = conn.contentLengthLong
+                if (contentLength > MAX_FAVICON_BYTES) return null
+
+                val bytes = readBoundedBytes(conn.inputStream, MAX_FAVICON_BYTES) ?: return null
+                return decodeBoundedBitmap(bytes, MAX_FAVICON_DIM_PX)
+            } finally {
+                conn.disconnect()
+            }
         }
-        try {
-            if (conn.responseCode !in 200..299) return null
-            val bytes = conn.inputStream.use { it.readBytes() }
-            if (bytes.isEmpty() || bytes.size > 512 * 1024) return null
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        } finally {
-            conn.disconnect()
-        }
+        null
     }.getOrNull()
+
+    private fun readBoundedBytes(stream: java.io.InputStream, maxBytes: Int): ByteArray? {
+        stream.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > maxBytes) return null
+                out.write(buffer, 0, read)
+            }
+            return out.toByteArray().takeIf { it.isNotEmpty() }
+        }
+    }
+
+    private fun decodeBoundedBitmap(bytes: ByteArray, maxDimPx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while ((bounds.outWidth / sample) > maxDimPx * 2 || (bounds.outHeight / sample) > maxDimPx * 2) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
 }

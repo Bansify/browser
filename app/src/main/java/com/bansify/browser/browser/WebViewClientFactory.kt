@@ -489,6 +489,62 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             callbacks.onRendererGone(tab.id, didCrash)
             return true
         }
+
+        override fun onReceivedHttpAuthRequest(
+            view: WebView?,
+            handler: android.webkit.HttpAuthHandler?,
+            host: String?,
+            realm: String?
+        ) {
+            if (handler == null) return
+            WebViewHttpAuthBridge.present(
+                host = host.orEmpty().ifBlank { UrlUtils.extractDisplayHost(view?.url.orEmpty()) },
+                realm = realm.orEmpty(),
+                handler = handler
+            )
+        }
+    }
+}
+
+object WebViewHttpAuthBridge {
+    data class PendingHttpAuth(
+        val host: String,
+        val realm: String,
+        private val handler: android.webkit.HttpAuthHandler
+    ) {
+        private val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        fun proceed(username: String, password: String) {
+            if (completed.compareAndSet(false, true)) {
+                clearIfCurrent(this)
+                runCatching { handler.proceed(username, password) }
+            }
+        }
+
+        fun cancel() {
+            if (completed.compareAndSet(false, true)) {
+                clearIfCurrent(this)
+                runCatching { handler.cancel() }
+            }
+        }
+    }
+
+    private val _activeRequest = kotlinx.coroutines.flow.MutableStateFlow<PendingHttpAuth?>(null)
+    val activeRequest: kotlinx.coroutines.flow.StateFlow<PendingHttpAuth?> = _activeRequest
+
+    fun present(host: String, realm: String, handler: android.webkit.HttpAuthHandler) {
+        _activeRequest.value?.cancel()
+        _activeRequest.value = PendingHttpAuth(
+            host = host.trim().ifBlank { "Site" },
+            realm = realm.trim(),
+            handler = handler
+        )
+    }
+
+    private fun clearIfCurrent(req: PendingHttpAuth) {
+        if (_activeRequest.value === req) {
+            _activeRequest.value = null
+        }
     }
 }
 

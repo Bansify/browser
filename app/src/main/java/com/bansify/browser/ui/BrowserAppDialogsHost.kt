@@ -8,15 +8,20 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.bansify.browser.BuildConfig
@@ -419,4 +424,86 @@ internal fun BrowserAppDialogsAndSheetsHost(
     )
 
     com.bansify.browser.ui.components.GeckoPromptDialogHost()
+
+    val pendingWebViewHttpAuth = com.bansify.browser.browser.WebViewHttpAuthBridge
+        .activeRequest
+        .collectAsState()
+        .value
+    pendingWebViewHttpAuth?.let { authReq ->
+        WebViewHttpAuthDialog(request = authReq)
+    }
+}
+
+@Composable
+private fun WebViewHttpAuthDialog(
+    request: com.bansify.browser.browser.WebViewHttpAuthBridge.PendingHttpAuth
+) {
+    var username by androidx.compose.runtime.remember(request) {
+        androidx.compose.runtime.mutableStateOf("")
+    }
+    var password by androidx.compose.runtime.remember(request) {
+        androidx.compose.runtime.mutableStateOf("")
+    }
+    AlertDialog(
+        onDismissRequest = {
+            password = ""
+            request.cancel()
+        },
+        title = { Text("Sign in to ${request.host}") },
+        text = {
+            androidx.compose.foundation.layout.Column(
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
+            ) {
+                if (request.realm.isNotBlank()) {
+                    Text(
+                        text = request.realm,
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                    )
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("Username") },
+                    singleLine = true,
+                    modifier = androidx.compose.ui.Modifier
+                        .fillMaxWidth()
+                        .testTag("webview_http_auth_username")
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = androidx.compose.ui.Modifier
+                        .fillMaxWidth()
+                        .testTag("webview_http_auth_password")
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val user = username
+                    val pass = password
+                    password = ""
+                    request.proceed(user, pass)
+                },
+                modifier = androidx.compose.ui.Modifier.testTag("webview_http_auth_submit")
+            ) {
+                Text("Sign in")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    password = ""
+                    request.cancel()
+                },
+                modifier = androidx.compose.ui.Modifier.testTag("webview_http_auth_cancel")
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }

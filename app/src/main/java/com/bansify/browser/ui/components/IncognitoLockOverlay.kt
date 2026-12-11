@@ -3,6 +3,7 @@ package com.bansify.browser.ui.components
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -31,7 +32,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +52,8 @@ import androidx.compose.ui.unit.sp
  * and the user returns to Bansify Browser after leaving the app.
  *
  * Uses Android's system device-credential / biometric confirmation flow via [KeyguardManager]
- * so unlocking never requires a separate custom password.
+ * so unlocking never requires a separate custom password. Fails closed if device security is
+ * active and the authentication prompt cannot be launched.
  */
 @Composable
 fun IncognitoLockOverlay(
@@ -58,18 +63,32 @@ fun IncognitoLockOverlay(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var authError by remember { mutableStateOf<String?>(null) }
+
+    BackHandler {
+        onSwitchToNormalTabs()
+    }
+
     val unlockLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
+            authError = null
             onUnlocked()
+        } else {
+            authError = "Authentication cancelled. Verify your screen lock to unlock Incognito tabs."
         }
     }
 
     fun requestUnlock() {
         val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        if (keyguard == null || !keyguard.isDeviceSecure) {
+        if (keyguard == null) {
+            authError = "Unable to verify device lock on this device."
+            return
+        }
+        if (!keyguard.isDeviceSecure) {
             // Device has no screen lock configured — allow immediate unlock.
+            authError = null
             onUnlocked()
             return
         }
@@ -81,10 +100,14 @@ fun IncognitoLockOverlay(
             )
         }.getOrNull()
         if (confirmIntent != null) {
-            runCatching { unlockLauncher.launch(confirmIntent) }
-                .onFailure { onUnlocked() }
+            runCatching {
+                authError = null
+                unlockLauncher.launch(confirmIntent)
+            }.onFailure {
+                authError = "Could not open screen lock prompt. Please try again."
+            }
         } else {
-            onUnlocked()
+            authError = "Screen lock verification is unavailable right now. Please try again."
         }
     }
 
@@ -143,6 +166,17 @@ fun IncognitoLockOverlay(
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center
             )
+
+            authError?.let { msg ->
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = msg,
+                    color = Color(0xFFF28B82),
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.testTag("incognito_unlock_error")
+                )
+            }
 
             Spacer(modifier = Modifier.height(28.dp))
 

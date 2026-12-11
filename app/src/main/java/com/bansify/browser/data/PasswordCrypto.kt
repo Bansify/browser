@@ -34,35 +34,48 @@ object PasswordCrypto {
     @Volatile
     private var jvmFallbackKey: SecretKey? = null
 
+    private fun isAndroidKeystoreAvailable(): Boolean =
+        java.security.Security.getProvider(ANDROID_KEYSTORE) != null
+
     @Synchronized
     private fun getOrCreateSecretKey(): SecretKey {
-        val keystoreResult = runCatching {
-            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            val existing = ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
-            if (existing != null) {
-                return@runCatching existing.secretKey
+        if (!isAndroidKeystoreAvailable()) {
+            // Local JVM / Robolectric test environment without AndroidKeyStore provider.
+            return jvmFallbackKey ?: KeyGenerator.getInstance("AES").apply {
+                init(256)
+            }.generateKey().also { jvmFallbackKey = it }
+        }
+
+        var lastError: Throwable? = null
+        repeat(2) {
+            val keystoreResult = runCatching {
+                val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+                val existing = ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
+                if (existing != null) {
+                    return@runCatching existing.secretKey
+                }
+                val keyGenerator = KeyGenerator.getInstance(
+                    KeyProperties.KEY_ALGORITHM_AES,
+                    ANDROID_KEYSTORE
+                )
+                val spec = KeyGenParameterSpec.Builder(
+                    KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+                keyGenerator.init(spec)
+                keyGenerator.generateKey()
             }
-            val keyGenerator = KeyGenerator.getInstance(
-                KeyProperties.KEY_ALGORITHM_AES,
-                ANDROID_KEYSTORE
-            )
-            val spec = KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-            keyGenerator.init(spec)
-            keyGenerator.generateKey()
-        }.getOrNull()
+            keystoreResult.getOrNull()?.let { return it }
+            lastError = keystoreResult.exceptionOrNull()
+        }
 
-        if (keystoreResult != null) return keystoreResult
-
-        return jvmFallbackKey ?: KeyGenerator.getInstance("AES").apply {
-            init(256)
-        }.generateKey().also { jvmFallbackKey = it }
+        // Fail closed on real Android devices: never silently encrypt with a volatile RAM key
+        // that would permanently lose saved passwords/tokens on the next process restart.
+        throw IllegalStateException("Android Keystore is temporarily unavailable", lastError)
     }
 
     fun encrypt(plainPassword: String): EncryptedPassword {

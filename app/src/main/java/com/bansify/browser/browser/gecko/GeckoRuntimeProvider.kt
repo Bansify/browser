@@ -78,12 +78,19 @@ object GeckoRuntimeProvider {
             return try {
                 val appContext = context.applicationContext
                 val runtimeSettingsBuilder = GeckoRuntimeSettings.Builder()
-                    .aboutConfigEnabled(true)
+                    .aboutConfigEnabled(
+                        settings != null && settings.developerModeUnlocked && settings.developerOptionsEnabled
+                    )
                     .consoleOutput(false)
                     .javaScriptEnabled(settings?.javascriptEnabled ?: true)
                     .webFontsEnabled(true)
                     .automaticFontSizeAdjustment(true)
                     .forceUserScalableEnabled(settings?.forceEnableZoom ?: false)
+                if (settings != null) {
+                    runtimeSettingsBuilder
+                        .allowInsecureConnections(GeckoSessionSettingsMapper.resolveAllowInsecureConnections(settings))
+                        .preferredColorScheme(GeckoSessionSettingsMapper.resolvePreferredColorScheme(settings))
+                }
 
                 val runtime = GeckoRuntime.create(appContext, runtimeSettingsBuilder.build())
                 val deferredFlags = pendingClearFlags

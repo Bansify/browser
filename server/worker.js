@@ -22,14 +22,19 @@ const MAX_URL_LEN = 2048;
 const MAX_TEXT_LEN = 512;
 const MAX_CIPHER_LEN = 8192;
 
-const WHOAMI_CACHE_TTL_MS = 60 * 1000;
+const WHOAMI_CACHE_TTL_MS = 15 * 1000;
+const WHOAMI_NEG_CACHE_TTL_MS = 5 * 1000;
 const WHOAMI_CACHE_MAX_ENTRIES = 500;
-const whoamiCache = new Map(); // sha256(token) -> { user, expiresAt }
+const whoamiCache = new Map(); // sha256(token) -> { user | null, expiresAt }
 
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX_REQUESTS = 60;
 const RATE_MAX_BUCKETS = 2000;
 const userRateBuckets = new Map(); // userId -> { count, resetAt }
+
+const PREAUTH_RATE_MAX_REQUESTS = 120;
+const PREAUTH_RATE_MAX_BUCKETS = 4000;
+const preAuthRateBuckets = new Map(); // clientIp -> { count, resetAt }
 
 const ALLOWED_ORIGINS = new Set([
   'https://browser.bansify.com',
@@ -83,23 +88,48 @@ async function sha256Hex(text) {
     .join('');
 }
 
-function checkRateLimit(userId, now) {
-  if (userRateBuckets.size > RATE_MAX_BUCKETS) {
-    for (const [key, bucket] of userRateBuckets.entries()) {
-      if (bucket.resetAt <= now) userRateBuckets.delete(key);
+function checkBucketLimit(bucketMap, maxBuckets, maxRequests, key, now) {
+  if (bucketMap.size > maxBuckets) {
+    for (const [k, bucket] of bucketMap.entries()) {
+      if (bucket.resetAt <= now) bucketMap.delete(k);
     }
   }
-  let bucket = userRateBuckets.get(userId);
+  let bucket = bucketMap.get(key);
   if (!bucket || bucket.resetAt <= now) {
     bucket = { count: 1, resetAt: now + RATE_WINDOW_MS };
-    userRateBuckets.set(userId, bucket);
+    bucketMap.set(key, bucket);
     return { allowed: true, retryAfterSec: 0 };
   }
   bucket.count += 1;
-  if (bucket.count > RATE_MAX_REQUESTS) {
+  if (bucket.count > maxRequests) {
     return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)) };
   }
   return { allowed: true, retryAfterSec: 0 };
+}
+
+function checkRateLimit(userId, now) {
+  return checkBucketLimit(userRateBuckets, RATE_MAX_BUCKETS, RATE_MAX_REQUESTS, userId, now);
+}
+
+function checkPreAuthRateLimit(request, now) {
+  const ip = (request.headers.get('CF-Connecting-IP') ||
+    request.headers.get('X-Forwarded-For') ||
+    'unknown').split(',')[0].trim() || 'unknown';
+  return checkBucketLimit(preAuthRateBuckets, PREAUTH_RATE_MAX_BUCKETS, PREAUTH_RATE_MAX_REQUESTS, ip, now);
+}
+
+function normalizeClientTimestamp(rawTs, now) {
+  const n = Number(rawTs);
+  if (!Number.isFinite(n) || n <= 0) return now;
+  return Math.min(Math.floor(n), now);
+}
+
+function cacheWhoami(cacheKey, user, expiresAt) {
+  if (whoamiCache.size >= WHOAMI_CACHE_MAX_ENTRIES) {
+    const firstKey = whoamiCache.keys().next().value;
+    if (firstKey) whoamiCache.delete(firstKey);
+  }
+  whoamiCache.set(cacheKey, { user, expiresAt });
 }
 
 async function whoami(request) {
@@ -117,7 +147,11 @@ async function whoami(request) {
 
   const res = await fetch(USERINFO, { headers: { Authorization: auth, Accept: 'application/json' } });
   if (!res.ok) {
-    whoamiCache.delete(cacheKey);
+    if (res.status === 401 || res.status === 403) {
+      cacheWhoami(cacheKey, null, now + WHOAMI_NEG_CACHE_TTL_MS);
+    } else {
+      whoamiCache.delete(cacheKey);
+    }
     return null;
   }
   let body;
@@ -126,11 +160,7 @@ async function whoami(request) {
   if (!id) return null;
   const user = { id: String(id), email: String(body.email || '') };
 
-  if (whoamiCache.size >= WHOAMI_CACHE_MAX_ENTRIES) {
-    const firstKey = whoamiCache.keys().next().value;
-    if (firstKey) whoamiCache.delete(firstKey);
-  }
-  whoamiCache.set(cacheKey, { user, expiresAt: now + WHOAMI_CACHE_TTL_MS });
+  cacheWhoami(cacheKey, user, now + WHOAMI_CACHE_TTL_MS);
   return user;
 }
 
@@ -151,6 +181,18 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(request, isHealth) });
     }
     if (isHealth) return json({ ok: true, service: 'browser-sync-backup' }, 200, request, true);
+
+    const preAuthNow = Date.now();
+    const preAuthRate = checkPreAuthRateLimit(request, preAuthNow);
+    if (!preAuthRate.allowed) {
+      return json(
+        { error: 'rate_limited' },
+        429,
+        request,
+        false,
+        { 'Retry-After': String(preAuthRate.retryAfterSec) }
+      );
+    }
 
     const user = await whoami(request);
     if (!user) return json({ error: 'unauthorized' }, 401, request, false);
@@ -232,11 +274,12 @@ export default {
         if (!b || typeof b !== 'object') continue;
         const scopedId = scopeRecordId(user.id, b.id);
         if (!scopedId) continue;
+        const itemTs = normalizeClientTimestamp(b.updatedAt, now);
         stmts.push(env.DB.prepare(
           'INSERT INTO bookmarks (id,user_id,url,title,folder,sort_order,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?) ' +
           'ON CONFLICT(id) DO UPDATE SET url=excluded.url,title=excluded.title,folder=excluded.folder,' +
           'sort_order=excluded.sort_order,updated_at=excluded.updated_at,deleted=excluded.deleted ' +
-          'WHERE bookmarks.user_id = excluded.user_id'
+          'WHERE bookmarks.user_id = excluded.user_id AND excluded.updated_at >= bookmarks.updated_at'
         ).bind(
           scopedId,
           user.id,
@@ -244,7 +287,7 @@ export default {
           clampString(b.title, MAX_TEXT_LEN),
           clampString(b.folder, MAX_TEXT_LEN),
           Number(b.sortOrder) || 0,
-          now,
+          itemTs,
           b.deleted ? 1 : 0
         ));
       }
@@ -253,11 +296,12 @@ export default {
         const rawTabId = clampString(t.id, MAX_ID_LEN).trim();
         const scopedTabId = rawTabId ? scopeRecordId(user.id, (cleanDeviceId ? cleanDeviceId + ':' : '') + rawTabId) : '';
         if (!scopedTabId) continue;
+        const itemTs = normalizeClientTimestamp(t.updatedAt, now);
         stmts.push(env.DB.prepare(
           'INSERT INTO tab_sessions (id,user_id,device_id,url,title,position,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?) ' +
           'ON CONFLICT(id) DO UPDATE SET device_id=excluded.device_id,url=excluded.url,title=excluded.title,position=excluded.position,' +
           'updated_at=excluded.updated_at,deleted=excluded.deleted ' +
-          'WHERE tab_sessions.user_id = excluded.user_id'
+          'WHERE tab_sessions.user_id = excluded.user_id AND excluded.updated_at >= tab_sessions.updated_at'
         ).bind(
           scopedTabId,
           user.id,
@@ -265,7 +309,7 @@ export default {
           clampString(t.url, MAX_URL_LEN),
           clampString(t.title, MAX_TEXT_LEN),
           Number(t.position) || 0,
-          now,
+          itemTs,
           t.deleted ? 1 : 0
         ));
       }
@@ -273,11 +317,12 @@ export default {
         if (!c || typeof c !== 'object') continue;
         const scopedCredId = scopeRecordId(user.id, c.id);
         if (!scopedCredId) continue;
+        const itemTs = normalizeClientTimestamp(c.updatedAt, now);
         stmts.push(env.DB.prepare(
           'INSERT INTO credentials (id,user_id,origin,username,password_cipher,iv,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?) ' +
           'ON CONFLICT(id) DO UPDATE SET origin=excluded.origin,username=excluded.username,' +
           'password_cipher=excluded.password_cipher,iv=excluded.iv,updated_at=excluded.updated_at,deleted=excluded.deleted ' +
-          'WHERE credentials.user_id = excluded.user_id'
+          'WHERE credentials.user_id = excluded.user_id AND excluded.updated_at >= credentials.updated_at'
         ).bind(
           scopedCredId,
           user.id,
@@ -285,7 +330,7 @@ export default {
           clampString(c.username, MAX_TEXT_LEN),
           clampString(c.passwordCipher, MAX_CIPHER_LEN),
           clampString(c.iv, 256),
-          now,
+          itemTs,
           c.deleted ? 1 : 0
         ));
       }
@@ -295,10 +340,11 @@ export default {
     }
 
     if (url.pathname === '/v1/sync/pull') {
-      const since = parseInt(url.searchParams.get('since') || '0', 10) || 0;
-      const b = await env.DB.prepare('SELECT * FROM bookmarks WHERE user_id=? AND updated_at>? ORDER BY updated_at').bind(user.id, since).all();
-      const t = await env.DB.prepare('SELECT * FROM tab_sessions WHERE user_id=? AND updated_at>? ORDER BY updated_at').bind(user.id, since).all();
-      const c = await env.DB.prepare('SELECT * FROM credentials WHERE user_id=? AND updated_at>? ORDER BY updated_at').bind(user.id, since).all();
+      const since = Math.max(0, parseInt(url.searchParams.get('since') || '0', 10) || 0);
+      // Inclusive >= prevents dropping records pushed in the exact same millisecond as the previous cursor.
+      const b = await env.DB.prepare('SELECT * FROM bookmarks WHERE user_id=? AND updated_at>=? ORDER BY updated_at').bind(user.id, since).all();
+      const t = await env.DB.prepare('SELECT * FROM tab_sessions WHERE user_id=? AND updated_at>=? ORDER BY updated_at').bind(user.id, since).all();
+      const c = await env.DB.prepare('SELECT * FROM credentials WHERE user_id=? AND updated_at>=? ORDER BY updated_at').bind(user.id, since).all();
       const d = await env.DB.prepare('SELECT id,name,platform,last_seen FROM devices WHERE user_id=? ORDER BY last_seen DESC').bind(user.id).all();
       return json({ bookmarks: b.results || [], tabs: t.results || [], credentials: c.results || [], devices: d.results || [], cursor: now }, 200, request, false);
     }
