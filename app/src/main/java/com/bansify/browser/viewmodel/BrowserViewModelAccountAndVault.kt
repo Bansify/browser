@@ -99,7 +99,20 @@ fun BrowserViewModel.updateBansifyProfile(displayName: String, email: String, av
 fun BrowserViewModel.signOutBansifyAccount() {
     viewModelScope.launch {
         accountProvider.signOut()
+        syncEngine.clearRemoteTabs()
         showSnackbar(getString(R.string.snackbar_signed_out_account))
+    }
+}
+
+fun BrowserViewModel.setSyncPassphrase(passphrase: String?) {
+    val provider = accountProvider as? RealBansifyAccountProvider ?: return
+    viewModelScope.launch {
+        provider.setSyncPassphrase(passphrase)
+        val cleared = passphrase.isNullOrBlank()
+        showSnackbar(
+            if (cleared) "Custom sync passphrase cleared (using account E2E key)"
+            else "Custom sync passphrase saved"
+        )
     }
 }
 
@@ -119,9 +132,11 @@ fun BrowserViewModel.triggerManualSync() {
             val options = SyncEngine.SyncOptions(
                 bookmarks = state.effectiveBookmarksSync,
                 openTabs = state.effectiveTabsSync,
-                passwords = state.effectivePasswordsSync
+                passwords = state.effectivePasswordsSync,
+                shortcuts = state.effectiveShortcutsSync,
+                settings = state.effectiveSettingsSync
             )
-            if (!options.bookmarks && !options.openTabs && !options.passwords) {
+            if (!options.anyEnabled) {
                 showSnackbar(getString(R.string.snackbar_sync_failed))
                 return@launch
             }
@@ -132,11 +147,14 @@ fun BrowserViewModel.triggerManualSync() {
                 return@launch
             }
             val accountId = state.userId.ifBlank { state.email }
+            val passphrase = provider?.getSyncPassphrase()
+            val deviceName = android.os.Build.MODEL?.takeIf { it.isNotBlank() } ?: "Bansify Browser"
             var summary = syncEngine.sync(
                 token = token,
-                deviceName = "Bansify Browser",
+                deviceName = deviceName,
                 options = options,
-                accountId = accountId
+                accountId = accountId,
+                syncPassphrase = passphrase
             ).getOrNull()
             if (summary == null && provider != null) {
                 // Access token may have been rejected server-side — refresh once and retry.
@@ -144,9 +162,10 @@ fun BrowserViewModel.triggerManualSync() {
                 if (!token.isNullOrBlank()) {
                     summary = syncEngine.sync(
                         token = token,
-                        deviceName = "Bansify Browser",
+                        deviceName = deviceName,
                         options = options,
-                        accountId = accountId
+                        accountId = accountId,
+                        syncPassphrase = passphrase
                     ).getOrNull()
                 }
             }
@@ -444,6 +463,13 @@ fun BrowserViewModel.switchBrowserProfile(profileId: String) {
     val currentTabs = _tabs.value
     profileStore.saveTabsForProfile(currentProfile.id, currentTabs)
 
+    val knownUrlsForCookies = buildList {
+        currentTabs.filter { !it.isIncognito && !it.isNewTab }.forEach { add(it.url) }
+        bookmarks.value.forEach { add(it.url) }
+        shortcuts.value.forEach { add(it.url) }
+        history.value.take(60).forEach { add(it.url) }
+    }
+
     // Destroy the outgoing profile's live WebViews and transient UI state so they do not leak.
     currentTabs.forEach { tab -> _destroyedTabIds.tryEmit(tab.id) }
     _pageError.value = null
@@ -453,6 +479,13 @@ fun BrowserViewModel.switchBrowserProfile(profileId: String) {
     _passwordFieldOrigins.value = emptyMap()
 
     val target = profileStore.selectProfile(profileId)
+    repository.setActiveProfile(target.id)
+    profileStore.swapCookieJarToProfile(
+        outgoingProfileId = currentProfile.id,
+        targetProfileId = target.id,
+        knownUrls = knownUrlsForCookies
+    )
+
     val loadedTabs = profileStore.loadTabsForProfile(target.id).ifEmpty {
         listOf(com.bansify.browser.data.BrowserTab())
     }
@@ -462,7 +495,10 @@ fun BrowserViewModel.switchBrowserProfile(profileId: String) {
     if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
         _loadUrlCommands.tryEmit(nextActive.id to nextActive.url)
     }
-    persistNormalTabs()
+    viewModelScope.launch {
+        runCatching { repository.ensureDefaultShortcuts(target.id) }
+        runCatching { repository.persistOpenTabs(loadedTabs, target.id) }
+    }
     showSnackbar("Switched to ${target.name} (${target.badgeLabel}) profile")
 }
 
@@ -479,6 +515,9 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
     val wasActive = activeProfile.value.id == profileId
     val outgoingTabs = _tabs.value
     profileStore.deleteProfile(profileId)
+    viewModelScope.launch {
+        runCatching { repository.clearProfileData(profileId) }
+    }
     if (wasActive) {
         outgoingTabs.forEach { tab -> _destroyedTabIds.tryEmit(tab.id) }
         _pageError.value = null
@@ -487,6 +526,8 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
         _translationStates.value = emptyMap()
         _passwordFieldOrigins.value = emptyMap()
         val fallback = activeProfile.value
+        repository.setActiveProfile(fallback.id)
+        profileStore.restoreCookiesForProfile(fallback.id)
         val loadedTabs = profileStore.loadTabsForProfile(fallback.id).ifEmpty {
             listOf(com.bansify.browser.data.BrowserTab())
         }

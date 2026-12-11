@@ -1,0 +1,315 @@
+package com.bansify.browser.browser.gecko
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSession.PromptDelegate
+
+/**
+ * Bridges Mozilla GeckoView's [PromptDelegate] callbacks (JS alert/confirm/prompt, HTML `<select>`
+ * dropdowns, `<input type="file">` pickers, HTTP Basic/Digest auth, and date/time inputs) to a
+ * reactive [StateFlow] rendered by Material 3 Compose dialogs in `GeckoPromptDialogHost`.
+ */
+object GeckoPromptBridge {
+
+    sealed class PendingPrompt {
+        abstract fun dismiss()
+
+        data class Alert(
+            val title: String,
+            val message: String,
+            private val prompt: PromptDelegate.AlertPrompt,
+            private val result: GeckoResult<PromptDelegate.PromptResponse>
+        ) : PendingPrompt() {
+            override fun dismiss() {
+                completeOnce(result) { prompt.dismiss() }
+            }
+        }
+
+        data class Confirm(
+            val title: String,
+            val message: String,
+            private val prompt: PromptDelegate.ButtonPrompt,
+            private val result: GeckoResult<PromptDelegate.PromptResponse>
+        ) : PendingPrompt() {
+            fun confirm(positive: Boolean) {
+                completeOnce(result) {
+                    prompt.confirm(
+                        if (positive) PromptDelegate.ButtonPrompt.Type.POSITIVE
+                        else PromptDelegate.ButtonPrompt.Type.NEGATIVE
+                    )
+                }
+            }
+
+            override fun dismiss() {
+                completeOnce(result) { prompt.dismiss() }
+            }
+        }
+
+        data class TextInput(
+            val title: String,
+            val message: String,
+            val defaultValue: String,
+            private val prompt: PromptDelegate.TextPrompt,
+            private val result: GeckoResult<PromptDelegate.PromptResponse>
+        ) : PendingPrompt() {
+            fun confirm(text: String) {
+                completeOnce(result) { prompt.confirm(text) }
+            }
+
+            override fun dismiss() {
+                completeOnce(result) { prompt.dismiss() }
+            }
+        }
+
+        data class ChoiceItem(
+            val id: String,
+            val label: String,
+            val selected: Boolean,
+            val disabled: Boolean
+        )
+
+        data class Choice(
+            val title: String,
+            val message: String,
+            val isMultiple: Boolean,
+            val items: List<ChoiceItem>,
+            private val prompt: PromptDelegate.ChoicePrompt,
+            private val result: GeckoResult<PromptDelegate.PromptResponse>
+        ) : PendingPrompt() {
+            fun confirmSingle(id: String) {
+                completeOnce(result) { prompt.confirm(id) }
+            }
+
+            fun confirmMultiple(ids: Array<String>) {
+                completeOnce(result) { prompt.confirm(ids) }
+            }
+
+            override fun dismiss() {
+                completeOnce(result) { prompt.dismiss() }
+            }
+        }
+
+        data class FilePicker(
+            val title: String,
+            val allowMultiple: Boolean,
+            val mimeTypes: Array<String>,
+            private val prompt: PromptDelegate.FilePrompt,
+            private val result: GeckoResult<PromptDelegate.PromptResponse>
+        ) : PendingPrompt() {
+            fun confirm(context: Context, uris: List<Uri>) {
+                if (uris.isEmpty()) {
+                    dismiss()
+                    return
+                }
+                completeOnce(result) {
+                    if (allowMultiple) {
+                        prompt.confirm(context, uris.toTypedArray())
+                    } else {
+                        prompt.confirm(context, uris.first())
+                    }
+                }
+            }
+
+            override fun dismiss() {
+                completeOnce(result) { prompt.dismiss() }
+            }
+        }
+
+        data class Auth(
+            val title: String,
+            val message: String,
+            val defaultUsername: String,
+            val passwordOnly: Boolean,
+            private val prompt: PromptDelegate.AuthPrompt,
+            private val result: GeckoResult<PromptDelegate.PromptResponse>
+        ) : PendingPrompt() {
+            fun confirm(username: String, password: String) {
+                completeOnce(result) {
+                    if (passwordOnly) prompt.confirm(password)
+                    else prompt.confirm(username, password)
+                }
+            }
+
+            override fun dismiss() {
+                completeOnce(result) { prompt.dismiss() }
+            }
+        }
+
+        data class DateTime(
+            val title: String,
+            val defaultValue: String,
+            private val prompt: PromptDelegate.DateTimePrompt,
+            private val result: GeckoResult<PromptDelegate.PromptResponse>
+        ) : PendingPrompt() {
+            fun confirm(value: String) {
+                completeOnce(result) { prompt.confirm(value) }
+            }
+
+            override fun dismiss() {
+                completeOnce(result) { prompt.dismiss() }
+            }
+        }
+    }
+
+    private val _activePrompt = MutableStateFlow<PendingPrompt?>(null)
+    val activePrompt: StateFlow<PendingPrompt?> = _activePrompt.asStateFlow()
+
+    private fun completeOnce(
+        result: GeckoResult<PromptDelegate.PromptResponse>,
+        buildResponse: () -> PromptDelegate.PromptResponse
+    ) {
+        _activePrompt.value = null
+        runCatching { result.complete(buildResponse()) }
+    }
+
+    private fun present(prompt: PendingPrompt) {
+        _activePrompt.value?.dismiss()
+        _activePrompt.value = prompt
+    }
+
+    fun createDelegate(): PromptDelegate = object : PromptDelegate {
+
+        override fun onAlertPrompt(
+            session: GeckoSession,
+            prompt: PromptDelegate.AlertPrompt
+        ): GeckoResult<PromptDelegate.PromptResponse> {
+            val res = GeckoResult<PromptDelegate.PromptResponse>()
+            present(
+                PendingPrompt.Alert(
+                    title = prompt.title.orEmpty().ifBlank { "Page message" },
+                    message = prompt.message.orEmpty(),
+                    prompt = prompt,
+                    result = res
+                )
+            )
+            return res
+        }
+
+        override fun onButtonPrompt(
+            session: GeckoSession,
+            prompt: PromptDelegate.ButtonPrompt
+        ): GeckoResult<PromptDelegate.PromptResponse> {
+            val res = GeckoResult<PromptDelegate.PromptResponse>()
+            present(
+                PendingPrompt.Confirm(
+                    title = prompt.title.orEmpty().ifBlank { "Confirm" },
+                    message = prompt.message.orEmpty(),
+                    prompt = prompt,
+                    result = res
+                )
+            )
+            return res
+        }
+
+        override fun onTextPrompt(
+            session: GeckoSession,
+            prompt: PromptDelegate.TextPrompt
+        ): GeckoResult<PromptDelegate.PromptResponse> {
+            val res = GeckoResult<PromptDelegate.PromptResponse>()
+            present(
+                PendingPrompt.TextInput(
+                    title = prompt.title.orEmpty().ifBlank { "Input required" },
+                    message = prompt.message.orEmpty(),
+                    defaultValue = prompt.defaultValue.orEmpty(),
+                    prompt = prompt,
+                    result = res
+                )
+            )
+            return res
+        }
+
+        override fun onChoicePrompt(
+            session: GeckoSession,
+            prompt: PromptDelegate.ChoicePrompt
+        ): GeckoResult<PromptDelegate.PromptResponse> {
+            val res = GeckoResult<PromptDelegate.PromptResponse>()
+            val flattened = mutableListOf<PendingPrompt.ChoiceItem>()
+            fun collect(choices: Array<PromptDelegate.ChoicePrompt.Choice>?) {
+                choices?.forEach { c ->
+                    if (!c.separator && !c.items.isNullOrEmpty()) {
+                        collect(c.items)
+                    } else if (!c.separator) {
+                        flattened.add(
+                            PendingPrompt.ChoiceItem(
+                                id = c.id,
+                                label = c.label.orEmpty(),
+                                selected = c.selected,
+                                disabled = c.disabled
+                            )
+                        )
+                    }
+                }
+            }
+            collect(prompt.choices)
+            present(
+                PendingPrompt.Choice(
+                    title = prompt.title.orEmpty().ifBlank { "Choose an option" },
+                    message = prompt.message.orEmpty(),
+                    isMultiple = prompt.type == PromptDelegate.ChoicePrompt.Type.MULTIPLE,
+                    items = flattened,
+                    prompt = prompt,
+                    result = res
+                )
+            )
+            return res
+        }
+
+        override fun onFilePrompt(
+            session: GeckoSession,
+            prompt: PromptDelegate.FilePrompt
+        ): GeckoResult<PromptDelegate.PromptResponse> {
+            val res = GeckoResult<PromptDelegate.PromptResponse>()
+            present(
+                PendingPrompt.FilePicker(
+                    title = prompt.title.orEmpty().ifBlank { "Select file" },
+                    allowMultiple = prompt.type == PromptDelegate.FilePrompt.Type.MULTIPLE,
+                    mimeTypes = prompt.mimeTypes ?: arrayOf("*/*"),
+                    prompt = prompt,
+                    result = res
+                )
+            )
+            return res
+        }
+
+        override fun onAuthPrompt(
+            session: GeckoSession,
+            prompt: PromptDelegate.AuthPrompt
+        ): GeckoResult<PromptDelegate.PromptResponse> {
+            val res = GeckoResult<PromptDelegate.PromptResponse>()
+            val opts = prompt.authOptions
+            val isPasswordOnly = (opts.flags and PromptDelegate.AuthPrompt.AuthOptions.Flags.ONLY_PASSWORD) != 0
+            present(
+                PendingPrompt.Auth(
+                    title = prompt.title.orEmpty().ifBlank { "Authentication required" },
+                    message = prompt.message.orEmpty(),
+                    defaultUsername = opts.username.orEmpty(),
+                    passwordOnly = isPasswordOnly,
+                    prompt = prompt,
+                    result = res
+                )
+            )
+            return res
+        }
+
+        override fun onDateTimePrompt(
+            session: GeckoSession,
+            prompt: PromptDelegate.DateTimePrompt
+        ): GeckoResult<PromptDelegate.PromptResponse> {
+            val res = GeckoResult<PromptDelegate.PromptResponse>()
+            present(
+                PendingPrompt.DateTime(
+                    title = prompt.title.orEmpty().ifBlank { "Select date or time" },
+                    defaultValue = prompt.defaultValue.orEmpty(),
+                    prompt = prompt,
+                    result = res
+                )
+            )
+            return res
+        }
+    }
+}

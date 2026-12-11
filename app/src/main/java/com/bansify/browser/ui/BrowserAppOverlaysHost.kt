@@ -365,8 +365,10 @@ internal fun BrowserAppOverlaysHost(
         }
 
         BrowserOverlay.RecentTabs -> {
+            val remoteTabs = viewModel.remoteTabs.collectAsState().value
             RecentTabsScreen(
                 recentlyClosedTabs = recentlyClosed,
+                remoteTabs = remoteTabs,
                 onClose = { viewModel.closeOverlay() },
                 onReopenTab = { url -> viewModel.createNewTab(url = url, isIncognito = false) },
                 onOpenFullHistory = { viewModel.openOverlay(BrowserOverlay.History) }
@@ -393,6 +395,7 @@ internal fun BrowserAppOverlaysHost(
         }
 
         is BrowserOverlay.Settings -> {
+            val hasSyncPassphrase = viewModel.hasSyncPassphrase.collectAsState().value
             SettingsScreen(
                 subScreen = currentOverlay.subScreen,
                 updateState = updateState,
@@ -479,7 +482,9 @@ internal fun BrowserAppOverlaysHost(
                 },
                 onBrowseAmoInGeckoTab = { amoUrl ->
                     viewModel.createGeckoTab(url = amoUrl)
-                }
+                },
+                hasSyncPassphrase = hasSyncPassphrase,
+                onSetSyncPassphrase = { phrase -> viewModel.setSyncPassphrase(phrase) }
             )
         }
 

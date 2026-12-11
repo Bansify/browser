@@ -111,6 +111,54 @@ fun BrowserViewModel.setEngineOverrideForActiveTab(
     return updated
 }
 
+/**
+ * Seamlessly switches a tab between Android WebView and Mozilla GeckoView mid-navigation when a
+ * clicked link or redirect matches a configured per-site engine rule (and the tab is not pinned
+ * via [BrowserTab.engineOverride]).
+ */
+fun BrowserViewModel.handoffTabEngineIfRuleMatches(
+    tabId: String,
+    url: String,
+    currentEngine: com.bansify.browser.data.BrowserEngine
+): Boolean {
+    val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return false
+    if (tab.isIncognito || tab.engineOverride != null) return false
+    val currentSettings = settings.value
+    if (currentSettings.siteEngineRules.isEmpty()) return false
+    val desiredEngine = currentSettings.resolveEngineForUrl(url)
+    if (desiredEngine == currentEngine) return false
+    if (desiredEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW &&
+        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.status.value ==
+        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.RuntimeStatus.FAILED
+    ) {
+        return false
+    }
+    if (currentEngine == com.bansify.browser.data.BrowserEngine.WEBVIEW) {
+        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
+            url = url,
+            isIncognito = false
+        )
+    } else {
+        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.requestGeckoCookiesToWebView(
+            url = url,
+            isIncognito = false
+        )
+    }
+    updateTab(tabId) {
+        it.copy(
+            url = url,
+            title = UrlUtils.extractDisplayHost(url),
+            isSecure = url.startsWith("https://", ignoreCase = true),
+            isLoading = true,
+            progress = 15,
+            lastAccessedAt = System.currentTimeMillis()
+        )
+    }
+    _loadUrlCommands.tryEmit(tabId to url)
+    persistNormalTabs()
+    return true
+}
+
 fun BrowserViewModel.navigateHome() {
     val currentSettings = settings.value
     val target = if (currentSettings.useCustomHomepage && currentSettings.customHomepageUrl.isNotBlank()) {

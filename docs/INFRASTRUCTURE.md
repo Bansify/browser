@@ -26,12 +26,16 @@ Account: **The Bansify Org** (`53c7503cbecd6c548349980df2dc7b7f`)
 ```
 users          id, email, created_at
 devices        id, user_id, name, platform, last_seen
-bookmarks      id, user_id, url, title, folder, sort_order, updated_at, deleted
-tab_sessions   id, user_id, device_id, url, title, position, updated_at, deleted
-credentials    id, user_id, origin, username, password_cipher, iv, updated_at, deleted
+bookmarks      id (<user_id>:<id>), user_id, url, title, folder, sort_order, updated_at, deleted
+tab_sessions   id (<user_id>:<device_id>:<id>), user_id, device_id, url, title, position, updated_at, deleted
+credentials    id (<user_id>:<id>), user_id, origin, username, password_cipher, iv, updated_at, deleted
+backup_meta    user_id, kind, version, chunks, bytes, updated_at
+backups        user_id, kind, chunk_index, data
 ```
 
-No history table, by design: history never leaves the device.
+No history table, by design: history never leaves the device. All sync `ON CONFLICT(id)` upserts
+enforce `WHERE user_id = excluded.user_id` and prefix IDs with `<user_id>:` so accounts can never
+collide or overwrite each other's rows.
 
 ### Worker `browser` — sync API
 
@@ -40,14 +44,17 @@ Base URL: **`https://api.browser.bansify.com`** (Workers custom domain; the
 
 | Endpoint | Auth | Purpose |
 |---|---|---|
-| `GET /health` | none | `{ok:true}` deploy check |
-| `GET /v1/me` | Bearer | user + device list |
-| `POST /v1/sync/push` | Bearer | upsert bookmarks / tabs / credentials |
-| `GET /v1/sync/pull?since=<ms>` | Bearer | changes since a cursor |
+| `GET /health` | none | `{ok:true}` deploy check (public CORS) |
+| `GET /v1/me` | Bearer | user + device list + backup metadata |
+| `POST /v1/sync/push` | Bearer | user-scoped upsert of bookmarks / tabs / E2E-encrypted credentials |
+| `GET /v1/sync/pull?since=<ms>` | Bearer | changes since a cursor (bookmarks, tabs, credentials, devices) |
+| `GET /v1/backup` | Bearer | list backup kinds (`settings`, `bookmarks`, `tabs`, `shortcuts`) |
+| `GET/PUT/DELETE /v1/backup/<kind>` | Bearer | chunked E2E-encrypted snapshot storage (used for shortcuts & settings sync) |
 
-Every request verifies the bearer token against
-`https://accounts.bansify.com/api/oauth/userinfo`. Bindings: `DB` → D1 `browser`.
-Compatibility date `2026-11-01`.
+Every authenticated request verifies the bearer token against
+`https://accounts.bansify.com/api/oauth/userinfo` and restricts CORS to official Bansify origins
+(`browser.bansify.com`, `accounts.bansify.com`, `bansify.com`, `www.bansify.com`). Bindings: `DB` →
+D1 `browser`. Compatibility date `2026-11-01`.
 
 ## OAuth client
 

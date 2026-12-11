@@ -1,5 +1,6 @@
 package com.bansify.browser.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -9,7 +10,9 @@ data class BookmarkEntity(
     val title: String,
     val url: String,
     val folder: String = "Mobile bookmarks",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "'profile_personal'")
+    val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
 )
 
 @Entity(tableName = "history")
@@ -17,7 +20,9 @@ data class HistoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
     val url: String,
-    val visitedAt: Long = System.currentTimeMillis()
+    val visitedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "'profile_personal'")
+    val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
 )
 
 @Entity(tableName = "downloads")
@@ -41,7 +46,9 @@ data class ShortcutEntity(
     val title: String,
     val url: String,
     val accentColor: Long = 0xFF1A73E8,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    @ColumnInfo(defaultValue = "'profile_personal'")
+    val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
 )
 
 @Entity(tableName = "saved_tabs")
@@ -53,7 +60,10 @@ data class SavedTabEntity(
     val lastAccessedAt: Long = System.currentTimeMillis(),
     val groupName: String? = null,
     val groupColor: Long? = null,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    @ColumnInfo(defaultValue = "'profile_personal'")
+    val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID,
+    val engineOverride: String? = null
 )
 
 @Entity(tableName = "credentials")
@@ -65,7 +75,9 @@ data class CredentialEntity(
     val passwordCipher: String,
     /** Base64-encoded 12-byte GCM initialization vector. */
     val iv: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "'profile_personal'")
+    val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
 )
 
 @Entity(tableName = "reading_list")
@@ -79,5 +91,7 @@ data class ReadingListEntity(
     /** Optional compact Base64 thumbnail captured when the page was added. */
     val thumbnailBase64: String = "",
     val isRead: Boolean = false,
-    val savedAt: Long = System.currentTimeMillis()
+    val savedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "'profile_personal'")
+    val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
 )

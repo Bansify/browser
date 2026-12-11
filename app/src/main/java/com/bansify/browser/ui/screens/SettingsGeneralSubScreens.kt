@@ -98,7 +98,7 @@ internal fun LazyListScope.settingsHomepageItems(
         ExpressiveSettingsSectionTitle("Home page cards")
         ExpressiveSwitchCard(
             index = 0,
-            totalCount = 4,
+            totalCount = 5,
             title = "Website shortcuts",
             subtitle = "Show 3-row swipeable website shortcuts grid below the search bar",
             checked = settings.showNtpShortcuts,
@@ -112,7 +112,7 @@ internal fun LazyListScope.settingsHomepageItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 1,
-            totalCount = 4,
+            totalCount = 5,
             title = "Bansify Apps & Services",
             subtitle = "Show quick access to Mail, Drive, Accounts, Notes, Pay, and Files",
             checked = settings.showNtpBansifyServices,
@@ -126,7 +126,7 @@ internal fun LazyListScope.settingsHomepageItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 2,
-            totalCount = 4,
+            totalCount = 5,
             title = "Bansify Discover feed",
             subtitle = "Show Bansify feature highlights, announcements, and news cards",
             checked = settings.showNtpDiscoverFeed,
@@ -140,7 +140,21 @@ internal fun LazyListScope.settingsHomepageItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 3,
-            totalCount = 4,
+            totalCount = 5,
+            title = "Open tabs on home page",
+            subtitle = "Show a horizontal preview strip of your open tabs on the Home Page (off by default)",
+            checked = settings.showRecentTabsOnNtp,
+            icon = Icons.Outlined.OpenInNew,
+            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
+            testTag = "settings_ntp_recent_tabs_switch",
+            onCheckedChange = { v ->
+                onUpdateSettings { it.copy(showRecentTabsOnNtp = v) }
+            }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSwitchCard(
+            index = 4,
+            totalCount = 5,
             title = stringResource(R.string.appearance_show_recent_cards_title),
             subtitle = stringResource(R.string.appearance_show_recent_cards_subtitle),
             checked = settings.showRecentCardsOnNtp,

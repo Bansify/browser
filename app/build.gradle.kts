@@ -8,6 +8,8 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val selfUpdateEnabled = (project.findProperty("selfUpdateEnabled") as? String)?.toBooleanStrictOrNull() ?: true
+
 android {
   namespace = "com.bansify.browser"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -19,7 +21,6 @@ android {
     // CI passes -PversionCode / -PversionName; local builds keep the defaults.
     versionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull() ?: 2
     versionName = (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.1.0"
-    val selfUpdateEnabled = (project.findProperty("selfUpdateEnabled") as? String)?.toBooleanStrictOrNull() ?: true
     buildConfigField("boolean", "SELF_UPDATE_ENABLED", selfUpdateEnabled.toString())
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -114,6 +115,38 @@ android {
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+}
+
+abstract class StripInstallPackagesPermissionTask : DefaultTask() {
+  @get:InputFile
+  @get:PathSensitive(PathSensitivity.RELATIVE)
+  abstract val mergedManifest: RegularFileProperty
+
+  @get:OutputFile
+  abstract val updatedManifest: RegularFileProperty
+
+  @TaskAction
+  fun stripPermission() {
+    val content = mergedManifest.get().asFile.readText(Charsets.UTF_8)
+    val stripped = content.replace(
+      Regex("""\s*<uses-permission\s+android:name="android\.permission\.REQUEST_INSTALL_PACKAGES"\s*/>"""),
+      ""
+    )
+    updatedManifest.get().asFile.writeText(stripped, Charsets.UTF_8)
+  }
+}
+
+if (!selfUpdateEnabled) {
+  androidComponents.onVariants { variant ->
+    val taskName = "stripInstallPackagesPermission${variant.name.replaceFirstChar { it.uppercase() }}"
+    val taskProvider = tasks.register<StripInstallPackagesPermissionTask>(taskName)
+    variant.artifacts.use(taskProvider)
+      .wiredWithFiles(
+        StripInstallPackagesPermissionTask::mergedManifest,
+        StripInstallPackagesPermissionTask::updatedManifest
+      )
+      .toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
   }
 }
 

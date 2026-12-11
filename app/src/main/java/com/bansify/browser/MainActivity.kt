@@ -112,6 +112,13 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            runCatching { viewModel.lockIncognitoTabsIfEnabled() }
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         runCatching {
             val poolState = Bundle()

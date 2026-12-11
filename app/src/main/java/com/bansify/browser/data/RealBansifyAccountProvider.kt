@@ -51,6 +51,37 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         val IMPROVE_SUGGESTIONS = booleanPreferencesKey("improve_suggestions")
         val USAGE_REPORTS = booleanPreferencesKey("usage_reports")
         val LAST_SYNCED_AT = longPreferencesKey("last_synced_at")
+        val SYNC_PASSPHRASE_CIPHER = stringPreferencesKey("sync_passphrase_cipher")
+        val SYNC_PASSPHRASE_IV = stringPreferencesKey("sync_passphrase_iv")
+    }
+
+    val hasSyncPassphrase: Flow<Boolean> =
+        context.bansifyAccountDataStore.data
+            .catch { emit(emptyPreferences()) }
+            .map { prefs ->
+                !prefs[Keys.SYNC_PASSPHRASE_CIPHER].isNullOrBlank() &&
+                    !prefs[Keys.SYNC_PASSPHRASE_IV].isNullOrBlank()
+            }
+
+    suspend fun getSyncPassphrase(): String? {
+        val prefs = context.bansifyAccountDataStore.data.first()
+        val cipher = prefs[Keys.SYNC_PASSPHRASE_CIPHER] ?: return null
+        val iv = prefs[Keys.SYNC_PASSPHRASE_IV] ?: return null
+        return PasswordCrypto.decrypt(cipher, iv)?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun setSyncPassphrase(passphrase: String?) {
+        val clean = passphrase?.trim().orEmpty()
+        context.bansifyAccountDataStore.edit { prefs ->
+            if (clean.isEmpty()) {
+                prefs.remove(Keys.SYNC_PASSPHRASE_CIPHER)
+                prefs.remove(Keys.SYNC_PASSPHRASE_IV)
+            } else {
+                val enc = PasswordCrypto.encrypt(clean)
+                prefs[Keys.SYNC_PASSPHRASE_CIPHER] = enc.cipherBase64
+                prefs[Keys.SYNC_PASSPHRASE_IV] = enc.ivBase64
+            }
+        }
     }
 
     override val accountState: Flow<BansifyAccountState> =
@@ -105,6 +136,8 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             prefs.remove(Keys.REFRESH_IV)
             prefs.remove(Keys.PENDING_VERIFIER)
             prefs.remove(Keys.PENDING_STATE)
+            prefs.remove(Keys.SYNC_PASSPHRASE_CIPHER)
+            prefs.remove(Keys.SYNC_PASSPHRASE_IV)
             prefs[Keys.LAST_SYNCED_AT] = 0L
         }
     }

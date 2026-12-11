@@ -73,7 +73,12 @@ object UpdateInstaller {
                 }
             }
 
-            val expectedSha = release.sha256Url?.let { fetchExpectedSha256(it) }
+            val expectedSha = if (!release.sha256Url.isNullOrBlank()) {
+                fetchExpectedSha256(release.sha256Url)
+                    ?: error("Failed to fetch SHA-256 checksum for update verification")
+            } else {
+                null
+            }
 
             val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15_000
@@ -181,8 +186,11 @@ object UpdateInstaller {
         val aSigs = extractSignatures(pm, apk.absolutePath, isArchive = true)
         val bSigs = extractSignatures(pm, context.packageName, isArchive = false)
         if (aSigs.isEmpty() || bSigs.isEmpty()) {
-            // Unmounted V2/V3 archive without V1 JAR signatures on OEM ROMs where
-            // getPackageArchiveInfo does not run APK Signature Scheme v2/v3 verification.
+            // On Android 9+ (API 28) release builds, GET_SIGNING_CERTIFICATES reads V2/V3 signers.
+            // Fail closed instead of bypassing verification if signing certificates cannot be extracted.
+            if (!BuildConfig.DEBUG && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return false
+            }
             return true
         }
         aSigs.intersect(bSigs).isNotEmpty() || BuildConfig.DEBUG

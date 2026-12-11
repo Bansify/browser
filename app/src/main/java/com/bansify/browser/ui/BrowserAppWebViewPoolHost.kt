@@ -208,6 +208,14 @@ internal fun rememberBrowserWebViewPool(
                 ) {
                     viewModel.onWebVideoDetected(tabId, videoUrl, videoTitle)
                 }
+
+                override fun onShouldHandoffToGecko(tabId: String, url: String): Boolean {
+                    return viewModel.handoffTabEngineIfRuleMatches(
+                        tabId = tabId,
+                        url = url,
+                        currentEngine = com.bansify.browser.data.BrowserEngine.WEBVIEW
+                    )
+                }
             }
         )
     }

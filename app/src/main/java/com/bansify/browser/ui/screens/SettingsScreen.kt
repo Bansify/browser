@@ -103,7 +103,9 @@ fun SettingsScreen(
     onShowSnackbar: (String) -> Unit = {},
     onOpenService: (ServiceId) -> Unit = {},
     onOpenGeckoDiagnostics: () -> Unit = {},
-    onBrowseAmoInGeckoTab: (String) -> Unit = {}
+    onBrowseAmoInGeckoTab: (String) -> Unit = {},
+    hasSyncPassphrase: Boolean = false,
+    onSetSyncPassphrase: (String?) -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -132,6 +134,8 @@ fun SettingsScreen(
                 onSignOut = onSignOutBansify,
                 onUpdateSync = onUpdateBansifySync,
                 onSyncNow = onSyncNow,
+                hasSyncPassphrase = hasSyncPassphrase,
+                onSetSyncPassphrase = onSetSyncPassphrase,
                 onHelpClick = { onNavigateSubScreen(SettingsSubScreen.HELP_SUPPORT) }
             )
         }

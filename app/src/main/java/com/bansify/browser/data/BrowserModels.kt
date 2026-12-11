@@ -195,6 +195,8 @@ data class BrowserSettings(
     val showNtpShortcuts: Boolean = true,
     val showNtpBansifyServices: Boolean = true,
     val showNtpDiscoverFeed: Boolean = true,
+    /** Open/recent tabs strip on the Home Page — OFF by default. */
+    val showRecentTabsOnNtp: Boolean = false,
     val showRecentCardsOnNtp: Boolean = true,
     /** Per-section switches for the New Tab Page feed (Phase 2). */
     val showFeedRecentlyVisited: Boolean = true,
@@ -329,8 +331,18 @@ data class BrowserTab(
     val isNewTab: Boolean
         get() = url.isBlank() || url == NEW_TAB_URL
 
-    fun effectiveEngine(settings: BrowserSettings): BrowserEngine =
-        engineOverride ?: settings.resolveEngineForUrl(url)
+    fun effectiveEngine(settings: BrowserSettings): BrowserEngine {
+        if (engineOverride != null) return engineOverride
+        // Route Incognito tabs to Mozilla GeckoView private mode (ephemeral isolated cookies/storage)
+        // whenever GeckoView is available, preventing Android WebView's global CookieManager leak.
+        if (isIncognito &&
+            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.status.value !=
+            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.RuntimeStatus.FAILED
+        ) {
+            return BrowserEngine.GECKOVIEW
+        }
+        return settings.resolveEngineForUrl(url)
+    }
 
     companion object {
         const val NEW_TAB_URL = "bansify://newtab"

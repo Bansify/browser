@@ -49,6 +49,7 @@ import com.bansify.browser.ui.components.expressiveCanvasColor
 @Composable
 fun RecentTabsScreen(
     recentlyClosedTabs: List<ClosedTab>,
+    remoteTabs: List<com.bansify.browser.sync.SyncedRemoteTab> = emptyList(),
     onClose: () -> Unit,
     onReopenTab: (String) -> Unit,
     onOpenFullHistory: () -> Unit
@@ -56,6 +57,7 @@ fun RecentTabsScreen(
     BackHandler { onClose() }
 
     val canvasBg = expressiveCanvasColor()
+    val groupedRemoteTabs = remoteTabs.groupBy { it.deviceName.ifBlank { "Other device" } }
 
     Scaffold(
         containerColor = canvasBg,
@@ -138,6 +140,59 @@ fun RecentTabsScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (groupedRemoteTabs.isNotEmpty()) {
+                groupedRemoteTabs.forEach { (deviceName, deviceTabs) ->
+                    item(key = "remote_header_$deviceName") {
+                        Text(
+                            text = "Tabs from $deviceName",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp)
+                        )
+                    }
+                    itemsIndexed(
+                        items = deviceTabs,
+                        key = { _, tab -> "remote_${tab.deviceId}_${tab.id}" }
+                    ) { idx, remoteTab ->
+                        ExpressiveGroupedCard(index = idx, totalCount = deviceTabs.size) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onReopenTab(remoteTab.url) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SiteAvatar(title = remoteTab.title, url = remoteTab.url, size = 36.dp)
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = remoteTab.title.ifBlank { remoteTab.url },
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    val timeSuffix = if (remoteTab.updatedAt > 0L) {
+                                        " • ${UrlUtils.formatShortTime(remoteTab.updatedAt)}"
+                                    } else ""
+                                    Text(
+                                        text = "${UrlUtils.extractShortDomain(remoteTab.url)}$timeSuffix",
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }

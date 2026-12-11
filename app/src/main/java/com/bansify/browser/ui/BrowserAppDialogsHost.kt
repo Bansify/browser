@@ -394,4 +394,6 @@ internal fun BrowserAppDialogsAndSheetsHost(
     pendingExtensionInstall?.let { prompt ->
         com.bansify.browser.ui.components.ExtensionInstallDialog(prompt = prompt)
     }
+
+    com.bansify.browser.ui.components.GeckoPromptDialogHost()
 }
