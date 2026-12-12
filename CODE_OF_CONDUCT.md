@@ -8,7 +8,7 @@
 
 ## Our Commitment
 
-We want this project to be a place where anyone can contribute without being harassed, insulted or dismissed — regardless of age, body size, disability, ethnicity, gender identity or expression, level of experience, nationality, personal appearance, race, religion or sexual identity and orientation.
+We want this project to be a place where anyone can contribute without being harassed, insulted or dismissed - regardless of age, body size, disability, ethnicity, gender identity or expression, level of experience, nationality, personal appearance, race, religion or sexual identity and orientation.
 
 ## Expected Behaviour
 

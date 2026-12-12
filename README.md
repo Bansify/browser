@@ -11,7 +11,7 @@
 <h1 align="center">Two engines. One browser. Extensions included.</h1>
 
 <p align="center">
-  <b>🌐 Chromium WebView for everyday speed &nbsp;+&nbsp; 🦊 Firefox GeckoView for real Firefox extensions — inside one APK.</b><br>
+  <b>🌐 Chromium WebView for everyday speed &nbsp;+&nbsp; 🦊 Firefox GeckoView for real Firefox extensions - inside one APK.</b><br>
   A privacy-first Android browser for Phones, Tablets &amp; Android TV.<br>
   No trackers • No analytics • No account needed to browse • Made in India ❤️ Made for the World
 </p>
@@ -43,11 +43,11 @@
 
 ---
 
-<h2 align="center">🆕 What's New — Firefox Extension Support Is Here</h2>
+<h2 align="center">🆕 What's New - Firefox Extension Support Is Here</h2>
 
 <p align="center">
   <b>Install real Firefox add-ons inside Bansify Browser.</b><br>
-  Ad blockers, password managers, dark-mode enforcers, translators, YouTube tweaks — the whole
+  Ad blockers, password managers, dark-mode enforcers, translators, YouTube tweaks - the whole
   Firefox add-on ecosystem, running on a genuine GeckoView engine.
 </p>
 
@@ -61,7 +61,7 @@
     <td align="center" width="33%" valign="top">
       <img src="https://img.shields.io/badge/2-IMPORT%20.XPI-4B46C8?style=for-the-badge" alt="Import XPI"><br><br>
       <b>Import any .xpi file</b><br>
-      <sub>Got an add-on saved on your phone? Install it directly — no store needed.</sub>
+      <sub>Got an add-on saved on your phone? Install it directly - no store needed.</sub>
     </td>
     <td align="center" width="33%" valign="top">
       <img src="https://img.shields.io/badge/3-MANAGE%20%26%20CONTROL-00897B?style=for-the-badge" alt="Manage Extensions"><br><br>
@@ -73,10 +73,10 @@
 
 ---
 
-<h2 align="center">⚙️ Dual Engine — Chromium WebView + Firefox Gecko</h2>
+<h2 align="center">⚙️ Dual Engine - Chromium WebView + Firefox Gecko</h2>
 
 <p align="center">
-  Most Android browsers force one engine on you. Bansify ships <b>two</b> — and lets you pick per tab.<br>
+  Most Android browsers force one engine on you. Bansify ships <b>two</b> - and lets you pick per tab.<br>
   Light pages stay fast on WebView. Extension-heavy pages get the real Firefox engine.
 </p>
 
@@ -98,14 +98,14 @@
 | | 🌐 Chromium WebView | 🦊 Firefox GeckoView |
 |---|:---|:---|
 | **Status** | Default engine, always on | Opt-in engine, toggle in Settings |
-| **Speed &amp; RAM** | Fastest, smallest footprint | Heavier — built for compatibility |
-| **Firefox extensions** | — | ✅ AMO store, ✅ .xpi import, ✅ manager |
+| **Speed &amp; RAM** | Fastest, smallest footprint | Heavier - built for compatibility |
+| **Firefox extensions** | - | ✅ AMO store, ✅ .xpi import, ✅ manager |
 | **Tracking protection** | Built-in ad &amp; tracker blocker | Firefox ETP + host lists |
 | **Where to switch** | Settings → Browser Engine | Settings → Browser Engine |
 | **Per-tab memory** | Each tab keeps its own engine | Each tab keeps its own engine |
 
 <p align="center">
-  <sub>Both engines share one tab bar, one history, one bookmark set and one sync account — switching never resets your session.</sub>
+  <sub>Both engines share one tab bar, one history, one bookmark set and one sync account - switching never resets your session.</sub>
 </p>
 
 ---
@@ -113,7 +113,7 @@
 <h2 align="center">🧩 One App, The Whole Bansify Ecosystem</h2>
 
 <p align="center">
-  Your Bansify account unlocks the services you already use — <b>without leaving the browser</b>.
+  Your Bansify account unlocks the services you already use - <b>without leaving the browser</b>.
 </p>
 
 <table align="center" width="100%">
@@ -127,19 +127,19 @@
     <td align="center" width="25%" valign="top">
       <img src="https://img.shields.io/badge/☁️%20BANSIFY%20DRIVE-Unlimited%20Storage-00897B?style=for-the-badge" alt="Bansify Drive"><br><br>
       <b>Unlimited cloud storage</b><br>
-      <sub>Back up files, photos and downloads — no storage quota to worry about.</sub><br><br>
+      <sub>Back up files, photos and downloads - no storage quota to worry about.</sub><br><br>
       <a href="https://drive.bansify.com"><img src="https://img.shields.io/badge/OPEN-drive.bansify.com-0C5166?style=flat-square" alt="Open Drive"></a>
     </td>
     <td align="center" width="25%" valign="top">
       <img src="https://img.shields.io/badge/📝%20BANSIFY%20NOTES-Built%20In-D81B60?style=for-the-badge" alt="Bansify Notes"><br><br>
       <b>Notes app included</b><br>
-      <sub>Jot something while browsing and it is already there — no extra install.</sub><br><br>
+      <sub>Jot something while browsing and it is already there - no extra install.</sub><br><br>
       <a href="https://notes.bansify.com"><img src="https://img.shields.io/badge/OPEN-notes.bansify.com-0C5166?style=flat-square" alt="Open Notes"></a>
     </td>
     <td align="center" width="25%" valign="top">
       <img src="https://img.shields.io/badge/🔄%20CLOUD%20SYNC-Encrypted-5E35B1?style=for-the-badge" alt="Cloud Sync"><br><br>
       <b>Sync across devices</b><br>
-      <sub>Bookmarks, tabs and passwords follow you — AES-GCM encrypted, history never leaves the device.</sub><br><br>
+      <sub>Bookmarks, tabs and passwords follow you - AES-GCM encrypted, history never leaves the device.</sub><br><br>
       <a href="https://accounts.bansify.com"><img src="https://img.shields.io/badge/OPEN-accounts.bansify.com-0C5166?style=flat-square" alt="Open Accounts"></a>
     </td>
   </tr>
@@ -247,16 +247,16 @@
 
 | Pillar | What You Get |
 |---|---|
-| 🧩 **Firefox Extensions** | **Browse AMO**, **import .xpi files**, and **manage every add-on** from one screen — enable, disable, remove, and see per-extension permissions with clear error messages. |
+| 🧩 **Firefox Extensions** | **Browse AMO**, **import .xpi files**, and **manage every add-on** from one screen - enable, disable, remove, and see per-extension permissions with clear error messages. |
 | ⚙️ **Dual Engine** | **Chromium WebView** by default for speed, **Firefox GeckoView** when you need real extensions. Switch in Settings → Browser Engine; each tab keeps the engine it was opened with. |
 | 🖐️ **Chrome Gesture Suite** | **Swipe Left/Right** on the address bar to switch tabs, **Swipe Up/Down** to open All Tabs, **Hold Address Bar** for Copy Link / Copy Clean Link (no trackers) / Paste & Go / 1-Tap Bottom Bar toggle, plus **Single-Stroke Drag-to-Open & Drag-to-Select** on both the **Tab button** and **3-dot menu**. |
-| 👥 **Multiple Profiles** | Separate **Personal**, **Work**, **Study** or custom profiles—each with isolated cookies, tabs, history, bookmarks and themes. Switch in one tap from the toolbar avatar. |
+| 👥 **Multiple Profiles** | Separate **Personal**, **Work**, **Study** or custom profiles-each with isolated cookies, tabs, history, bookmarks and themes. Switch in one tap from the toolbar avatar. |
 | 🎨 **Expressive Themes** | Choose **Bansify Expressive**, **Chrome Classic**, **Firefox Aurora**, **Indian Tricolor / Saffron**, **Midnight Indigo**, or **Pure OLED Black** with zero-flash instant startup. |
 | 📺 **Full Android TV Mode** | Auto-detected D-Pad spatial navigation + customizable **Virtual Pointer Cursor** (speed, size & acceleration) so every webpage and browser control works effortlessly with a TV remote. |
 | 🛡️ **Built-in Ad & Tracker Blocker** | Blocks subresource ads & trackers out of the box with live blocked-count and data-saved telemetry, per-site allowlist, HTTPS-First, and Do Not Track. |
 | 🛠️ **Built-in Developer Tools** | Access **JS Console**, **Live Page Source**, **User-Agent Switcher**, **Site Storage Inspector**, and **Remote Debugging** directly from the 3-dot menu. |
-| 🔐 **Encrypted Bansify Sync** | OAuth 2.0 + PKCE sign-in with `accounts.bansify.com` syncs bookmarks, open tabs and AES-GCM encrypted passwords — **browsing history never leaves your device**. |
-| 🧩 **Bansify Services Hub** | **Mail** with your own Bansify address, **Drive** with unlimited storage, and **Notes** built in — all reachable from the app, all on the same account. |
+| 🔐 **Encrypted Bansify Sync** | OAuth 2.0 + PKCE sign-in with `accounts.bansify.com` syncs bookmarks, open tabs and AES-GCM encrypted passwords - **browsing history never leaves your device**. |
+| 🧩 **Bansify Services Hub** | **Mail** with your own Bansify address, **Drive** with unlimited storage, and **Notes** built in - all reachable from the app, all on the same account. |
 
 ---
 

@@ -1,7 +1,7 @@
-# PHASE 3 — Extension System (Workstream W4)
+# PHASE 3 - Extension System (Workstream W4)
 
-**Goal:** Firefox extensions — AMO store browse/install, .xpi import, full manager UI.
-**Exit criteria:** User AMO se extension install kar sake, .xpi file import kare, manager se enable/disable/remove kare — sab Gecko tabs pe chale.
+**Goal:** Firefox extensions - AMO store browse/install, .xpi import, full manager UI.
+**Exit criteria:** User AMO se extension install kar sake, .xpi file import kare, manager se enable/disable/remove kare - sab Gecko tabs pe chale.
 
 ## Tasks
 
@@ -34,13 +34,13 @@
 - [ ] Manager screen: installed list, toggle, remove, detail
 - [ ] Installed extension Gecko tab me ACTUALLY kaam kare (test: uBlock Origin ya simple extension)
 - [ ] Install fail pe clear error message
-- [ ] WebView tabs pe extension effect NAHI (expected — Gecko only)
+- [ ] WebView tabs pe extension effect NAHI (expected - Gecko only)
 
 ## Test Extensions (verify ke liye)
 
-1. **uBlock Origin Lite** — content blocking (AMO)
-2. **Dark Reader** — content script + CSS inject
-3. **Simple .xpi** — custom test extension (manifest v2, background + content script)
+1. **uBlock Origin Lite** - content blocking (AMO)
+2. **Dark Reader** - content script + CSS inject
+3. **Simple .xpi** - custom test extension (manifest v2, background + content script)
 
 ## Rules
 

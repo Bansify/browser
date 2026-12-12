@@ -6,7 +6,7 @@ All `WebView` instances configure `WebSettings.MIXED_CONTENT_NEVER_ALLOW`. When 
 ## 2. Cloud Backup Exclusion for Credentials & OAuth Tokens
 Saved website passwords live in the `credentials` table inside `bansify_browser.db` (encrypted with a 256-bit AES-GCM key in `AndroidKeyStore`), and Bansify Account OAuth tokens live in `datastore/bansify_account_store.preferences_pb` (also encrypted via `AndroidKeyStore`).
 
-Because Keystore keys are hardware-bound and non-exportable—and because user credentials, browsing history, and session cookies must never be silently uploaded to third-party cloud storage—both `res/xml/backup_rules.xml` (API ≤ 30) and `res/xml/data_extraction_rules.xml` (API ≥ 31) explicitly exclude:
+Because Keystore keys are hardware-bound and non-exportable-and because user credentials, browsing history, and session cookies must never be silently uploaded to third-party cloud storage-both `res/xml/backup_rules.xml` (API ≤ 30) and `res/xml/data_extraction_rules.xml` (API ≥ 31) explicitly exclude:
 - `bansify_browser.db`, `bansify_browser.db-shm`, and `bansify_browser.db-wal` (`database` domain)
 - `datastore/bansify_account_store.preferences_pb` (`file` domain)
 - `app_webview` (`root` domain)

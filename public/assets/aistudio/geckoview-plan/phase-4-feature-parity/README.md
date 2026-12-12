@@ -1,4 +1,4 @@
-# PHASE 4 — Feature Parity + Settings/UI (Workstreams W5 + W6)
+# PHASE 4 - Feature Parity + Settings/UI (Workstreams W5 + W6)
 
 **Goal:** Existing har feature Gecko tabs pe bhi kaam kare + Settings/UI integration complete.
 **Exit criteria:** Feature parity matrix 100%, settings complete, user-facing polish done.
@@ -30,7 +30,7 @@ Priority (user-visible pehle):
 
 ## Phase Exit Criteria
 
-- [ ] Parity matrix complete — har row: DONE / DEFERRED+reason
+- [ ] Parity matrix complete - har row: DONE / DEFERRED+reason
 - [ ] P0 + P1 features Gecko tabs pe verified working
 - [ ] P2 features working ya documented deferral
 - [ ] Settings → Engine section polished (description, warning, toggle)
@@ -41,6 +41,6 @@ Priority (user-visible pehle):
 
 ## Rules
 
-- WebView features MECHANICALLY untouched — Gecko ports alag files me
-- Adblock: **main frame kabhi block nahi** (AGENTS rule — Gecko ETP me bhi)
-- History kabhi sync nahi (existing rule — Gecko history bhi local)
+- WebView features MECHANICALLY untouched - Gecko ports alag files me
+- Adblock: **main frame kabhi block nahi** (AGENTS rule - Gecko ETP me bhi)
+- History kabhi sync nahi (existing rule - Gecko history bhi local)

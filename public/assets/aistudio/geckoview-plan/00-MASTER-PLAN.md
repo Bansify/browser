@@ -1,14 +1,14 @@
-# MASTER PLAN — GeckoView Integration + Firefox Extensions
+# MASTER PLAN - GeckoView Integration + Firefox Extensions
 
 ## 1. Vision
 
 Bansify Browser = **single APK** jo do engines support kare:
-- **WebView (Chromium)** — default, fast, lightweight, sab existing features
-- **GeckoView (Firefox)** — extension tabs ke liye, Firefox/AMO extensions + .xpi import
+- **WebView (Chromium)** - default, fast, lightweight, sab existing features
+- **GeckoView (Firefox)** - extension tabs ke liye, Firefox/AMO extensions + .xpi import
 
 User ko choice: Settings → Engine → "Enable Firefox Extensions" ON kare to Gecko available.
 
-## 2. Decisions (LOCKED — ye mat badlo)
+## 2. Decisions (LOCKED - ye mat badlo)
 
 | Decision | Value |
 |----------|-------|
@@ -16,8 +16,8 @@ User ko choice: Settings → Engine → "Enable Firefox Extensions" ON kare to G
 | Size limit | **≤ 70MB** (hard), target 55-65MB |
 | Default engine | **WebView** |
 | Extension engine | **GeckoView** (org.mozilla.geckoview) |
-| Firefox fork | **NO** — sirf GeckoView library |
-| Chrome Web Store | **NO** — sirf Firefox/AMO + .xpi |
+| Firefox fork | **NO** - sirf GeckoView library |
+| Chrome Web Store | **NO** - sirf Firefox/AMO + .xpi |
 | 2-APK Lite/Pro | **NO** |
 | Extension sources | addons.mozilla.org + .xpi file import |
 
@@ -73,31 +73,31 @@ Optimizations (Phase 5):
 
 ## 5. The 7 Major Workstreams
 
-### W1 — GeckoView Foundation (Phase 1)
+### W1 - GeckoView Foundation (Phase 1)
 - Gradle dependency add
 - GeckoRuntime singleton init
 - Build config, proguard rules
 - Smoke test: GeckoView page load
 
-### W2 — Engine Abstraction (Phase 2)
+### W2 - Engine Abstraction (Phase 2)
 - `BrowserEngine` interface (WebView + Gecko implementations)
 - EngineManager: tab → engine routing
 - Existing WebView code untouched behind interface
 
-### W3 — Gecko Session & Tab Integration (Phase 2)
+### W3 - Gecko Session & Tab Integration (Phase 2)
 - GeckoSession lifecycle per tab
 - Compose interop: GeckoView as Android View in Compose
 - Navigation, back/forward, thumbnails
 - Tab switch WebView ↔ Gecko
 
-### W4 — Extension System (Phase 3)
+### W4 - Extension System (Phase 3)
 - WebExtensionController wiring
 - AMO store browse (in-app, addons.mozilla.org)
 - One-tap install from AMO
 - .xpi file import (file picker)
 - Extension manager UI (list, enable/disable, remove, permissions)
 
-### W5 — Feature Bridges (Phase 4)
+### W5 - Feature Bridges (Phase 4)
 - Har existing feature Gecko pe chalaye:
   - Adblock → Gecko ETP ya WebRequest intercept
   - Password bridge → Gecko form autofill ya JS inject
@@ -105,14 +105,14 @@ Optimizations (Phase 5):
   - Find-in-page, thumbnails, downloads, pull-refresh
 - Feature parity matrix banao + verify karo
 
-### W6 — Settings & UI Integration (Phase 4)
+### W6 - Settings & UI Integration (Phase 4)
 - Settings → Engine section (WebView/Gecko toggle)
 - Settings → Extensions screen (manager entry)
 - Per-tab engine indicator
 - Onboarding: extension feature highlight
 - Overflow menu: "Extensions" entry
 
-### W7 — Size, Testing, CI, Release (Phase 5)
+### W7 - Size, Testing, CI, Release (Phase 5)
 - Size optimization (70MB verify)
 - Test matrix: WebView regression + Gecko functionality
 - CI workflow update (build + size check)
@@ -134,12 +134,12 @@ Phase 5 → Size ≤70MB, CI green, QA checklist 100%, RELEASE READY
 
 ## 7. Key References
 
-- `references/firefox-code-map.md` — Firefox Android ka kaunsa code kahan se dekhna hai
-- `references/geckoview-api-cheatsheet.md` — essential APIs
-- `references/existing-bansify-files.md` — hamari existing files kya kya karti hain
-- `references/risks-and-mitigations.md` — known risks
-- `prompts/ai-studio-master-prompt.md` — AI Studio ke liye master prompt
-- `snippets/` — ready Kotlin code (GeckoRuntime, EngineInterface, ExtensionManager)
+- `references/firefox-code-map.md` - Firefox Android ka kaunsa code kahan se dekhna hai
+- `references/geckoview-api-cheatsheet.md` - essential APIs
+- `references/existing-bansify-files.md` - hamari existing files kya kya karti hain
+- `references/risks-and-mitigations.md` - known risks
+- `prompts/ai-studio-master-prompt.md` - AI Studio ke liye master prompt
+- `snippets/` - ready Kotlin code (GeckoRuntime, EngineInterface, ExtensionManager)
 
 ## 8. Execution Notes (AI Studio ke liye)
 

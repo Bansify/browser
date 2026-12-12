@@ -1,4 +1,4 @@
-# Bansify Browser — UI fixes prompt (7 issues)
+# Bansify Browser - UI fixes prompt (7 issues)
 
 Give this to the AI with the repository. Each issue is numbered; ask for them one at a time.
 
@@ -30,7 +30,7 @@ A new tab shows a letter "N" and the word "Bansify" instead of a page preview. E
 tab shows a real preview, so the new tab should too.
 
 - A new tab must have a preview like any other page.
-- Until the page has painted, show a neutral placeholder — not a letter and not the app name.
+- Until the page has painted, show a neutral placeholder - not a letter and not the app name.
 - Do not let it look broken next to the other cards.
 
 ## 2. Website previews look squashed
@@ -59,7 +59,7 @@ have a different shape are forced into ours.
 - A square icon stays square, a circle stays a circle, the original colours stay.
 - Leave it uncontrolled: whatever the site provides, show that.
 - Do this in **both** places: the tab cards and the most-visited tiles on the home screen.
-  On the home screen the icons are also boxed inside a square card — free them as well.
+  On the home screen the icons are also boxed inside a square card - free them as well.
 - Also on the home screen: the background behind the search icon (next to "Bansify Browser")
   does not look right in either theme. Fix it.
 
@@ -81,7 +81,7 @@ When a website is open and the user pulls down, nothing happens.
 
 - Implement pull to refresh the way Chrome does it.
 - It must not fire by accident while the user is simply scrolling.
-- It must also not refuse when the user clearly means to refresh — the gesture should feel
+- It must also not refuse when the user clearly means to refresh - the gesture should feel
   reliable, not strict.
 - Only at the top of the page, and never inside a page that manages its own scrolling.
 
@@ -98,7 +98,7 @@ In the tab switcher, swiping a card left or right should close that tab, as Chro
 
 ## Order of work
 
-1. Issue 4 (icons) — smallest and most visible
+1. Issue 4 (icons) - smallest and most visible
 2. Issue 3 (status bar colour)
 3. Issue 1 and 2 (new tab preview, preview aspect ratio)
 4. Issue 5 (two-pill headers)
