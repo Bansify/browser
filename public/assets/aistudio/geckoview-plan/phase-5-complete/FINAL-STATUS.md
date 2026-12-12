@@ -1,4 +1,4 @@
-# FINAL STATUS — Bansify Browser Dual-Engine GeckoView & Firefox WebExtensions (v1.1.0)
+# FINAL STATUS - Bansify Browser Dual-Engine GeckoView & Firefox WebExtensions (v1.1.0)
 
 **Date:** 2026-12-09
 **Application ID / Namespace:** `com.bansify.browser`
@@ -11,18 +11,18 @@
 
 | Phase | Workstream | Status | Key Deliverables |
 |---|---|---|---|
-| **Phase 1 — Foundation** | W1 | ✅ Complete | Mozilla Maven repository, `org.mozilla.geckoview:geckoview:133.0.20241121140525`, lazy `GeckoRuntimeProvider`, R8 rules in `proguard-rules.pro`, developer diagnostic `GeckoSmokeTestActivity` |
-| **Phase 2 — Engine Bridge** | W2 + W3 | ✅ Complete | `EngineSession`, `WebViewEngineSession`, `GeckoEngineSession`, `GeckoSessionRegistry`, `EngineRouter`, `GeckoViewContainer`, per-tab & global engine routing, tab switcher `GECKO` / `WV` badges |
-| **Phase 3 — Extension System** | W4 + W5 | ✅ Complete | `ExtensionManager` (`WebExtensionController`, AMO `.xpi` interception, `.xpi` file validator for ZIP header + `manifest.json` + 50MB cap), `ExtensionInstallDialog`, `ExtensionsScreen`, overflow menu & settings entry points |
-| **Phase 4 — Feature Parity** | W6 | ✅ Complete | `4.1-parity-matrix-filled.md`, `GeckoSessionSettingsMapper` (ETP Strict/Standard/Off, Total Cookie Protection dFPI, 3P cookie policies, SafeBrowsing, per-host ETP bypass, text zoom), `GeckoJsBridge` credential autofill, native Gecko downloads, permission prompts, find-in-page match counters |
-| **Phase 5 — Complete** | W7 | ✅ Complete | Release APK size optimization (`arm64-v8a` release ABI, `en`/`hi`/`mr` locale filters, R8 shrink, `:app:verifyReleaseApkSize` ≤70MB task), 8-session LRU cap + `onTrimMemory` cleanup, `GeckoViewContainer` active/inactive rendering pause, unit test suite `GeckoEngineIntegrationTest.kt`, `5.2-test-results.md`, updated `CHANGELOG.md`, `docs/ARCHITECTURE.md`, and `docs/FAQ.md` |
+| **Phase 1 - Foundation** | W1 | ✅ Complete | Mozilla Maven repository, `org.mozilla.geckoview:geckoview:133.0.20241121140525`, lazy `GeckoRuntimeProvider`, R8 rules in `proguard-rules.pro`, developer diagnostic `GeckoSmokeTestActivity` |
+| **Phase 2 - Engine Bridge** | W2 + W3 | ✅ Complete | `EngineSession`, `WebViewEngineSession`, `GeckoEngineSession`, `GeckoSessionRegistry`, `EngineRouter`, `GeckoViewContainer`, per-tab & global engine routing, tab switcher `GECKO` / `WV` badges |
+| **Phase 3 - Extension System** | W4 + W5 | ✅ Complete | `ExtensionManager` (`WebExtensionController`, AMO `.xpi` interception, `.xpi` file validator for ZIP header + `manifest.json` + 50MB cap), `ExtensionInstallDialog`, `ExtensionsScreen`, overflow menu & settings entry points |
+| **Phase 4 - Feature Parity** | W6 | ✅ Complete | `4.1-parity-matrix-filled.md`, `GeckoSessionSettingsMapper` (ETP Strict/Standard/Off, Total Cookie Protection dFPI, 3P cookie policies, SafeBrowsing, per-host ETP bypass, text zoom), `GeckoJsBridge` credential autofill, native Gecko downloads, permission prompts, find-in-page match counters |
+| **Phase 5 - Complete** | W7 | ✅ Complete | Release APK size optimization (`arm64-v8a` release ABI, `en`/`hi`/`mr` locale filters, R8 shrink, `:app:verifyReleaseApkSize` ≤70MB task), 8-session LRU cap + `onTrimMemory` cleanup, `GeckoViewContainer` active/inactive rendering pause, unit test suite `GeckoEngineIntegrationTest.kt`, `5.2-test-results.md`, updated `CHANGELOG.md`, `docs/ARCHITECTURE.md`, and `docs/FAQ.md` |
 
 ---
 
 ## 2. Final Checklist Verification
 
 ### Code Quality & Separation
-- [x] All Phase 1–5 exit criteria met
+- [x] All Phase 1-5 exit criteria met
 - [x] WebView default engine path is 100% untouched; zero Gecko classes initialize on WebView-only startup
 - [x] Engine code cleanly separated under `browser/gecko/`, `browser/engine/`, and `ui/gecko/`
 - [x] `GeckoSmokeTestActivity` gated behind `developerModeEnabled` and Developer Options

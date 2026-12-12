@@ -1,4 +1,4 @@
-# PHASE 5 — Complete: Size, Testing, CI, Release (Workstream W7)
+# PHASE 5 - Complete: Size, Testing, CI, Release (Workstream W7)
 
 **Goal:** Size ≤70MB, full test matrix, CI update, release-ready. **IS PHASE KE END ME SAB KUCH 100% COMPLETE HONA CHAHIYE.**
 **Exit criteria:** Release checklist 100%, APK under 70MB, CI green, ready to ship.
@@ -27,7 +27,7 @@
 
 ```
 ✅ Single APK, ≤70MB release configuration
-✅ WebView default — existing users zero change
+✅ WebView default - existing users zero change
 ✅ GeckoView: tabs, navigation, rendering
 ✅ Extensions: AMO browse/install, .xpi import, manager UI
 ✅ Feature parity: P0+P1+P2 complete and documented

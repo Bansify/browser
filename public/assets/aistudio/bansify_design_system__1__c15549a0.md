@@ -230,8 +230,8 @@ Component implementations live as individual HTML sticker sheet files in
 `components/`. Each file contains the canonical, styled HTML components with
 `<!-- COMPONENT: name -->` comment markers. Read each file before use.
 
-- **Badge** → `@components/badge.html` — `badge-numeric`, `badge-dot`
-- **Button** → `@components/button.html` — `button-primary`, `button-icon`, `button-with-icon`
-- **List** → `@components/list.html` — `list-single`, `list-two-line`, `list-leading-icon`, `list-trailing-action`, `list-interactive`, `list-interactive-2`
-- **Searchbar** → `@components/searchbar.html` — `searchbar-standard`, `searchbar-with-suggestions`
-- **Typography** → `@components/typography.html` — `typography-display`, `typography-body`, `typography-label`
+- **Badge** → `@components/badge.html` - `badge-numeric`, `badge-dot`
+- **Button** → `@components/button.html` - `button-primary`, `button-icon`, `button-with-icon`
+- **List** → `@components/list.html` - `list-single`, `list-two-line`, `list-leading-icon`, `list-trailing-action`, `list-interactive`, `list-interactive-2`
+- **Searchbar** → `@components/searchbar.html` - `searchbar-standard`, `searchbar-with-suggestions`
+- **Typography** → `@components/typography.html` - `typography-display`, `typography-body`, `typography-label`

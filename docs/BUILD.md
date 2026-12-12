@@ -31,9 +31,9 @@ rm -rf .gradle app/build build
 
 ## Variants and signing
 
-- **debug** — signed with the standard `~/.android/debug.keystore` that AGP creates on first
+- **debug** - signed with the standard `~/.android/debug.keystore` that AGP creates on first
   use. Nothing to configure; no keystore is committed.
-- **release** — signed only when the environment provides a keystore:
+- **release** - signed only when the environment provides a keystore:
 
   ```bash
   export KEYSTORE_PATH=/absolute/path/to/release.jks
@@ -59,9 +59,9 @@ CI passes `-PversionCode` and `-PversionName`; local builds fall back to `1` and
 
 ## What the build does not need
 
-- No `google-services.json` — the Firebase plugin is configured with
+- No `google-services.json` - the Firebase plugin is configured with
   `MissingGoogleServicesStrategy.WARN`, so a missing file is a warning, not a failure.
-- No `.env` file — the Secrets plugin falls back to `.env.example`.
+- No `.env` file - the Secrets plugin falls back to `.env.example`.
 - No network access beyond Maven repositories.
 
 ## Continuous integration
@@ -69,4 +69,4 @@ CI passes `-PversionCode` and `-PversionName`; local builds fall back to `1` and
 `.github/workflows/quality.yml` runs on every pull request and on `main`: a fast rules gate,
 JVM unit tests, a debug assemble and Android lint. `build_apk.yml` (push to `main`) and
 `release.yml` (tags `v*`) build and sign the release artifacts. Workflow files are owned by
-the maintainer — see [../CONTRIBUTING.md](../CONTRIBUTING.md).
+the maintainer - see [../CONTRIBUTING.md](../CONTRIBUTING.md).

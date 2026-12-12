@@ -1,4 +1,4 @@
-# Bansify Ecosystem — repo context
+# Bansify Ecosystem - repo context
 
 Deep context for every repository under
 [github.com/Bansify](https://github.com/Bansify), so nothing has to be rediscovered.
@@ -6,9 +6,9 @@ The map is [ECOSYSTEM.md](ECOSYSTEM.md); this file is the per-repo notebook.
 
 Conventions used below:
 
-- **Stack** — primary languages/frameworks.
-- **Live** — production surface if known.
-- **Remember** — the non-obvious facts, traps and contracts.
+- **Stack** - primary languages/frameworks.
+- **Live** - production surface if known.
+- **Remember** - the non-obvious facts, traps and contracts.
 
 Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed through
 2026-12. Org: Bansify (legacy Gothwad Tech / GothwadTech branding).
@@ -17,24 +17,24 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 
 ## 1. Identity & platform
 
-### `accounts` — Bansify Accounts ★ spine
+### `accounts` - Bansify Accounts ★ spine
 
 - **Stack:** vanilla HTML/CSS/JS (Cloudflare Pages) + Cloudflare Worker + D1. Node 22+.
 - **Live:** `accounts.bansify.com` (widget: `/widget/account-menu.js`).
-- **What:** Central identity for the whole ecosystem — native password auth,
+- **What:** Central identity for the whole ecosystem - native password auth,
   passwordless Google onboarding (one Google → up to 3 accounts, explicit link/unlink),
   optional authenticator MFA, recovery codes, passkeys. Six HttpOnly parent-domain
-  account slots (`/u/0..5`). Username-only primary identities (3–24 lowercase alnum).
+  account slots (`/u/0..5`). Username-only primary identities (3-24 lowercase alnum).
   OAuth 2.0 + S256 PKCE provider. Device revocation, export, account deletion.
-- **D1 `accounts`** — users, sessions, OAuth clients table **`ecosystem_apps`**
+- **D1 `accounts`** - users, sessions, OAuth clients table **`ecosystem_apps`**
   (migration `0017_browser_first_party.sql` registers first-party clients).
 - **Key endpoints (app-facing):**
-  - `GET /api/auth/me` — cookie session → authenticated + six slots
-  - `GET /api/oauth/userinfo` — Bearer token verification (every worker calls this)
+  - `GET /api/auth/me` - cookie session → authenticated + six slots
+  - `GET /api/oauth/userinfo` - Bearer token verification (every worker calls this)
   - `POST /api/oauth/authorize`, `POST /api/oauth/token`, `POST /api/oauth/revoke`
-  - `POST /api/mobile/auth/*` — native sign-in sheet (identifier, password, 2FA, signup,
+  - `POST /api/mobile/auth/*` - native sign-in sheet (identifier, password, 2FA, signup,
     reset) used by Mail Android with **no browser installed**
-  - `GET /api/auth/accounts` — direct identity fallback
+  - `GET /api/auth/accounts` - direct identity fallback
 - **Native Android:**
   - Peer silent SSO via Binder IPC `issue_peer_code` → one-time PKCE code (Mail, …).
   - Scoped Android Accounts APIs + atomic native revocation
@@ -49,11 +49,11 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
   - Turnstile keys required for configured interactive verification.
   - Shared account menu is the only account UI any web product draws.
 
-### `pay` — Bansify Pay
+### `pay` - Bansify Pay
 
 - **Stack:** Cloudflare Worker + D1 + Pages front end. TypeScript.
 - **Live:** `pay.bansify.com` (Worker route `pay.bansify.com/api/*`).
-- **D1 `payments`** — `83e2f480-33a9-4e76-825f-9f6096c1dd1c`; tables: products, prices,
+- **D1 `payments`** - `83e2f480-33a9-4e76-825f-9f6096c1dd1c`; tables: products, prices,
   customers, subscriptions, payments, invoices, entitlements, webhook_events, audit_log.
 - **What:** One billing service for the ecosystem. Products grant **entitlement keys**
   other services read:
@@ -69,7 +69,7 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
   `razorpay` when keys installed. Consumers cache entitlements ≤60 s. Phase 2 = hosted
   checkout + webhooks (`payment.captured`, …).
 
-### `design` — Bansify Design
+### `design` - Bansify Design
 
 - **Stack:** plain HTML + Tailwind build (`shared/tailwind.config.js` is the single
   token source). No build step to browse.
@@ -79,13 +79,13 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
   `tokens.json` / `tokens.css` are generated from it. Rebuild CSS with
   `npm run build:css`.
 
-### `icons` — official icon library
+### `icons` - official icon library
 
 - **What:** Android adaptive icon sets (background, foreground, monochrome) at every
   density + Play Store 512, plus web assets (favicon, maskable 192/512,
   apple-touch-icon) for Accounts, Mail, AI, Files. Drop-in `res/` folders.
 
-### `bansifywrap` — TWA wrapper library
+### `bansifywrap` - TWA wrapper library
 
 - **Stack:** Kotlin Android library (`com.bansify.wrap`), published via JitPack.
 - **What:** Drop-in replacement for Bubblewrap-generated TWA projects. A wrapper app
@@ -98,17 +98,17 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 
 ## 2. Communication
 
-### `mail` — Bansify Mail (web + worker) ★
+### `mail` - Bansify Mail (web + worker) ★
 
 - **Stack:** React + Vite + Tailwind PWA (`src/`) + Cloudflare Worker (`worker/`) + D1.
 - **Live:** `mail.bansify.com`; Worker serves `/api/*` + inbound Email handler.
-- **D1 `mail`** — message bodies gzip-compressed (~250k emails / 500 MB free DB).
+- **D1 `mail`** - message bodies gzip-compressed (~250k emails / 500 MB free DB).
 - **What:** Free webmail for `username@yourdomain`. Sign in with Bansify Accounts;
   address derived from username. Folders: Inbox, Starred, Sent, Drafts, Trash.
   Up to 6 accounts per browser (`/u/0/`…), shared account menu from Accounts.
-- **Outbound:** pluggable provider in `worker/src/send/` — Resend default, Cloudflare
+- **Outbound:** pluggable provider in `worker/src/send/` - Resend default, Cloudflare
   Email Sending optional. Secrets: `ACCOUNTS_INTERNAL_TOKEN`, `RESEND_API_KEY`.
-- **Retention:** per user — latest 500 (default) / 1,500 / Store All (50 MB fair use).
+- **Retention:** per user - latest 500 (default) / 1,500 / Store All (50 MB fair use).
   Starred + drafts never auto-deleted; Trash empties after 30 days.
 - **Startup rule:** `GET /api/session?meta=0` is identity-only (one Accounts call, no
   D1); counts/quota load later via `/api/session/meta`.
@@ -119,12 +119,12 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
     (Vite 3000, proxies `/api`).
   - Test matrix is large: worker, d1, auth, startup, routing, assets, widget,
     language (English-only hygiene), config, ui.
-  - No demo data — mailbox ownership from verified Accounts session.
+  - No demo data - mailbox ownership from verified Accounts session.
 
-### `mailapp` — Bansify Mail (Android)
+### `mailapp` - Bansify Mail (Android)
 
 - **Stack:** Kotlin, Jetpack Compose, Material 3. Android 8.0+.
-- **What:** Native mail client. **No demo data** — every message from Accounts OAuth +
+- **What:** Native mail client. **No demo data** - every message from Accounts OAuth +
   Mail Worker REST API.
 - **Sign-in highlights:**
   - Native Compose sheet → `POST https://accounts.bansify.com/api/mobile/auth/*`
@@ -137,7 +137,7 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 - **Remember:** multi-account keyed by immutable `userId` (`sub`), stored in
   Android Keystore-backed AEAD file; single-flight token refresh <60 s left.
 
-### `meet` — Gothwad Meet
+### `meet` - Gothwad Meet
 
 - **Stack:** static SPA on Cloudflare Pages, WebRTC + PeerJS. Zero backend/database.
 - **What:** Google Meet-style conferencing: green room, screen share, in-meeting chat,
@@ -145,7 +145,7 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
   tiled/spotlight/sidebar layouts, active-speaker detection.
 - **Remember:** dark `#212121` / light theme; `public/_redirects` for SPA routing.
 
-### `indogram` — Telegram Web A (fork)
+### `indogram` - Telegram Web A (fork)
 
 - **Stack:** TypeScript, Teact framework, custom GramJS (MTProto). WebSockets, Workers,
   WASM, PWA. Won Telegram Lightweight Client Contest 🥇.
@@ -153,7 +153,7 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 - **Remember:** needs `API_ID` / `API_HASH` from my.telegram.org in `.env`. Upstream
   is web.telegram.org/a; this fork is branded/hosted for the ecosystem.
 
-### `indogramapp` — IndoGram (Android)
+### `indogramapp` - IndoGram (Android)
 
 - **Stack:** Kotlin, Compose, Material 3, Room, FCM. Apache 2.0. MVVM + Clean.
 - **What:** WebView shell around `indogram.gothwadtech.com` with native powers:
@@ -165,7 +165,7 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 
 ## 3. Storage & files
 
-### `drive` — Gothwad Drive v4 ★
+### `drive` - Gothwad Drive v4 ★
 
 - **Stack:** React SPA (`src/`, components ≤500 lines) + Cloudflare Worker
   (`worker/`) + D1 (`sql/01_drive_schema.sql`) + `@mtcute/web` (MTProto).
@@ -186,84 +186,84 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
   - Worker files: `index.ts` (router), `auth.ts`, `crypto.ts`, `vault.ts`,
     `shares.ts`, `schema.ts` (cold-start idempotent ensureSchema).
 
-### `files` — Bansify Files (Android)
+### `files` - Bansify Files (Android)
 
 - **Stack:** Kotlin, Compose, Material 3. `com.bansify.files`, minSdk 24, target 36.
-- **What:** File manager — browse, clean (large/duplicate/junk), tools, collections,
+- **What:** File manager - browse, clean (large/duplicate/junk), tools, collections,
   preview (image/text/media). Signed with the same Bansify Account as Mail/Drive.
 - **Releases:** `BansifyFiles-v<version>-Release.apk` + `SHA256SUMS.txt`;
   Play build `…-PlayStore.aab`.
 
-### `filesweb` — Bansify Files (web)
+### `filesweb` - Bansify Files (web)
 
 - **Live:** `files.bansify.com`. Browser surface for Files without installing the app.
   (README is a stub; purpose from org description.)
 
-### `photosapp` — Bansify Photos
+### `photosapp` - Bansify Photos
 
-- **Stack:** (README stub only — `# Photosapp`).
-- **What (from org description):** gallery app — keep, browse, back up photos/videos
+- **Stack:** (README stub only - `# Photosapp`).
+- **What (from org description):** gallery app - keep, browse, back up photos/videos
   with the same Bansify Account. **Early stage.**
 
 ---
 
 ## 4. Browsing & desktop
 
-### `browser` — Bansify Browser ★ (this repository)
+### `browser` - Bansify Browser ★ (this repository)
 
 - **Stack:** Kotlin 2.4, Jetpack Compose, single-module, minSdk 24 / target 36.
 - **Live app:** `browser.bansify.com` (site), releases on GitHub, Zapstore/Obtainium/
   JioStore listings. Package `com.bansify.browser`.
-- **What:** Privacy-first Android browser — Chrome-style UI, tabs + tab groups,
+- **What:** Privacy-first Android browser - Chrome-style UI, tabs + tab groups,
   host-list ad blocker, reading mode, bookmarks/history/downloads (Room),
   password vault (Keystore AES-GCM), reading list, ML Kit QR + on-device translation,
   OAuth sign-in + sync of bookmarks/tabs/credentials (**never history**).
 - **Backend:** Worker `browser` → `https://api.browser.bansify.com` (source lives in this
   repo, **`server/`**). D1 `browser` `9fdaa39c-e02b-4987-95b8-4be8d68b2e32`.
-- **Site:** `web/` — React + Vite marketing/download site for `browser.bansify.com`
+- **Site:** `web/` - React + Vite marketing/download site for `browser.bansify.com`
   (Pages project `browserweb`).
 - **Remember:**
   - AGENTS.md is binding: identity fixed, no workflow edits without permission,
     real Room migrations, secrets never committed, UA/cookie/viewport bot-verification
     rules, ad blocker never blocks main frame, **history never synced**.
   - OAuth client_id `browser`; redirect `com.bansify.browser:/oauth/callback`
-    (**single slash, no authority** — intent filter must use `scheme` + `pathPrefix`).
+    (**single slash, no authority** - intent filter must use `scheme` + `pathPrefix`).
   - Deploy workers only through GitHub (Workers Builds on `server/`), never API/
     dashboard (AGENTS.md rule 1).
   - Full local docs: [ARCHITECTURE.md](ARCHITECTURE.md), [BUILD.md](BUILD.md),
     [INFRASTRUCTURE.md](INFRASTRUCTURE.md), [TESTING.md](TESTING.md).
 
-### `browserweb` — retired
+### `browserweb` - retired
 
 - **Retired.** The site and the sync worker now live in `Bansify/browser` under `web/`
   (site at `web/`, worker at `server/`). Nothing deploys from this repository any more.
-- **Keep in mind:** never recreate a worker named `browserweb` — it once overwrote the
+- **Keep in mind:** never recreate a worker named `browserweb` - it once overwrote the
   sync API, which is the worker named `browser`.
 
-### `computer` — Bansify Computer
+### `computer` - Bansify Computer
 
 - **Stack:** Kotlin, native Android Views (not Compose). `com.bansify.computer`.
-- **What:** Windows 11-style **desktop launcher for Android TV / set-top boxes** —
+- **What:** Windows 11-style **desktop launcher for Android TV / set-top boxes** -
   app grid, start menu, taskbar, notifications, search, floating windows (File Manager,
   Browser, Store). Set as default Home launcher.
-- **Remember:** **keyboard + mouse strictly required** — no D-pad/remote support for
-  desktop window management. Accessibility Service enables global F2–F12 shortcuts and
+- **Remember:** **keyboard + mouse strictly required** - no D-pad/remote support for
+  desktop window management. Accessibility Service enables global F2-F12 shortcuts and
   hardware volume keys. ADB: `adb shell cmd package set-home-activity
   com.bansify.computer/.MainActivity`.
 
-### `launcher` — Bansify Launcher
+### `launcher` - Bansify Launcher
 
 - **Stack:** Kotlin, native Views + ViewBinding + RecyclerView. minSdk 21, target 34.
   Apache 2.0.
-- **What:** Ultra-fast Android TV launcher — D-pad focus, leanback cards, 5 gradient
+- **What:** Ultra-fast Android TV launcher - D-pad focus, leanback cards, 5 gradient
   wallpapers + custom via SAF, scrim modes, fuzzy search, voice search
   (`RecognizerIntent`), background-media awareness.
 
-### `remotedesk` — Gothwad Remote Desktop
+### `remotedesk` - Gothwad Remote Desktop
 
 - **Stack:** static SPA, Cloudflare Pages, **zero D1**. PeerJS WebRTC + STUN/TURN.
 - **Live:** `remotedesktop.gothwadtech.com`.
-- **What:** Chrome Remote Desktop clone — connect to Windows 11 in one tap. Remote
+- **What:** Chrome Remote Desktop clone - connect to Windows 11 in one tap. Remote
   Access / Remote Support / PowerShell setup. Native `GothwadRemoteHostSetup.exe`
   installer, 6-digit PIN (HMAC-SHA256 challenge-response, raw PIN never on network),
   mobile keyboard/touch, file transfer, admin PowerShell, live task manager,
@@ -275,7 +275,7 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 
 ## 5. Apps & content
 
-### `store` — Bansify Store platform ★
+### `store` - Bansify Store platform ★
 
 - **Stack:** one codebase, four web surfaces (`src/`) + Cloudflare Worker API
   (`worker/`) + D1 + Edge Cache.
@@ -286,12 +286,12 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
   | Developer console | `storeconsole.bansify.com` |
   | Admin moderation | `storeadmin.bansify.com` |
   | Landing (APK) | `store.bansify.com` |
-- **What:** Android app/game store for India — F-Droid open-source catalogue merged
+- **What:** Android app/game store for India - F-Droid open-source catalogue merged
   with first-party Bansify apps, reviews, library, wishlist, direct APK downloads.
   Free developer registration, APK upload → GitHub Releases with auto-manifest
   inspection, WebP image uploads to D1+Edge Cache.
 - **Remember:**
-  - Brand/domain never hardcoded in components — `shared/brand.ts` +
+  - Brand/domain never hardcoded in components - `shared/brand.ts` +
     `VITE_APP_NAME` / `APP_DOMAIN` env overrides.
   - Fast identity startup: catalog and identity load **independently**; transient
     failures → `unavailable` + retry, never fake "signed out".
@@ -300,11 +300,11 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
   - Docs: `docs/SETUP.md`, `docs/KIWI_MIGRATION.md`, `docs/DEVELOPER_GUIDE.md`,
     `sql/README.md`, `PLAN.md`, `TASK.md`, `HANDOVER.md`.
 
-### `storeapp` — Bansify Store (Android)
+### `storeapp` - Bansify Store (Android)
 
 - **Stack:** Kotlin, Compose. Application id `com.bansify.store` (replaces old Kiwi
-  ids — separate app, no automatic data migration).
-- **What:** Native store client — tabs Home | Apps | Bansify | Games | Profile.
+  ids - separate app, no automatic data migration).
+- **What:** Native store client - tabs Home | Apps | Bansify | Games | Profile.
   Merges Worker catalogue + F-Droid index (Gothwad listings win conflicts; F-Droid
   cache 6 h). Foreground download/install with resume, publisher checksums, four
   installer back-ends (PackageInstaller, APK intent, Shizuku/Sui, root `pm install`).
@@ -312,23 +312,23 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 - **OAuth:** client `bansify-store`, redirect `bansifystore://oauth/callback`
   (legacy `kiwistore://` still accepted). Wishlist/library/reviews live in Worker D1.
 
-### `storefiles` — Store release assets
+### `storefiles` - Store release assets
 
 - **What:** signed APKs, store metadata, icons, bundles served to store web surfaces.
   Kept out of app source so downloads stay small/cache-friendly. (README stub.)
 
-### `tubeapp` — PlusTube (Gothwad Tube)
+### `tubeapp` - PlusTube (Gothwad Tube)
 
 - **Stack:** Kotlin, Jetpack Compose, Material 3, ExoPlayer/Media3. GPL-3.0.
   minSdk 26 (Android 8.0+).
 - **Live site:** `tubeapp.gothwadtech.com`; releases on GitHub (nightly tag too).
-- **What:** Privacy YouTube / YT Music client. **PlusTube Neuro** — on-device
+- **What:** Privacy YouTube / YT Music client. **PlusTube Neuro** - on-device
   recommendation engine (no server, no account, no telemetry). SponsorBlock, DeArrow,
   Return-YouTube-Dislike, background play, PiP, casting, chapters, gestures,
   subtitles, downloads (VP9/AV1), music queue + lyrics. Formerly the open-source
   *Flow* client, continued under Gothwad/Bansify.
 
-### `ai` — Bansify AI (web + one Worker) ★
+### `ai` - Bansify AI (web + one Worker) ★
 
 - **Stack:** React 19 + Vite 6 + Tailwind 4 (`apps/web`) + one Cloudflare Worker
   (`worker/`). TypeScript.
@@ -342,26 +342,26 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
                                   └── Bansify Accounts (session JWT)
   ```
 - **Providers:** Sarvam first, fallbacks OpenRouter / Groq / Gemini.
-- **Free-tier reality:** ~2,500–3,000 req/day total → ~200–400 DAU.
+- **Free-tier reality:** ~2,500-3,000 req/day total → ~200-400 DAU.
 - **Remember:** D1 chat history + per-user memory live on the **account**, not device.
 
-### `aiapp` — Bansify AI (Android)
+### `aiapp` - Bansify AI (Android)
 
 - **Stack:** Kotlin, Compose, Material 3. Shared `accountsapp` SDK, PKCE via Custom
   Tabs.
-- **What:** Calm, roomy AI chat with Hinglish-flavoured UX. Chat is **live** — streams
+- **What:** Calm, roomy AI chat with Hinglish-flavoured UX. Chat is **live** - streams
   from `https://ai.bansify.com/api` (Sarvam → OpenRouter/Groq/Gemini). Same account as
   web; history in Worker D1.
-- **Remember:** Studio / Workspace / model catalog intentionally "Coming soon" stubs —
+- **Remember:** Studio / Workspace / model catalog intentionally "Coming soon" stubs -
   not mock screens. Structure: `core/`, `data/`, `feature/`, `nav/`, `state/`.
 
-### `notes` — Bansify Notes ★
+### `notes` - Bansify Notes ★
 
 - **Stack:** React 19 + TypeScript + Vite 8 + Tailwind 4; Worker (D1-native) + Pages.
 - **Live:** Pages `bansifynotes` → `notes.bansify.com`; Worker `notes` →
   `api.notes.bansify.com`. D1 `notes` (tables `notes`, `notes_settings`, legacy
   `vaults`).
-- **What:** Pastel Bento notes — checklists, specs, voice notes. Local-first vault in
+- **What:** Pastel Bento notes - checklists, specs, voice notes. Local-first vault in
   `localStorage` (`bansify_notes_vault_v1`); full offline; sync when signed in.
   OAuth client `gothwad-notes`, scopes `profile email notes offline_access`.
 - **Sync (Browser rules):** push full state `POST /api/sync/push` → pull
@@ -370,21 +370,21 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 - **Auth (Mail rules):** cookie path via `/api/session` → Accounts `api.bansify.com`;
   bearer path via `/oauth/userinfo` requiring `client_id` + `notes` scope (wrong app →
   **403**, never a session). **401 = signed out only**; all other failures → 503+code.
-  Per-tab `X-Gothwad-Authuser` / `X-Bansify-Authuser` (0–5, a–f, or username).
+  Per-tab `X-Gothwad-Authuser` / `X-Bansify-Authuser` (0-5, a-f, or username).
   KV verification cache 60 s. Session rotation copied back to browser.
 - **Remember:** identity-first boot `GET /api/session?meta=0` then deferred
-  `/api/session/meta` — never block first paint (same as Mail). English-only hygiene
+  `/api/session/meta` - never block first paint (same as Mail). English-only hygiene
   test in CI.
 
-### `gitplus` — GitPlus
+### `gitplus` - GitPlus
 
 - **Stack:** React, TypeScript, Vite, Tailwind. Cloudflare **Pages + Pages Functions**
   (no D1).
-- **What:** Mobile-first GitHub workspace — repos, file edit, issues/PRs, Actions,
+- **What:** Mobile-first GitHub workspace - repos, file edit, issues/PRs, Actions,
   releases, ZIP compare/upload.
-- **Remember — two separate connections:**
+- **Remember - two separate connections:**
   1. Sign in with Gothwad/Bansify Accounts (cookie verified by Pages Function).
-  2. Connect GitHub separately (OAuth App or PAT) — bound to verified user id, **tab
+  2. Connect GitHub separately (OAuth App or PAT) - bound to verified user id, **tab
      session only**, no cross-device token sync.
   - Silent SSO needs first-party HTTPS custom domain (proposed
     `gitplus.gothwadtech.com`); `pages.dev` / localhost / Arena previews cannot
@@ -396,31 +396,31 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 
 ## 6. Docs, meta & tools
 
-### `docs` — developer documentation portal
+### `docs` - developer documentation portal
 
 - **Stack:** React 19, Vite, TypeScript, MDX, CSS. Node 22.13+.
-- **What:** Source-based portal for the whole ecosystem — 12 product guides / 21 MDX
+- **What:** Source-based portal for the whole ecosystem - 12 product guides / 21 MDX
   pages: Accounts OAuth+PKCE deploy, Mail setup + REST, PlusTube web, Meet, GrixChat,
   etc. Ctrl+K full-text local search (no external service), category filters,
   public-repo inventory, light/dark, anchors, copyable code, content-integrity +
   Playwright tests + GitHub Actions.
-- **Remember:** coverage is explicitly curated, not "everything documented" — see
+- **Remember:** coverage is explicitly curated, not "everything documented" - see
   `SOURCES.md`. Client-rendered SPA; `public/_redirects` + `_headers`. No Worker/DB/
   secrets needed. Dev listens on `0.0.0.0` (e2b preview OK).
 
-### `bansify` — official website
+### `bansify` - official website
 
 - **Stack:** React, Vite, TypeScript. Live: `bansify.com`.
 - **Routes:** `/` home+shortcuts, `/ecosystem` full directory, `/products` flagships,
   `/solutions` (school ERP, POS, billing, enterprise), `/docs` (mirrors docs portal),
   `/company`, `/contact`. Brand: zinc + `#0494f4`, light/dark.
 
-### `bansify.github.io` — GitHub Pages landing
+### `bansify.github.io` - GitHub Pages landing
 
 - **What:** plain HTML/CSS zero-build pointer to bansify.com, ecosystem directory,
   docs and sources. Deploy anywhere.
 
-### `leadership` — leadership.bansify.com
+### `leadership` - leadership.bansify.com
 
 - **Stack:** static HTML + CSS. Five routes: `/` overview, `/founder/` Pawan Kumar
   Meena (Founder & CTO), `/cofounder/` Vishnu Meena (COO), `/ceo/` Krishna Namdev,
@@ -429,14 +429,14 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
   contact form; no `@bansify.com` mail (zone has no MX); `/engineering/` is
   `noindex, follow` and out of sitemap but not robots-disallowed.
 
-### `iconmaker` — Gothwad Icon Maker
+### `iconmaker` - Gothwad Icon Maker
 
 - **Stack:** React + TypeScript + Vite + Tailwind, Gemini-powered assistant,
-  Cloudflare Pages. (README still the AI Studio template — purpose from description.)
+  Cloudflare Pages. (README still the AI Studio template - purpose from description.)
 - **What:** describe/upload icon → pick shape → export Android adaptive icons,
   launcher PNGs, favicons, store-ready sizes.
 
-### `keystore` — Gothwad Keystore & Secrets Generator
+### `keystore` - Gothwad Keystore & Secrets Generator
 
 - **Stack:** same AI Studio / Pages pattern as iconmaker.
 - **What:** browser tool producing Android signing keystore + secret values a Bansify
@@ -464,4 +464,4 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 
 Update **[ECOSYSTEM.md](ECOSYSTEM.md) and this file together** when a repo, domain,
 worker, D1 database or OAuth client changes. Never write secrets, tokens, passwords or
-private URLs here — names and public endpoints only.
+private URLs here - names and public endpoints only.

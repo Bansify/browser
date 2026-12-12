@@ -1,4 +1,4 @@
-# Prompt: Chrome UI parity for Bansify Browser — 12 features in 2 phases
+# Prompt: Chrome UI parity for Bansify Browser - 12 features in 2 phases
 
 Copy everything below into the AI you are using.
 
@@ -6,30 +6,30 @@ Copy everything below into the AI you are using.
 
 ## Your task
 
-You are working on **`Bansify/browser`**, an Android browser built on WebView, written in Kotlin + Jetpack Compose. Add the **12 missing Chrome-Android UI features** listed below, in **exactly 2 phases**. Nothing may be removed — every change is additive.
+You are working on **`Bansify/browser`**, an Android browser built on WebView, written in Kotlin + Jetpack Compose. Add the **12 missing Chrome-Android UI features** listed below, in **exactly 2 phases**. Nothing may be removed - every change is additive.
 
 Work like a senior Android engineer on a production app: read the code before you change it, keep the existing architecture, write tests, and do not fake a feature to make a checkbox green.
 
 ## Repository facts (verify these first, do not assume)
 
-- Repo: `Bansify/browser`, branch `main`. Package **and** namespace are both `com.bansify.browser` — never change them.
+- Repo: `Bansify/browser`, branch `main`. Package **and** namespace are both `com.bansify.browser` - never change them.
 - Stack: Kotlin, Jetpack Compose (Material 3 Expressive), Room (DB version 2, migration `MIGRATION_1_2` exists), DataStore Preferences, ViewModel + StateFlow, Gradle KTS, version catalog `gradle/libs.versions.toml`.
 - Key files you will touch (read them first):
-  - `app/src/main/java/com/bansify/browser/browser/WebViewPool.kt` — WebView lifecycle, clients, settings, downloads, ad blocking, permissions, state save/restore
+  - `app/src/main/java/com/bansify/browser/browser/WebViewPool.kt` - WebView lifecycle, clients, settings, downloads, ad blocking, permissions, state save/restore
   - `app/src/main/java/com/bansify/browser/browser/AdBlocker.kt`, `UserAgentUtils.kt`, `UrlUtils.kt`
-  - `app/src/main/java/com/bansify/browser/data/` — `BrowserModels.kt`, `BrowserPreferences.kt`, `BrowserEntities.kt`, `BrowserDao.kt`, `BrowserRepository.kt`, `BrowserDatabase.kt`, `SitePermissions.kt`
+  - `app/src/main/java/com/bansify/browser/data/` - `BrowserModels.kt`, `BrowserPreferences.kt`, `BrowserEntities.kt`, `BrowserDao.kt`, `BrowserRepository.kt`, `BrowserDatabase.kt`, `SitePermissions.kt`
   - `app/src/main/java/com/bansify/browser/viewmodel/BrowserViewModel.kt`
   - `app/src/main/java/com/bansify/browser/ui/BrowserApp.kt`
-  - `app/src/main/java/com/bansify/browser/ui/components/` — `ChromeToolbar.kt`, `ChromeOverflowMenu.kt`, `ReadingModeOverlay.kt`
-  - `app/src/main/java/com/bansify/browser/ui/screens/` — `NewTabScreen.kt`, `OmniboxOverlay.kt`, `TabSwitcherScreen.kt`, `SettingsScreen.kt`, `SettingsSubScreens.kt`, `DownloadsScreen.kt`, `BookmarksScreen.kt`, `HistoryScreen.kt`
-  - `app/src/main/java/com/bansify/browser/ui/theme/` — `Color.kt`, `Theme.kt`, `Type.kt`
+  - `app/src/main/java/com/bansify/browser/ui/components/` - `ChromeToolbar.kt`, `ChromeOverflowMenu.kt`, `ReadingModeOverlay.kt`
+  - `app/src/main/java/com/bansify/browser/ui/screens/` - `NewTabScreen.kt`, `OmniboxOverlay.kt`, `TabSwitcherScreen.kt`, `SettingsScreen.kt`, `SettingsSubScreens.kt`, `DownloadsScreen.kt`, `BookmarksScreen.kt`, `HistoryScreen.kt`
+  - `app/src/main/java/com/bansify/browser/ui/theme/` - `Color.kt`, `Theme.kt`, `Type.kt`
 - CI: `.github/workflows/quality.yml` runs `AGENTS.md rules`, unit tests and `assembleDebug` + lint on every PR.
 
-## Hard rules — do not break these
+## Hard rules - do not break these
 
 1. **Never edit or add files under `.github/workflows/`.** The three existing workflows stay as they are.
 2. **Never change** `applicationId` or `namespace` (`com.bansify.browser`).
-3. **Room:** any schema change needs a version bump **and** a real `Migration`. `fallbackToDestructiveMigration` must never be the path a user update takes — existing bookmarks, history and downloads must survive.
+3. **Room:** any schema change needs a version bump **and** a real `Migration`. `fallbackToDestructiveMigration` must never be the path a user update takes - existing bookmarks, history and downloads must survive.
 4. **Do not regress the bot-verification work** (this cost a release to fix):
    - `UserAgentUtils.normalize()` stays applied to every WebView UA.
    - `CookieManager.setAcceptCookie` is set **only** from the user's cookie setting, never per tab.
@@ -53,13 +53,13 @@ Work like a senior Android engineer on a production app: read the code before yo
 
 ---
 
-# PHASE 1 — six features (visible, self-contained, low blast radius)
+# PHASE 1 - six features (visible, self-contained, low blast radius)
 
 ### 1. Dynamic colour (Material You)
 - New setting `useDynamicColor` (default **on** for API 31+), in `BrowserSettings` + `BrowserPreferences`.
 - `Theme.kt`: on API 31+ build the scheme from `dynamicLightColorScheme(context)` / `dynamicDarkColorScheme(context)` when the setting is on; otherwise keep the current brand palette. Below API 31 always use the brand palette.
 - Settings → Appearance: "Use wallpaper colours (Android 12+)" switch, disabled (with a short explanation) on older versions.
-- **Done when:** the app recolours to the wallpaper on API 31+, the brand palette is unchanged when the switch is off, nothing crashes on API 24–30, and the switch persists across restart.
+- **Done when:** the app recolours to the wallpaper on API 31+, the brand palette is unchanged when the switch is off, nothing crashes on API 24-30, and the switch persists across restart.
 
 ### 2. Localisation baseline
 - Extract **every** hardcoded user-facing string in `ui/` into `res/values/strings.xml` (grep for `Text("`, `label = "`, `title = "`, `subtitle = "`, snackbar messages).
@@ -92,11 +92,11 @@ Work like a senior Android engineer on a production app: read the code before yo
 
 ---
 
-# PHASE 2 — six features (bigger surfaces, own data model)
+# PHASE 2 - six features (bigger surfaces, own data model)
 
 ### 7. Tab groups (full UI)
-- The model already has `groupName`/`groupColor` on `BrowserTab` and the menu has "Add tab to new group" — build the missing surface.
-- Persist groups (Room table + migration, or persisted fields on the saved-tabs entity — your call, but survive restart).
+- The model already has `groupName`/`groupColor` on `BrowserTab` and the menu has "Add tab to new group" - build the missing surface.
+- Persist groups (Room table + migration, or persisted fields on the saved-tabs entity - your call, but survive restart).
 - Tab switcher: group cards with colour, collapse/expand, rename, recolour, move a tab into/out of a group, ungroup, close whole group (with confirmation).
 - **Done when:** two tabs can be grouped, coloured, collapsed, renamed, ungrouped and closed together, and all of it survives a restart.
 
@@ -106,7 +106,7 @@ Work like a senior Android engineer on a production app: read the code before yo
 - **Done when:** the strip appears on a 600dp+ window, rotation and process death keep the state, and phones are untouched.
 
 ### 9. Local password manager
-- New Room table `credentials` (origin, username, `passwordCipher`, `iv`, createdAt) — password encrypted with an **Android Keystore AES-GCM** key. **No plaintext password at rest, ever.** Verify by dumping the DB file and grepping for the password.
+- New Room table `credentials` (origin, username, `passwordCipher`, `iv`, createdAt) - password encrypted with an **Android Keystore AES-GCM** key. **No plaintext password at rest, ever.** Verify by dumping the DB file and grepping for the password.
 - Capture: injected JS detects a form submit or a same-origin `fetch`/XHR carrying a password field → show a "Save password for example.com?" sheet. **Never auto-save.** Update the entry when the password changes.
 - Settings → Autofill and passwords: list grouped by site, reveal (device credential / biometric), copy username, edit, delete, delete all. The entry must stop being a dead screen.
 - Fill: on a login page, offer the saved credential (a button or an in-page suggestion), never auto-fill without a user action.
@@ -122,13 +122,13 @@ Work like a senior Android engineer on a production app: read the code before yo
 ### 11. New tab page feed
 - Turn the new tab page into a scrollable, sectioned feed: **Recently visited**, **Bookmarks**, **Downloads**, **Reading list**.
 - Per-section on/off switches in Settings → Homepage. Keep the existing shortcuts row and incognito page exactly as they are.
-- No network feed, no third-party content — everything comes from the local database.
+- No network feed, no third-party content - everything comes from the local database.
 - **Done when:** sections render with real data, the switches hide/show them, empty states look intentional, and the page stays smooth with 200+ history entries (LazyColumn, no full-list composition).
 
 ### 12. Add to Home screen (honest PWA-lite)
 - Fetch the page, parse `<link rel="manifest">` (name, short_name, icons, theme_color, start_url). If a manifest exists use its icon and name; otherwise fall back to the page title + favicon.
 - Create a launcher shortcut with `ShortcutManager` that opens the URL in the browser.
-- Label it **"Add to Home screen"**, not "Install app" — a WebView cannot install a real PWA, and pretending otherwise is the kind of dishonesty this project does not ship.
+- Label it **"Add to Home screen"**, not "Install app" - a WebView cannot install a real PWA, and pretending otherwise is the kind of dishonesty this project does not ship.
 - **Done when:** the shortcut appears with the right icon and name, opens the URL in the browser, a missing manifest is handled, and the overflow menu entry ("Install and create shortcut") does something real instead of nothing.
 
 ---

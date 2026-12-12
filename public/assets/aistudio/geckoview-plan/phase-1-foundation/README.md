@@ -1,4 +1,4 @@
-# PHASE 1 — Foundation (Workstream W1)
+# PHASE 1 - Foundation (Workstream W1)
 
 **Goal:** GeckoView dependency + runtime init + smoke test.
 **Exit criteria:** GeckoView ek web page load kare, existing app bilkul same chale.
@@ -16,13 +16,13 @@
 
 - [ ] `./gradlew assembleDebug` CI pe green
 - [ ] APK size record karo (baseline for Phase 5)
-- [ ] App normal chale — WebView tabs untouched
+- [ ] App normal chale - WebView tabs untouched
 - [ ] Hidden debug screen se GeckoView page load ho (test URL: example.com)
 - [ ] No crash on GeckoRuntime init (logcat clean)
 
 ## Notes
 
 - GeckoView version: **latest stable** (Maven: `org.mozilla.geckoview:geckoview`)
-- Version check: https://maven.mozilla.org/ — ya Firefox release cycle se match karo
-- Dependency sirf `implementation` — koi API exposure nahi
-- Size is phase me badhega (~+40MB) — Phase 5 me optimize hoga, abhi tension mat lo
+- Version check: https://maven.mozilla.org/ - ya Firefox release cycle se match karo
+- Dependency sirf `implementation` - koi API exposure nahi
+- Size is phase me badhega (~+40MB) - Phase 5 me optimize hoga, abhi tension mat lo

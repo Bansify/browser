@@ -1,4 +1,4 @@
-# Fix prompt — Bansify/browser, 3 failing GitHub Actions checks on `main`
+# Fix prompt - Bansify/browser, 3 failing GitHub Actions checks on `main`
 
 Copy everything below the line into Google AI Studio (or any coding assistant) as-is.
 
@@ -16,14 +16,14 @@ repository `Bansify/browser` described below. Return **complete, ready-to-commit
 - `compileSdk = 36` (release 36, minorApiLevel 1), `minSdk = 24`, `targetSdk = 36`.
 - JDK 17 (`temurin`), build via `./gradlew`.
 - Workflows live in `.github/workflows/`: `build_apk.yml`, `quality.yml`, `release.yml`.
-- `AGENTS.md` at repo root contains project rules — respect them; do not add keystore files,
+- `AGENTS.md` at repo root contains project rules - respect them; do not add keystore files,
   do not reference "history" inside `app/src/main/java/com/bansify/browser/sync/`.
 - **Do not raise `minSdk`.** The app must keep supporting Android 7.0 (API 24).
 - Do not refactor or reformat code unrelated to these three failures.
 
 ## Failing run
 
-- Branch: `main`, commit `1ac956d` — "refactor(ci): restructure GitHub Actions workflows and update AdBlocker support".
+- Branch: `main`, commit `1ac956d` - "refactor(ci): restructure GitHub Actions workflows and update AdBlocker support".
 - The same workflows passed on the previous commit `9e87dd6`, so the regressions came in with `1ac956d`.
 - Three red checks:
   1. `Quality Gate` → job **Unit Tests** → step **Run JVM unit tests**
@@ -32,7 +32,7 @@ repository `Bansify/browser` described below. Return **complete, ready-to-commit
 
 ---
 
-## Failure 1 — Unit Tests: Kotlin compile error
+## Failure 1 - Unit Tests: Kotlin compile error
 
 Exact log output:
 
@@ -78,7 +78,7 @@ production parameter just to make the test compile.
 
 ---
 
-## Failure 2 — Build APKs: Setup Android SDK step fails
+## Failure 2 - Build APKs: Setup Android SDK step fails
 
 Exact log output (from `android-actions/setup-android@v3`):
 
@@ -124,7 +124,7 @@ Keep `cmdline-tools` available (the action installs it). Apply the same correcti
 
 ---
 
-## Failure 3 — Android Lint: build aborts on 643 errors
+## Failure 3 - Android Lint: build aborts on 643 errors
 
 Exact log output:
 
@@ -151,7 +151,7 @@ The step in `.github/workflows/quality.yml` is:
 The job is declared non-blocking at the job level, but the Gradle task itself aborts the build, so
 the check still shows red.
 
-Offending code — `app/src/main/java/com/bansify/browser/viewmodel/BrowserViewModelTabs.kt`:
+Offending code - `app/src/main/java/com/bansify/browser/viewmodel/BrowserViewModelTabs.kt`:
 
 ```kotlin
 fun BrowserViewModel.resolveSafeBrowsing(proceed: Boolean) {
@@ -169,7 +169,7 @@ fun BrowserViewModel.resolveSafeBrowsing(proceed: Boolean) {
 Fix requirements:
 
 1. Guard the API 27 calls with a runtime version check, e.g.
-   `if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) { ... }`, and give API 24–26 a
+   `if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) { ... }`, and give API 24-26 a
    sensible fallback (`WebView.loadUrl`/`reload` or simply dismissing the warning). Annotate any
    helper that is only called from the guarded branch with `@RequiresApi(Build.VERSION_CODES.O_MR1)`.
    Do not silence `NewApi` with `@SuppressLint` on the call site itself.

@@ -1,4 +1,4 @@
-# PHASE 2 — Engine Bridge (Workstreams W2 + W3)
+# PHASE 2 - Engine Bridge (Workstreams W2 + W3)
 
 **Goal:** Engine abstraction layer + Gecko tab integration. User toggle se Gecko tab khule, WebView features untouched.
 **Exit criteria:** Settings toggle ON → new tab GeckoView pe load ho, existing WebView tabs 100% same chalein.
@@ -39,6 +39,6 @@ EngineRouter (NEW):
 
 ## Rules
 
-- **WebView code (WebViewPool, WebViewClientFactory etc.) MECHANICALLY mat badlo** — sirf engine routing alag layer me
-- Gecko tab = OPTIONAL feature — OFF rahe to zero Gecko memory
+- **WebView code (WebViewPool, WebViewClientFactory etc.) MECHANICALLY mat badlo** - sirf engine routing alag layer me
+- Gecko tab = OPTIONAL feature - OFF rahe to zero Gecko memory
 - Har Gecko session ka paired `GeckoSession` + `GeckoView` lifecycle match karo (open/close/destroy)

@@ -1,4 +1,4 @@
-# Infrastructure — what lives where
+# Infrastructure - what lives where
 
 Written down because it has been forgotten twice. If something here is out of date, fix it
 in the same PR that changes the infrastructure.
@@ -37,7 +37,7 @@ No history table, by design: history never leaves the device. All sync `ON CONFL
 enforce `WHERE user_id = excluded.user_id` and prefix IDs with `<user_id>:` so accounts can never
 collide or overwrite each other's rows.
 
-### Worker `browser` — sync API
+### Worker `browser` - sync API
 
 Base URL: **`https://api.browser.bansify.com`** (Workers custom domain; the
 `browser.bansify.workers.dev` host still answers but is not used by the app)
@@ -78,7 +78,7 @@ App side: `data/BansifyOAuth.kt` (endpoints, PKCE) and `data/RealBansifyAccountP
 1. **Do not create a `browserweb` worker.** The sync API is the **`browser`** worker. A
    second worker by that name was created once and silently replaced the sync API with an
    empty script.
-2. **The redirect has no authority.** `com.bansify.browser:/oauth/callback` — single slash.
+2. **The redirect has no authority.** `com.bansify.browser:/oauth/callback` - single slash.
    An intent filter with `android:host` will never match it; use `scheme` + `pathPrefix`.
 3. **The consent page ends on a custom scheme**, which a WebView cannot load. The app must
    close the consent tab itself once the callback lands.
@@ -91,7 +91,7 @@ App side: `data/BansifyOAuth.kt` (endpoints, PKCE) and `data/RealBansifyAccountP
 
 **Deploy through GitHub only.** Worker source lives in this repo under `server/` and ships
 with Cloudflare Workers Builds on push (AGENTS.md rule 1). Never
-upload with the Cloudflare API, `wrangler deploy` from a laptop, or the dashboard — the
+upload with the Cloudflare API, `wrangler deploy` from a laptop, or the dashboard - the
 next automatic build silently overwrites a hand-uploaded script (that is how the sync API
 was lost once already).
 

@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Official website for Bansify Browser — download the latest release for Android TV, phones, Linux, Windows and macOS.",
+  "description": "Official website for Bansify Browser - download the latest release for Android TV, phones, Linux, Windows and macOS.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

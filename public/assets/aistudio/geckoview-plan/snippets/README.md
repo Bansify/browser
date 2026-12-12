@@ -1,6 +1,6 @@
 # Snippets Index
 
-Ready-to-use Kotlin skeletons — AI Studio ko context do ya directly adapt karo.
+Ready-to-use Kotlin skeletons - AI Studio ko context do ya directly adapt karo.
 
 | File | Phase | Purpose |
 |------|-------|---------|
@@ -11,7 +11,7 @@ Ready-to-use Kotlin skeletons — AI Studio ko context do ya directly adapt karo
 
 ## Notes
 
-- Ye SKELETONS hain — compile karne ke liye GeckoView dependency + imports chahiye (phase 1.1)
+- Ye SKELETONS hain - compile karne ke liye GeckoView dependency + imports chahiye (phase 1.1)
 - Package names `com.bansify.browser.*` match repo
-- Implementations details task files me hain — snippets structure dete hain
+- Implementations details task files me hain - snippets structure dete hain
 - WebViewEngineSession ka delegation pattern: task 2.1 file padho

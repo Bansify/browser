@@ -10,8 +10,8 @@ implementation("org.mozilla.geckoview:geckoview:133.0.0")
 
 ```kotlin
 val runtime = GeckoRuntime.create(context)  // once, lazy
-// runtime.webExtensionController — extensions
-// runtime.settings — global settings
+// runtime.webExtensionController - extensions
+// runtime.settings - global settings
 ```
 
 ## Session Lifecycle
@@ -103,7 +103,7 @@ val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_888
 val canvas = Canvas(bitmap)
 view.draw(canvas)
 
-// Method 2: GeckoSession screenshot API (version-dependent — check docs)
+// Method 2: GeckoSession screenshot API (version-dependent - check docs)
 ```
 
 ## Evaluate JS
@@ -111,13 +111,13 @@ view.draw(canvas)
 ```kotlin
 // Via loadUri:
 session.loadUri("javascript:document.title='x'")
-// Or session.evaluate(script) — check GeckoView version docs
+// Or session.evaluate(script) - check GeckoView version docs
 ```
 
 ## Common Patterns
 
 ```kotlin
-// Error handling — GeckoResult:
+// Error handling - GeckoResult:
 session.goBack().accept { success -> ... }
 session.goBack().exceptionally { e -> ... }
 
@@ -129,8 +129,8 @@ session.goBack().exceptionally { e -> ... }
 
 ## Gotchas
 
-- ⚠️ `GeckoSession.open()` call na ho to load crash — registry ensure kare
-- ⚠️ Cookie store WebView se ALAG — sync ka expectation mat rakho
-- ⚠️ `addJavascriptInterface` Gecko me NAHI — JS inject loadUri se
-- ⚠️ Every GeckoSession = native memory — close hamesha
-- ⚠️ Main frame ETP block nahi karta (inherent) — AGENTS rule safe
+- ⚠️ `GeckoSession.open()` call na ho to load crash - registry ensure kare
+- ⚠️ Cookie store WebView se ALAG - sync ka expectation mat rakho
+- ⚠️ `addJavascriptInterface` Gecko me NAHI - JS inject loadUri se
+- ⚠️ Every GeckoSession = native memory - close hamesha
+- ⚠️ Main frame ETP block nahi karta (inherent) - AGENTS rule safe

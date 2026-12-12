@@ -40,7 +40,7 @@ You can expect an acknowledgement within a few days. Please give time for a fix 
 - Unsafe handling of web content (file access, intent URLs, downloads)
 
 **Out of scope:**
-- Vulnerabilities in Chromium/WebView itself — report those to Google
+- Vulnerabilities in Chromium/WebView itself - report those to Google
 - Sites the user visits
 - A rooted or otherwise compromised device
 - Missing hardening that requires an unlocked bootloader to matter
