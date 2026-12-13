@@ -199,7 +199,6 @@ data class BrowserSettings(
     /** Home Page / New Tab Page section visibility switches. */
     val showNtpShortcuts: Boolean = true,
     val showNtpBansifyServices: Boolean = true,
-    val showNtpDiscoverFeed: Boolean = true,
     /** Open/recent tabs strip on the Home Page — OFF by default. */
     val showRecentTabsOnNtp: Boolean = false,
     val showRecentCardsOnNtp: Boolean = true,
