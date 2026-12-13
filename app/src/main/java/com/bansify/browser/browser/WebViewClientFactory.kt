@@ -53,10 +53,12 @@ internal fun WebViewPool.createPopupWebView(
 ): WebView {
     val popupTab = BrowserTab(
         id = popupId,
-        url = BrowserTab.NEW_TAB_URL,
-        title = "New tab",
+        url = "about:blank",
+        title = "Sign in",
         isIncognito = parent.isIncognito,
         isDesktopSite = parent.isDesktopSite,
+        engineOverride = parent.engineOverride,
+        openerTabId = parent.id,
         isSecure = true
     )
     val webView = createWebView(popupTab, settings)
@@ -280,10 +282,6 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                 if (parsedHost != null) incognitoHosts.add(parsedHost)
             } else {
                 callbacks.onPasswordFieldDetected(tab.id, PasswordCrypto.extractOrigin(actualUrl), false)
-                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
-                    url = actualUrl,
-                    isIncognito = false
-                )
             }
             callbacks.onPageStarted(tab.id, actualUrl)
         }
@@ -366,10 +364,12 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             )
             if (!tab.isIncognito) {
                 runCatching { CookieManager.getInstance().flush() }
-                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
-                    url = actualUrl,
-                    isIncognito = false
-                )
+                if (com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized) {
+                    com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
+                        url = actualUrl,
+                        isIncognito = false
+                    )
+                }
             }
             thumbnailRunnables.remove(tab.id)?.let { prev -> wv.removeCallbacks(prev) }
             val thumbRunnable = Runnable {
@@ -675,12 +675,28 @@ private fun WebViewPool.buildBansifyWebChromeClient(tab: BrowserTab): WebChromeC
         ): Boolean {
             if (resultMsg == null) return false
             val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+            val openerUrl = view?.url.orEmpty().lowercase()
+            val isLikelyAuthOpener = openerUrl.contains("login") ||
+                openerUrl.contains("signin") ||
+                openerUrl.contains("sign-in") ||
+                openerUrl.contains("auth") ||
+                openerUrl.contains("oauth") ||
+                openerUrl.contains("accounts.google.com") ||
+                openerUrl.contains("accounts.bansify.com") ||
+                openerUrl.contains("firebaseapp.com")
+            if (!isUserGesture && !isDialog && !currentSettings.popupsAllowed && !isLikelyAuthOpener) {
+                return false
+            }
             val popupId = "popup_${System.currentTimeMillis()}_${popupCounter++}"
             val popup = createPopupWebView(popupId, tab, currentSettings)
             transport.webView = popup
             resultMsg.sendToTarget()
-            callbacks.onPopupTabCreated(popupId, tab.isIncognito)
+            callbacks.onPopupTabCreated(popupId, tab.isIncognito, openerTabId = tab.id)
             return true
+        }
+
+        override fun onCloseWindow(window: WebView?) {
+            callbacks.onCloseWindowRequest(tab.id)
         }
     }
 }

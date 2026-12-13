@@ -159,7 +159,7 @@ data class BrowserSettings(
     val geckoResistFingerprinting: Boolean = false,
     val searchEngine: SearchEngine = SearchEngine.GOOGLE,
     val addressBarPosition: AddressBarPosition = AddressBarPosition.TOP,
-    val searchBarPosition: SearchBarPosition = SearchBarPosition.TOP,
+    val searchBarPosition: SearchBarPosition = SearchBarPosition.BOTTOM,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themeStyle: BrowserThemeStyle = BrowserThemeStyle.EXPRESSIVE,
     val accentPalette: AccentPalette = AccentPalette.INDIGO,
@@ -199,14 +199,6 @@ data class BrowserSettings(
     /** Home Page / New Tab Page section visibility switches. */
     val showNtpShortcuts: Boolean = true,
     val showNtpBansifyServices: Boolean = true,
-    /** Open/recent tabs strip on the Home Page — OFF by default. */
-    val showRecentTabsOnNtp: Boolean = false,
-    val showRecentCardsOnNtp: Boolean = true,
-    /** Per-section switches for the New Tab Page feed (Phase 2). */
-    val showFeedRecentlyVisited: Boolean = true,
-    val showFeedBookmarks: Boolean = true,
-    val showFeedDownloads: Boolean = true,
-    val showFeedReadingList: Boolean = true,
     /** Domain -> BrowserEngine automatic routing rules (e.g. "addons.mozilla.org" -> GECKOVIEW). */
     val siteEngineRules: Map<String, BrowserEngine> = emptyMap(),
     /** Background audio playback & Picture-in-Picture (PiP) media controls. */
@@ -318,6 +310,7 @@ data class BrowserTab(
     val isIncognito: Boolean = false,
     val isDesktopSite: Boolean = false,
     val engineOverride: BrowserEngine? = null,
+    val openerTabId: String? = null,
     val userAgentPreset: UserAgentPreset = UserAgentPreset.DEFAULT,
     val customUserAgent: String = "",
     val groupName: String? = null,

@@ -41,12 +41,12 @@ class SettingsPersistenceTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val browserPreferences = BrowserPreferences(context)
 
-        assertEquals(SearchBarPosition.TOP, BrowserSettings().searchBarPosition)
+        assertEquals(SearchBarPosition.BOTTOM, BrowserSettings().searchBarPosition)
 
         val custom = BrowserSettings(
             searchEngine = SearchEngine.DUCKDUCKGO,
             addressBarPosition = AddressBarPosition.BOTTOM,
-            searchBarPosition = SearchBarPosition.BOTTOM,
+            searchBarPosition = SearchBarPosition.TOP,
             themeMode = ThemeMode.DARK,
             accentPalette = AccentPalette.MINT,
             expressivePastelCards = false,
@@ -82,11 +82,6 @@ class SettingsPersistenceTest {
             forceEnableZoom = true,
             simplifiedViewEnabled = true,
             askWhereToSaveDownloads = true,
-            showRecentCardsOnNtp = false,
-            showFeedRecentlyVisited = false,
-            showFeedBookmarks = false,
-            showFeedDownloads = false,
-            showFeedReadingList = false,
             adBlockEnabled = false,
             sitePermissionPromptsEnabled = false,
             customSearchName = "Kagi",

@@ -1,7 +1,8 @@
 package com.bansify.browser.ui.screens
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +20,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,73 +45,50 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserSettings
-import com.bansify.browser.data.BrowserTab
-import com.bansify.browser.data.SearchBarPosition
+import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.ThirdPartyCookiePolicy
+import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
-import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
-
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.ui.unit.sp
-import com.bansify.browser.data.BookmarkEntity
-import com.bansify.browser.data.DownloadEntity
-import com.bansify.browser.data.HistoryEntity
-import com.bansify.browser.data.ReadingListEntity
-import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 /**
- * Bansify Expressive Home / New Tab Page:
- * 1. Top Header Bar (`HomeTopStatusBar` with 44.dp flower buttons)
- * 2. Chrome-style centered "Bansify Browser" Wordmark + "Made In India ❤️ Made For World" tagline
- * 3. Sleek 44.dp Search Bar Row aligned with the 44.dp header buttons
- * 4. Website Shortcuts Dock Card FIRST right below the Search Bar (controlled by `settings.showNtpShortcuts`)
- * 5. Bansify Apps Dock Card (controlled by `settings.showNtpBansifyServices`)
- * 6. Continue Where You Left Off / Recent Open Tabs (controlled by `settings.showRecentTabsOnNtp`)
- * 7. Activity Feed Sections: Recently Visited, Bookmarks, Downloads, Reading List (controlled by `settings.showRecentCardsOnNtp` + individual switches)
- * 8. Quick "Customize home page" pill button at the bottom
+ * Bansify Home / New Tab Page:
+ * 1. Top Header Bar (`HomeTopStatusBar`)
+ * 2. Centered "Bansify Browser" Wordmark + "Made In India ❤️ Made For World" tagline
+ * 3. Website Shortcuts Dock Card (controlled by `settings.showNtpShortcuts`)
+ * 4. Bansify Apps / Services Dock Card (controlled by `settings.showNtpBansifyServices`)
+ * 5. Subtle "Customize home page" pill button
+ * 6. Bottom-sticky Search Bar (`SearchPill`) pinned cleanly at the bottom for effortless one-handed reach
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChromeHomeScreen(
     isIncognito: Boolean,
     settings: BrowserSettings,
     shortcuts: List<ShortcutEntity>,
-    recentTabs: List<BrowserTab> = emptyList(),
-    bookmarks: List<BookmarkEntity> = emptyList(),
-    recentHistory: List<HistoryEntity> = emptyList(),
-    downloads: List<DownloadEntity> = emptyList(),
-    readingList: List<ReadingListEntity> = emptyList(),
     topHeaderBar: (@Composable () -> Unit)? = null,
     onSearchClick: () -> Unit,
     onVoiceSearchClick: () -> Unit,
-    onNewIncognitoTabClick: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onAddShortcut: (title: String, url: String) -> Unit,
     onUpdateShortcut: (ShortcutEntity) -> Unit,
     onDeleteShortcut: (Long) -> Unit,
     onToggleIncognitoBlockThirdParty: (Boolean) -> Unit,
-    onOpenBookmarks: () -> Unit,
-    onOpenHistory: () -> Unit,
     onOpenDownloads: () -> Unit = {},
-    onOpenReadingList: () -> Unit = {},
-    onOpenReadingListItem: (ReadingListEntity) -> Unit = { onOpenUrl(it.url) },
-    onOpenSafeBrowsing: () -> Unit = {},
     onOpenService: (ServiceId) -> Unit = {},
-    onSelectTab: (String) -> Unit = {},
-    onCloseTab: (String) -> Unit = {},
-    onSelectSearchEngine: (com.bansify.browser.data.SearchEngine) -> Unit = {},
+    onSelectSearchEngine: (SearchEngine) -> Unit = {},
     onCustomizeHomeClick: () -> Unit = {}
 ) {
     val dark = LocalIsDarkBrowserTheme.current
+    val isSimple = LocalIsSimpleTheme.current
     val background = if (isIncognito) {
         com.bansify.browser.ui.theme.IncognitoBackground
     } else {
@@ -117,15 +97,10 @@ fun ChromeHomeScreen(
 
     var showAddShortcutDialog by remember { mutableStateOf(false) }
     var editingShortcut by remember { mutableStateOf<ShortcutEntity?>(null) }
-    var historyFeedExpanded by remember { mutableStateOf(false) }
 
-    val isBottomSearchBar = settings.searchBarPosition == SearchBarPosition.BOTTOM
     val listState = rememberLazyListState()
-    val searchHeaderItemIndex = if (topHeaderBar != null) 2 else 1
-    val isSearchPinned by remember(searchHeaderItemIndex) {
-        derivedStateOf {
-            listState.firstVisibleItemIndex >= searchHeaderItemIndex
-        }
+    val canScrollDown by remember {
+        derivedStateOf { listState.canScrollForward }
     }
 
     Column(
@@ -149,7 +124,7 @@ fun ChromeHomeScreen(
                 .fillMaxWidth()
                 .stepScrollSound()
                 .testTag("ntp_feed_lazy_column"),
-            contentPadding = PaddingValues(bottom = if (isBottomSearchBar) 16.dp else 32.dp),
+            contentPadding = PaddingValues(bottom = 16.dp),
         ) {
             if (topHeaderBar != null) {
                 item(key = "ntp_top_bar", contentType = "top_bar") {
@@ -157,7 +132,6 @@ fun ChromeHomeScreen(
                 }
             }
 
-            // "Bansify Browser" + "Made In India ❤️ Made For World" hero between the header and the search bar
             item(key = "ntp_wordmark", contentType = "wordmark") {
                 Wordmark(
                     isIncognito = isIncognito,
@@ -165,28 +139,6 @@ fun ChromeHomeScreen(
                     onSelectSearchEngine = onSelectSearchEngine,
                     onVoiceSearchClick = onVoiceSearchClick
                 )
-            }
-
-            if (!isBottomSearchBar) {
-                stickyHeader(key = "ntp_header", contentType = "header") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(if (isSearchPinned) background else Color.Transparent)
-                            .padding(
-                                top = if (isSearchPinned) 6.dp else 2.dp,
-                                bottom = 8.dp
-                            )
-                    ) {
-                        SearchPill(
-                            isIncognito = isIncognito,
-                            currentSearchEngine = settings.searchEngine,
-                            onSelectSearchEngine = onSelectSearchEngine,
-                            onSearchClick = onSearchClick,
-                            onVoiceSearchClick = onVoiceSearchClick,
-                        )
-                    }
-                }
             }
 
             if (isIncognito) {
@@ -206,7 +158,7 @@ fun ChromeHomeScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(Modifier.height(4.dp))
 
-                    // 1. Website Shortcuts FIRST right below the Search Bar (fixed 3 rows per page + swipeable dot pager)
+                    // 1. Website Shortcuts (3-row swipeable pager)
                     if (settings.showNtpShortcuts) {
                         MostVisitedSingleRow(
                             shortcuts = shortcuts,
@@ -218,7 +170,7 @@ fun ChromeHomeScreen(
                         Spacer(Modifier.height(12.dp))
                     }
 
-                    // 2. Bansify Apps / Services Dock Card below Website Shortcuts (Mail, Drive, Accounts, Notes, Pay, Files)
+                    // 2. Bansify Apps / Services Dock Card (Mail, Drive, Accounts, Notes, Pay, Files)
                     if (settings.showNtpBansifyServices) {
                         BansifyWorkspaceSuiteSection(
                             onOpenService = onOpenService,
@@ -226,62 +178,16 @@ fun ChromeHomeScreen(
                         )
                         Spacer(Modifier.height(14.dp))
                     }
-
-                    // 3. Continue where you left off (Recent open tabs) — OFF by default; opt-in via Settings -> Homepage
-                    if (settings.showRecentTabsOnNtp && recentTabs.isNotEmpty()) {
-                        RecentTabsPreviewRow(
-                            recentTabs = recentTabs,
-                            onSelectTab = onSelectTab,
-                            onCloseTab = onCloseTab
-                        )
-                        Spacer(Modifier.height(14.dp))
-                    }
                 }
             }
 
-            // 5. Customizable Activity Feed Sections from Settings -> Homepage
-            if (settings.showRecentCardsOnNtp) {
-                if (settings.showFeedRecentlyVisited) {
-                    feedSectionRecentlyVisited(
-                        recentHistory = recentHistory,
-                        expanded = historyFeedExpanded,
-                        onToggleExpand = { historyFeedExpanded = !historyFeedExpanded },
-                        onSeeAll = onOpenHistory,
-                        onOpenUrl = onOpenUrl
-                    )
-                }
-                if (settings.showFeedBookmarks) {
-                    feedSectionBookmarks(
-                        bookmarks = bookmarks,
-                        onSeeAll = onOpenBookmarks,
-                        onOpenUrl = onOpenUrl
-                    )
-                }
-                if (settings.showFeedDownloads) {
-                    feedSectionDownloads(
-                        downloads = downloads,
-                        onSeeAll = onOpenDownloads,
-                        onOpenUrl = onOpenUrl
-                    )
-                }
-                if (settings.showFeedReadingList) {
-                    feedSectionReadingList(
-                        readingList = readingList,
-                        onSeeAll = onOpenReadingList,
-                        onOpenItem = onOpenReadingListItem
-                    )
-                }
-            }
-
-            // 6. Quick "Customize home page" button at the bottom of the Home Screen
             item(key = "ntp_customize_home_footer") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 20.dp, bottom = 8.dp),
+                        .padding(top = 10.dp, bottom = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    val isSimple = com.bansify.browser.ui.theme.LocalIsSimpleTheme.current
                     val pillBg = when {
                         isSimple -> MaterialTheme.colorScheme.surfaceContainer
                         dark -> BansifyTokens.DarkContainerHigh.copy(alpha = 0.85f)
@@ -323,12 +229,23 @@ fun ChromeHomeScreen(
             }
         }
 
-        if (isBottomSearchBar) {
+        // Bottom-sticky Search Bar pinned cleanly at the bottom of the Home screen
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(if (canScrollDown) background.copy(alpha = 0.96f) else Color.Transparent)
+                .testTag("ntp_bottom_search_bar_container")
+        ) {
+            if (canScrollDown) {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("ntp_bottom_search_bar_container")
-                    .padding(top = 6.dp, bottom = 10.dp)
+                    .padding(top = 8.dp, bottom = 12.dp)
             ) {
                 SearchPill(
                     isIncognito = isIncognito,

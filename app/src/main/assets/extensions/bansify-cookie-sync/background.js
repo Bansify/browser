@@ -1,24 +1,114 @@
 /*
  * Bansify Dual-Engine Cookie & Session Bridge (Mozilla GeckoView <-> Android WebView).
  * Uses privileged WebExtension `browser.cookies` and `browser.runtime.connectNative` APIs
- * to keep login sessions and cookies (including HttpOnly cookies) synchronized across engines.
+ * to keep login sessions and cookies (including HttpOnly cookies) synchronized across engines
+ * without corrupting host-only auth cookies, SameSite attributes, or active OAuth handshakes.
  */
 (function () {
   "use strict";
 
   const NATIVE_APP = "bansifyCookieBridge";
   let port = null;
+  let importDepth = 0;
+  const recentImportKeys = new Map();
+  const IMPORT_ECHO_TTL_MS = 2500;
+
+  function pruneRecentImports(now) {
+    if (recentImportKeys.size < 128) return;
+    for (const [k, ts] of recentImportKeys.entries()) {
+      if (now - ts > IMPORT_ECHO_TTL_MS) {
+        recentImportKeys.delete(k);
+      }
+    }
+  }
+
+  function markImportedKey(domain, name, value) {
+    const now = Date.now();
+    pruneRecentImports(now);
+    const cleanDom = String(domain || "").replace(/^\./, "").toLowerCase();
+    recentImportKeys.set(`${cleanDom}|${name}|${value}`, now);
+  }
+
+  function wasRecentlyImported(cookie) {
+    if (importDepth > 0) return true;
+    const cleanDom = String(cookie.domain || "").replace(/^\./, "").toLowerCase();
+    const key = `${cleanDom}|${cookie.name}|${cookie.value || ""}`;
+    const ts = recentImportKeys.get(key);
+    if (!ts) return false;
+    if (Date.now() - ts <= IMPORT_ECHO_TTL_MS) return true;
+    recentImportKeys.delete(key);
+    return false;
+  }
+
+  /**
+   * Transient single-flow OAuth / CSRF / Google login handshake cookies that are bound to a
+   * single browser engine's redirect flow. Syncing these across engines causes Google's
+   * "Cookies are disabled" loop and breaks Sign in with Google.
+   */
+  function isTransientAuthHandshakeCookie(name) {
+    const n = String(name || "");
+    const lower = n.toLowerCase();
+    if (
+      n === "GAPS" ||
+      n === "__Host-GAPS" ||
+      n === "SMSV" ||
+      n === "ACCOUNT_CHOOSER" ||
+      n === "LSID" ||
+      n === "__Host-1PLSID" ||
+      n === "__Host-3PLSID" ||
+      n === "OSID" ||
+      n === "__Secure-OSID" ||
+      n === "OTZ" ||
+      n === "LSOLH"
+    ) {
+      return true;
+    }
+    return (
+      /^(csrf|xsrf|_csrf|__host-csrf|oauth_state|pkce|state|nonce|g_state|g_csrf_token)/.test(lower) ||
+      /(csrf|xsrf|nonce|oauth_state|pkce)$/.test(lower)
+    );
+  }
+
+  function isLikelySessionCookie(name) {
+    const lower = String(name || "").toLowerCase();
+    return (
+      isTransientAuthHandshakeCookie(name) ||
+      /^(phpsessid|jsessionid|aspsession|asp\.net_sessionid|connect\.sid|session_?id)/.test(lower) ||
+      /session_?id$/.test(lower)
+    );
+  }
+
+  function isCrossSiteSsoCookie(name, targetUrl) {
+    const n = String(name || "");
+    const u = String(targetUrl || "").toLowerCase();
+    if (n.startsWith("__Secure-3P") || n.startsWith("__Secure-1P")) return true;
+    if (n.startsWith("__Secure-")) return true;
+    if (/^(SAPISID|APISID|HSID|SSID|SID|SIDCC|NID|AEC|SOCS|LOGIN_INFO|ESTSAUTH|ESTSAUTHPERSISTENT)$/.test(n)) {
+      return true;
+    }
+    return (
+      u.indexOf("accounts.google.com") !== -1 ||
+      u.indexOf("accounts.bansify.com") !== -1 ||
+      u.indexOf("login.microsoftonline.com") !== -1 ||
+      u.indexOf("login.live.com") !== -1
+    );
+  }
 
   function serializeCookie(c) {
     if (!c || !c.name) return null;
+    // Never export Total Cookie Protection partitioned (foreign) cookies into WebView's
+    // unpartitioned first-party jar, or they overwrite real first-party login cookies.
+    if (c.partitionKey && c.partitionKey.topLevelSite) return null;
+    if (isTransientAuthHandshakeCookie(c.name)) return null;
     return {
       name: String(c.name),
       value: String(c.value || ""),
       domain: String(c.domain || ""),
+      hostOnly: Boolean(c.hostOnly),
       path: String(c.path || "/"),
       secure: Boolean(c.secure),
       httpOnly: Boolean(c.httpOnly),
-      sameSite: String(c.sameSite || "lax"),
+      sameSite: String(c.sameSite || "unspecified"),
       session: Boolean(c.session),
       expirationDate: typeof c.expirationDate === "number" ? c.expirationDate : 0
     };
@@ -31,7 +121,9 @@
       const all = await browser.cookies.getAll(details);
       const serialized = [];
       for (let i = 0; i < all.length; i++) {
-        const item = serializeCookie(all[i]);
+        const c = all[i];
+        if (!c || (c.storeId && String(c.storeId).includes("private"))) continue;
+        const item = serializeCookie(c);
         if (item) serialized.push(item);
       }
       port.postMessage({
@@ -44,127 +136,130 @@
     }
   }
 
-  function isLikelySessionCookie(name) {
-    const lower = String(name || "").toLowerCase();
-    return (
-      /^(csrf|xsrf|_csrf|phpsessid|jsessionid|aspsession|asp\.net_sessionid|connect\.sid|session_?id|__host-csrf)/.test(lower) ||
-      /(csrf|xsrf|nonce|oauth_state|pkce|session_?id)$/.test(lower)
-    );
-  }
-
-  function isCrossSiteSsoCookie(name, targetUrl) {
-    const n = String(name || "");
-    const u = String(targetUrl || "").toLowerCase();
-    if (n.startsWith("__Secure-")) return true;
-    if (/^(SAPISID|APISID|HSID|SSID|SID|SIDCC|NID|LOGIN_INFO|ESTSAUTH|ESTSAUTHPERSISTENT)$/.test(n)) {
-      return true;
-    }
-    return (
-      u.indexOf("accounts.google.com") !== -1 ||
-      u.indexOf("accounts.bansify.com") !== -1 ||
-      u.indexOf("login.microsoftonline.com") !== -1 ||
-      u.indexOf("login.live.com") !== -1
-    );
-  }
-
   async function importWebViewCookies(entries, isInitialBootstrap) {
     if (!Array.isArray(entries) || entries.length === 0) return;
     const nowSec = Math.floor(Date.now() / 1000);
     const defaultPersistentExpiry = nowSec + 90 * 24 * 3600;
     let appliedCount = 0;
 
-    for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i];
-      if (!entry || !entry.url || !Array.isArray(entry.cookies)) continue;
-      const targetUrl = String(entry.url);
-      const isHttps = targetUrl.toLowerCase().startsWith("https://");
-      const explicitDomain = entry.domain ? String(entry.domain) : undefined;
-
-      for (let j = 0; j < entry.cookies.length; j++) {
-        const pair = entry.cookies[j];
-        if (!pair || !pair.name) continue;
-        const cookieName = String(pair.name).trim();
-        if (!cookieName) continue;
-        const cookieValue = String(pair.value || "");
-
-        const isHostPrefix = cookieName.startsWith("__Host-");
-        const isSecurePrefix = cookieName.startsWith("__Secure-") || isHostPrefix;
-        let existing = null;
+    importDepth++;
+    try {
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        if (!entry || !entry.url || !Array.isArray(entry.cookies)) continue;
+        const targetUrl = String(entry.url);
+        const isHttps = targetUrl.toLowerCase().startsWith("https://");
+        const explicitDomain = entry.domain ? String(entry.domain) : undefined;
+        let targetHost = "";
         try {
-          existing = await browser.cookies.get({
-            url: targetUrl,
-            name: cookieName
-          });
-          if (existing && existing.value === cookieValue) {
-            continue;
-          }
+          targetHost = new URL(targetUrl).hostname.toLowerCase();
+        } catch (_) {
+          continue;
+        }
 
-          const inferredSameSite =
-            existing && existing.sameSite
-              ? String(existing.sameSite)
-              : isHttps && isCrossSiteSsoCookie(cookieName, targetUrl)
-                ? "no_restriction"
-                : "lax";
-          const effectiveSecure =
-            inferredSameSite === "no_restriction"
-              ? true
-              : existing
-                ? Boolean(existing.secure || isSecurePrefix)
-                : isHttps || isSecurePrefix;
+        for (let j = 0; j < entry.cookies.length; j++) {
+          const pair = entry.cookies[j];
+          if (!pair || !pair.name) continue;
+          const cookieName = String(pair.name).trim();
+          if (!cookieName || isTransientAuthHandshakeCookie(cookieName)) continue;
+          const cookieValue = String(pair.value || "");
+          const isHostOnlyHint = Boolean(pair.hostOnly);
+          const isHostPrefix = cookieName.startsWith("__Host-");
+          const isSecurePrefix = cookieName.startsWith("__Secure-") || isHostPrefix;
 
-          const setDetails = {
-            url: targetUrl,
-            name: cookieName,
-            value: cookieValue,
-            path: existing && existing.path ? String(existing.path) : "/",
-            secure: effectiveSecure,
-            httpOnly: existing ? Boolean(existing.httpOnly) : false,
-            sameSite: inferredSameSite
-          };
-
-          // Preserve session status and expiry from existing Gecko cookie; avoid forcing persistence on session/CSRF tokens
-          if (existing) {
-            if (!existing.session && typeof existing.expirationDate === "number" && existing.expirationDate > nowSec) {
-              setDetails.expirationDate = existing.expirationDate;
-            }
-          } else if (!isLikelySessionCookie(cookieName)) {
-            setDetails.expirationDate = defaultPersistentExpiry;
-          }
-
-          if (!isHostPrefix) {
-            if (existing && existing.domain && !existing.hostOnly) {
-              setDetails.domain = String(existing.domain);
-            } else if (explicitDomain) {
-              setDetails.domain = explicitDomain;
-            }
-          }
-
-          await browser.cookies.set(setDetails);
-          appliedCount++;
-        } catch (e) {
-          // Fallback without explicit domain if domain attribute was rejected for host-only cookie
+          let existing = null;
           try {
-            const fallbackDetails = {
+            const matching = await browser.cookies.getAll({
+              url: targetUrl,
+              name: cookieName
+            });
+            const unpartitioned = (matching || []).filter(
+              (c) =>
+                c &&
+                !(c.storeId && String(c.storeId).includes("private")) &&
+                !(c.partitionKey && c.partitionKey.topLevelSite)
+            );
+            // If Gecko already holds this exact cookie value (host-only OR domain-scoped),
+            // never duplicate it into another domain scope!
+            if (unpartitioned.some((c) => c.value === cookieValue)) {
+              continue;
+            }
+            existing =
+              unpartitioned.find((c) => Boolean(c.hostOnly) === isHostOnlyHint) ||
+              unpartitioned[0] ||
+              null;
+
+            const inferredSameSite =
+              existing && existing.sameSite
+                ? String(existing.sameSite)
+                : isHttps && isCrossSiteSsoCookie(cookieName, targetUrl)
+                  ? "no_restriction"
+                  : "lax";
+            const effectiveSecure =
+              inferredSameSite === "no_restriction"
+                ? true
+                : existing
+                  ? Boolean(existing.secure || isSecurePrefix)
+                  : isHttps || isSecurePrefix;
+
+            const setDetails = {
               url: targetUrl,
               name: cookieName,
               value: cookieValue,
               path: existing && existing.path ? String(existing.path) : "/",
-              secure: isHttps || isSecurePrefix,
-              httpOnly: existing ? Boolean(existing.httpOnly) : false
+              secure: effectiveSecure,
+              httpOnly: existing ? Boolean(existing.httpOnly) : false,
+              sameSite: inferredSameSite
             };
-            if (existing && existing.sameSite) {
-              fallbackDetails.sameSite = String(existing.sameSite);
+
+            if (existing) {
+              if (!existing.session && typeof existing.expirationDate === "number" && existing.expirationDate > nowSec) {
+                setDetails.expirationDate = existing.expirationDate;
+              }
+            } else if (!isLikelySessionCookie(cookieName)) {
+              setDetails.expirationDate = defaultPersistentExpiry;
             }
-            if (!existing || !existing.session) {
-              if (!isLikelySessionCookie(cookieName)) {
-                fallbackDetails.expirationDate = defaultPersistentExpiry;
+
+            // Strictly preserve host-only vs domain-scoped cookies so we never create
+            // duplicate cookies on both `accounts.google.com` and `.google.com`.
+            if (!isHostPrefix && !isHostOnlyHint) {
+              if (existing && existing.domain && !existing.hostOnly) {
+                setDetails.domain = String(existing.domain);
+              } else if (explicitDomain && (!existing || !existing.hostOnly)) {
+                setDetails.domain = explicitDomain;
               }
             }
-            await browser.cookies.set(fallbackDetails);
+
+            markImportedKey(setDetails.domain || targetHost, cookieName, cookieValue);
+            await browser.cookies.set(setDetails);
             appliedCount++;
-          } catch (_) {}
+          } catch (e) {
+            try {
+              const fallbackDetails = {
+                url: targetUrl,
+                name: cookieName,
+                value: cookieValue,
+                path: existing && existing.path ? String(existing.path) : "/",
+                secure: isHttps || isSecurePrefix,
+                httpOnly: existing ? Boolean(existing.httpOnly) : false
+              };
+              if (existing && existing.sameSite) {
+                fallbackDetails.sameSite = String(existing.sameSite);
+              }
+              if (!existing || !existing.session) {
+                if (!isLikelySessionCookie(cookieName)) {
+                  fallbackDetails.expirationDate = defaultPersistentExpiry;
+                }
+              }
+              markImportedKey(targetHost, cookieName, cookieValue);
+              await browser.cookies.set(fallbackDetails);
+              appliedCount++;
+            } catch (_) {}
+          }
         }
       }
+    } finally {
+      importDepth = Math.max(0, importDepth - 1);
     }
 
     if (port && appliedCount > 0) {
@@ -173,43 +268,6 @@
         appliedCount: appliedCount,
         isInitialBootstrap: Boolean(isInitialBootstrap)
       });
-    }
-  }
-
-  async function removeWebViewCookies(entries) {
-    if (!Array.isArray(entries) || entries.length === 0) return;
-    for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i];
-      if (!entry || !entry.url || !Array.isArray(entry.names)) continue;
-      const targetUrl = String(entry.url);
-      const baseDomain = entry.domain ? String(entry.domain) : "";
-      for (let j = 0; j < entry.names.length; j++) {
-        const cookieName = String(entry.names[j] || "").trim();
-        if (!cookieName) continue;
-        try {
-          await browser.cookies.remove({ url: targetUrl, name: cookieName });
-        } catch (_) {}
-        if (baseDomain) {
-          try {
-            const matches = await browser.cookies.getAll({ name: cookieName, domain: baseDomain });
-            for (let k = 0; k < matches.length; k++) {
-              const c = matches[k];
-              if (!c || (c.storeId && String(c.storeId).includes("private"))) continue;
-              const cleanHost = String(c.domain || "").replace(/^\./, "");
-              if (!cleanHost) continue;
-              const scheme = c.secure ? "https://" : "http://";
-              const path = c.path || "/";
-              try {
-                await browser.cookies.remove({
-                  url: scheme + cleanHost + path,
-                  name: cookieName,
-                  storeId: c.storeId
-                });
-              } catch (_) {}
-            }
-          } catch (_) {}
-        }
-      }
     }
   }
 
@@ -248,8 +306,6 @@
         if (!msg || typeof msg !== "object") return;
         if (msg.type === "import_webview_cookies") {
           importWebViewCookies(msg.entries, msg.isInitialBootstrap);
-        } else if (msg.type === "remove_webview_cookies") {
-          removeWebViewCookies(msg.entries);
         } else if (msg.type === "export_gecko_cookies") {
           dumpAllGeckoCookies(msg.domain || null, msg.reason || "manual");
         } else if (msg.type === "fill_gecko_credential") {
@@ -307,6 +363,18 @@
     if (!port || !changeInfo || !changeInfo.cookie) return;
     // Skip private browsing cookies so incognito sessions stay isolated
     if (changeInfo.cookie.storeId && String(changeInfo.cookie.storeId).includes("private")) {
+      return;
+    }
+    // CRITICAL: Firefox emits `removed: true, cause: "overwrite"` on EVERY cookie update/rotation!
+    // Never forward overwrite removals to WebView or active login cookies get wiped with Max-Age=0.
+    if (
+      changeInfo.removed &&
+      (changeInfo.cause === "overwrite" || changeInfo.cause === "expired_overwrite")
+    ) {
+      return;
+    }
+    // Suppress self-triggered echo events from our own importWebViewCookies() writes
+    if (wasRecentlyImported(changeInfo.cookie)) {
       return;
     }
     const serialized = serializeCookie(changeInfo.cookie);
