@@ -274,14 +274,14 @@ fun BrowserViewModel.adoptPopupTab(
         title = if (resolvedUrl != "about:blank") {
             UrlUtils.extractDisplayHost(resolvedUrl)
         } else {
-            getString(R.string.new_tab)
+            "Loading..."
         },
         isIncognito = isIncognito,
         engineOverride = engineOverride,
         openerTabId = openerTabId,
         isSecure = resolvedUrl.startsWith("https://", ignoreCase = true) || resolvedUrl == "about:blank",
         isLoading = true,
-        progress = 5
+        progress = 10
     )
     _tabs.update { it + popupTab }
     _activeTabId.value = tabId
@@ -629,16 +629,23 @@ fun BrowserViewModel.toggleDesktopSiteForActiveTab(): Boolean {
 }
 
 fun BrowserViewModel.onWebPageStarted(tabId: String, url: String) {
+    val trimmedUrl = url.trim()
     clearTranslationState(tabId)
     _detectedVideos.update { it - tabId }
     if (_pageError.value?.tabId == tabId) {
         _pageError.value = null
     }
-    updateTab(tabId) {
-        it.copy(
-            url = url,
-            isSecure = url.startsWith("https://", ignoreCase = true) ||
-                com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(url),
+    updateTab(tabId) { current ->
+        val isTransientBlank = trimmedUrl.isBlank() ||
+            trimmedUrl == BrowserTab.NEW_TAB_URL ||
+            (trimmedUrl.equals("about:blank", ignoreCase = true) &&
+                !current.isNewTab &&
+                !current.url.equals("about:blank", ignoreCase = true))
+        val nextUrl = if (isTransientBlank) current.url else trimmedUrl
+        current.copy(
+            url = nextUrl,
+            isSecure = nextUrl.startsWith("https://", ignoreCase = true) ||
+                com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(nextUrl),
             isLoading = true,
             progress = 15
         )
@@ -652,24 +659,35 @@ fun BrowserViewModel.onWebPageFinished(
     canGoBack: Boolean,
     canGoForward: Boolean
 ) {
+    val trimmedUrl = url.trim()
+    val isTransientBlank = trimmedUrl.isBlank() ||
+        trimmedUrl.equals("about:blank", ignoreCase = true) ||
+        trimmedUrl == BrowserTab.NEW_TAB_URL
     val tab = _tabs.value.firstOrNull { it.id == tabId }
-    updateTab(tabId) {
-        it.copy(
-            url = url,
-            title = title.ifBlank { UrlUtils.extractDisplayHost(url) },
-            isSecure = url.startsWith("https://", ignoreCase = true),
+    updateTab(tabId) { current ->
+        val nextUrl = if (isTransientBlank) current.url else trimmedUrl
+        val nextTitle = when {
+            !isTransientBlank && title.isNotBlank() && !title.equals("about:blank", ignoreCase = true) -> title
+            !isTransientBlank -> UrlUtils.extractDisplayHost(nextUrl)
+            else -> current.title
+        }
+        current.copy(
+            url = nextUrl,
+            title = nextTitle,
+            isSecure = nextUrl.startsWith("https://", ignoreCase = true) ||
+                com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(nextUrl),
             isLoading = false,
             progress = 100,
             canGoBack = canGoBack,
             canGoForward = canGoForward
         )
     }
-    if (tab != null) {
+    if (!isTransientBlank && tab != null) {
         BansifyFeedback.event(SoundEvent.PAGE_LOADED, isIncognito = tab.isIncognito)
     }
-    if (tab != null && !tab.isIncognito) {
+    if (!isTransientBlank && tab != null && !tab.isIncognito) {
         viewModelScope.launch {
-            repository.recordHistory(title, url)
+            repository.recordHistory(title, trimmedUrl)
         }
         persistNormalTabs()
     }
@@ -731,8 +749,14 @@ fun BrowserViewModel.onGeckoLocationChanged(
     canGoBack: Boolean,
     canGoForward: Boolean
 ) {
+    val trimmedUrl = url.trim()
     updateTab(tabId) { current ->
-        val updatedUrl = if (url.isNotBlank()) url else current.url
+        val isTransientBlank = trimmedUrl.isBlank() ||
+            trimmedUrl == BrowserTab.NEW_TAB_URL ||
+            (trimmedUrl.equals("about:blank", ignoreCase = true) &&
+                !current.isNewTab &&
+                !current.url.equals("about:blank", ignoreCase = true))
+        val updatedUrl = if (isTransientBlank) current.url else trimmedUrl
         current.copy(
             url = updatedUrl,
             canGoBack = canGoBack,

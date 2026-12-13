@@ -130,13 +130,17 @@ fun OmniboxOverlay(
             )
         )
     }
+    // Suppress inline autocomplete whenever the user backspaces, deletes, moves the cursor,
+    // adds a space, or edits an existing URL so autocomplete never traps or overrides input.
+    var suppressInlineAutocomplete by remember { mutableStateOf(initialText.isNotEmpty()) }
 
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
 
-    val query = fieldValue.text.trim()
+    val rawText = fieldValue.text
+    val query = rawText.trim()
     val isDark = LocalIsDarkBrowserTheme.current
     val linkBlue = if (isDark) ChromeLinkBlueDark else ChromeLinkBlueLight
 
@@ -177,13 +181,20 @@ fun OmniboxOverlay(
         }.distinctBy { it.displayUrl.lowercase() }
     }
 
-    // Inline Chrome-style domain autocomplete
-    val inlineAutocomplete = remember(query, allSiteCandidates) {
-        if (query.isBlank() || query.contains(' ') || query.startsWith("http")) {
+    // Inline Chrome-style domain autocomplete: only active while typing forward at the end of input
+    val canShowInlineAutocomplete = !suppressInlineAutocomplete &&
+        rawText.length >= 2 &&
+        !rawText.contains(' ') &&
+        !rawText.startsWith("http", ignoreCase = true) &&
+        fieldValue.selection.collapsed &&
+        fieldValue.selection.end == rawText.length
+
+    val inlineAutocomplete = remember(rawText, canShowInlineAutocomplete, allSiteCandidates) {
+        if (!canShowInlineAutocomplete) {
             null
         } else {
             allSiteCandidates.firstOrNull {
-                it.displayUrl.startsWith(query, ignoreCase = true) && it.displayUrl.length > query.length
+                it.displayUrl.startsWith(rawText, ignoreCase = true) && it.displayUrl.length > rawText.length
             }
         }
     }
@@ -196,12 +207,16 @@ fun OmniboxOverlay(
             } else {
                 inlineAutocomplete?.let { add(it) }
 
+                val isLikelyUrl = query.contains('.') && !query.contains(' ')
+                // Keep direct search/navigation for the user's exact typed text right at hand
+                add(OmniboxItem.DirectSearch(query = query, isUrl = isLikelyUrl))
+
                 openTabs.filter {
                     it.id != activeTab.id && !it.isNewTab &&
                         (it.title.contains(query, ignoreCase = true) || it.url.contains(query, ignoreCase = true))
                 }.take(2).forEach { add(OmniboxItem.OpenTabMatch(it)) }
 
-                recentSearches.filter { it.contains(query, ignoreCase = true) }
+                recentSearches.filter { it.contains(query, ignoreCase = true) && !it.equals(query, ignoreCase = true) }
                     .take(3)
                     .forEach { add(OmniboxItem.RecentSearch(it)) }
 
@@ -209,9 +224,6 @@ fun OmniboxOverlay(
                     it.key != inlineAutocomplete?.key &&
                         (it.title.contains(query, ignoreCase = true) || it.displayUrl.contains(query, ignoreCase = true))
                 }.take(6).forEach { add(it) }
-
-                val isLikelyUrl = query.contains('.') && !query.contains(' ')
-                add(OmniboxItem.DirectSearch(query = query, isUrl = isLikelyUrl))
             }
         }
     }
@@ -269,12 +281,12 @@ fun OmniboxOverlay(
                         modifier = Modifier.weight(1f),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        if (inlineAutocomplete != null && fieldValue.selection.collapsed && fieldValue.selection.end == fieldValue.text.length) {
-                            val suffix = inlineAutocomplete.displayUrl.substring(query.length)
+                        if (inlineAutocomplete != null) {
+                            val suffix = inlineAutocomplete.displayUrl.substring(rawText.length)
                             Text(
                                 text = buildAnnotatedString {
                                     withStyle(SpanStyle(color = Color.Transparent)) {
-                                        append(fieldValue.text)
+                                        append(rawText)
                                     }
                                     withStyle(
                                         SpanStyle(
@@ -293,7 +305,38 @@ fun OmniboxOverlay(
 
                         BasicTextField(
                             value = fieldValue,
-                            onValueChange = { fieldValue = it },
+                            onValueChange = { next ->
+                                val prevText = fieldValue.text
+                                val nextText = next.text
+                                val isDeleting = nextText.length < prevText.length
+                                val isCursorMovedOnly = nextText == prevText && next.selection != fieldValue.selection
+                                val isTypingForwardAtEnd = nextText.length > prevText.length &&
+                                    next.selection.collapsed &&
+                                    next.selection.end == nextText.length &&
+                                    !nextText.contains(' ')
+                                val wasShowingAutocomplete = inlineAutocomplete != null
+
+                                if (isDeleting && wasShowingAutocomplete &&
+                                    nextText.length == prevText.length - 1 &&
+                                    prevText.startsWith(nextText) &&
+                                    next.composition == null
+                                ) {
+                                    // First backspace removes only the highlighted autocomplete suffix,
+                                    // preserving the user's exact typed text (matching Chrome Android).
+                                    suppressInlineAutocomplete = true
+                                    fieldValue = fieldValue.copy(selection = TextRange(prevText.length))
+                                } else {
+                                    suppressInlineAutocomplete = when {
+                                        isDeleting -> true
+                                        isCursorMovedOnly -> true
+                                        nextText.isEmpty() -> false
+                                        nextText.contains(' ') -> true
+                                        isTypingForwardAtEnd -> false
+                                        else -> true
+                                    }
+                                    fieldValue = next
+                                }
+                            },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
                                 fontSize = 16.5.sp,
@@ -334,7 +377,10 @@ fun OmniboxOverlay(
 
                     if (fieldValue.text.isNotEmpty()) {
                         IconButton(
-                            onClick = { fieldValue = TextFieldValue("") },
+                            onClick = {
+                                suppressInlineAutocomplete = false
+                                fieldValue = TextFieldValue("")
+                            },
                             modifier = Modifier
                                 .size(38.dp)
                                 .testTag("omnibox_clear_button")
@@ -393,6 +439,7 @@ fun OmniboxOverlay(
                             onShareCurrentUrl = onShareCurrentUrl,
                             onCopyCurrentUrl = onCopyCurrentUrl,
                             onEditUrl = {
+                                suppressInlineAutocomplete = true
                                 fieldValue = TextFieldValue(
                                     text = activeTab.url,
                                     selection = TextRange(activeTab.url.length)
@@ -413,6 +460,7 @@ fun OmniboxOverlay(
                         onSubmitUrl = onSubmitUrl,
                         onSwitchToTab = onSwitchToTab,
                         onInsertText = { inserted ->
+                            suppressInlineAutocomplete = true
                             fieldValue = TextFieldValue(inserted, TextRange(inserted.length))
                         }
                     )

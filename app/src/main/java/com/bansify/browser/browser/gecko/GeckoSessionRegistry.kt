@@ -293,8 +293,13 @@ object GeckoSessionRegistry {
                 perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
                 hasUserGesture: Boolean
             ) {
-                val cleanUrl = url.orEmpty()
-                if (cleanUrl.isNotBlank() && !cleanUrl.startsWith("data:text/html")) {
+                val cleanUrl = url.orEmpty().trim()
+                val isTransientBlank = cleanUrl.isBlank() ||
+                    cleanUrl.startsWith("data:text/html", ignoreCase = true) ||
+                    (cleanUrl.equals("about:blank", ignoreCase = true) &&
+                        managed._url.value.isNotBlank() &&
+                        !managed._url.value.equals("about:blank", ignoreCase = true))
+                if (!isTransientBlank) {
                     managed._url.value = cleanUrl
                     managed._isSecure.value = cleanUrl.startsWith("https://", ignoreCase = true) ||
                         GeckoEngineController.isGeckoDiagnosticUrl(cleanUrl)
@@ -371,8 +376,9 @@ object GeckoSessionRegistry {
                         isIncognito = managed.isIncognito,
                         session = popupSession
                     ).apply {
+                        _url.value = initialUrl
+                        _isLoading.value = true
                         if (initialUrl != "about:blank") {
-                            _url.value = initialUrl
                             _isSecure.value = initialUrl.startsWith("https://", ignoreCase = true)
                         }
                     }
@@ -613,12 +619,20 @@ object GeckoSessionRegistry {
             override fun onPageStart(session: GeckoSession, url: String) {
                 managed._isLoading.value = true
                 managed._progress.value = 15
-                if (!url.startsWith("data:text/html")) {
-                    managed._url.value = url
+                val cleanUrl = url.trim()
+                val isTransientBlank = cleanUrl.isBlank() ||
+                    cleanUrl.equals("about:blank", ignoreCase = true) ||
+                    cleanUrl.startsWith("data:text/html", ignoreCase = true)
+                if (!isTransientBlank) {
+                    managed._url.value = cleanUrl
                     if (!managed.isIncognito) {
-                        callbacks?.onPasswordFieldDetected(tabId, PasswordCrypto.extractOrigin(url), false)
+                        callbacks?.onPasswordFieldDetected(tabId, PasswordCrypto.extractOrigin(cleanUrl), false)
                     }
-                    callbacks?.onPageStarted(tabId, url)
+                    callbacks?.onPageStarted(tabId, cleanUrl)
+                } else {
+                    // Preserve the existing tab URL during transient about:blank redirects so
+                    // the active tab never flips to isNewTab and flashes the Home screen.
+                    callbacks?.onProgressChanged(tabId, 15)
                 }
             }
 
@@ -640,7 +654,12 @@ object GeckoSessionRegistry {
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 managed._isLoading.value = false
                 managed._progress.value = 100
-                val currentUrl = managed._url.value
+                val currentUrl = managed._url.value.trim()
+                if (currentUrl.isBlank() || currentUrl.equals("about:blank", ignoreCase = true)) {
+                    // Initial about:blank popup/redirect document finished before the target URL arrived;
+                    // never overwrite the tab's URL with blank (which would flash the Home page).
+                    return
+                }
                 val currentTitle = managed._title.value
                 callbacks?.onPageFinished(
                     tabId = tabId,
