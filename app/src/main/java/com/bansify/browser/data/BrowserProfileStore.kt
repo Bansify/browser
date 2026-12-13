@@ -11,7 +11,7 @@ import org.json.JSONObject
 data class BrowserProfile(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
-    val badgeLabel: String = "Personal",
+    val badgeLabel: String = "",
     val avatarColorHex: Long = 0xFF4B46C8L,
     val isDefault: Boolean = false
 ) {
@@ -45,24 +45,10 @@ class BrowserProfileStore(context: Context) {
     private fun defaultSeededProfiles(): List<BrowserProfile> = listOf(
         BrowserProfile(
             id = DEFAULT_PROFILE_ID,
-            name = "Personal",
-            badgeLabel = "Default",
+            name = "Profile 1",
+            badgeLabel = "",
             avatarColorHex = 0xFF4B46C8L,
             isDefault = true
-        ),
-        BrowserProfile(
-            id = "profile_work",
-            name = "Work",
-            badgeLabel = "Workspace",
-            avatarColorHex = 0xFF0C5166L,
-            isDefault = false
-        ),
-        BrowserProfile(
-            id = "profile_study",
-            name = "Study",
-            badgeLabel = "Focus",
-            avatarColorHex = 0xFF115C2DL,
-            isDefault = false
         )
     )
 
@@ -71,9 +57,10 @@ class BrowserProfileStore(context: Context) {
         if (raw.isNullOrBlank()) {
             val defaults = defaultSeededProfiles()
             persistProfiles(defaults)
+            prefs.edit().putBoolean(KEY_PROFILES_V2_MIGRATED, true).apply()
             return defaults
         }
-        return runCatching {
+        val parsed = runCatching {
             val arr = JSONArray(raw)
             buildList {
                 for (i in 0 until arr.length()) {
@@ -81,8 +68,8 @@ class BrowserProfileStore(context: Context) {
                     add(
                         BrowserProfile(
                             id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
-                            name = obj.optString("name", "Profile"),
-                            badgeLabel = obj.optString("badgeLabel", "Personal"),
+                            name = obj.optString("name", "Profile ${i + 1}"),
+                            badgeLabel = obj.optString("badgeLabel", ""),
                             avatarColorHex = obj.optLong("avatarColorHex", 0xFF4B46C8L),
                             isDefault = obj.optBoolean("isDefault", i == 0)
                         )
@@ -90,6 +77,39 @@ class BrowserProfileStore(context: Context) {
                 }
             }.ifEmpty { defaultSeededProfiles() }
         }.getOrElse { defaultSeededProfiles() }
+
+        if (!prefs.getBoolean(KEY_PROFILES_V2_MIGRATED, false)) {
+            val activeId = prefs.getString(KEY_ACTIVE_PROFILE_ID, DEFAULT_PROFILE_ID)
+            val legacyFactoryBadges = setOf("Default", "Workspace", "Focus", "Personal", "Custom")
+            val migrated = parsed
+                .filterNot { profile ->
+                    val isUnusedFactoryPreset = (profile.id == "profile_work" || profile.id == "profile_study") &&
+                        profile.id != activeId &&
+                        prefs.getString("profile_tabs_${profile.id}", null).isNullOrBlank() &&
+                        prefs.getString("profile_cookies_cipher_${profile.id}", null).isNullOrBlank()
+                    isUnusedFactoryPreset
+                }
+                .map { profile ->
+                    val cleanName = if (
+                        profile.id == DEFAULT_PROFILE_ID &&
+                        profile.name.equals("Personal", ignoreCase = true) &&
+                        profile.badgeLabel.equals("Default", ignoreCase = true)
+                    ) {
+                        "Profile 1"
+                    } else {
+                        profile.name
+                    }
+                    val cleanBadge = if (profile.badgeLabel in legacyFactoryBadges) "" else profile.badgeLabel
+                    profile.copy(name = cleanName, badgeLabel = cleanBadge)
+                }
+                .ifEmpty { defaultSeededProfiles() }
+
+            persistProfiles(migrated)
+            prefs.edit().putBoolean(KEY_PROFILES_V2_MIGRATED, true).apply()
+            return migrated
+        }
+
+        return parsed
     }
 
     private fun persistProfiles(list: List<BrowserProfile>) {
@@ -122,9 +142,9 @@ class BrowserProfileStore(context: Context) {
         return target
     }
 
-    fun addProfile(name: String, badgeLabel: String, avatarColorHex: Long): BrowserProfile {
-        val cleanName = name.trim().ifBlank { "Profile ${_profiles.value.size + 1}" }.take(24)
-        val cleanBadge = badgeLabel.trim().ifBlank { "Custom" }.take(16)
+    fun addProfile(name: String, badgeLabel: String = "", avatarColorHex: Long): BrowserProfile {
+        val cleanName = name.trim().ifBlank { "Profile ${_profiles.value.size + 1}" }.take(28)
+        val cleanBadge = badgeLabel.trim().take(16)
         val created = BrowserProfile(
             name = cleanName,
             badgeLabel = cleanBadge,
@@ -137,9 +157,31 @@ class BrowserProfileStore(context: Context) {
         return created
     }
 
-    fun updateProfile(profileId: String, name: String, badgeLabel: String, avatarColorHex: Long) {
-        val cleanName = name.trim().ifBlank { "Profile" }.take(24)
-        val cleanBadge = badgeLabel.trim().ifBlank { "Personal" }.take(16)
+    fun renameProfile(profileId: String, name: String) {
+        val cleanName = name.trim().take(28)
+        if (cleanName.isBlank()) return
+        val current = _profiles.value
+        val existing = current.firstOrNull { it.id == profileId } ?: return
+        if (existing.name == cleanName) return
+        val updated = current.map { p ->
+            if (p.id == profileId) p.copy(name = cleanName) else p
+        }
+        _profiles.value = updated
+        persistProfiles(updated)
+        if (_activeProfile.value.id == profileId) {
+            _activeProfile.value = updated.first { it.id == profileId }
+        }
+    }
+
+    fun syncAccountNameToProfile(profileId: String, accountDisplayName: String) {
+        val cleanName = accountDisplayName.trim().take(28)
+        if (cleanName.isBlank()) return
+        renameProfile(profileId, cleanName)
+    }
+
+    fun updateProfile(profileId: String, name: String, badgeLabel: String = "", avatarColorHex: Long) {
+        val cleanName = name.trim().ifBlank { "Profile" }.take(28)
+        val cleanBadge = badgeLabel.trim().take(16)
         val updated = _profiles.value.map { p ->
             if (p.id == profileId) {
                 p.copy(name = cleanName, badgeLabel = cleanBadge, avatarColorHex = avatarColorHex)
@@ -320,6 +362,7 @@ class BrowserProfileStore(context: Context) {
         const val DEFAULT_PROFILE_ID = "profile_personal"
         private const val KEY_PROFILES_JSON = "profiles_json"
         private const val KEY_ACTIVE_PROFILE_ID = "active_profile_id"
+        private const val KEY_PROFILES_V2_MIGRATED = "profiles_v2_migrated"
 
         val AVATAR_COLOR_OPTIONS = listOf(
             0xFF4B46C8L, // Bansify Indigo

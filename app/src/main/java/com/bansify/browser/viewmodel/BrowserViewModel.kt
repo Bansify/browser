@@ -253,6 +253,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val profiles: StateFlow<List<BrowserProfile>> = profileStore.profiles
     val activeProfile: StateFlow<BrowserProfile> = profileStore.activeProfile
 
+    val profileAccounts: StateFlow<Map<String, BansifyAccountState>> =
+        ((accountProvider as? RealBansifyAccountProvider)?.profileAccountsFlow(profiles)
+            ?: kotlinx.coroutines.flow.flowOf(emptyMap()))
+            .catch { emit(emptyMap()) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = emptyMap()
+            )
+
     internal val addressStore = com.bansify.browser.data.SavedAddressStore(application)
     val savedAddresses: StateFlow<List<com.bansify.browser.data.SavedAddress>> = addressStore.addresses
 
@@ -474,6 +484,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         runCatching { com.bansify.browser.browser.BansifyCrashGuardian.install(application) }
         runCatching { BansifyFeedback.init(application) }
         repository.setActiveProfile(activeProfile.value.id)
+        (accountProvider as? RealBansifyAccountProvider)?.setActiveProfile(activeProfile.value.id)
+        viewModelScope.launch {
+            profileAccounts.collect { accountMap ->
+                accountMap.forEach { (profileId, acc) ->
+                    if (acc.isSignedIn && acc.displayName.isNotBlank()) {
+                        profileStore.syncAccountNameToProfile(profileId, acc.displayName)
+                    }
+                }
+            }
+        }
         watchDownloads()
         viewModelScope.launch(com.bansify.browser.browser.BansifyCrashGuardian.coroutineExceptionHandler("VM_INIT")) {
             runCatching { repository.ensureDefaultShortcuts(activeProfile.value.id) }

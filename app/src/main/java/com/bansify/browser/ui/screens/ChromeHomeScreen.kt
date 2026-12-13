@@ -1,32 +1,26 @@
 package com.bansify.browser.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Cookie
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -34,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,8 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -52,35 +45,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.SearchBarPosition
 import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.ThirdPartyCookiePolicy
-import com.bansify.browser.feedback.BansifyFeedback
-import com.bansify.browser.ui.theme.IncognitoBackground
+import com.bansify.browser.feedback.stepScrollSound
+import com.bansify.browser.ui.components.BansifyPastelPalette
+import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
-import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 /**
- * Bansify Home / New Tab Page — Viewport-Balanced One-Handed Architecture:
- * - Top: Clean `topHeaderBar` (account, profile, tabs, menu)
- * - Upper Canvas: Editorial `"Bansify."` Hero + Live Shield & Private capsules over a subtle
- *   theme-reactive ambient aura (pure crisp monochrome canvas in Bansify Simple).
- * - Lower Thumb Zone: Frameless 4-column Squircle Shortcuts Grid + Horizontal Bansify Apps Strip
- *   positioned naturally above the bottom search bar so everything is effortless to reach.
- * - Bottom Dock: Unified 56.dp Floating Search Dock with embedded engine picker, QR scanner & Voice.
+ * Bansify Home / New Tab Page:
+ * 1. Top Header Bar (`HomeTopStatusBar`)
+ * 2. Brand Card ("Bansify Browser" + "Made In India ❤️ Made For World")
+ * 3. Search Bar (`SearchPill`) either directly below the Brand Card (`SearchBarPosition.TOP`, default)
+ *    or pinned at the bottom (`SearchBarPosition.BOTTOM`), configurable in Settings -> Homepage
+ * 4. Website Shortcuts Dock Card (controlled by `settings.showNtpShortcuts`)
+ * 5. Bansify Apps / Services Dock Card (controlled by `settings.showNtpBansifyServices`)
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun ChromeHomeScreen(
     isIncognito: Boolean,
     settings: BrowserSettings,
     shortcuts: List<ShortcutEntity>,
-    adBlockedCount: Long = 0L,
-    adBlockedBytesSaved: Long = 0L,
     topHeaderBar: (@Composable () -> Unit)? = null,
     onSearchClick: () -> Unit,
     onVoiceSearchClick: () -> Unit,
-    onQrScannerClick: () -> Unit = {},
     onOpenUrl: (String) -> Unit,
     onAddShortcut: (title: String, url: String) -> Unit,
     onUpdateShortcut: (ShortcutEntity) -> Unit,
@@ -89,213 +81,150 @@ fun ChromeHomeScreen(
     onOpenDownloads: () -> Unit = {},
     onOpenService: (ServiceId) -> Unit = {},
     onSelectSearchEngine: (SearchEngine) -> Unit = {},
-    onCustomizeHomeClick: () -> Unit = {},
-    onShieldClick: () -> Unit = {},
-    onNewIncognitoTabClick: () -> Unit = {}
+    onCustomizeHomeClick: () -> Unit = {}
 ) {
     val dark = LocalIsDarkBrowserTheme.current
-    val isSimple = LocalIsSimpleTheme.current
-    val primaryGlow = MaterialTheme.colorScheme.primary
-    val tertiaryGlow = MaterialTheme.colorScheme.tertiary
     val background = if (isIncognito) {
-        IncognitoBackground
+        com.bansify.browser.ui.theme.IncognitoBackground
     } else {
         com.bansify.browser.ui.components.expressiveCanvasColor()
     }
+    val searchAtTop = settings.searchBarPosition == SearchBarPosition.TOP
 
     var showAddShortcutDialog by remember { mutableStateOf(false) }
     var editingShortcut by remember { mutableStateOf<ShortcutEntity?>(null) }
 
-    val scrollState = rememberScrollState()
+    val listState = rememberLazyListState()
+    val canScrollDown by remember {
+        derivedStateOf { listState.canScrollForward }
+    }
 
-    BoxWithConstraints(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(background)
             .drawBehind {
-                if (!isIncognito && !isSimple) {
-                    // Whisper-soft theme-adaptive atmospheric aura centered behind the Brand Hero
-                    val primaryRadius = size.width * 0.72f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                primaryGlow.copy(alpha = if (dark) 0.16f else 0.12f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.50f, size.height * 0.24f),
-                            radius = primaryRadius
-                        ),
-                        radius = primaryRadius,
-                        center = Offset(size.width * 0.50f, size.height * 0.24f)
-                    )
-                    val secondaryRadius = size.width * 0.56f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                tertiaryGlow.copy(alpha = if (dark) 0.10f else 0.08f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.82f, size.height * 0.16f),
-                            radius = secondaryRadius
-                        ),
-                        radius = secondaryRadius,
-                        center = Offset(size.width * 0.82f, size.height * 0.16f)
+                if (!isIncognito) {
+                    drawAmbientSettingsCanvas(
+                        isDark = dark,
+                        primaryPastel = BansifyPastelPalette.Purple,
+                        includeTopGradientWash = true
                     )
                 }
             }
     ) {
-        val viewportHeight = maxHeight
-
-        Column(
+        LazyColumn(
+            state = listState,
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .testTag("ntp_feed_lazy_column")
+                .weight(1f)
+                .fillMaxWidth()
+                .stepScrollSound()
+                .testTag("ntp_feed_lazy_column"),
+            contentPadding = PaddingValues(bottom = 18.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = viewportHeight),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                // 1. Top Header Bar (stays flush at top)
-                if (topHeaderBar != null) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        topHeaderBar()
-                    }
-                } else {
-                    Spacer(modifier = Modifier.height(12.dp))
+            if (topHeaderBar != null) {
+                item(key = "ntp_top_bar", contentType = "top_bar") {
+                    topHeaderBar()
                 }
+            }
 
-                // 2. Editorial Brand Hero + Live Shield / Private Status Row
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Wordmark(
-                        isIncognito = isIncognito,
-                        currentSearchEngine = settings.searchEngine,
-                        onSelectSearchEngine = onSelectSearchEngine,
-                        onVoiceSearchClick = onVoiceSearchClick
-                    )
+            item(key = "ntp_wordmark", contentType = "wordmark") {
+                Wordmark(
+                    isIncognito = isIncognito,
+                    currentSearchEngine = settings.searchEngine,
+                    onSelectSearchEngine = onSelectSearchEngine,
+                    onVoiceSearchClick = onVoiceSearchClick
+                )
+            }
 
-                    if (!isIncognito) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        HomeStatusPillsRow(
-                            adBlockEnabled = settings.adBlockEnabled,
-                            adBlockedCount = adBlockedCount,
-                            adBlockedBytesSaved = adBlockedBytesSaved,
-                            onShieldClick = onShieldClick,
-                            onNewIncognitoTabClick = onNewIncognitoTabClick
+            if (searchAtTop) {
+                item(key = "ntp_top_search_bar", contentType = "search_bar") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp, bottom = 12.dp)
+                            .testTag("ntp_top_search_bar_container")
+                    ) {
+                        SearchPill(
+                            isIncognito = isIncognito,
+                            currentSearchEngine = settings.searchEngine,
+                            onSelectSearchEngine = onSelectSearchEngine,
+                            onSearchClick = onSearchClick,
+                            onVoiceSearchClick = onVoiceSearchClick,
                         )
                     }
                 }
+            }
 
-                // 3. Lower Thumb-Zone Content (Shortcuts + Bansify Apps or Incognito Card)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 96.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    if (isIncognito) {
+            if (isIncognito) {
+                item(key = "ntp_incognito_card") {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Spacer(Modifier.height(6.dp))
                         IncognitoCard(
                             blockThirdParty = settings.thirdPartyCookiePolicy != ThirdPartyCookiePolicy.ALLOW,
-                            onToggle = onToggleIncognitoBlockThirdParty
+                            onToggle = onToggleIncognitoBlockThirdParty,
                         )
-                    } else {
-                        val hasShortcuts = settings.showNtpShortcuts
-                        val hasServices = settings.showNtpBansifyServices
+                    }
+                }
+                return@LazyColumn
+            }
 
-                        if (hasShortcuts) {
-                            MostVisitedSingleRow(
-                                shortcuts = shortcuts,
-                                onOpenUrl = onOpenUrl,
-                                onOpenService = onOpenService,
-                                onAddClick = { showAddShortcutDialog = true },
-                                onEditShortcut = { editingShortcut = it },
-                                showCustomizeAction = true,
-                                onCustomizeHomeClick = onCustomizeHomeClick
-                            )
-                        }
+            item(key = "ntp_quick_actions_and_rows") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(2.dp))
 
-                        if (hasShortcuts && hasServices) {
-                            Spacer(modifier = Modifier.height(22.dp))
-                        }
+                    // 1. Website Shortcuts (3-row swipeable pager)
+                    if (settings.showNtpShortcuts) {
+                        MostVisitedSingleRow(
+                            shortcuts = shortcuts,
+                            onOpenUrl = onOpenUrl,
+                            onOpenService = onOpenService,
+                            onAddClick = { showAddShortcutDialog = true },
+                            onEditShortcut = { editingShortcut = it }
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
 
-                        if (hasServices) {
-                            BansifyWorkspaceSuiteSection(
-                                onOpenService = onOpenService,
-                                onOpenFiles = onOpenDownloads,
-                                showCustomizeAction = !hasShortcuts,
-                                onCustomizeHomeClick = onCustomizeHomeClick
-                            )
-                        }
-
-                        if (!hasShortcuts && !hasServices) {
-                            // Minimal Customize button when user chose an ultra-clean empty home
-                            val pillBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-                            Row(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                    .border(0.8.dp, pillBorder, CircleShape)
-                                    .clickable {
-                                        BansifyFeedback.click()
-                                        onCustomizeHomeClick()
-                                    }
-                                    .testTag("ntp_customize_home_button")
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Tune,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "Customize home page",
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
+                    // 2. Bansify Apps / Services Dock Card (Mail, Drive, Accounts, Notes, Pay, Files)
+                    if (settings.showNtpBansifyServices) {
+                        BansifyWorkspaceSuiteSection(
+                            onOpenService = onOpenService,
+                            onOpenFiles = onOpenDownloads
+                        )
+                        Spacer(Modifier.height(14.dp))
                     }
                 }
             }
         }
 
-        // 4. Bottom-Docked Floating Search Command Bar with soft dissolve scrim
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            background.copy(alpha = 0.88f),
-                            background
-                        )
+        // Bottom-sticky Search Bar when user selects Bottom position in Homepage settings
+        if (!searchAtTop) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(if (canScrollDown) background.copy(alpha = 0.96f) else Color.Transparent)
+                    .testTag("ntp_bottom_search_bar_container")
+            ) {
+                if (canScrollDown) {
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                     )
-                )
-                .padding(top = 18.dp, bottom = 14.dp)
-                .testTag("ntp_bottom_search_bar_container")
-        ) {
-            SearchPill(
-                isIncognito = isIncognito,
-                currentSearchEngine = settings.searchEngine,
-                onSelectSearchEngine = onSelectSearchEngine,
-                onSearchClick = onSearchClick,
-                onVoiceSearchClick = onVoiceSearchClick,
-                onQrScannerClick = onQrScannerClick
-            )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = 12.dp)
+                ) {
+                    SearchPill(
+                        isIncognito = isIncognito,
+                        currentSearchEngine = settings.searchEngine,
+                        onSelectSearchEngine = onSelectSearchEngine,
+                        onSearchClick = onSearchClick,
+                        onVoiceSearchClick = onVoiceSearchClick,
+                    )
+                }
+            }
         }
     }
 
@@ -336,59 +265,36 @@ internal fun IncognitoCard(
     blockThirdParty: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
-    val cardShape = RoundedCornerShape(22.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .widthIn(max = 600.dp)
-            .padding(horizontal = 20.dp)
-            .clip(cardShape)
-            .background(Color(0xFF23222C))
-            .border(0.8.dp, Color(0xFFC2C0FF).copy(alpha = 0.16f), cardShape)
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(18.dp),
     ) {
         Text(
             text = stringResource(R.string.home_incognito_card_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.home_incognito_card_body),
             style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.68f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(16.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFFC2C0FF).copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Cookie,
-                    contentDescription = null,
-                    tint = Color(0xFFD6D4FF),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.incognito_block_third_party_cookies_title),
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White
                 )
                 Text(
                     text = stringResource(R.string.home_incognito_block_cookies_subtitle),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.62f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Switch(checked = blockThirdParty, onCheckedChange = onToggle)

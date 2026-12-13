@@ -44,16 +44,26 @@ fun BrowserViewModel.startBansifySignIn() {
 fun BrowserViewModel.handleBansifyAuthCallback(uri: android.net.Uri) {
     val provider = accountProvider as? RealBansifyAccountProvider ?: return
     viewModelScope.launch {
-        val result = provider.completeSignIn(uri)
+        val result = provider.completeSignInWithProfile(uri)
         val authTab = pendingAuthTabId
         pendingAuthTabId = null
         if (authTab != null && tabs.value.any { it.id == authTab }) {
             closeTab(authTab, allowUndo = false)
         }
         result
-            .onSuccess {
+            .onSuccess { signedIn ->
+                if (signedIn.displayName.isNotBlank()) {
+                    profileStore.syncAccountNameToProfile(
+                        profileId = signedIn.profileId,
+                        accountDisplayName = signedIn.displayName
+                    )
+                }
                 BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
-                showSnackbar(getString(R.string.snackbar_signed_in_account))
+                val greetingName = signedIn.displayName.takeIf { it.isNotBlank() }
+                showSnackbar(
+                    if (greetingName != null) "Signed in as $greetingName"
+                    else getString(R.string.snackbar_signed_in_account)
+                )
             }
             .onFailure { error ->
                 BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
@@ -495,6 +505,7 @@ fun BrowserViewModel.switchBrowserProfile(profileId: String) {
 
     val target = profileStore.selectProfile(profileId)
     repository.setActiveProfile(target.id)
+    (accountProvider as? RealBansifyAccountProvider)?.setActiveProfile(target.id)
     profileStore.swapCookieJarToProfile(
         outgoingProfileId = currentProfile.id,
         targetProfileId = target.id,
@@ -511,26 +522,44 @@ fun BrowserViewModel.switchBrowserProfile(profileId: String) {
         _loadUrlCommands.tryEmit(nextActive.id to nextActive.url)
     }
     viewModelScope.launch {
+        runCatching { syncEngine.clearRemoteTabs() }
         runCatching { repository.ensureDefaultShortcuts(target.id) }
         runCatching { repository.persistOpenTabs(loadedTabs, target.id) }
     }
-    showSnackbar("Switched to ${target.name} (${target.badgeLabel}) profile")
+    val displayName = profileAccounts.value[target.id]
+        ?.takeIf { it.isSignedIn && it.displayName.isNotBlank() }
+        ?.displayName
+        ?: target.name
+    showSnackbar("Switched to $displayName")
 }
 
 fun BrowserViewModel.createAndSwitchBrowserProfile(
     name: String,
-    badgeLabel: String,
-    colorHex: Long
+    badgeLabel: String = "",
+    colorHex: Long,
+    startSignInAfterCreate: Boolean = false
 ) {
     val created = profileStore.addProfile(name, badgeLabel, colorHex)
     switchBrowserProfile(created.id)
+    if (startSignInAfterCreate) {
+        startBansifySignIn()
+    }
+}
+
+fun BrowserViewModel.renameBrowserProfile(profileId: String, newName: String) {
+    val clean = newName.trim()
+    if (clean.isBlank()) return
+    profileStore.renameProfile(profileId, clean)
+    showSnackbar("Profile renamed to $clean")
 }
 
 fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
     val wasActive = activeProfile.value.id == profileId
     val outgoingTabs = _tabs.value
     profileStore.deleteProfile(profileId)
+    val provider = accountProvider as? RealBansifyAccountProvider
     viewModelScope.launch {
+        runCatching { provider?.clearProfileAccount(profileId) }
         runCatching { repository.clearProfileData(profileId) }
     }
     if (wasActive) {
@@ -542,6 +571,10 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
         _passwordFieldOrigins.value = emptyMap()
         val fallback = activeProfile.value
         repository.setActiveProfile(fallback.id)
+        provider?.setActiveProfile(fallback.id)
+        viewModelScope.launch {
+            runCatching { syncEngine.clearRemoteTabs() }
+        }
         runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
         com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
             clearCookies = true,

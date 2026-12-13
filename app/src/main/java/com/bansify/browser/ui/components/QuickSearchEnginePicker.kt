@@ -461,60 +461,6 @@ fun QuickSearchEngineBadgePicker(
     }
 }
 
-/**
- * Sleek circular search-engine selector embedded inside the unified bottom Search Dock.
- * Displays the authentic multi-color vector logo of [currentEngine] inside a clean tonal well
- * and opens [SearchEngineDropdownMenu] on tap.
- */
-@Composable
-fun EmbeddedSearchEnginePickerButton(
-    currentEngine: SearchEngine,
-    onSelectEngine: (SearchEngine) -> Unit,
-    modifier: Modifier = Modifier,
-    isIncognito: Boolean = false,
-    testTag: String = "ntp_search_engine_picker"
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val isDark = LocalIsDarkBrowserTheme.current
-    val isSimple = com.bansify.browser.ui.theme.LocalIsSimpleTheme.current
-    val wellBg = when {
-        isIncognito -> Color.White.copy(alpha = 0.08f)
-        isSimple -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
-        isDark -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-    }
-
-    Box(modifier = modifier) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(wellBg)
-                .clickable {
-                    BansifyFeedback.click()
-                    expanded = true
-                }
-                .testTag(testTag),
-            contentAlignment = Alignment.Center
-        ) {
-            SearchEngineLogoIcon(
-                engine = currentEngine,
-                size = 20.dp
-            )
-        }
-
-        SearchEngineDropdownMenu(
-            expanded = expanded,
-            currentEngine = currentEngine,
-            onDismiss = { expanded = false },
-            onSelectEngine = { engine ->
-                expanded = false
-                onSelectEngine(engine)
-            }
-        )
-    }
-}
-
 @Composable
 private fun SearchEngineDropdownMenu(
     expanded: Boolean,
