@@ -124,8 +124,16 @@ internal fun rememberBrowserWebViewPool(
                     viewModel.createNewTab(url = url, isIncognito = isIncognito)
                 }
 
-                override fun onPopupTabCreated(tabId: String, isIncognito: Boolean) {
-                    viewModel.adoptPopupTab(tabId, isIncognito)
+                override fun onPopupTabCreated(tabId: String, isIncognito: Boolean, openerTabId: String?) {
+                    viewModel.adoptPopupTab(
+                        tabId = tabId,
+                        isIncognito = isIncognito,
+                        openerTabId = openerTabId
+                    )
+                }
+
+                override fun onCloseWindowRequest(tabId: String) {
+                    viewModel.closePopupTab(tabId)
                 }
 
                 override fun onPageError(

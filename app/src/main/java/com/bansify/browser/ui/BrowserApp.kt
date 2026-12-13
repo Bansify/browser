@@ -245,6 +245,25 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 viewModel.createNewTab(url = url, isIncognito = isIncognito)
             }
 
+            override fun onPopupTabCreated(
+                tabId: String,
+                url: String,
+                isIncognito: Boolean,
+                openerTabId: String
+            ) {
+                viewModel.adoptPopupTab(
+                    tabId = tabId,
+                    isIncognito = isIncognito,
+                    initialUrl = url,
+                    openerTabId = openerTabId,
+                    engineOverride = com.bansify.browser.data.BrowserEngine.GECKOVIEW
+                )
+            }
+
+            override fun onCloseTabRequest(tabId: String) {
+                viewModel.closePopupTab(tabId)
+            }
+
             override fun onPageError(tabId: String, url: String, message: String, isSslError: Boolean) {
                 viewModel.onPageError(tabId, url, message, isSslError)
             }

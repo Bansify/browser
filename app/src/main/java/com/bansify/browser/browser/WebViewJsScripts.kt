@@ -416,7 +416,9 @@ internal fun WebViewPool.applySettingsToWebView(
     ws.databaseEnabled = true
     ws.loadsImagesAutomatically = settings.loadImagesEnabled
     ws.blockNetworkImage = !settings.loadImagesEnabled
-    ws.javaScriptCanOpenWindowsAutomatically = settings.popupsAllowed
+    // Keep true so async OAuth / Sign in with Google popups (e.g. GSI / Firebase signInWithPopup)
+    // reach WebChromeClient.onCreateWindow, where settings.popupsAllowed and user gesture are enforced.
+    ws.javaScriptCanOpenWindowsAutomatically = true
     ws.mediaPlaybackRequiresUserGesture = !settings.mediaAutoplayEnabled
     ws.textZoom = settings.textZoomPercent.coerceIn(50, 200)
     ws.builtInZoomControls = true

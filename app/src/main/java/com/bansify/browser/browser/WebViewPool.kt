@@ -97,7 +97,10 @@ class WebViewPool(
         fun onOpenNewTabRequest(url: String, isIncognito: Boolean)
 
         /** A site called window.open(): a WebView is already created and loading for this tab id. */
-        fun onPopupTabCreated(tabId: String, isIncognito: Boolean)
+        fun onPopupTabCreated(tabId: String, isIncognito: Boolean, openerTabId: String? = null)
+
+        /** A popup or script called window.close() inside WebView. */
+        fun onCloseWindowRequest(tabId: String) {}
 
         /** Main-frame load failure, including blocked certificate errors. */
         fun onPageError(tabId: String, url: String, message: String, isSslError: Boolean)

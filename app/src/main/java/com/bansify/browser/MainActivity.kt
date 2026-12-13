@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        runCatching { android.webkit.CookieManager.getInstance().flush() }
         super.onPause()
     }
 

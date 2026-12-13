@@ -256,23 +256,42 @@ fun BrowserViewModel.resolveSafeBrowsing(proceed: Boolean) {
     }
 }
 
-fun BrowserViewModel.adoptPopupTab(tabId: String, isIncognito: Boolean) {
+fun BrowserViewModel.adoptPopupTab(
+    tabId: String,
+    isIncognito: Boolean,
+    initialUrl: String = "about:blank",
+    openerTabId: String? = null,
+    engineOverride: com.bansify.browser.data.BrowserEngine? = null
+) {
     if (_tabs.value.any { it.id == tabId }) {
         _activeTabId.value = tabId
         return
     }
+    val resolvedUrl = initialUrl.trim().ifBlank { "about:blank" }
     val popupTab = BrowserTab(
         id = tabId,
-        url = BrowserTab.NEW_TAB_URL,
-        title = getString(R.string.new_tab),
+        url = resolvedUrl,
+        title = if (resolvedUrl != "about:blank") {
+            UrlUtils.extractDisplayHost(resolvedUrl)
+        } else {
+            getString(R.string.new_tab)
+        },
         isIncognito = isIncognito,
-        isSecure = true,
+        engineOverride = engineOverride,
+        openerTabId = openerTabId,
+        isSecure = resolvedUrl.startsWith("https://", ignoreCase = true) || resolvedUrl == "about:blank",
         isLoading = true,
         progress = 5
     )
     _tabs.update { it + popupTab }
     _activeTabId.value = tabId
     _overlay.value = BrowserOverlay.None
+}
+
+fun BrowserViewModel.closePopupTab(tabId: String) {
+    if (_tabs.value.any { it.id == tabId }) {
+        closeTab(tabId, allowUndo = false)
+    }
 }
 
 fun BrowserViewModel.onPageError(tabId: String, url: String, message: String, isSslError: Boolean) {
@@ -527,8 +546,11 @@ fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
     } else {
         _tabs.value = remaining
         if (_activeTabId.value == tabId) {
+            val opener = target.openerTabId?.let { openerId ->
+                remaining.firstOrNull { it.id == openerId }
+            }
             val sameMode = remaining.lastOrNull { it.isIncognito == target.isIncognito }
-            _activeTabId.value = (sameMode ?: remaining.last()).id
+            _activeTabId.value = (opener ?: sameMode ?: remaining.last()).id
         }
     }
 

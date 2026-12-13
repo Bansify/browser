@@ -92,7 +92,7 @@ class BrowserPreferences(private val context: Context) {
             ?: AddressBarPosition.TOP
         val searchBarPos = runCatching { bootCache.getString("search_bar_position", null) }.getOrNull()
             ?.let { runCatching { SearchBarPosition.valueOf(it) }.getOrNull() }
-            ?: SearchBarPosition.TOP
+            ?: SearchBarPosition.BOTTOM
         val expressivePastel = runCatching { bootCache.getBoolean("expressive_pastel_cards", true) }.getOrDefault(true)
         val compact = runCatching { bootCache.getBoolean("compact_density", false) }.getOrDefault(false)
         val searchEngine = runCatching { bootCache.getString("search_engine", null) }.getOrNull()
@@ -164,12 +164,6 @@ class BrowserPreferences(private val context: Context) {
         val ASK_WHERE_TO_SAVE = booleanPreferencesKey("ask_where_to_save")
         val SHOW_NTP_SHORTCUTS = booleanPreferencesKey("show_ntp_shortcuts")
         val SHOW_NTP_BANSIFY_SERVICES = booleanPreferencesKey("show_ntp_bansify_services")
-        val SHOW_RECENT_TABS_ON_NTP = booleanPreferencesKey("show_recent_tabs_on_ntp")
-        val SHOW_RECENT_CARDS = booleanPreferencesKey("show_recent_cards")
-        val SHOW_FEED_RECENTLY_VISITED = booleanPreferencesKey("show_feed_recently_visited")
-        val SHOW_FEED_BOOKMARKS = booleanPreferencesKey("show_feed_bookmarks")
-        val SHOW_FEED_DOWNLOADS = booleanPreferencesKey("show_feed_downloads")
-        val SHOW_FEED_READING_LIST = booleanPreferencesKey("show_feed_reading_list")
         val SITE_ENGINE_RULES = stringPreferencesKey("site_engine_rules")
         val BACKGROUND_MEDIA_PLAYBACK = booleanPreferencesKey("background_media_playback")
         val PIP_VIDEO_ENABLED = booleanPreferencesKey("pip_video_enabled")
@@ -249,7 +243,7 @@ class BrowserPreferences(private val context: Context) {
                 ?: AddressBarPosition.TOP,
             searchBarPosition = prefs[Keys.SEARCH_BAR_POSITION]
                 ?.let { runCatching { SearchBarPosition.valueOf(it) }.getOrNull() }
-                ?: SearchBarPosition.TOP,
+                ?: SearchBarPosition.BOTTOM,
             themeMode = prefs[Keys.THEME_MODE]
                 ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.SYSTEM,
@@ -306,12 +300,6 @@ class BrowserPreferences(private val context: Context) {
             askWhereToSaveDownloads = prefs[Keys.ASK_WHERE_TO_SAVE] ?: false,
             showNtpShortcuts = prefs[Keys.SHOW_NTP_SHORTCUTS] ?: true,
             showNtpBansifyServices = prefs[Keys.SHOW_NTP_BANSIFY_SERVICES] ?: true,
-            showRecentTabsOnNtp = prefs[Keys.SHOW_RECENT_TABS_ON_NTP] ?: false,
-            showRecentCardsOnNtp = prefs[Keys.SHOW_RECENT_CARDS] ?: true,
-            showFeedRecentlyVisited = prefs[Keys.SHOW_FEED_RECENTLY_VISITED] ?: true,
-            showFeedBookmarks = prefs[Keys.SHOW_FEED_BOOKMARKS] ?: true,
-            showFeedDownloads = prefs[Keys.SHOW_FEED_DOWNLOADS] ?: true,
-            showFeedReadingList = prefs[Keys.SHOW_FEED_READING_LIST] ?: true,
             siteEngineRules = decodeSiteEngineRules(prefs[Keys.SITE_ENGINE_RULES]),
             backgroundMediaPlaybackEnabled = prefs[Keys.BACKGROUND_MEDIA_PLAYBACK] ?: true,
             pipVideoEnabled = prefs[Keys.PIP_VIDEO_ENABLED] ?: true,
@@ -431,12 +419,6 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.ASK_WHERE_TO_SAVE] = updated.askWhereToSaveDownloads
         prefs[Keys.SHOW_NTP_SHORTCUTS] = updated.showNtpShortcuts
         prefs[Keys.SHOW_NTP_BANSIFY_SERVICES] = updated.showNtpBansifyServices
-        prefs[Keys.SHOW_RECENT_TABS_ON_NTP] = updated.showRecentTabsOnNtp
-        prefs[Keys.SHOW_RECENT_CARDS] = updated.showRecentCardsOnNtp
-        prefs[Keys.SHOW_FEED_RECENTLY_VISITED] = updated.showFeedRecentlyVisited
-        prefs[Keys.SHOW_FEED_BOOKMARKS] = updated.showFeedBookmarks
-        prefs[Keys.SHOW_FEED_DOWNLOADS] = updated.showFeedDownloads
-        prefs[Keys.SHOW_FEED_READING_LIST] = updated.showFeedReadingList
         prefs[Keys.SITE_ENGINE_RULES] = encodeSiteEngineRules(updated.siteEngineRules)
         prefs[Keys.BACKGROUND_MEDIA_PLAYBACK] = updated.backgroundMediaPlaybackEnabled
         prefs[Keys.PIP_VIDEO_ENABLED] = updated.pipVideoEnabled

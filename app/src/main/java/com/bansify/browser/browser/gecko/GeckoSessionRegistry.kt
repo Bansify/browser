@@ -43,6 +43,10 @@ object GeckoSessionRegistry {
         fun onProgressChanged(tabId: String, progress: Int)
         fun onSecurityChanged(tabId: String, isSecure: Boolean)
         fun onOpenNewTabRequest(url: String, isIncognito: Boolean)
+        /** A site called window.open() in GeckoView: a linked GeckoSession is already registered under [tabId]. */
+        fun onPopupTabCreated(tabId: String, url: String, isIncognito: Boolean, openerTabId: String) {}
+        /** A popup or script called window.close() inside GeckoView. */
+        fun onCloseTabRequest(tabId: String) {}
         fun onPageError(tabId: String, url: String, message: String, isSslError: Boolean)
         fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int) {}
         fun onDownloadStarted(fileName: String, url: String, mimeType: String, sizeBytes: Long, localPath: String, managerId: Long) {}
@@ -84,6 +88,7 @@ object GeckoSessionRegistry {
 
     private val managedSessions = ConcurrentHashMap<String, ManagedGeckoSession>()
     private val lock = Any()
+    private val popupCounter = java.util.concurrent.atomic.AtomicInteger(0)
 
     @Volatile
     var callbacks: SessionCallbacks? = null
@@ -293,11 +298,16 @@ object GeckoSessionRegistry {
                     managed._url.value = cleanUrl
                     managed._isSecure.value = cleanUrl.startsWith("https://", ignoreCase = true) ||
                         GeckoEngineController.isGeckoDiagnosticUrl(cleanUrl)
-                    // Dynamically update per-domain ETP bypass if user navigated to a new host
+                    // Dynamically update ETP based on per-domain bypasses and SSO/OAuth hosts
                     runCatching {
                         val host = Uri.parse(cleanUrl).host?.lowercase().orEmpty()
-                        if (host.isNotBlank() && GeckoEngineController.isHostEtpBypassed(host)) {
-                            session.settings.useTrackingProtection = false
+                        if (host.isNotBlank()) {
+                            val currentSettings = latestSettings
+                            val shouldUseEtp = currentSettings.adBlockEnabled &&
+                                currentSettings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF &&
+                                !GeckoEngineController.isHostEtpBypassed(host) &&
+                                !GeckoSessionSettingsMapper.isSsoIdentityHost(host)
+                            session.settings.useTrackingProtection = shouldUseEtp
                         }
                     }
                     callbacks?.onLocationChanged(
@@ -333,18 +343,63 @@ object GeckoSessionRegistry {
                 session: GeckoSession,
                 uri: String
             ): GeckoResult<GeckoSession>? {
-                if (uri.isNotBlank()) {
-                    if (ExtensionManager.isAmoInstallUrl(uri)) {
-                        ExtensionManager.install(appContext, uri)
-                    } else {
+                if (uri.isNotBlank() && ExtensionManager.isAmoInstallUrl(uri)) {
+                    ExtensionManager.install(appContext, uri)
+                    return GeckoResult.fromValue(null)
+                }
+                return try {
+                    val popupTabId = "gecko_popup_${System.currentTimeMillis()}_${popupCounter.incrementAndGet()}"
+                    val currentSettings = latestSettings
+                    val initialUrl = uri.ifBlank { "about:blank" }
+                    val popupHost = runCatching { Uri.parse(initialUrl).host?.lowercase() }.getOrNull().orEmpty()
+                    val useEtp = currentSettings.adBlockEnabled &&
+                        currentSettings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF &&
+                        (popupHost.isBlank() ||
+                            (!GeckoEngineController.isHostEtpBypassed(popupHost) &&
+                                !GeckoSessionSettingsMapper.isSsoIdentityHost(popupHost)))
+                    val popupSessionSettings = GeckoSessionSettings.Builder()
+                        .usePrivateMode(managed.isIncognito)
+                        .useTrackingProtection(useEtp)
+                        .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
+                        .userAgentMode(managed.session.settings.userAgentMode)
+                        .build()
+                    // Return an UNOPENED GeckoSession so GeckoView opens and links it to the
+                    // opener (preserving window.opener, OAuth postMessage, and dFPI login heuristics).
+                    val popupSession = GeckoSession(popupSessionSettings)
+                    val popupManaged = ManagedGeckoSession(
+                        tabId = popupTabId,
+                        isIncognito = managed.isIncognito,
+                        session = popupSession
+                    ).apply {
+                        if (initialUrl != "about:blank") {
+                            _url.value = initialUrl
+                            _isSecure.value = initialUrl.startsWith("https://", ignoreCase = true)
+                        }
+                    }
+                    wireDelegates(appContext, popupManaged)
+                    managedSessions[popupTabId] = popupManaged
+                    callbacks?.onPopupTabCreated(
+                        tabId = popupTabId,
+                        url = initialUrl,
+                        isIncognito = managed.isIncognito,
+                        openerTabId = tabId
+                    )
+                    GeckoResult.fromValue(popupSession)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Failed to create linked popup GeckoSession for uri=$uri", t)
+                    if (uri.isNotBlank()) {
                         callbacks?.onOpenNewTabRequest(uri, managed.isIncognito)
                     }
+                    GeckoResult.fromValue(null)
                 }
-                return GeckoResult.fromValue(null)
             }
         }
 
         session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onCloseRequest(session: GeckoSession) {
+                callbacks?.onCloseTabRequest(tabId)
+            }
+
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 val cleanTitle = title.orEmpty()
                 if (cleanTitle.isNotBlank()) {
@@ -587,12 +642,6 @@ object GeckoSessionRegistry {
                 managed._progress.value = 100
                 val currentUrl = managed._url.value
                 val currentTitle = managed._title.value
-                if (!managed.isIncognito && currentUrl.isNotBlank()) {
-                    EngineCookieSyncBridge.requestGeckoCookiesToWebView(
-                        url = currentUrl,
-                        isIncognito = false
-                    )
-                }
                 callbacks?.onPageFinished(
                     tabId = tabId,
                     url = currentUrl,
@@ -632,15 +681,14 @@ object GeckoSessionRegistry {
                 managed.session.loadUri("data:text/html;charset=utf-8;base64,$encoded")
                 return
             }
-            if (!managed.isIncognito) {
-                EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(url, isIncognito = false)
-            }
             val cleanHost = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull().orEmpty()
             if (settings != null) {
                 managed.session.settings.useTrackingProtection =
                     settings.adBlockEnabled &&
                         settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF &&
-                        (cleanHost.isBlank() || !GeckoEngineController.isHostEtpBypassed(cleanHost))
+                        (cleanHost.isBlank() ||
+                            (!GeckoEngineController.isHostEtpBypassed(cleanHost) &&
+                                !GeckoSessionSettingsMapper.isSsoIdentityHost(cleanHost)))
             }
             managed._url.value = url
             managed.session.loadUri(url)

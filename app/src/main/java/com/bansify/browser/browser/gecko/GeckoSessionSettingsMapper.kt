@@ -80,9 +80,27 @@ object GeckoSessionSettingsMapper {
         }
     }
 
+    private val ssoIdentityHosts = setOf(
+        "accounts.google.com",
+        "accounts.youtube.com",
+        "ogs.google.com",
+        "accounts.bansify.com",
+        "login.microsoftonline.com",
+        "login.live.com",
+        "appleid.apple.com"
+    )
+
+    fun isSsoIdentityHost(host: String): Boolean {
+        val clean = host.trim().lowercase().trimEnd('.')
+        return clean.isNotEmpty() && ssoIdentityHosts.any { sso ->
+            clean == sso || clean.endsWith(".$sso")
+        }
+    }
+
     /**
      * Determines whether Gecko Enhanced Tracking Protection should be active for [url] on [tab]
-     * under [settings], respecting per-domain ETP bypasses in [GeckoEngineController].
+     * under [settings], respecting per-domain ETP bypasses in [GeckoEngineController] and
+     * protecting core SSO/OAuth login origins from cookie/script breakage.
      */
     fun shouldUseTrackingProtectionForTab(
         tab: BrowserTab,
@@ -96,7 +114,7 @@ object GeckoSessionSettingsMapper {
             runCatching { java.net.URI(currentUrl).host }.getOrNull()
                 ?: runCatching { Uri.parse(currentUrl)?.host }.getOrNull()
             )?.lowercase().orEmpty()
-        if (host.isNotBlank() && GeckoEngineController.isHostEtpBypassed(host)) {
+        if (host.isNotBlank() && (GeckoEngineController.isHostEtpBypassed(host) || isSsoIdentityHost(host))) {
             return false
         }
         return true

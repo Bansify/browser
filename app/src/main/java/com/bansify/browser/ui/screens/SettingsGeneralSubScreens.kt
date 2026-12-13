@@ -98,9 +98,9 @@ internal fun LazyListScope.settingsHomepageItems(
         ExpressiveSettingsSectionTitle("Home page cards")
         ExpressiveSwitchCard(
             index = 0,
-            totalCount = 4,
+            totalCount = 2,
             title = "Website shortcuts",
-            subtitle = "Show 3-row swipeable website shortcuts grid below the search bar",
+            subtitle = "Show 3-row swipeable website shortcuts grid on the Home page",
             checked = settings.showNtpShortcuts,
             icon = Icons.Outlined.Language,
             pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
@@ -112,7 +112,7 @@ internal fun LazyListScope.settingsHomepageItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 1,
-            totalCount = 4,
+            totalCount = 2,
             title = "Bansify Apps & Services",
             subtitle = "Show quick access to Mail, Drive, Accounts, Notes, Pay, and Files",
             checked = settings.showNtpBansifyServices,
@@ -121,96 +121,6 @@ internal fun LazyListScope.settingsHomepageItems(
             testTag = "settings_ntp_services_switch",
             onCheckedChange = { v ->
                 onUpdateSettings { it.copy(showNtpBansifyServices = v) }
-            }
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        ExpressiveSwitchCard(
-            index = 2,
-            totalCount = 4,
-            title = "Open tabs on home page",
-            subtitle = "Show a horizontal preview strip of your open tabs on the Home Page (off by default)",
-            checked = settings.showRecentTabsOnNtp,
-            icon = Icons.Outlined.OpenInNew,
-            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
-            testTag = "settings_ntp_recent_tabs_switch",
-            onCheckedChange = { v ->
-                onUpdateSettings { it.copy(showRecentTabsOnNtp = v) }
-            }
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        ExpressiveSwitchCard(
-            index = 3,
-            totalCount = 4,
-            title = stringResource(R.string.appearance_show_recent_cards_title),
-            subtitle = stringResource(R.string.appearance_show_recent_cards_subtitle),
-            checked = settings.showRecentCardsOnNtp,
-            icon = Icons.Outlined.CheckCircle,
-            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
-            testTag = "settings_ntp_recent_cards_switch",
-            onCheckedChange = { v ->
-                onUpdateSettings { it.copy(showRecentCardsOnNtp = v) }
-            }
-        )
-
-        Spacer(modifier = Modifier.height(18.dp))
-        ExpressiveSettingsSectionTitle(stringResource(R.string.homepage_feed_sections_title))
-        ExpressiveSwitchCard(
-            index = 0,
-            totalCount = 4,
-            title = stringResource(R.string.feed_section_recently_visited),
-            subtitle = stringResource(R.string.homepage_feed_recently_visited_subtitle),
-            checked = settings.showFeedRecentlyVisited,
-            enabled = settings.showRecentCardsOnNtp,
-            icon = Icons.Outlined.Language,
-            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
-            testTag = "settings_feed_recently_visited_switch",
-            onCheckedChange = { v ->
-                onUpdateSettings { it.copy(showFeedRecentlyVisited = v) }
-            }
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        ExpressiveSwitchCard(
-            index = 1,
-            totalCount = 4,
-            title = stringResource(R.string.bookmarks),
-            subtitle = stringResource(R.string.homepage_feed_bookmarks_subtitle),
-            checked = settings.showFeedBookmarks,
-            enabled = settings.showRecentCardsOnNtp,
-            icon = Icons.Outlined.CheckCircle,
-            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
-            testTag = "settings_feed_bookmarks_switch",
-            onCheckedChange = { v ->
-                onUpdateSettings { it.copy(showFeedBookmarks = v) }
-            }
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        ExpressiveSwitchCard(
-            index = 2,
-            totalCount = 4,
-            title = stringResource(R.string.downloads),
-            subtitle = stringResource(R.string.homepage_feed_downloads_subtitle),
-            checked = settings.showFeedDownloads,
-            enabled = settings.showRecentCardsOnNtp,
-            icon = Icons.Outlined.Download,
-            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
-            testTag = "settings_feed_downloads_switch",
-            onCheckedChange = { v ->
-                onUpdateSettings { it.copy(showFeedDownloads = v) }
-            }
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        ExpressiveSwitchCard(
-            index = 3,
-            totalCount = 4,
-            title = stringResource(R.string.reading_list_title),
-            subtitle = stringResource(R.string.homepage_feed_reading_list_subtitle),
-            checked = settings.showFeedReadingList,
-            enabled = settings.showRecentCardsOnNtp,
-            icon = Icons.Outlined.Info,
-            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
-            testTag = "settings_feed_reading_list_switch",
-            onCheckedChange = { v ->
-                onUpdateSettings { it.copy(showFeedReadingList = v) }
             }
         )
     }

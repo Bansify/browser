@@ -308,7 +308,7 @@ internal fun LazyListScope.settingsAppearanceItems(
 
         // 3. Layout & typography grouped rows
         ExpressiveSettingsSectionTitle("Layout & typography")
-        val totalLayoutRows = 8
+        val totalLayoutRows = 6
         val compact = LocalCompactDensity.current
         val rowVertPad = if (compact) 10.dp else 14.dp
 
@@ -390,95 +390,9 @@ internal fun LazyListScope.settingsAppearanceItems(
         }
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Row 1: Search bar position on New Tab page (inline Top / Bottom pill)
-        ExpressiveGroupedCard(index = 1, totalCount = totalLayoutRows) {
-            val isSearchTop = settings.searchBarPosition == SearchBarPosition.TOP
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_search_bar_position_row")
-                    .clickable {
-                        val next = if (isSearchTop) SearchBarPosition.BOTTOM else SearchBarPosition.TOP
-                        onUpdateSettings { it.copy(searchBarPosition = next) }
-                    }
-                    .padding(horizontal = 16.dp, vertical = rowVertPad),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ExpressivePastelIconBadge(
-                    icon = Icons.Outlined.Search,
-                    pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.search_bar_position_title),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = onSurface
-                    )
-                    Text(
-                        text = stringResource(
-                            if (isSearchTop) {
-                                R.string.search_bar_position_top_subtitle
-                            } else {
-                                R.string.search_bar_position_bottom_subtitle
-                            }
-                        ),
-                        fontSize = 13.sp,
-                        color = onVariant
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = tokens.surfaceContainerHighest()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .testTag("settings_search_bar_position_top")
-                                .clip(RoundedCornerShape(50))
-                                .background(if (isSearchTop) primaryColor else Color.Transparent)
-                                .clickable {
-                                    onUpdateSettings { it.copy(searchBarPosition = SearchBarPosition.TOP) }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.search_bar_position_top),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isSearchTop) onPrimaryColor else onVariant
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .testTag("settings_search_bar_position_bottom")
-                                .clip(RoundedCornerShape(50))
-                                .background(if (!isSearchTop) primaryColor else Color.Transparent)
-                                .clickable {
-                                    onUpdateSettings { it.copy(searchBarPosition = SearchBarPosition.BOTTOM) }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.search_bar_position_bottom),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (!isSearchTop) onPrimaryColor else onVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(2.dp))
-
-        // Row 2: Compact density
+        // Row 1: Compact density
         ExpressiveSwitchCard(
-            index = 2,
+            index = 1,
             totalCount = totalLayoutRows,
             title = "Compact density",
             subtitle = "Fit more rows per screen",
@@ -491,8 +405,8 @@ internal fun LazyListScope.settingsAppearanceItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Row 3: Font size (links to Accessibility text scaling)
-        ExpressiveGroupedCard(index = 3, totalCount = totalLayoutRows) {
+        // Row 2: Font size (links to Accessibility text scaling)
+        ExpressiveGroupedCard(index = 2, totalCount = totalLayoutRows) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -536,9 +450,9 @@ internal fun LazyListScope.settingsAppearanceItems(
         }
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Row 4: Dynamic color (Material You) switch (preserved feature & testTag)
+        // Row 3: Dynamic color (Material You) switch (preserved feature & testTag)
         ExpressiveSwitchCard(
-            index = 4,
+            index = 3,
             totalCount = totalLayoutRows,
             title = stringResource(R.string.appearance_dynamic_color_title),
             subtitle = when {
@@ -559,9 +473,9 @@ internal fun LazyListScope.settingsAppearanceItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Row 5: Toolbar shortcut (preserved feature)
+        // Row 4: Toolbar shortcut (preserved feature)
         ExpressiveSettingsCardRow(
-            index = 5,
+            index = 4,
             totalCount = totalLayoutRows,
             title = stringResource(R.string.toolbar_shortcut_title),
             subtitle = toolbarShortcutLabel(settings.toolbarShortcut),
@@ -571,22 +485,9 @@ internal fun LazyListScope.settingsAppearanceItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
 
-        // Row 6: Show recent cards on New Tab (preserved feature)
-        ExpressiveSwitchCard(
-            index = 6,
-            totalCount = totalLayoutRows,
-            title = stringResource(R.string.appearance_show_recent_cards_title),
-            subtitle = stringResource(R.string.appearance_show_recent_cards_subtitle),
-            checked = settings.showRecentCardsOnNtp,
-            icon = Icons.Outlined.Home,
-            pastel = BansifyPastelPair(tokens.CardRose, tokens.OnCardRose),
-            onCheckedChange = { v -> onUpdateSettings { it.copy(showRecentCardsOnNtp = v) } }
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-
-        // Row 7: Theme sub-screen row (preserved feature & test navigation)
+        // Row 5: Theme sub-screen row (preserved feature & test navigation)
         ExpressiveSettingsCardRow(
-            index = 7,
+            index = 5,
             totalCount = totalLayoutRows,
             title = stringResource(R.string.theme_title),
             subtitle = themeModeLabel(settings.themeMode),
