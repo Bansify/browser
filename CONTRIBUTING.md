@@ -18,7 +18,7 @@
 
 # 🤝 Contributing to Bansify Browser
 
-Bansify Browser is **free and open for everyone to contribute** - whether you are a **Kotlin/Compose developer**, a **QA tester**, or a **user suggesting new features and UX improvements**.
+Bansify Browser is **free and open for everyone to contribute** — whether you are a **Kotlin/Compose developer**, a **QA tester**, or a **user suggesting new features and UX improvements**.
 
 <p>
   <img src="https://img.shields.io/badge/💡%20Feature%20Requesters-Credited%20by%20Name%20in%20Releases-5E35B1?style=for-the-badge">
@@ -44,8 +44,8 @@ Bansify Browser is **free and open for everyone to contribute** - whether you ar
 ## 🛡️ Ground Rules
 
 1. **Do not edit `.github/workflows/**`.** Workflow files are maintainer-owned. If a change needs one, open an issue with the exact diff you want.
-2. **English only** - code, comments, UI strings, docs and commit messages.
-3. **No secrets in the repository** - no keystores, passwords, API keys or tokens. Refer to a secret by name.
+2. **English only** — code, comments, UI strings, docs and commit messages.
+3. **No secrets in the repository** — no keystores, passwords, API keys or tokens. Refer to a secret by name.
 4. **Keep the package id** `com.bansify.browser` and the `namespace` in step with it.
 5. **One concern per pull request.** A refactor and a feature in one PR cannot be reviewed.
 

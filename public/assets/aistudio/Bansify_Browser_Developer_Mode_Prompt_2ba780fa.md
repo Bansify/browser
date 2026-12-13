@@ -1,4 +1,4 @@
-# Prompt: Developer Mode for Bansify Browser - one phase, ship-ready
+# Prompt: Developer Mode for Bansify Browser — one phase, ship-ready
 
 Copy everything below into the AI you are using.
 
@@ -13,19 +13,19 @@ This mode is for developers using the browser, not for us debugging the app. It 
 ## Repository facts (verify, do not assume)
 
 - Repo `Bansify/browser`, branch `main`, latest release v1.0.162.
-- Package **and** namespace are `com.bansify.browser` - never change either.
+- Package **and** namespace are `com.bansify.browser` — never change either.
 - Stack: Kotlin, Compose (Material 3 Expressive), Room (DB v3, migrations `MIGRATION_1_2`, `MIGRATION_2_3`), DataStore Preferences, ViewModel + StateFlow, Gradle KTS with a version catalog.
-- **R8 is on for release** (`isMinifyEnabled`, `isShrinkResources`), rules in `app/proguard-rules.pro`. Any code reached by reflection or by name needs a keep rule - a feature that works in debug and crashes in release is a failed feature.
+- **R8 is on for release** (`isMinifyEnabled`, `isShrinkResources`), rules in `app/proguard-rules.pro`. Any code reached by reflection or by name needs a keep rule — a feature that works in debug and crashes in release is a failed feature.
 - `ndk.abiFilters` = `arm64-v8a`, `armeabi-v7a` (universal APK, ~43 MB). Do not add native dependencies.
 - CI: `quality.yml` runs rules-grep, unit tests, `assembleDebug` **and** `assembleRelease` (R8), plus lint. `build_apk.yml` builds and signs the release and prints artifact sizes.
 
 Files you will touch (read them first):
 
-- `app/src/main/java/com/bansify/browser/browser/WebViewPool.kt` - WebView lifecycle, clients, settings, downloads, ad blocking, permissions, errors, state save/restore
+- `app/src/main/java/com/bansify/browser/browser/WebViewPool.kt` — WebView lifecycle, clients, settings, downloads, ad blocking, permissions, errors, state save/restore
 - `app/src/main/java/com/bansify/browser/viewmodel/BrowserViewModel.kt`
 - `app/src/main/java/com/bansify/browser/ui/BrowserApp.kt`
 - `app/src/main/java/com/bansify/browser/ui/screens/SettingsSubScreens.kt` (the `ABOUT` block is where the unlock lives)
-- `app/src/main/java/com/bansify/browser/data/` - `BrowserModels.kt`, `BrowserPreferences.kt`, `SitePermissions.kt`
+- `app/src/main/java/com/bansify/browser/data/` — `BrowserModels.kt`, `BrowserPreferences.kt`, `SitePermissions.kt`
 - `app/src/main/res/values/strings.xml`, `values-hi/strings.xml`, `values-mr/strings.xml`
 
 ## Hard rules
@@ -118,7 +118,7 @@ For the **current site only**:
 ### 8. Developer options screen (the container)
 - Sections in this order: *Remote debugging*, *JavaScript console*, *Page source*, *Device and WebView info*, *User agent*, *Site data*, *Error log*, then a red *Reset developer settings*.
 - Each row: icon, title, one-line description, chevron.
-- A persistent banner at the top: "Developer options are on. These tools expose page data - turn them off when you are done."
+- A persistent banner at the top: "Developer options are on. These tools expose page data — turn them off when you are done."
 - Sub-screens are full screens with a back arrow, consistent with the existing Settings sub-screens.
 - **Done when:** every row opens something real, back navigation works, and the screen looks native next to the rest of Settings.
 
@@ -126,10 +126,10 @@ For the **current site only**:
 
 - **Capture point for console messages:** the existing `WebChromeClient` in `WebViewPool` already has `onConsoleMessage` overridden (check it). Extend the callback interface; do not add a second client.
 - **JS execution:** reuse the existing coroutine helper that wraps `evaluateJavascript` (used by the translator). Do not block the main thread waiting for results.
-- **Large results:** cap what you render. A 5 MB page source must not be put into a Compose `Text` as one string - virtualise or truncate with an explicit "showing first N KB" notice.
+- **Large results:** cap what you render. A 5 MB page source must not be put into a Compose `Text` as one string — virtualise or truncate with an explicit "showing first N KB" notice.
 - **Logging:** keep buffers in the ViewModel (not in Compose state) so rotation does not lose them, and clear them when Developer Mode is switched off.
 - **Do not break existing behaviour:** ad blocking, per-site permissions, downloads, popups, incognito isolation, bot-verification fixes (UA normalisation, global cookie flag, viewport rule), state restore.
-- **R8:** verify the release build compiles and that no new class is stripped. CI builds `assembleRelease` on the PR - a green compile there is your proof.
+- **R8:** verify the release build compiles and that no new class is stripped. CI builds `assembleRelease` on the PR — a green compile there is your proof.
 
 ## Tests you must add
 
@@ -157,7 +157,7 @@ Pure logic, JVM unit tests (no Robolectric unless you need Android APIs; if you 
 
 ## What you must not build
 
-Proxy configuration, custom request headers, a `chrome://flags`-style feature-flag page, WebView tracing, certificate-error override, screenshots, crash-test buttons, HAR export. They are out of scope for this phase - do not add them "while you are there".
+Proxy configuration, custom request headers, a `chrome://flags`-style feature-flag page, WebView tracing, certificate-error override, screenshots, crash-test buttons, HAR export. They are out of scope for this phase — do not add them "while you are there".
 
 ## Report when done
 

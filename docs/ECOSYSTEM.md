@@ -1,4 +1,4 @@
-# Bansify Ecosystem - master map
+# Bansify Ecosystem — master map
 
 One place that answers **"where does what live?"** for the whole Bansify organisation
 ([github.com/Bansify](https://github.com/Bansify)). Written so nothing has to be
@@ -8,11 +8,11 @@ file is the map.
 > **Bansify** is India's sovereign software collective: open source, no ads, made in
 > India. One **Bansify Account** unlocks Mail, Drive, Notes, Store, Browser, AI and the
 > rest. Legacy **Gothwad** / **GothwadTech** names still appear in older repos, domains
-> and code comments - they are the same ecosystem.
+> and code comments — they are the same ecosystem.
 
 ---
 
-## Start here - where is X?
+## Start here — where is X?
 
 | I need… | Go to |
 |---|---|
@@ -45,9 +45,9 @@ file is the map.
 |---|---|---|---|
 | **Bansify Accounts** | `accounts` | `accounts.bansify.com` | Password + Google sign-in, MFA, passkeys, 6 account slots, OAuth 2.0 + PKCE provider. Everything else authenticates here. |
 | **Bansify Pay** | `pay` | `pay.bansify.com` | Subscriptions and entitlement keys (`bansify.plus`, `accounts.verified_badge`, `drive.storage.extra_gb`). No product bills itself. |
-| **Bansify Design** | `design` | - (repo) | One token source: colours, type, spacing, motion. 35 live HTML screens. |
-| **Icons** | `icons` | - (repo) | Android adaptive icon sets + web favicons for every product. |
-| **bansifywrap** | `bansifywrap` | - (library) | Drop-in Android library that replaces Bubblewrap TWA projects for wrapper apps. |
+| **Bansify Design** | `design` | — (repo) | One token source: colours, type, spacing, motion. 35 live HTML screens. |
+| **Icons** | `icons` | — (repo) | Android adaptive icon sets + web favicons for every product. |
+| **bansifywrap** | `bansifywrap` | — (library) | Drop-in Android library that replaces Bubblewrap TWA projects for wrapper apps. |
 
 ### Communication
 
@@ -81,7 +81,7 @@ file is the map.
 | **PlusTube** | `tubeapp` | `tubeapp.gothwadtech.com` | YouTube/YT Music client. On-device "Neuro" recommendations, SponsorBlock, DeArrow. |
 | **Bansify AI** | `ai` (web + worker), `aiapp` (Android) | `ai.bansify.com` | One Worker API for both clients. Sarvam first, OpenRouter/Groq/Gemini fallbacks. D1 history + KV answer cache. |
 | **Bansify Notes** | `notes` | `notes.bansify.com` | Pastel Bento notes. Local-first `localStorage` vault, per-note sync (Browser rules), two-stage Trash. |
-| **Photos** | `photosapp` | - | Gallery/backup app (README stub - early stage). |
+| **Photos** | `photosapp` | — | Gallery/backup app (README stub — early stage). |
 | **GitPlus** | `gitplus` | (Pages) | Mobile-first GitHub workspace PWA. Two connections: Bansify Accounts + separate GitHub OAuth/PAT. |
 
 ### Docs, meta & tools
@@ -131,7 +131,7 @@ apps (GitPlus, Remote Desktop, Tube, Indogram). New first-party work targets
 
 ```text
 Any Bansify app
-      │  OAuth 2.0 + PKCE (S256)  -- or cookie session for web apps
+      │  OAuth 2.0 + PKCE (S256)  —— or cookie session for web apps
       ▼
 accounts.bansify.com  (Worker `accounts` + D1 `accounts`)
       │  issues tokens / sets .bansify.com HttpOnly cookies
@@ -145,19 +145,19 @@ Backend verifies at  GET https://accounts.bansify.com/api/oauth/userinfo
 
 Hard rules that apply to every product:
 
-1. **First-party OAuth clients only** - registered in D1 `accounts` → `ecosystem_apps`.
+1. **First-party OAuth clients only** — registered in D1 `accounts` → `ecosystem_apps`.
 2. **PKCE S256 mandatory** for native clients; no client secrets in APKs.
-3. **Six account slots** (`/u/0` … `/u/5`, `?authuser=N`, `X-Gothwad-Authuser`) - one
+3. **Six account slots** (`/u/0` … `/u/5`, `?authuser=N`, `X-Gothwad-Authuser`) — one
    browser can hold six signed-in accounts, Gmail-style.
-4. **Universal Account Menu** - web apps load
+4. **Universal Account Menu** — web apps load
    `https://accounts.bansify.com/widget/account-menu.js`; they never draw their own
    account sheet.
-5. **401 means only "signed out"** - every other Accounts failure is a 503 with its own
+5. **401 means only "signed out"** — every other Accounts failure is a 503 with its own
    code (no redirect loops).
 6. **History is never synced** for Browser (AGENTS.md rule 9); the same privacy stance
-   applies ecosystem-wide - no product ships a server-side browsing/history log.
+   applies ecosystem-wide — no product ships a server-side browsing/history log.
 
-### Known OAuth clients (partial - lives in D1 `ecosystem_apps`)
+### Known OAuth clients (partial — lives in D1 `ecosystem_apps`)
 
 | client_id | App | Redirects / notes |
 |---|---|---|
@@ -173,11 +173,11 @@ Hard rules that apply to every product:
 | Kind | Examples |
 |---|---|
 | **Workers** | `accounts`, `browser` (sync), `mail`, `notes`, `drive`, `pay`, `ai`, `store` |
-| **Databases (D1)** | `accounts`, `browser`, `mail`, `notes`, `payments`, `drive`, `store` - one database per product, never shared |
+| **Databases (D1)** | `accounts`, `browser`, `mail`, `notes`, `payments`, `drive`, `store` — one database per product, never shared |
 | **Pages** | `browserweb`, `bansify`, `docs`, `meet`, `drive`, `notes`, `store`, `pay`, `filesweb`, `leadership`, tools |
 | **KV / R2** | AI answer cache (KV), Store static assets pattern |
 
-Storage philosophy: **zero Supabase, zero paid vendor lock-in** - Cloudflare free tier +
+Storage philosophy: **zero Supabase, zero paid vendor lock-in** — Cloudflare free tier +
 D1 + Pages wherever possible. Drive is the exception that uses Telegram MTProto as the
 storage plane (still zero-cost).
 
@@ -195,9 +195,9 @@ Per-product deploy details live in each repo's README and, for Browser, in
 | Typography | Plus Jakarta Sans + Inter (Notes mirrors Browser) |
 | Icon style | White mark on brand blue, adaptive + monochrome layers |
 | Licence (apps) | Mostly GPL-3.0 (Browser, Tube); some Apache-2.0 (Launcher, IndoGram) |
-| Collective | Bansify - India's sovereign software collective |
+| Collective | Bansify — India's sovereign software collective |
 
-Design source of truth: [`Bansify/design`](https://github.com/Bansify/design) -
+Design source of truth: [`Bansify/design`](https://github.com/Bansify/design) —
 `design-system/bansify-design-system.md`, `tokens.json`, `tokens.css`.
 
 ---
@@ -219,6 +219,6 @@ Bansify is **not a registered company** (stated on every leadership page).
 ## Maintenance rule for this file
 
 When a repo, domain, worker, D1 database or OAuth client is added, renamed or removed,
-update **this file and [ECOSYSTEM_REPOS.md](ECOSYSTEM_REPOS.md) in the same change** -
+update **this file and [ECOSYSTEM_REPOS.md](ECOSYSTEM_REPOS.md) in the same change** —
 same discipline as [INFRASTRUCTURE.md](INFRASTRUCTURE.md) rule for Browser infra.
 Never paste secrets here; refer to secret *names* only.

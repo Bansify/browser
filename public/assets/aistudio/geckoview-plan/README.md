@@ -1,4 +1,4 @@
-# Bansify Browser - GeckoView + Firefox Extensions Integration Plan
+# Bansify Browser — GeckoView + Firefox Extensions Integration Plan
 
 > **Goal:** Single APK (max 70MB) with WebView (default) + GeckoView (extensions engine).
 > Firefox/AMO extension support: browse, install, .xpi import, manage.
@@ -6,7 +6,7 @@
 
 ## How to Use (Google AI Studio)
 
-1. `00-MASTER-PLAN.md` padho - poora overview yahan hai
+1. `00-MASTER-PLAN.md` padho — poora overview yahan hai
 2. Current phase ka folder kholo → README + task files
 3. Har task file me "AI PROMPT" section copy karo → AI Studio me paste karo
 4. Task complete → checklist tick → next task
@@ -42,12 +42,12 @@ geckoview-plan/
 ## Hard Rules (kabhi mat todna)
 
 1. **APK size ≤ 70MB** (target 55-65MB optimized)
-2. **WebView = default engine** - existing users unaffected
-3. **Existing features kabhi break nahi** - har phase ke end pe regression check
-4. **Max file size: 500-600 lines** - bada file todo
+2. **WebView = default engine** — existing users unaffected
+3. **Existing features kabhi break nahi** — har phase ke end pe regression check
+4. **Max file size: 500-600 lines** — bada file todo
 5. **AGENTS.md rules:** identity `com.bansify.browser`, adblock main-frame kabhi block nahi, history kabhi sync nahi, real Room migrations, no secrets
-6. **Single APK** - koi 2-APK split nahi
-7. **CI = only build gate** - local gradle nahi chalega, GitHub Actions hi verify karega
+6. **Single APK** — koi 2-APK split nahi
+7. **CI = only build gate** — local gradle nahi chalega, GitHub Actions hi verify karega
 
 ## Current State (repo: Bansify/browser)
 

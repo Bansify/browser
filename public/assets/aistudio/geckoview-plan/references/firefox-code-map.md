@@ -1,6 +1,6 @@
-# Firefox Android Code Map - Kahan Se Reference Lo
+# Firefox Android Code Map — Kahan Se Reference Lo
 
-> Mozilla ka code MPL 2.0 licensed hai - reference/learn kar sakte ho,
+> Mozilla ka code MPL 2.0 licensed hai — reference/learn kar sakte ho,
 > modified Mozilla files share karne padenge. Apni nayi files proprietary rehti hain.
 > Repo: `github.com/mozilla-mobile/firefox-android`
 
@@ -21,8 +21,8 @@
 
 ## Direct GeckoView Docs (pehle ye padho)
 
-1. **https://mozilla.github.io/geckoview-javadoc/** - API reference (most important)
-2. **https://firefox-source-docs.mozilla.org/mobile/android/geckoview/consumer/geckoview.html** - consumer guide
+1. **https://mozilla.github.io/geckoview-javadoc/** — API reference (most important)
+2. **https://firefox-source-docs.mozilla.org/mobile/android/geckoview/consumer/geckoview.html** — consumer guide
 3. GeckoView examples: `github.com/mozilla-mobile/geckoview` (sample app!)
 
 ## Key APIs Cheat Sheet (zara dekh lo)
@@ -58,6 +58,6 @@ extension.uninstall()
 
 ## Caution
 
-- Firefox code me unka architecture (middleware, feature components) hai - copy-paste mat karo, PATTERNS samjho
-- Hamara app Compose-first, unka alag structure - apne engine layer me fit karo
+- Firefox code me unka architecture (middleware, feature components) hai — copy-paste mat karo, PATTERNS samjho
+- Hamara app Compose-first, unka alag structure — apne engine layer me fit karo
 - Version mismatch: hamari GeckoView version ke API docs hi source of truth

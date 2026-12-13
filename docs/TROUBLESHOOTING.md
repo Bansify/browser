@@ -6,7 +6,7 @@
 Create `local.properties` with `sdk.dir=/path/to/Android/sdk`, or export `ANDROID_HOME`.
 
 **`Unsupported class file major version`**
-The JDK is too new or too old for the Gradle/AGP pair. Use JDK 17-21; CI uses 21.
+The JDK is too new or too old for the Gradle/AGP pair. Use JDK 17–21; CI uses 21.
 
 **`Could not resolve …` / timeouts**
 Check the network/proxy, then `./gradlew --refresh-dependencies`. Corporate proxies need
@@ -47,7 +47,7 @@ The gate greps for `com.example` and requires `namespace`/`applicationId` to be
 
 **`build_apk.yml` / `release.yml` red at signing**
 The four signing secrets are missing or the alias does not exist in the keystore. The
-workflow prints the detected alias - compare it with `KEY_ALIAS`.
+workflow prints the detected alias — compare it with `KEY_ALIAS`.
 
 **Workflow changes**
 Workflow files are owned by the maintainer. Do not edit them in a feature pull request; open
