@@ -92,7 +92,7 @@ class BrowserPreferences(private val context: Context) {
             ?: AddressBarPosition.TOP
         val searchBarPos = runCatching { bootCache.getString("search_bar_position", null) }.getOrNull()
             ?.let { runCatching { SearchBarPosition.valueOf(it) }.getOrNull() }
-            ?: SearchBarPosition.BOTTOM
+            ?: SearchBarPosition.TOP
         val expressivePastel = runCatching { bootCache.getBoolean("expressive_pastel_cards", true) }.getOrDefault(true)
         val compact = runCatching { bootCache.getBoolean("compact_density", false) }.getOrDefault(false)
         val searchEngine = runCatching { bootCache.getString("search_engine", null) }.getOrNull()
@@ -243,7 +243,7 @@ class BrowserPreferences(private val context: Context) {
                 ?: AddressBarPosition.TOP,
             searchBarPosition = prefs[Keys.SEARCH_BAR_POSITION]
                 ?.let { runCatching { SearchBarPosition.valueOf(it) }.getOrNull() }
-                ?: SearchBarPosition.BOTTOM,
+                ?: SearchBarPosition.TOP,
             themeMode = prefs[Keys.THEME_MODE]
                 ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.SYSTEM,

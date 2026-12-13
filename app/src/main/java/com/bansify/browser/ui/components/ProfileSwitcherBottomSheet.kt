@@ -14,19 +14,26 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Login
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,27 +50,53 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BrowserProfile
 import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.feedback.BansifyFeedback
 
+/**
+ * Chrome-desktop-style unified Profile & Bansify Account sheet:
+ * - Top card shows the active profile with its Bansify Account photo/name/email (if signed in)
+ *   or custom local name + inline rename (if signed out), plus direct Account/Sign-in action.
+ * - Middle list shows other completely isolated profiles (each with its own tabs, bookmarks,
+ *   cookies, and independent Bansify Account session).
+ * - Bottom "+ Add profile" lets the user either sign in with any Bansify Account (same or
+ *   different) to create a new profile, or create a local profile with a custom name.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileSwitcherBottomSheet(
     profiles: List<BrowserProfile>,
     activeProfile: BrowserProfile,
+    profileAccounts: Map<String, BansifyAccountState> = emptyMap(),
     onDismiss: () -> Unit,
     onSelectProfile: (String) -> Unit,
-    onCreateProfile: (name: String, badgeLabel: String, colorHex: Long) -> Unit,
+    onCreateProfile: (name: String, colorHex: Long) -> Unit,
+    onCreateProfileAndSignIn: (colorHex: Long) -> Unit,
+    onRenameProfile: (profileId: String, newName: String) -> Unit,
     onDeleteProfile: (String) -> Unit,
+    onSignInActiveProfile: () -> Unit,
     onOpenAccountSettings: () -> Unit
 ) {
     var showCreateForm by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
-    var newBadge by remember { mutableStateOf("Work") }
     var selectedColor by remember { mutableLongStateOf(BrowserProfileStore.AVATAR_COLOR_OPTIONS.first()) }
+    var isRenamingActive by remember(activeProfile.id) { mutableStateOf(false) }
+    var renameDraft by remember(activeProfile.id, activeProfile.name) { mutableStateOf(activeProfile.name) }
+
+    val activeAccount = profileAccounts[activeProfile.id] ?: BansifyAccountState()
+    val activeDisplayName = if (activeAccount.isSignedIn && activeAccount.displayName.isNotBlank()) {
+        activeAccount.displayName
+    } else {
+        activeProfile.name
+    }
+    val otherProfiles = remember(profiles, activeProfile.id) {
+        profiles.filterNot { it.id == activeProfile.id }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -74,130 +107,271 @@ fun ProfileSwitcherBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            // 1. Active Profile & Bansify Account Hero Card
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                        RoundedCornerShape(24.dp)
+                    )
+                    .testTag("profile_active_hero_card")
             ) {
-                Column {
-                    Text(
-                        text = "Browser profiles",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Each profile keeps its own separate open tabs & workspace",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                TextButton(
-                    onClick = {
-                        onDismiss()
-                        onOpenAccountSettings()
-                    },
-                    modifier = Modifier.testTag("profile_sheet_account_button")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ManageAccounts,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                    ProfileAvatarCircle(
+                        profile = activeProfile,
+                        account = activeAccount,
+                        size = 60.dp,
+                        fontSize = 22.sp
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Sync")
+
+                    if (isRenamingActive && !activeAccount.isSignedIn) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = renameDraft,
+                                onValueChange = { renameDraft = it.take(28) },
+                                label = { Text("Profile name") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("profile_rename_input")
+                            )
+                            Button(
+                                onClick = {
+                                    val clean = renameDraft.trim()
+                                    if (clean.isNotBlank()) {
+                                        onRenameProfile(activeProfile.id, clean)
+                                    }
+                                    isRenamingActive = false
+                                },
+                                enabled = renameDraft.trim().isNotBlank(),
+                                modifier = Modifier.testTag("profile_rename_save_button")
+                            ) {
+                                Text("Save")
+                            }
+                        }
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = activeDisplayName,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (!activeAccount.isSignedIn) {
+                                    IconButton(
+                                        onClick = {
+                                            renameDraft = activeProfile.name
+                                            isRenamingActive = true
+                                        },
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .testTag("profile_rename_active_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Edit,
+                                            contentDescription = "Rename profile",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (activeAccount.isSignedIn) {
+                                Text(
+                                    text = activeAccount.email.ifBlank { "Signed in with Bansify Account" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(
+                                    modifier = Modifier.padding(top = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CloudDone,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Sync & Bansify Account active for this profile",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "Local profile · Not signed in",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    if (activeAccount.isSignedIn) {
+                        FilledTonalButton(
+                            onClick = {
+                                BansifyFeedback.click()
+                                onDismiss()
+                                onOpenAccountSettings()
+                            },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_sheet_account_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ManageAccounts,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Manage Bansify Account & Sync", fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                BansifyFeedback.click()
+                                onDismiss()
+                                onSignInActiveProfile()
+                            },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_sheet_signin_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Login,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Sign in with Bansify Account", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
 
-            profiles.forEach { profile ->
-                val isSelected = profile.id == activeProfile.id
-                val cardShape = RoundedCornerShape(18.dp)
+            // 2. Other Profiles List (each fully isolated with its own Bansify account & data)
+            if (otherProfiles.isNotEmpty()) {
+                Text(
+                    text = "Other profiles",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                )
+
                 Surface(
-                    shape = cardShape,
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(cardShape)
-                        .then(
-                            if (isSelected) {
-                                Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, cardShape)
-                            } else Modifier
-                        )
-                        .clickable {
-                            BansifyFeedback.selection()
-                            onSelectProfile(profile.id)
-                            onDismiss()
-                        }
-                        .testTag("profile_item_${profile.id}")
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Color(profile.avatarColorHex)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = profile.initial,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = profile.name,
-                                    fontWeight = FontWeight.Bold,
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        otherProfiles.forEachIndexed { idx, profile ->
+                            val account = profileAccounts[profile.id] ?: BansifyAccountState()
+                            val rowName = if (account.isSignedIn && account.displayName.isNotBlank()) {
+                                account.displayName
+                            } else {
+                                profile.name
+                            }
+                            val rowSubtitle = if (account.isSignedIn) {
+                                account.email.ifBlank { "Bansify Account" }
+                            } else {
+                                "Local profile"
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        BansifyFeedback.selection()
+                                        onSelectProfile(profile.id)
+                                        onDismiss()
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .testTag("profile_item_${profile.id}"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ProfileAvatarCircle(
+                                    profile = profile,
+                                    account = account,
+                                    size = 40.dp,
                                     fontSize = 15.sp
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHighest
-                                ) {
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = profile.badgeLabel,
-                                        fontSize = 11.sp,
+                                        text = rowName,
                                         fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        fontSize = 15.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = rowSubtitle,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                if (!profile.isDefault) {
+                                    IconButton(
+                                        onClick = {
+                                            BansifyFeedback.click()
+                                            onDeleteProfile(profile.id)
+                                        },
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .testTag("profile_delete_${profile.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = "Delete profile",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
                             }
-                            Text(
-                                text = if (isSelected) "Active workspace" else "Tap to switch workspace",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Outlined.Check,
-                                contentDescription = "Active profile",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        } else if (!profile.isDefault) {
-                            IconButton(
-                                onClick = { onDeleteProfile(profile.id) },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = "Delete profile",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
+                            if (idx < otherProfiles.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                                 )
                             }
                         }
@@ -205,50 +379,31 @@ fun ProfileSwitcherBottomSheet(
                 }
             }
 
+            // 3. Add New Profile (Chrome-desktop style: Sign in with Bansify OR Create without account)
             if (showCreateForm) {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "New browser profile",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        OutlinedTextField(
-                            value = newName,
-                            onValueChange = { newName = it.take(24) },
-                            label = { Text("Profile name (e.g. Gaming, Creator)") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("new_profile_name_input")
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("Work", "Study", "Gaming", "Custom").forEach { preset ->
-                                val chosen = newBadge == preset
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable { newBadge = preset }
-                                ) {
-                                    Text(
-                                        text = preset,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (chosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
-                                }
-                            }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Add a new profile",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Each profile keeps separate tabs, bookmarks, cookies, and Bansify account.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
+
+                        // Color swatch picker
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BrowserProfileStore.AVATAR_COLOR_OPTIONS.forEach { colorHex ->
                                 val chosen = selectedColor == colorHex
@@ -258,30 +413,87 @@ fun ProfileSwitcherBottomSheet(
                                         .clip(CircleShape)
                                         .background(Color(colorHex))
                                         .then(
-                                            if (chosen) Modifier.border(2.dp, Color.White, CircleShape) else Modifier
+                                            if (chosen) {
+                                                Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
                                         )
-                                        .clickable { selectedColor = colorHex }
+                                        .clickable {
+                                            BansifyFeedback.selection()
+                                            selectedColor = colorHex
+                                        }
                                 )
                             }
                         }
+
+                        // Primary Chrome-style path: Sign in with a Bansify account (same or different)
+                        Button(
+                            onClick = {
+                                BansifyFeedback.click()
+                                onDismiss()
+                                onCreateProfileAndSignIn(selectedColor)
+                            },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("create_profile_with_account_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Login,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Sign in with Bansify Account", fontWeight = FontWeight.SemiBold)
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            HorizontalDivider(modifier = Modifier.weight(1f), thickness = 0.6.dp)
+                            Text(
+                                text = "or continue without an account",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            HorizontalDivider(modifier = Modifier.weight(1f), thickness = 0.6.dp)
+                        }
+
+                        OutlinedTextField(
+                            value = newName,
+                            onValueChange = { newName = it.take(28) },
+                            label = { Text("Enter profile name") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("new_profile_name_input")
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             TextButton(onClick = { showCreateForm = false }) {
                                 Text("Cancel")
                             }
                             Spacer(modifier = Modifier.width(8.dp))
-                            Button(
+                            OutlinedButton(
                                 onClick = {
+                                    BansifyFeedback.click()
                                     val clean = newName.trim().ifBlank { "Profile ${profiles.size + 1}" }
-                                    onCreateProfile(clean, newBadge, selectedColor)
+                                    onCreateProfile(clean, selectedColor)
                                     newName = ""
                                     showCreateForm = false
+                                    onDismiss()
                                 },
+                                shape = RoundedCornerShape(50),
                                 modifier = Modifier.testTag("create_profile_confirm_button")
                             ) {
-                                Text("Create & Switch")
+                                Text("Create profile", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -293,11 +505,14 @@ fun ProfileSwitcherBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .clickable { showCreateForm = true }
+                        .clickable {
+                            BansifyFeedback.click()
+                            showCreateForm = true
+                        }
                         .testTag("add_new_profile_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -309,14 +524,49 @@ fun ProfileSwitcherBottomSheet(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Add new profile",
+                            text = "Add profile",
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
             }
+
             Spacer(modifier = Modifier.height(6.dp))
+        }
+    }
+}
+
+@Composable
+private fun ProfileAvatarCircle(
+    profile: BrowserProfile,
+    account: BansifyAccountState,
+    size: androidx.compose.ui.unit.Dp,
+    fontSize: androidx.compose.ui.unit.TextUnit
+) {
+    if (account.isSignedIn) {
+        BansifyAvatar(
+            avatarUrl = account.avatarUrl,
+            avatarUpdatedAt = account.avatarUpdatedAt,
+            initial = account.initialLetter,
+            background = Color(account.avatarColorHex),
+            size = size,
+            fontSize = fontSize
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(Color(profile.avatarColorHex)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = profile.initial,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = fontSize
+            )
         }
     }
 }

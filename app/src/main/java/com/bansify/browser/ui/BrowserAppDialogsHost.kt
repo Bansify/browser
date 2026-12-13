@@ -359,15 +359,28 @@ internal fun BrowserAppDialogsAndSheetsHost(
     if (showProfileSwitcher) {
         val profiles = viewModel.profiles.collectAsState().value
         val activeProfile = viewModel.activeProfile.collectAsState().value
+        val profileAccounts = viewModel.profileAccounts.collectAsState().value
         com.bansify.browser.ui.components.ProfileSwitcherBottomSheet(
             profiles = profiles,
             activeProfile = activeProfile,
+            profileAccounts = profileAccounts,
             onDismiss = { viewModel.setProfileSwitcherVisible(false) },
             onSelectProfile = { profileId -> viewModel.switchBrowserProfile(profileId) },
-            onCreateProfile = { name, badge, colorHex ->
-                viewModel.createAndSwitchBrowserProfile(name, badge, colorHex)
+            onCreateProfile = { name, colorHex ->
+                viewModel.createAndSwitchBrowserProfile(name = name, colorHex = colorHex)
+            },
+            onCreateProfileAndSignIn = { colorHex ->
+                viewModel.createAndSwitchBrowserProfile(
+                    name = "Profile ${profiles.size + 1}",
+                    colorHex = colorHex,
+                    startSignInAfterCreate = true
+                )
+            },
+            onRenameProfile = { profileId, newName ->
+                viewModel.renameBrowserProfile(profileId, newName)
             },
             onDeleteProfile = { profileId -> viewModel.deleteBrowserProfile(profileId) },
+            onSignInActiveProfile = { viewModel.startBansifySignIn() },
             onOpenAccountSettings = {
                 viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BANSIFY_ACCOUNT))
             }

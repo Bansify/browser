@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.SearchBarPosition
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.screens.settings.BansifyTokens
@@ -91,6 +92,22 @@ internal fun LazyListScope.settingsHomepageItems(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+        ExpressiveSettingsSectionTitle("Home search bar position")
+        SearchBarPosition.entries.forEachIndexed { idx, pos ->
+            ExpressiveRadioCard(
+                index = idx,
+                totalCount = SearchBarPosition.entries.size,
+                title = pos.label,
+                subtitle = pos.description,
+                selected = settings.searchBarPosition == pos,
+                onSelect = { onUpdateSettings { it.copy(searchBarPosition = pos) } }
+            )
+            if (idx < SearchBarPosition.entries.lastIndex) {
+                Spacer(modifier = Modifier.height(2.dp))
             }
         }
 

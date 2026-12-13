@@ -76,6 +76,7 @@ sealed interface ToolbarDownloadChipState {
  *   `Add tab to new group`) and drag-to-select items live.
  * - 3-dot button: drag without click to open overflow menu and drag-to-select rows live.
  */
+@Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChromeToolbar(
@@ -214,8 +215,8 @@ fun ChromeToolbar(
                 )
             } else if (activeTab.isNewTab) {
                 // Clean, balanced Bansify Home Header Row:
-                // Left: 44.dp 12-petal flower Home button + compact Shield status pill
-                // Right: 44.dp circular Profile avatar + 44.dp flower Tabs button + 44.dp flower 3-dot Menu button
+                // Left: 44.dp 12-petal flower Home button (or Incognito badge)
+                // Right: 44.dp unified Profile button + 44.dp flower Tabs button + 44.dp flower 3-dot Menu button
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -249,74 +250,18 @@ fun ChromeToolbar(
                         }
                     }
 
-                    // Left side (exchanged with Browser Profile icon): Simple 44.dp circular Bansify Account profile picture
-                    if (!activeTab.isIncognito) {
-                        val avatarCircleBg = when {
-                            isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh
-                            isDark -> BansifyTokens.DarkContainerHighest
-                            else -> BansifyPastelPalette.Blue.container.copy(alpha = 0.86f)
-                        }
-                        val avatarCircleBorder = when {
-                            isSimple -> MaterialTheme.colorScheme.outlineVariant
-                            isDark -> BansifyPastelPalette.Blue.container.copy(alpha = 0.30f)
-                            else -> BansifyPastelPalette.Blue.onContainer.copy(alpha = 0.16f)
-                        }
-                        val avatarIconTint = when {
-                            isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
-                            isDark -> BansifyPastelPalette.Blue.container
-                            else -> BansifyPastelPalette.Blue.onContainer
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(avatarCircleBg, CircleShape)
-                                .border(1.1.dp, avatarCircleBorder, CircleShape)
-                                .combinedClickable(
-                                    onClick = {
-                                        BansifyFeedback.click()
-                                        onAccountClick()
-                                    },
-                                    onLongClick = {
-                                        BansifyFeedback.selection()
-                                        onProfileLongClick()
-                                    }
-                                )
-                                .testTag("ntp_account_avatar"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (accountState.isSignedIn) {
-                                BansifyAvatar(
-                                    avatarUrl = accountState.avatarUrl,
-                                    avatarUpdatedAt = accountState.avatarUpdatedAt,
-                                    initial = accountState.initialLetter,
-                                    background = Color(accountState.avatarColorHex),
-                                    size = 44.dp,
-                                    fontSize = 15.sp
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.AccountCircle,
-                                    contentDescription = stringResource(R.string.cd_bansify_account),
-                                    tint = avatarIconTint,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                        }
-                    }
-
                     Spacer(modifier = Modifier.weight(1f))
 
                     AnimatedVisibility(visible = downloadChipState !is ToolbarDownloadChipState.Hidden) {
                         ToolbarDownloadChip(state = downloadChipState, onClick = onDownloadChipClick)
                     }
 
-                    // Right side (exchanged with Bansify Account icon): Browser Profile Switcher 44.dp flower button
+                    // Unified Browser Profile & Bansify Account button (keeps existing Home icon)
                     if (!activeTab.isIncognito) {
                         HomeFlowerToolbarButton(
                             pastel = BansifyPastelPalette.Peach,
                             onClick = onProfileSwitcherClick,
+                            onLongClick = onProfileLongClick,
                             testTag = "toolbar_profile_switcher_button",
                             size = 44.dp
                         ) { tint ->
