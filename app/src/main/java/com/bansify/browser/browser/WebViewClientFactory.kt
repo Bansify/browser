@@ -258,8 +258,8 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-            val actualUrl = url ?: return
-            if (actualUrl == "about:blank") return
+            val actualUrl = url?.trim() ?: return
+            if (actualUrl.isBlank() || actualUrl.equals("about:blank", ignoreCase = true)) return
             view?.let { wv ->
                 syncPasswordBridgeForOrigin(wv, tab, actualUrl)
                 val activeEng = resolveEffectiveEngine(tab.id, currentSettings)
@@ -288,8 +288,8 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
 
         override fun onPageCommitVisible(view: WebView?, url: String?) {
             val wv = view ?: return
-            val actualUrl = url ?: return
-            if (actualUrl == "about:blank") return
+            val actualUrl = url?.trim() ?: return
+            if (actualUrl.isBlank() || actualUrl.equals("about:blank", ignoreCase = true)) return
             val isDesktop = desktopModeTabs[tab.id] == true
             if (isDesktop || currentSettings.forceEnableZoom) {
                 injectViewportForMode(wv, isDesktop = isDesktop, forceZoom = currentSettings.forceEnableZoom)
@@ -315,8 +315,8 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
-            val actualUrl = url ?: return
-            if (actualUrl == "about:blank") return
+            val actualUrl = url?.trim() ?: return
+            if (actualUrl.isBlank() || actualUrl.equals("about:blank", ignoreCase = true)) return
             val wv = view ?: return
             syncPasswordBridgeForOrigin(wv, tab, actualUrl)
             val isDesktop = desktopModeTabs[tab.id] == true

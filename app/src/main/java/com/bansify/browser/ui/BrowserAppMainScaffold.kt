@@ -365,6 +365,8 @@ internal fun BrowserAppMainScaffold(
                         isIncognito = activeTab.isIncognito,
                         settings = settings,
                         shortcuts = shortcuts,
+                        adBlockedCount = adBlockedCount,
+                        adBlockedBytesSaved = adBlockedBytesSaved,
                         topHeaderBar = if (!isBottomAddressBar) {
                             { toolbarComposable(true) }
                         } else {
@@ -372,6 +374,7 @@ internal fun BrowserAppMainScaffold(
                         },
                         onSearchClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },
                         onVoiceSearchClick = onLaunchVoiceSearch,
+                        onQrScannerClick = { viewModel.setQrScannerVisible(true) },
                         onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) },
                         onAddShortcut = { title, url -> viewModel.addShortcut(title, url) },
                         onUpdateShortcut = { shortcut -> viewModel.updateShortcut(shortcut) },
@@ -386,6 +389,12 @@ internal fun BrowserAppMainScaffold(
                         },
                         onCustomizeHomeClick = {
                             viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.HOMEPAGE))
+                        },
+                        onShieldClick = {
+                            viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BLOCKING_PERMISSIONS))
+                        },
+                        onNewIncognitoTabClick = {
+                            viewModel.createNewTab(isIncognito = true)
                         }
                     )
                 } else if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
