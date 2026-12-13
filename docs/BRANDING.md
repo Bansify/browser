@@ -15,7 +15,7 @@
 | Surface / background | `#FFFFFF` light, dark palette in `Theme.kt` | page chrome |
 
 Changing the accent to the brand blue means editing `ChromeBluePrimary` and its
-`onPrimary`/`primaryContainer` siblings in `ui/theme/Color.kt` - the rest of the theme reads
+`onPrimary`/`primaryContainer` siblings in `ui/theme/Color.kt` — the rest of the theme reads
 those tokens.
 
 ## Launcher icon

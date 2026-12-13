@@ -25,8 +25,8 @@ Thirteen JVM test classes ship today (the two `Example*` files remain as templat
 
 ## What is worth testing next
 
-1. Room DAOs - bookmark and history insert, delete, ordering (Robolectric).
-2. `BrowserViewModel` tab operations - new/close/switch, incognito isolation.
+1. Room DAOs — bookmark and history insert, delete, ordering (Robolectric).
+2. `BrowserViewModel` tab operations — new/close/switch, incognito isolation.
 3. `PageTranslator` DOM-walk guards (skipped elements, restore path).
 4. OAuth/PKCE helpers in `BansifyOAuth` (pure functions).
 

@@ -1,6 +1,6 @@
-# web - Bansify Browser website and sync worker
+# web — Bansify Browser website and sync worker
 
-The official website for **Bansify Browser** - live at **https://browser.bansify.com**.
+The official website for **Bansify Browser** — live at **https://browser.bansify.com**.
 
 This folder lives inside [`Bansify/browser`](https://github.com/Bansify/browser) under `web/`.
 It used to be the separate `Bansify/browserweb` repository, which is now retired: the site
@@ -14,12 +14,12 @@ every download button always points at the latest signed APK, `.deb`, `.tar.gz`,
 ## What is here
 
 - **Hero** with the browser icon, live version badge and a platform-aware primary download.
-- **Features** - remote-first navigation, Chromium WebView engine, ad blocker, file manager,
+- **Features** — remote-first navigation, Chromium WebView engine, ad blocker, file manager,
   notepad and clipboard.
-- **Platforms** - Android TV/phone/tablet, Linux, Windows, macOS, each with its real file size.
-- **Downloads** - every asset of the latest release with size and download count.
-- **FAQ** - also emitted as `FAQPage` structured data.
-- **SEO** - canonical URL, Open Graph and Twitter cards, `SoftwareApplication`, `Organization`
+- **Platforms** — Android TV/phone/tablet, Linux, Windows, macOS, each with its real file size.
+- **Downloads** — every asset of the latest release with size and download count.
+- **FAQ** — also emitted as `FAQPage` structured data.
+- **SEO** — canonical URL, Open Graph and Twitter cards, `SoftwareApplication`, `Organization`
   and `WebSite` JSON-LD, `sitemap.xml`, `robots.txt`, PWA manifest and `_headers`.
 
 If the GitHub API is rate-limited or unreachable, the page falls back to

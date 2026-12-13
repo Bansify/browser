@@ -1,18 +1,18 @@
-# Existing Bansify Files - Map (Kya Kya Hai)
+# Existing Bansify Files — Map (Kya Kya Hai)
 
-> Ye file batati hai current repo me kaunsa file kya karta hai -
+> Ye file batati hai current repo me kaunsa file kya karta hai —
 > Gecko integration ke liye kahan touch karna hai aur kahan BILKUL NAHI.
 
-## 🔴 TOUCH MAT KARO (WebView core - regression risk)
+## 🔴 TOUCH MAT KARO (WebView core — regression risk)
 
 | File | Role |
 |------|------|
-| `browser/WebViewPool.kt` | WebView lifecycle, tabs - sirf READ for wrapper |
-| `browser/WebViewClientFactory.kt` | Navigation, adblock intercept, SSL - READ |
-| `browser/WebViewJsScripts.kt` | JS injections (password/video) - READ for port |
-| `browser/PullRefreshWebViewContainer.kt` | Pull refresh - READ |
-| `browser/AdBlocker.kt` | Host-based blocking - Gecko path alag (ETP) |
-| `data/BrowserDao.kt`, `BrowserDatabase.kt` | Room - engine fields ke liye sirf entity defaults |
+| `browser/WebViewPool.kt` | WebView lifecycle, tabs — sirf READ for wrapper |
+| `browser/WebViewClientFactory.kt` | Navigation, adblock intercept, SSL — READ |
+| `browser/WebViewJsScripts.kt` | JS injections (password/video) — READ for port |
+| `browser/PullRefreshWebViewContainer.kt` | Pull refresh — READ |
+| `browser/AdBlocker.kt` | Host-based blocking — Gecko path alag (ETP) |
+| `data/BrowserDao.kt`, `BrowserDatabase.kt` | Room — engine fields ke liye sirf entity defaults |
 
 ## 🟡 MINIMAL EDITS (defaults/fields add only)
 
@@ -21,7 +21,7 @@
 | `data/BrowserModels.kt` | + `BrowserEngine` enum, + `BrowserTab.engine`, + `BrowserSettings.geckoEngineEnabled` |
 | `data/BrowserPreferences.kt` | + read/write naye settings fields (runCatching pattern follow) |
 | `viewmodel/BrowserViewModelTabs.kt` | + `createGeckoTab()`, engine param (default WEBVIEW) |
-| `ui/BrowserAppWebViewPoolHost.kt` | + engine branch (when) - existing path untouched |
+| `ui/BrowserAppWebViewPoolHost.kt` | + engine branch (when) — existing path untouched |
 | `ui/BrowserApp.kt` | + BackHandler engine branch |
 | `res/values/strings.xml` | + new strings |
 | `app/build.gradle.kts` | + geckoview dep, ABI, size config |
@@ -49,12 +49,12 @@ ui/dev/GeckoSmokeTestActivity.kt           ← 1.4 (temporary)
 
 ## ⚠️ Legacy Note
 
-`browser/GeckoEngineController.kt` - **NAKLI Gecko** (UA spoof + ETP host lists).
-- Isko mat delete abhi - `isHostEtpBypassed` reuse hoga (4.3)
-- `isNativeGeckoArtifactPresent` - ab true hoga dependency se, but code legacy hai
+`browser/GeckoEngineController.kt` — **NAKLI Gecko** (UA spoof + ETP host lists).
+- Isko mat delete abhi — `isHostEtpBypassed` reuse hoga (4.3)
+- `isNativeGeckoArtifactPresent` — ab true hoga dependency se, but code legacy hai
 - Phase 5: rename/comment clarify karo ("legacy host lists, not engine")
 
-## Data Flow (existing - engine fields add hote hain)
+## Data Flow (existing — engine fields add hote hain)
 
 ```
 BrowserPreferences (DataStore)
@@ -64,10 +64,10 @@ BrowserPreferences (DataStore)
   → EngineRouter → WebViewEngineSession | GeckoEngineSession
 ```
 
-## AGENTS.md Rules (repo hard rules - hamesha)
+## AGENTS.md Rules (repo hard rules — hamesha)
 
 1. Identity: `com.bansify.browser`
-2. Adblock: main frame NEVER blocked (Gecko ETP me inherent - verify)
+2. Adblock: main frame NEVER blocked (Gecko ETP me inherent — verify)
 3. History NEVER synced (Gecko history bhi local)
 4. Real Room migrations (engine fields = defaults, migration nahi chahiye defaults ke liye)
 5. No secrets in code

@@ -1,9 +1,9 @@
-# AGENTS.md - hard rules for this repository
+# AGENTS.md — hard rules for this repository
 
 These are not suggestions. A change that breaks one of them is rejected, however good it
 looks, and however much time it saves.
 
-## 1. Deploy workers through GitHub - never from the API or the dashboard
+## 1. Deploy workers through GitHub — never from the API or the dashboard
 
 Worker code lives in **`server/`** at the root of this repository (moved here from the
 retired `Bansify/browserweb` repository) and is deployed by **Cloudflare Workers Builds**
@@ -13,7 +13,7 @@ deploys separately through Pages.
 - Do **not** upload a worker with the Cloudflare API, `wrangler deploy` from a laptop, or the
   dashboard editor.
 - Reason: the next automatic build deploys the repository's code and **silently overwrites**
-  a hand-uploaded script. That is exactly how the sync API was lost once already - a manual
+  a hand-uploaded script. That is exactly how the sync API was lost once already — a manual
   upload of `browser` replaced the working script with a dashboard template.
 - If an urgent hotfix really must go out directly, it is not done until the same change is in
   the repository, and `docs/INFRASTRUCTURE.md` records that a manual deploy happened and why.
@@ -38,7 +38,7 @@ API pointed at a worker that no longer existed because nothing recorded where it
 ## 5. Room migrations must be real
 
 Bump the version and add an explicit `Migration`. Never rely on
-`fallbackToDestructiveMigration` to ship a schema change - it wipes the user's bookmarks,
+`fallbackToDestructiveMigration` to ship a schema change — it wipes the user's bookmarks,
 history and downloads.
 
 ## 6. Secrets never touch the repository or the logs

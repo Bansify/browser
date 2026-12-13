@@ -6,7 +6,7 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
-## [1.1.0] - 2026-12-09
+## [1.1.0] — 2026-12-09
 
 ### Added
 - **Mozilla GeckoView Dual-Engine Architecture:** Integrated real `org.mozilla.geckoview:geckoview`
@@ -28,7 +28,7 @@ All notable changes to this project are recorded here. The format follows
 - `docs/` with architecture, build, releasing, branding, style, testing, roadmap,
   troubleshooting and FAQ pages.
 - `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` and this changelog.
-- **Ecosystem documentation:** `docs/ECOSYSTEM.md` (master map of the whole Bansify org -
+- **Ecosystem documentation:** `docs/ECOSYSTEM.md` (master map of the whole Bansify org —
   products, domains, sign-in flow, Cloudflare footprint, brand, people) and
   `docs/ECOSYSTEM_REPOS.md` (per-repo context for all 34 Bansify repositories).
 
@@ -44,7 +44,7 @@ All notable changes to this project are recorded here. The format follows
   account sync scope, Firefox extensions), TESTING, ROADMAP, ARCHITECTURE (Dual Engine & Accounts),
   README, INFRASTRUCTURE.
 
-## [1.0.0] - 2026-11-23
+## [1.0.0] — 2026-11-23
 
 First build of the rewritten app.
 

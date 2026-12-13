@@ -2,7 +2,7 @@
 
 The CI/CD pipeline is split into three focused workflows under `.github/workflows/`:
 
-1. **`quality.yml` (Quality Gate - PRs & Code Pushes)**
+1. **`quality.yml` (Quality Gate — PRs & Code Pushes)**
    - Triggered on `pull_request` and `push` to `main`/`master` whenever code changes (automatically skipped for `docs/**`, `**.md`, `web/**`, and `server/**`).
    - Cancels superseded runs on the same branch (`concurrency`).
    - Uses `gradle/actions/setup-gradle@v4` caching.
@@ -12,14 +12,14 @@ The CI/CD pipeline is split into three focused workflows under `.github/workflow
      - **`build`**: Compiles Debug and Release (R8) without uploading APK artifacts on PRs.
      - **`lint`**: Parallel non-blocking Android Lint job (`continue-on-error: true`).
 
-2. **`build_apk.yml` (Push APK Builder - Every Code Push to `main`/`master`)**
+2. **`build_apk.yml` (Push APK Builder — Every Code Push to `main`/`master`)**
    - Triggered automatically on pushes to `main`/`master` (never on tags) and via `workflow_dispatch`.
    - Runs the `AGENTS.md` safety gate first, then builds and uploads **2 workflow artifacts only**:
      - `BansifyBrowser-v{version}-Debug.apk`
      - `BansifyBrowser-v{version}-Release.apk` (signed with the release keystore)
    - Does **not** build an AAB and does **not** publish a GitHub Release.
 
-3. **`release.yml` (Manual Release - `workflow_dispatch` Only)**
+3. **`release.yml` (Manual Release — `workflow_dispatch` Only)**
    - Triggered manually from **Actions → Publish Release (Manual Dispatch) → Run workflow**.
    - Required inputs:
      - `version_name`: e.g. `v1.0.221` (or `1.0.221`)

@@ -14,7 +14,7 @@ key, which would make a second, incompatible install.
 
 ---
 
-## 1. Obtainium - nothing to submit
+## 1. Obtainium — nothing to submit
 
 Obtainium is an installer, not a store. It watches a release page.
 
@@ -24,12 +24,12 @@ The link users need:
 https://apps.obtainium.imranr.dev/redirect?r=https://github.com/Bansify/browser
 ```
 
-It is already in the README. Nothing else to do - every release we publish is picked up
+It is already in the README. Nothing else to do — every release we publish is picked up
 automatically.
 
 ---
 
-## 2. Zapstore - manifest is committed, one claim needed
+## 2. Zapstore — manifest is committed, one claim needed
 
 `zapstore.yaml` is in the repository root. It points at our GitHub releases and pulls name,
 summary and description from the fastlane folder.
@@ -37,7 +37,7 @@ summary and description from the fastlane folder.
 **What is already done:** the manifest, the 512×512 icon at
 `fastlane/metadata/android/en-US/images/icon.png`, the GPL-3.0 licence.
 
-**What only the owner can do - the claim.** Zapstore needs proof that the app's signing
+**What only the owner can do — the claim.** Zapstore needs proof that the app's signing
 certificate belongs to the publisher's Nostr key. That is signed with the release keystore,
 so it must be done once, by hand, on a machine that has the keystore:
 
@@ -47,7 +47,7 @@ zsp            # the wizard, no arguments
 
 The wizard asks three things: where the APK comes from (answer: the GitHub repository), the
 keystore (once, to sign the claim), and how new releases arrive (choose: let the catalogue
-publish from the public release source). It writes/refreshes `zapstore.yaml` - keep the
+publish from the public release source). It writes/refreshes `zapstore.yaml` — keep the
 committed copy, it is already correct.
 
 The claim lasts about two years. `zsp publish` never reads the keystore.
@@ -55,13 +55,13 @@ The claim lasts about two years. `zsp publish` never reads the keystore.
 **Requirements the catalogue relay checks on every release:**
 - an `arm64-v8a` APK (our universal build qualifies)
 - a `versionCode` higher than the last published one
-- the APK asset name matching `.*Release\.apk$` - that is what `match` in the manifest does
+- the APK asset name matching `.*Release\.apk$` — that is what `match` in the manifest does
 
 **Never paste the keystore, its password or the alias into a chat, an issue or a commit.**
 
 ---
 
-## 3. IzzyOnDroid - metadata ready, issue not filed
+## 3. IzzyOnDroid — metadata ready, issue not filed
 
 IzzyOnDroid republishes developer-signed APKs and scans them before listing. Our release APK
 is used as-is, so the in-app updater is fine here.
@@ -74,7 +74,7 @@ icon), GPL-3.0 licence, no trackers or ad libraries in the APK.
 Open an issue here: **`https://codeberg.org/IzzyOnDroid/repodata/issues`**
 
 The tracker moved from GitLab to Codeberg; the old GitLab project is archived and answers 404.
-Pick the **"App Inclusion Request"** template - requests filed without it are closed.
+Pick the **"App Inclusion Request"** template — requests filed without it are closed.
 
 Use this text:
 
@@ -86,14 +86,14 @@ Releases: https://github.com/Bansify/browser/releases
 Licence: GPL-3.0-only
 APK pattern: BansifyBrowser-*-Release.apk
 Metadata: fastlane/metadata/android/en-US/ in the repository
-Anti-features: none known - no ads, no trackers, no analytics
+Anti-features: none known — no ads, no trackers, no analytics
 ```
 
 Known constraints we already meet, and one we do not:
 
 - **APK must stay under 30 MB.** v1.0.198 is 24 MB, so the compressed packaging keeps us
   inside the limit. Before that change the APK was 43 MB and would have been rejected.
-- **Metadata must include** short description, full description, icon and screenshots - all
+- **Metadata must include** short description, full description, icon and screenshots — all
   present.
 - **No self-updater.** Our app can download and install its own updates when built with default flags,
   which IzzyOnDroid's criteria disallow. Pass `-PselfUpdateEnabled=false` (`BuildConfig.SELF_UPDATE_ENABLED = false`)
@@ -107,7 +107,7 @@ metadata field, that is a small change on our side.
 
 ---
 
-## 4. Accrescent - wait
+## 4. Accrescent — wait
 
 Security-focused, developer-signed, keys pinned on first install. Developer sign-up is not
 open at the moment, so there is nothing to submit yet. Worth revisiting.
