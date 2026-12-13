@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,7 +28,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -42,7 +40,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,10 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserTab
-import com.bansify.browser.data.ServiceId
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.components.BansifyPastelPair
-import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.IncognitoIcon
 import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.bansifyPastelPair
@@ -66,231 +61,6 @@ import com.bansify.browser.ui.theme.IncognitoBackground
 import com.bansify.browser.ui.theme.IncognitoSurface
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
-
-internal data class BansifyDiscoverFeedItem(
-    val id: String,
-    val imageRes: Int,
-    val category: String,
-    val badge: String,
-    val title: String,
-    val description: String,
-    val onClick: () -> Unit
-)
-
-/**
- * Chrome Discover / News-style vertical feed placed below the home dock cards.
- * Showcases all 5 official Bansify 16:9 feature & announcement cards with a publisher row,
- * bold article headline, and rich description underneath each banner image.
- */
-@Composable
-internal fun BansifyDiscoverFeedSection(
-    onOpenUrl: (String) -> Unit,
-    onOpenService: (ServiceId) -> Unit
-) {
-    val isDark = LocalIsDarkBrowserTheme.current
-    val isSimpleTheme = LocalIsSimpleTheme.current
-    val cardContainer = if (isSimpleTheme) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    val cardBorder = when {
-        isSimpleTheme -> MaterialTheme.colorScheme.outlineVariant
-        isDark -> BansifyTokens.CardPurple.copy(alpha = 0.22f)
-        else -> BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
-    }
-    val titleColor = if (isSimpleTheme) MaterialTheme.colorScheme.onSurface else if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
-    val bodyColor = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
-    val accentColor = if (isSimpleTheme) MaterialTheme.colorScheme.primary else if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
-    val badgeBg = when {
-        isSimpleTheme -> MaterialTheme.colorScheme.surfaceContainerHigh
-        isDark -> BansifyTokens.DarkContainerHighest
-        else -> BansifyPastelPalette.Purple.container.copy(alpha = 0.75f)
-    }
-
-    val feedItems = remember(onOpenUrl, onOpenService) {
-        listOf(
-            BansifyDiscoverFeedItem(
-                id = "browser_next_gen",
-                imageRes = R.drawable.home_banner_browser,
-                category = "Flagship Release",
-                badge = "Made in India",
-                title = "Bansify Browser: The Next-Gen Browser Built in India, for India",
-                description = "Experience a faster, smarter, and seamless web experience with built-in privacy protection, expressive Material design, and deep integration across the Bansify ecosystem.",
-                onClick = { onOpenUrl("https://bansify.com") }
-            ),
-            BansifyDiscoverFeedItem(
-                id = "bansify_mail",
-                imageRes = R.drawable.home_banner_mail,
-                category = "Bansify Ecosystem",
-                badge = "Encrypted",
-                title = "Bansify Mail: India's Secure & End-to-End Encrypted Email System",
-                description = "Upgrade to a zero-spam smart inbox with lightning-fast delivery, end-to-end encryption, and multi-language Indian support crafted for privacy-first communication.",
-                onClick = { onOpenService(ServiceId.MAIL) }
-            ),
-            BansifyDiscoverFeedItem(
-                id = "launch_offer_free",
-                imageRes = R.drawable.home_banner_offer,
-                category = "Limited-Time Offer",
-                badge = "₹0 Free",
-                title = "All Is Free for Now: Unlock Lifetime Pro Access & Verified Blue Tick at ₹0",
-                description = "Early users get unlimited cloud storage, a verified Blue Tick on Bansify accounts, and lifetime Pro membership benefits at zero rupees with no hidden charges.",
-                onClick = { onOpenService(ServiceId.ACCOUNTS) }
-            ),
-            BansifyDiscoverFeedItem(
-                id = "building_fast_updates",
-                imageRes = R.drawable.home_banner_updates,
-                category = "Rapid Engineering",
-                badge = "5–10x Daily",
-                title = "Building Fast for You: 5 to 10 Daily Updates & Non-Stop New Features",
-                description = "Our developers push 5–10 live updates every day to bring you instant speed boosts, audio upgrades, and fresh interface polish. Thank you for your support as we craft India's browser!",
-                onClick = { onOpenUrl("https://bansify.com") }
-            ),
-            BansifyDiscoverFeedItem(
-                id = "help_us_improve",
-                imageRes = R.drawable.home_banner_feedback,
-                category = "Community & Support",
-                badge = "1–3 Days Fix",
-                title = "Help Us Improve Bansify: Report Bugs & Get Fixes Within 1 to 3 Days",
-                description = "Found a bug or have a feature idea? Submit a report via Menu > Help & Feedback with optional screenshots and our team will resolve it within 24 to 72 hours.",
-                onClick = { onOpenUrl("https://bansify.com") }
-            )
-        )
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .testTag("ntp_discover_feed_section"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        feedItems.forEach { item ->
-            val cardShape = RoundedCornerShape(24.dp)
-            Surface(
-                shape = cardShape,
-                color = cardContainer,
-                tonalElevation = 1.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(cardShape)
-                    .border(1.dp, cardBorder, cardShape)
-                    .clickable {
-                        BansifyFeedback.click()
-                        item.onClick()
-                    }
-                    .testTag("ntp_discover_card_${item.id}")
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // Top 16:9 Discover Article Image
-                    Image(
-                        painter = painterResource(id = item.imageRes),
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
-                    )
-
-                    // Bottom Article Metadata, Headline & Description
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.bansify_logo),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clip(RoundedCornerShape(5.dp))
-                                )
-                                Text(
-                                    text = "Bansify • ${item.category}",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = accentColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .clip(BansifyTokens.FullShape)
-                                    .background(badgeBg, BansifyTokens.FullShape)
-                                    .padding(horizontal = 9.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = item.badge,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = accentColor,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-
-                        Text(
-                            text = item.title,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            lineHeight = 21.sp,
-                            color = titleColor
-                        )
-
-                        Spacer(Modifier.height(6.dp))
-
-                        Text(
-                            text = item.description,
-                            fontSize = 13.sp,
-                            lineHeight = 18.5.sp,
-                            color = bodyColor
-                        )
-
-                        Spacer(Modifier.height(10.dp))
-
-                        // Subtle normal-styled pill at the bottom of the description: "Image by Bansify AI"
-                        Box(
-                            modifier = Modifier
-                                .clip(BansifyTokens.FullShape)
-                                .background(
-                                    color = when {
-                                        isSimpleTheme -> MaterialTheme.colorScheme.surfaceContainerHigh
-                                        isDark -> BansifyTokens.DarkContainerHigh
-                                        else -> BansifyTokens.LightSurfaceContainerLow
-                                    },
-                                    shape = BansifyTokens.FullShape
-                                )
-                                .border(
-                                    width = 0.8.dp,
-                                    color = cardBorder,
-                                    shape = BansifyTokens.FullShape
-                                )
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .testTag("ntp_discover_ai_pill_${item.id}")
-                        ) {
-                            Text(
-                                text = "Image by Bansify AI",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = bodyColor
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 /**
  * Open / Recent Tabs row at the bottom of the Home Page, rendering each tab using the exact same

@@ -164,7 +164,6 @@ class BrowserPreferences(private val context: Context) {
         val ASK_WHERE_TO_SAVE = booleanPreferencesKey("ask_where_to_save")
         val SHOW_NTP_SHORTCUTS = booleanPreferencesKey("show_ntp_shortcuts")
         val SHOW_NTP_BANSIFY_SERVICES = booleanPreferencesKey("show_ntp_bansify_services")
-        val SHOW_NTP_DISCOVER_FEED = booleanPreferencesKey("show_ntp_discover_feed")
         val SHOW_RECENT_TABS_ON_NTP = booleanPreferencesKey("show_recent_tabs_on_ntp")
         val SHOW_RECENT_CARDS = booleanPreferencesKey("show_recent_cards")
         val SHOW_FEED_RECENTLY_VISITED = booleanPreferencesKey("show_feed_recently_visited")
@@ -307,7 +306,6 @@ class BrowserPreferences(private val context: Context) {
             askWhereToSaveDownloads = prefs[Keys.ASK_WHERE_TO_SAVE] ?: false,
             showNtpShortcuts = prefs[Keys.SHOW_NTP_SHORTCUTS] ?: true,
             showNtpBansifyServices = prefs[Keys.SHOW_NTP_BANSIFY_SERVICES] ?: true,
-            showNtpDiscoverFeed = prefs[Keys.SHOW_NTP_DISCOVER_FEED] ?: true,
             showRecentTabsOnNtp = prefs[Keys.SHOW_RECENT_TABS_ON_NTP] ?: false,
             showRecentCardsOnNtp = prefs[Keys.SHOW_RECENT_CARDS] ?: true,
             showFeedRecentlyVisited = prefs[Keys.SHOW_FEED_RECENTLY_VISITED] ?: true,
@@ -433,7 +431,6 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.ASK_WHERE_TO_SAVE] = updated.askWhereToSaveDownloads
         prefs[Keys.SHOW_NTP_SHORTCUTS] = updated.showNtpShortcuts
         prefs[Keys.SHOW_NTP_BANSIFY_SERVICES] = updated.showNtpBansifyServices
-        prefs[Keys.SHOW_NTP_DISCOVER_FEED] = updated.showNtpDiscoverFeed
         prefs[Keys.SHOW_RECENT_TABS_ON_NTP] = updated.showRecentTabsOnNtp
         prefs[Keys.SHOW_RECENT_CARDS] = updated.showRecentCardsOnNtp
         prefs[Keys.SHOW_FEED_RECENTLY_VISITED] = updated.showFeedRecentlyVisited

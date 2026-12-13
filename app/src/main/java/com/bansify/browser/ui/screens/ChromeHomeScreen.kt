@@ -72,10 +72,9 @@ import com.bansify.browser.ui.screens.settings.BansifyTokens
  * 3. Sleek 44.dp Search Bar Row aligned with the 44.dp header buttons
  * 4. Website Shortcuts Dock Card FIRST right below the Search Bar (controlled by `settings.showNtpShortcuts`)
  * 5. Bansify Apps Dock Card (controlled by `settings.showNtpBansifyServices`)
- * 6. Continue Where You Left Off / Recent Open Tabs (controlled by `settings.showRecentCardsOnNtp`)
- * 7. Bansify Discover Feed (controlled by `settings.showNtpDiscoverFeed`)
- * 8. Activity Feed Sections: Recently Visited, Bookmarks, Downloads, Reading List (controlled by `settings.showRecentCardsOnNtp` + individual switches)
- * 9. Quick "Customize home page" pill button at the bottom
+ * 6. Continue Where You Left Off / Recent Open Tabs (controlled by `settings.showRecentTabsOnNtp`)
+ * 7. Activity Feed Sections: Recently Visited, Bookmarks, Downloads, Reading List (controlled by `settings.showRecentCardsOnNtp` + individual switches)
+ * 8. Quick "Customize home page" pill button at the bottom
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -236,14 +235,6 @@ fun ChromeHomeScreen(
                             onCloseTab = onCloseTab
                         )
                         Spacer(Modifier.height(14.dp))
-                    }
-
-                    // 4. Chrome Discover / News-style Bansify Feature & Announcement Feed
-                    if (settings.showNtpDiscoverFeed) {
-                        BansifyDiscoverFeedSection(
-                            onOpenUrl = onOpenUrl,
-                            onOpenService = onOpenService
-                        )
                     }
                 }
             }
