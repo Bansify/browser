@@ -1,15 +1,25 @@
 package com.bansify.browser.browser.gecko
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.print.PageRange
 import android.print.PrintAttributes
+import android.print.PrintDocumentAdapter
 import android.print.PrintManager
 import android.text.Html
 import android.webkit.CookieManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.util.concurrent.atomic.AtomicBoolean
 import com.bansify.browser.R
 import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.browser.UrlUtils
@@ -157,8 +167,10 @@ object GeckoPageHelper {
 
     /**
      * Prints a GeckoView tab cleanly by rendering the active URL into a temporary offscreen
-     * WebView and invoking Android's [PrintManager] once the page finishes loading.
+     * WebView with JS enabled (so modern SPAs render properly) and destroying the offscreen
+     * WebView reliably once [PrintDocumentAdapter.onFinish] fires or on load error/timeout.
      */
+    @SuppressLint("SetJavaScriptEnabled")
     fun printPage(
         context: Context,
         tab: BrowserTab,
@@ -171,27 +183,116 @@ object GeckoPageHelper {
         }
         val jobName = tab.title.ifBlank { context.getString(R.string.app_name) }
         mainHandler.post {
-            runCatching {
-                val printWebView = WebView(context)
-                printWebView.settings.javaScriptEnabled = false
-                printWebView.webViewClient = object : WebViewClient() {
-                    private var printed = false
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        if (printed || view == null) return
-                        printed = true
+            var printWebView: WebView? = null
+            val destroyed = AtomicBoolean(false)
+            val timeoutRunnable = Runnable {
+                if (destroyed.compareAndSet(false, true)) {
+                    runCatching {
+                        printWebView?.stopLoading()
+                        printWebView?.webViewClient = WebViewClient()
+                        printWebView?.destroy()
+                    }
+                    printWebView = null
+                    onError(context.getString(R.string.snackbar_printing_unavailable))
+                }
+            }
+            val destroyWebView: () -> Unit = {
+                mainHandler.removeCallbacks(timeoutRunnable)
+                if (destroyed.compareAndSet(false, true)) {
+                    mainHandler.post {
                         runCatching {
-                            printManager.print(
-                                jobName,
-                                view.createPrintDocumentAdapter(jobName),
-                                PrintAttributes.Builder().build()
-                            )
-                        }.onFailure {
+                            printWebView?.stopLoading()
+                            printWebView?.webViewClient = WebViewClient()
+                            printWebView?.destroy()
+                        }
+                        printWebView = null
+                    }
+                }
+            }
+            runCatching {
+                val wv = WebView(context).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = !tab.isIncognito
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.loadsImagesAutomatically = true
+                    if (tab.isIncognito) {
+                        settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                    }
+                }
+                printWebView = wv
+                mainHandler.postDelayed(timeoutRunnable, 45_000L)
+                wv.webViewClient = object : WebViewClient() {
+                    private var printed = false
+
+                    override fun onReceivedError(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?
+                    ) {
+                        if (request?.isForMainFrame == true && !printed) {
+                            printed = true
+                            destroyWebView()
                             onError(context.getString(R.string.snackbar_printing_unavailable))
                         }
                     }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        if (printed || view == null || destroyed.get()) return
+                        printed = true
+                        mainHandler.removeCallbacks(timeoutRunnable)
+                        // Brief settle delay so client-side JS frameworks complete initial layout.
+                        mainHandler.postDelayed({
+                            if (destroyed.get()) return@postDelayed
+                            runCatching {
+                                val delegate = view.createPrintDocumentAdapter(jobName)
+                                val cleanupAdapter = object : PrintDocumentAdapter() {
+                                    override fun onStart() {
+                                        delegate.onStart()
+                                    }
+
+                                    override fun onLayout(
+                                        oldAttributes: PrintAttributes?,
+                                        newAttributes: PrintAttributes,
+                                        cancellationSignal: CancellationSignal?,
+                                        callback: LayoutResultCallback,
+                                        extras: Bundle?
+                                    ) {
+                                        delegate.onLayout(oldAttributes, newAttributes, cancellationSignal, callback, extras)
+                                    }
+
+                                    override fun onWrite(
+                                        pages: Array<out PageRange>,
+                                        destination: ParcelFileDescriptor,
+                                        cancellationSignal: CancellationSignal?,
+                                        callback: WriteResultCallback
+                                    ) {
+                                        delegate.onWrite(pages, destination, cancellationSignal, callback)
+                                    }
+
+                                    override fun onFinish() {
+                                        try {
+                                            delegate.onFinish()
+                                        } finally {
+                                            destroyWebView()
+                                        }
+                                    }
+                                }
+                                printManager.print(
+                                    jobName,
+                                    cleanupAdapter,
+                                    PrintAttributes.Builder().build()
+                                )
+                            }.onFailure {
+                                destroyWebView()
+                                onError(context.getString(R.string.snackbar_printing_unavailable))
+                            }
+                        }, 350L)
+                    }
                 }
-                printWebView.loadUrl(tab.url)
+                wv.loadUrl(tab.url)
             }.onFailure {
+                destroyWebView()
                 onError(context.getString(R.string.snackbar_printing_unavailable))
             }
         }

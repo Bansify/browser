@@ -220,7 +220,7 @@ internal fun BrowserAppOverlaysHost(
     devErrorEntries: List<DeveloperModeTools.DevErrorEntry>,
     onLaunchVoiceSearch: () -> Unit,
     onAddCurrentPageToReadingList: () -> Unit,
-    onFileChooserRequested: ((ValueCallback<Array<Uri>>, Array<String>) -> Unit)? = null
+    onFileChooserRequested: ((ValueCallback<Array<Uri>>, Array<String>, Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
 

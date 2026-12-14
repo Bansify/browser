@@ -37,6 +37,12 @@ object EngineCookieSyncBridge {
     @Volatile
     var cookiesEnabled: Boolean = true
 
+    @Volatile
+    private var adBlockEnabled: Boolean = true
+
+    @Volatile
+    private var adBlockAllowlist: Set<String> = emptySet()
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recentSyncedSignatures = ConcurrentHashMap<String, Long>()
     private val pendingUrlQueue: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -83,54 +89,109 @@ object EngineCookieSyncBridge {
             lower.endsWith("pkce")
     }
 
+    data class CookieMeta(
+        val domain: String,
+        val hostOnly: Boolean,
+        val path: String,
+        val secure: Boolean,
+        val httpOnly: Boolean,
+        val sameSite: String
+    )
+
+    private const val MAX_TRACKED_URLS = 500
+    private const val MAX_COOKIE_META_ENTRIES = 2_000
+
+    private val cookieMetaCache = ConcurrentHashMap<String, CookieMeta>()
+
+    @Volatile
+    private var pendingBulkExportDeferred: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    private val defaultCoreTrackedUrls: List<String> = listOf(
+        "https://bansify.com",
+        "https://accounts.bansify.com",
+        "https://mail.bansify.com",
+        "https://drive.bansify.com",
+        "https://notes.bansify.com",
+        "https://pay.bansify.com",
+        "https://google.com",
+        "https://www.google.com",
+        "https://accounts.google.com",
+        "https://myaccount.google.com",
+        "https://youtube.com",
+        "https://www.youtube.com",
+        "https://m.youtube.com",
+        "https://github.com",
+        "https://api.github.com",
+        "https://gist.github.com",
+        "https://x.com",
+        "https://twitter.com",
+        "https://reddit.com",
+        "https://www.reddit.com",
+        "https://instagram.com",
+        "https://www.instagram.com",
+        "https://facebook.com",
+        "https://m.facebook.com",
+        "https://www.facebook.com",
+        "https://linkedin.com",
+        "https://www.linkedin.com",
+        "https://microsoft.com",
+        "https://login.live.com",
+        "https://login.microsoftonline.com",
+        "https://amazon.in",
+        "https://www.amazon.in",
+        "https://amazon.com",
+        "https://www.amazon.com",
+        "https://flipkart.com",
+        "https://www.flipkart.com",
+        "https://chatgpt.com",
+        "https://claude.ai",
+        "https://wikipedia.org"
+    )
+
+    private val coreTrackedUrlSet: Set<String> = defaultCoreTrackedUrls.toSet()
+
     /**
-     * Known URLs and primary authentication domains whose cookies are synchronized between
-     * WebView's [CookieManager] and GeckoView's cookie store.
+     * LRU-managed map of known URLs and primary authentication domains whose cookies are
+     * synchronized between WebView's [CookieManager] and GeckoView's cookie store.
+     * Evicts the oldest non-core entry once [MAX_TRACKED_URLS] is reached so newly visited
+     * sites always continue syncing.
      */
-    private val trackedUrls: MutableSet<String> = ConcurrentHashMap.newKeySet<String>().apply {
-        addAll(
-            listOf(
-                "https://bansify.com",
-                "https://accounts.bansify.com",
-                "https://mail.bansify.com",
-                "https://drive.bansify.com",
-                "https://notes.bansify.com",
-                "https://pay.bansify.com",
-                "https://google.com",
-                "https://www.google.com",
-                "https://accounts.google.com",
-                "https://myaccount.google.com",
-                "https://youtube.com",
-                "https://www.youtube.com",
-                "https://m.youtube.com",
-                "https://github.com",
-                "https://api.github.com",
-                "https://gist.github.com",
-                "https://x.com",
-                "https://twitter.com",
-                "https://reddit.com",
-                "https://www.reddit.com",
-                "https://instagram.com",
-                "https://www.instagram.com",
-                "https://facebook.com",
-                "https://m.facebook.com",
-                "https://www.facebook.com",
-                "https://linkedin.com",
-                "https://www.linkedin.com",
-                "https://microsoft.com",
-                "https://login.live.com",
-                "https://login.microsoftonline.com",
-                "https://amazon.in",
-                "https://www.amazon.in",
-                "https://amazon.com",
-                "https://www.amazon.com",
-                "https://flipkart.com",
-                "https://www.flipkart.com",
-                "https://chatgpt.com",
-                "https://claude.ai",
-                "https://wikipedia.org"
-            )
-        )
+    private val trackedUrlsLock = Any()
+    private val trackedUrlsLru: LinkedHashMap<String, Boolean> =
+        object : LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean {
+                if (size <= MAX_TRACKED_URLS) return false
+                val key = eldest?.key ?: return false
+                return key !in coreTrackedUrlSet
+            }
+        }.apply {
+            defaultCoreTrackedUrls.forEach { put(it, true) }
+        }
+
+    private fun trackUrl(url: String): Boolean {
+        synchronized(trackedUrlsLock) {
+            val isNew = !trackedUrlsLru.containsKey(url)
+            trackedUrlsLru[url] = true
+            if (trackedUrlsLru.size > MAX_TRACKED_URLS) {
+                val iter = trackedUrlsLru.entries.iterator()
+                while (trackedUrlsLru.size > MAX_TRACKED_URLS && iter.hasNext()) {
+                    val entry = iter.next()
+                    if (entry.key !in coreTrackedUrlSet) {
+                        iter.remove()
+                    }
+                }
+            }
+            return isNew
+        }
+    }
+
+    fun getTrackedUrlsSnapshot(): Set<String> = synchronized(trackedUrlsLock) {
+        trackedUrlsLru.keys.toSet()
+    }
+
+    fun getCookieMeta(host: String, name: String): CookieMeta? {
+        val cleanHost = host.trim().lowercase().removePrefix(".")
+        return cookieMetaCache["$cleanHost|$name"]
     }
 
     /**
@@ -174,7 +235,8 @@ object EngineCookieSyncBridge {
                         }
                     }
                 })
-                // Push existing WebView cookies into GeckoView upon initial port connection
+                // Push AdBlocker config and existing WebView cookies into GeckoView upon initial port connection
+                pushAdBlockConfigToPort(port)
                 pushAllWebViewCookiesToGecko(isInitialBootstrap = true)
                 flushPendingUrlQueue()
             }
@@ -182,26 +244,49 @@ object EngineCookieSyncBridge {
         extension.setMessageDelegate(messageDelegate, NATIVE_APP_NAME)
     }
 
-    private const val MAX_TRACKED_URLS = 250
+    /**
+     * Pushes the current AdBlocker enabled state and per-site allowlist to the GeckoView
+     * built-in extension so cosmetic & YouTube ad-blocking stays in sync with WebView.
+     */
+    fun updateAdBlockConfig(enabled: Boolean, allowlist: Set<String>) {
+        adBlockEnabled = enabled
+        adBlockAllowlist = allowlist.toSet()
+        activePort?.let { pushAdBlockConfigToPort(it) }
+    }
+
+    private fun pushAdBlockConfigToPort(port: WebExtension.Port) {
+        runCatching {
+            val allowlistJson = JSONArray()
+            adBlockAllowlist.forEach { host ->
+                if (host.isNotBlank()) allowlistJson.put(host)
+            }
+            port.postMessage(
+                JSONObject().apply {
+                    put("type", "update_adblock_config")
+                    put("enabled", adBlockEnabled)
+                    put("allowlist", allowlistJson)
+                }
+            )
+        }
+    }
 
     /**
-     * Dynamically seeds [trackedUrls] from the user's open tabs, bookmarks, shortcuts, and recent
+     * Dynamically seeds [trackedUrlsLru] from the user's open tabs, bookmarks, shortcuts, and recent
      * history so dual-engine cookie sync covers any website the user actually uses.
      */
     fun registerKnownUrls(urls: Collection<String>) {
         if (!cookiesEnabled || urls.isEmpty()) return
         val newlyAdded = mutableSetOf<String>()
         for (rawUrl in urls) {
-            if (trackedUrls.size >= MAX_TRACKED_URLS) break
             val normalized = normalizeOriginUrl(rawUrl) ?: continue
-            if (trackedUrls.add(normalized)) {
+            if (trackUrl(normalized)) {
                 newlyAdded.add(normalized)
             }
             val host = runCatching { Uri.parse(normalized).host?.lowercase() }.getOrNull().orEmpty()
             val baseDomain = extractBaseDomainFromHost(host)
-            if (baseDomain.isNotBlank() && baseDomain != host && trackedUrls.size < MAX_TRACKED_URLS) {
+            if (baseDomain.isNotBlank() && baseDomain != host) {
                 val baseUrl = "https://$baseDomain"
-                if (trackedUrls.add(baseUrl)) {
+                if (trackUrl(baseUrl)) {
                     newlyAdded.add(baseUrl)
                 }
             }
@@ -224,9 +309,7 @@ object EngineCookieSyncBridge {
         if (isIncognito || !cookiesEnabled || url.isNullOrBlank()) return
         val relatedUrls = expandRelatedCookieUrls(url)
         if (relatedUrls.isEmpty()) return
-        if (trackedUrls.size < MAX_TRACKED_URLS) {
-            trackedUrls.addAll(relatedUrls)
-        }
+        relatedUrls.forEach { trackUrl(it) }
 
         val port = activePort
         if (port == null) {
@@ -244,6 +327,49 @@ object EngineCookieSyncBridge {
     fun clearSyncedCache() {
         recentSyncedSignatures.clear()
         pendingUrlQueue.clear()
+    }
+
+    /**
+     * Resets tracked custom domains, metadata cache, and deduplication state on profile switch
+     * so previous profile domains and cookie attributes never bleed into the new profile.
+     */
+    fun resetForProfileSwitch() {
+        clearSyncedCache()
+        cookieMetaCache.clear()
+        synchronized(trackedUrlsLock) {
+            trackedUrlsLru.clear()
+            defaultCoreTrackedUrls.forEach { trackedUrlsLru[it] = true }
+        }
+    }
+
+    /**
+     * Requests a full GeckoView cookie export into WebView and suspends until the bulk export
+     * completes (or [timeoutMs] elapses), so profile switches capture GeckoView-only logins.
+     */
+    suspend fun exportGeckoCookiesAndAwait(timeoutMs: Long = 1_500L) {
+        if (!cookiesEnabled) return
+        val port = activePort ?: return
+        val deferred = kotlinx.coroutines.CompletableDeferred<Unit>()
+        pendingBulkExportDeferred = deferred
+        val sent = runCatching {
+            port.postMessage(
+                JSONObject().apply {
+                    put("type", "export_gecko_cookies")
+                    put("reason", "profile_snapshot")
+                }
+            )
+            true
+        }.getOrDefault(false)
+        if (!sent) {
+            pendingBulkExportDeferred = null
+            return
+        }
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            deferred.await()
+        }
+        if (pendingBulkExportDeferred === deferred) {
+            pendingBulkExportDeferred = null
+        }
     }
 
     /**
@@ -276,7 +402,7 @@ object EngineCookieSyncBridge {
     fun pushAllWebViewCookiesToGecko(isInitialBootstrap: Boolean = false) {
         if (!cookiesEnabled) return
         val port = activePort ?: return
-        val snapshot = trackedUrls.toSet()
+        val snapshot = getTrackedUrlsSnapshot()
         pushWebViewCookiesForUrls(port, snapshot, isInitialBootstrap = isInitialBootstrap)
     }
 
@@ -286,7 +412,7 @@ object EngineCookieSyncBridge {
     fun requestGeckoCookiesToWebView(url: String? = null, isIncognito: Boolean = false) {
         if (isIncognito || !cookiesEnabled) return
         if (!url.isNullOrBlank()) {
-            trackedUrls.addAll(expandRelatedCookieUrls(url))
+            expandRelatedCookieUrls(url).forEach { trackUrl(it) }
         }
         val port = activePort ?: return
         runCatching {
@@ -376,12 +502,19 @@ object EngineCookieSyncBridge {
                             continue
                         }
                         recentSyncedSignatures[sig] = now
+                        val meta = cookieMetaCache["$baseDomain|$name"]
                         val obj = JSONObject().apply {
                             put("name", name)
                             put("value", value)
-                            put("hostOnly", isHostPrefix)
+                            put("hostOnly", isHostPrefix || (meta?.hostOnly == true))
+                            if (meta != null) {
+                                put("secure", meta.secure)
+                                put("httpOnly", meta.httpOnly)
+                                put("sameSite", meta.sameSite)
+                                put("path", meta.path)
+                            }
                         }
-                        if (isHostPrefix) {
+                        if (isHostPrefix || meta?.hostOnly == true) {
                             baseHostOnlyJson.put(obj)
                         } else {
                             domainCookiesJson.put(obj)
@@ -420,11 +553,18 @@ object EngineCookieSyncBridge {
                             continue
                         }
                         recentSyncedSignatures[sig] = now
+                        val meta = cookieMetaCache["$host|$name"]
                         hostOnlyJson.put(
                             JSONObject().apply {
                                 put("name", name)
                                 put("value", value)
                                 put("hostOnly", true)
+                                if (meta != null) {
+                                    put("secure", meta.secure)
+                                    put("httpOnly", meta.httpOnly)
+                                    put("sameSite", meta.sameSite)
+                                    put("path", meta.path)
+                                }
                             }
                         )
                     }
@@ -504,16 +644,21 @@ object EngineCookieSyncBridge {
                 applyGeckoCookieToWebView(cookieObj, removed = removed, flushImmediately = true)
             }
             "gecko_cookies_bulk" -> {
-                val arr = json.optJSONArray("cookies") ?: return
+                val arr = json.optJSONArray("cookies")
                 var count = 0
-                for (i in 0 until arr.length()) {
-                    val cookieObj = arr.optJSONObject(i) ?: continue
-                    if (applyGeckoCookieToWebView(cookieObj, removed = false, flushImmediately = false)) {
-                        count++
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val cookieObj = arr.optJSONObject(i) ?: continue
+                        if (applyGeckoCookieToWebView(cookieObj, removed = false, flushImmediately = false)) {
+                            count++
+                        }
                     }
                 }
                 if (count > 0) {
                     runCatching { CookieManager.getInstance().flush() }
+                }
+                if (json.optString("reason") == "profile_snapshot") {
+                    pendingBulkExportDeferred?.complete(Unit)
                 }
             }
             "webview_cookies_imported" -> {
@@ -556,7 +701,22 @@ object EngineCookieSyncBridge {
 
             val scheme = if (secure) "https" else "http"
             val targetUrl = "$scheme://$cleanHost$path"
-            trackedUrls.add("$scheme://$cleanHost")
+            trackUrl("$scheme://$cleanHost")
+            if (removed) {
+                cookieMetaCache.remove("${cleanHost.lowercase()}|$name")
+            } else {
+                if (cookieMetaCache.size > MAX_COOKIE_META_ENTRIES) {
+                    cookieMetaCache.clear()
+                }
+                cookieMetaCache["${cleanHost.lowercase()}|$name"] = CookieMeta(
+                    domain = rawDomain,
+                    hostOnly = hostOnly,
+                    path = path,
+                    secure = secure,
+                    httpOnly = httpOnly,
+                    sameSite = sameSite
+                )
+            }
 
             val header = buildString {
                 if (removed) {

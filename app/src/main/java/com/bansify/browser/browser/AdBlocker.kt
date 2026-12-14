@@ -204,24 +204,49 @@ class AdBlocker(private val context: Context) {
                 if (host === 'youtube.com' || host.endsWith('.youtube.com')) {
                     var wasMutedBeforeAd = null;
                     var savedPlaybackRate = 1;
-                    function handleYouTubeAds() {
+                    var lastRunMs = 0;
+                    var pendingTimer = null;
+                    var observedPlayer = null;
+                    var playerObserver = null;
+                    var skipSelectors = [
+                        '.ytp-ad-skip-button',
+                        '.ytp-ad-skip-button-modern',
+                        '.ytp-skip-ad-button',
+                        '.ytp-ad-skip-button-slot button',
+                        'button.ytp-ad-overlay-close-button'
+                    ];
+
+                    function attachPlayerObserver(player) {
+                        if (!player || player === observedPlayer) return;
                         try {
-                            var skipSelectors = [
-                                '.ytp-ad-skip-button',
-                                '.ytp-ad-skip-button-modern',
-                                '.ytp-skip-ad-button',
-                                '.ytp-ad-skip-button-slot button',
-                                'button.ytp-ad-overlay-close-button'
-                            ];
-                            for (var i = 0; i < skipSelectors.length; i++) {
-                                var btn = document.querySelector(skipSelectors[i]);
-                                if (btn && typeof btn.click === 'function') {
-                                    btn.click();
+                            if (playerObserver) playerObserver.disconnect();
+                            observedPlayer = player;
+                            playerObserver = new MutationObserver(scheduleCheck);
+                            playerObserver.observe(player, {
+                                attributes: true,
+                                attributeFilter: ['class'],
+                                childList: true,
+                                subtree: true
+                            });
+                        } catch (_) {}
+                    }
+
+                    function handleYouTubeAds() {
+                        if (document.hidden) return false;
+                        lastRunMs = Date.now();
+                        try {
+                            var player = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+                            if (player) attachPlayerObserver(player);
+                            var isAdShowing = !!(player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')));
+                            if (isAdShowing) {
+                                for (var i = 0; i < skipSelectors.length; i++) {
+                                    var btn = player.querySelector(skipSelectors[i]) || document.querySelector(skipSelectors[i]);
+                                    if (btn && typeof btn.click === 'function') {
+                                        btn.click();
+                                    }
                                 }
                             }
-                            var player = document.querySelector('.html5-video-player');
-                            var isAdShowing = player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'));
-                            var video = document.querySelector('video.html5-main-video') || document.querySelector('video');
+                            var video = (player && player.querySelector('video.html5-main-video')) || document.querySelector('video.html5-main-video') || document.querySelector('video');
                             if (isAdShowing && video) {
                                 if (wasMutedBeforeAd === null) {
                                     wasMutedBeforeAd = video.muted;
@@ -233,18 +258,35 @@ class AdBlocker(private val context: Context) {
                                 } else {
                                     video.playbackRate = 16;
                                 }
+                                return true;
                             } else if (!isAdShowing && video && wasMutedBeforeAd !== null) {
                                 video.muted = wasMutedBeforeAd;
                                 video.playbackRate = savedPlaybackRate;
                                 wasMutedBeforeAd = null;
                             }
                         } catch (_) {}
+                        return false;
                     }
-                    setInterval(handleYouTubeAds, 300);
-                    try {
-                        var obs = new MutationObserver(handleYouTubeAds);
-                        obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-                    } catch (_) {}
+
+                    function scheduleCheck() {
+                        if (document.hidden || pendingTimer !== null) return;
+                        var elapsed = Date.now() - lastRunMs;
+                        var wait = elapsed >= 120 ? 0 : (120 - elapsed);
+                        pendingTimer = setTimeout(function() {
+                            pendingTimer = null;
+                            handleYouTubeAds();
+                        }, wait);
+                    }
+
+                    function adaptiveTick() {
+                        var adActive = handleYouTubeAds();
+                        setTimeout(adaptiveTick, document.hidden ? 2000 : (adActive ? 250 : 1000));
+                    }
+
+                    document.addEventListener('visibilitychange', function() {
+                        if (!document.hidden) scheduleCheck();
+                    });
+                    adaptiveTick();
                 }
             })();
         """.trimIndent()

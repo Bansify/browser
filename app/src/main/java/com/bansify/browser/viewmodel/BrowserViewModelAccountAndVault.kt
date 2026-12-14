@@ -482,9 +482,15 @@ fun BrowserViewModel.setProfileSwitcherVisible(visible: Boolean) {
     _showProfileSwitcherSheet.value = visible
 }
 
-fun BrowserViewModel.switchBrowserProfile(profileId: String) {
+fun BrowserViewModel.switchBrowserProfile(
+    profileId: String,
+    startSignInAfterSwitch: Boolean = false
+) {
     val currentProfile = activeProfile.value
-    if (currentProfile.id == profileId) return
+    if (currentProfile.id == profileId) {
+        if (startSignInAfterSwitch) startBansifySignIn()
+        return
+    }
     val currentTabs = _tabs.value
     profileStore.saveTabsForProfile(currentProfile.id, currentTabs)
 
@@ -506,31 +512,38 @@ fun BrowserViewModel.switchBrowserProfile(profileId: String) {
     val target = profileStore.selectProfile(profileId)
     repository.setActiveProfile(target.id)
     (accountProvider as? RealBansifyAccountProvider)?.setActiveProfile(target.id)
-    profileStore.swapCookieJarToProfile(
-        outgoingProfileId = currentProfile.id,
-        targetProfileId = target.id,
-        knownUrls = knownUrlsForCookies
-    )
 
-    val loadedTabs = profileStore.loadTabsForProfile(target.id).ifEmpty {
-        listOf(com.bansify.browser.data.BrowserTab())
-    }
-    _tabs.value = loadedTabs
-    val nextActive = loadedTabs.maxByOrNull { it.lastAccessedAt } ?: loadedTabs.last()
-    _activeTabId.value = nextActive.id
-    if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
-        _loadUrlCommands.tryEmit(nextActive.id to nextActive.url)
-    }
     viewModelScope.launch {
+        // Wait for outgoing cookies to snapshot, jars to wipe, and target cookies to restore
+        // BEFORE creating/loading the new profile's tabs.
+        profileStore.swapCookieJarToProfile(
+            outgoingProfileId = currentProfile.id,
+            targetProfileId = target.id,
+            knownUrls = knownUrlsForCookies
+        )
+
+        val loadedTabs = profileStore.loadTabsForProfile(target.id).ifEmpty {
+            listOf(com.bansify.browser.data.BrowserTab())
+        }
+        _tabs.value = loadedTabs
+        val nextActive = loadedTabs.maxByOrNull { it.lastAccessedAt } ?: loadedTabs.last()
+        _activeTabId.value = nextActive.id
+        if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
+            _loadUrlCommands.tryEmit(nextActive.id to nextActive.url)
+        }
         runCatching { syncEngine.clearRemoteTabs() }
         runCatching { repository.ensureDefaultShortcuts(target.id) }
         runCatching { repository.persistOpenTabs(loadedTabs, target.id) }
+
+        val displayName = profileAccounts.value[target.id]
+            ?.takeIf { it.isSignedIn && it.displayName.isNotBlank() }
+            ?.displayName
+            ?: target.name
+        showSnackbar("Switched to $displayName")
+        if (startSignInAfterSwitch) {
+            startBansifySignIn()
+        }
     }
-    val displayName = profileAccounts.value[target.id]
-        ?.takeIf { it.isSignedIn && it.displayName.isNotBlank() }
-        ?.displayName
-        ?: target.name
-    showSnackbar("Switched to $displayName")
 }
 
 fun BrowserViewModel.createAndSwitchBrowserProfile(
@@ -540,10 +553,7 @@ fun BrowserViewModel.createAndSwitchBrowserProfile(
     startSignInAfterCreate: Boolean = false
 ) {
     val created = profileStore.addProfile(name, badgeLabel, colorHex)
-    switchBrowserProfile(created.id)
-    if (startSignInAfterCreate) {
-        startBansifySignIn()
-    }
+    switchBrowserProfile(created.id, startSignInAfterSwitch = startSignInAfterCreate)
 }
 
 fun BrowserViewModel.renameBrowserProfile(profileId: String, newName: String) {
@@ -561,45 +571,34 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
     viewModelScope.launch {
         runCatching { provider?.clearProfileAccount(profileId) }
         runCatching { repository.clearProfileData(profileId) }
-    }
-    if (wasActive) {
-        outgoingTabs.forEach { tab -> _destroyedTabIds.tryEmit(tab.id) }
-        _pageError.value = null
-        _findInPage.value = com.bansify.browser.data.FindInPageState()
-        _readingModeContent.value = null
-        _translationStates.value = emptyMap()
-        _passwordFieldOrigins.value = emptyMap()
-        val fallback = activeProfile.value
-        repository.setActiveProfile(fallback.id)
-        provider?.setActiveProfile(fallback.id)
-        viewModelScope.launch {
+        if (wasActive) {
+            outgoingTabs.forEach { tab -> _destroyedTabIds.tryEmit(tab.id) }
+            _pageError.value = null
+            _findInPage.value = com.bansify.browser.data.FindInPageState()
+            _readingModeContent.value = null
+            _translationStates.value = emptyMap()
+            _passwordFieldOrigins.value = emptyMap()
+            val fallback = activeProfile.value
+            repository.setActiveProfile(fallback.id)
+            provider?.setActiveProfile(fallback.id)
             runCatching { syncEngine.clearRemoteTabs() }
-        }
-        runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
-        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
-            clearCookies = true,
-            clearCache = false,
-            clearSiteData = true
-        ) {
-            runCatching {
-                val cm = android.webkit.CookieManager.getInstance()
-                cm.removeAllCookies {
-                    profileStore.restoreCookiesForProfile(fallback.id)
-                }
-                cm.flush()
+            profileStore.swapCookieJarToProfile(
+                outgoingProfileId = null,
+                targetProfileId = fallback.id,
+                knownUrls = emptyList()
+            )
+            val loadedTabs = profileStore.loadTabsForProfile(fallback.id).ifEmpty {
+                listOf(com.bansify.browser.data.BrowserTab())
             }
+            _tabs.value = loadedTabs
+            val nextActive = loadedTabs.maxByOrNull { it.lastAccessedAt } ?: loadedTabs.last()
+            _activeTabId.value = nextActive.id
+            if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
+                _loadUrlCommands.tryEmit(nextActive.id to nextActive.url)
+            }
+            persistNormalTabs()
         }
-        val loadedTabs = profileStore.loadTabsForProfile(fallback.id).ifEmpty {
-            listOf(com.bansify.browser.data.BrowserTab())
-        }
-        _tabs.value = loadedTabs
-        val nextActive = loadedTabs.maxByOrNull { it.lastAccessedAt } ?: loadedTabs.last()
-        _activeTabId.value = nextActive.id
-        if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
-            _loadUrlCommands.tryEmit(nextActive.id to nextActive.url)
-        }
-        persistNormalTabs()
+        showSnackbar("Profile removed")
     }
-    showSnackbar("Profile removed")
 }
 

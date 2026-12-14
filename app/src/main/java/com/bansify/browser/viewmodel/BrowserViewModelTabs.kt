@@ -182,13 +182,53 @@ fun BrowserViewModel.onSitePermissionRequest(
             remembered == false -> onResult(false)
             !settings.value.sitePermissionPromptsEnabled -> onResult(false)
             else -> {
-                BansifyFeedback.event(SoundEvent.PROMPT)
-                _pendingPermission.value = PendingSitePermission(
+                val request = PendingSitePermission(
                     tabId = tabId,
                     origin = origin,
                     permission = permission,
                     onResult = onResult
                 )
+                if (_pendingPermission.value == null) {
+                    BansifyFeedback.event(SoundEvent.PROMPT)
+                    _pendingPermission.value = request
+                } else {
+                    pendingPermissionQueue.addLast(request)
+                }
+            }
+        }
+    }
+}
+
+internal fun BrowserViewModel.advancePendingPermissionQueue() {
+    if (_pendingPermission.value != null || pendingPermissionQueue.isEmpty()) return
+    val next = pendingPermissionQueue.removeFirst()
+    viewModelScope.launch {
+        val tabStillOpen = _tabs.value.any { it.id == next.tabId }
+        if (!tabStillOpen) {
+            runCatching { next.onResult(false) }
+            advancePendingPermissionQueue()
+            return@launch
+        }
+        val remembered = sitePermissionStore.decisionFor(next.origin, next.permission)
+        when {
+            remembered == true -> {
+                runCatching { next.onResult(true) }
+                advancePendingPermissionQueue()
+            }
+            remembered == false -> {
+                runCatching { next.onResult(false) }
+                advancePendingPermissionQueue()
+            }
+            !settings.value.sitePermissionPromptsEnabled -> {
+                runCatching { next.onResult(false) }
+                advancePendingPermissionQueue()
+            }
+            _pendingPermission.value == null -> {
+                BansifyFeedback.event(SoundEvent.PROMPT)
+                _pendingPermission.value = next
+            }
+            else -> {
+                pendingPermissionQueue.addFirst(next)
             }
         }
     }
@@ -200,9 +240,13 @@ fun BrowserViewModel.answerPendingPermission(grant: Boolean, remember: Boolean) 
     if (remember) {
         viewModelScope.launch {
             sitePermissionStore.remember(pending.origin, pending.permission, grant)
+            runCatching { pending.onResult(grant) }
+            advancePendingPermissionQueue()
         }
+    } else {
+        runCatching { pending.onResult(grant) }
+        advancePendingPermissionQueue()
     }
-    pending.onResult(grant)
 }
 
 fun BrowserViewModel.forgetSitePermission(origin: String) {
@@ -500,10 +544,21 @@ internal fun BrowserViewModel.cleanupClosedTabState(tabId: String, isIncognito: 
     if (_pageError.value?.tabId == tabId) {
         _pageError.value = null
     }
+    if (pendingPermissionQueue.isNotEmpty()) {
+        val iter = pendingPermissionQueue.iterator()
+        while (iter.hasNext()) {
+            val queued = iter.next()
+            if (queued.tabId == tabId) {
+                iter.remove()
+                runCatching { queued.onResult(false) }
+            }
+        }
+    }
     _pendingPermission.value?.let { pending ->
         if (pending.tabId == tabId) {
             _pendingPermission.value = null
             runCatching { pending.onResult(false) }
+            advancePendingPermissionQueue()
         }
     }
     _safeBrowsingWarning.value?.let { warning ->

@@ -35,6 +35,7 @@ class BrowserRepository(
     val downloads: Flow<List<DownloadEntity>> = _activeProfileId.flatMapLatest { pid ->
         dao.getAllDownloads(pid)
     }
+    val activeDownloadsFlow: Flow<List<DownloadEntity>> = dao.getActiveDownloadsFlow()
     val shortcuts: Flow<List<ShortcutEntity>> = _activeProfileId.flatMapLatest { pid ->
         dao.getAllShortcuts(pid)
     }
@@ -186,6 +187,9 @@ class BrowserRepository(
     }
 
     suspend fun deleteHistoryItem(id: Long) = dao.deleteHistoryById(id)
+
+    suspend fun getHistoryUrlsSince(sinceTimestamp: Long): List<String> =
+        dao.getHistoryUrlsSince(sinceTimestamp, activeProfileId())
 
     suspend fun clearHistory(timeRange: TimeRange) {
         val pid = activeProfileId()

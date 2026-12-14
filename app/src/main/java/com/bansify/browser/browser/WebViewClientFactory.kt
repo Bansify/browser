@@ -163,7 +163,16 @@ internal fun WebViewPool.createWebView(tab: BrowserTab, settings: BrowserSetting
 }
 
 private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClient {
+    val tabId = tab.id
+    val isIncognito = tab.isIncognito
+    val initialUrl = tab.url
+    val initialTitle = tab.title
     return object : WebViewClient() {
+        @Volatile
+        private var liveUrl = initialUrl
+
+        @Volatile
+        private var liveTitle = initialTitle
         override fun shouldInterceptRequest(
             view: WebView?,
             request: WebResourceRequest?
@@ -174,10 +183,13 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             val lowerHost = host.lowercase()
             val isMain = request.isForMainFrame
             if (isMain && lowerHost.isNotBlank()) {
-                activePageHosts[tab.id] = lowerHost
+                activePageHosts[tabId] = lowerHost
+                if (isIncognito) {
+                    recordIncognitoNavigation(url)
+                }
             }
-            val pageHost = activePageHosts[tab.id].orEmpty().ifBlank {
-                runCatching { Uri.parse(tab.url).host?.lowercase() }.getOrNull().orEmpty()
+            val pageHost = activePageHosts[tabId].orEmpty().ifBlank {
+                runCatching { Uri.parse(liveUrl).host?.lowercase() }.getOrNull().orEmpty()
             }
             // Prevent stray localhost widget scripts embedded on remote pages (e.g. localhost:3000/widget/account-menu.js)
             // from triggering net::ERR_CONNECTION_REFUSED in WebView.
@@ -260,14 +272,15 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             val actualUrl = url?.trim() ?: return
             if (actualUrl.isBlank() || actualUrl.equals("about:blank", ignoreCase = true)) return
+            liveUrl = actualUrl
             view?.let { wv ->
-                syncPasswordBridgeForOrigin(wv, tab, actualUrl)
-                val activeEng = resolveEffectiveEngine(tab.id, currentSettings)
+                syncPasswordBridgeForOrigin(wv, tabId, isIncognito, actualUrl)
+                val activeEng = resolveEffectiveEngine(tabId, currentSettings)
                 if (activeEng == com.bansify.browser.data.BrowserEngine.GECKOVIEW && currentSettings.javascriptEnabled) {
                     wv.evaluateJavascript(
                         GeckoEngineController.buildEngineDomBridgeJs(
                             engine = activeEng,
-                            isDesktop = desktopModeTabs[tab.id] == true,
+                            isDesktop = desktopModeTabs[tabId] == true,
                             resistFingerprinting = currentSettings.geckoResistFingerprinting
                         ),
                         null
@@ -276,14 +289,14 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             }
             val parsedHost = runCatching { Uri.parse(actualUrl).host }.getOrNull()?.takeIf { it.isNotBlank() }
             if (parsedHost != null) {
-                activePageHosts[tab.id] = parsedHost.lowercase()
+                activePageHosts[tabId] = parsedHost.lowercase()
             }
-            if (tab.isIncognito) {
-                if (parsedHost != null) incognitoHosts.add(parsedHost)
+            if (isIncognito) {
+                recordIncognitoNavigation(actualUrl)
             } else {
-                callbacks.onPasswordFieldDetected(tab.id, PasswordCrypto.extractOrigin(actualUrl), false)
+                callbacks.onPasswordFieldDetected(tabId, PasswordCrypto.extractOrigin(actualUrl), false)
             }
-            callbacks.onPageStarted(tab.id, actualUrl)
+            callbacks.onPageStarted(tabId, actualUrl)
         }
 
         override fun onPageCommitVisible(view: WebView?, url: String?) {
@@ -318,8 +331,10 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             val actualUrl = url?.trim() ?: return
             if (actualUrl.isBlank() || actualUrl.equals("about:blank", ignoreCase = true)) return
             val wv = view ?: return
-            syncPasswordBridgeForOrigin(wv, tab, actualUrl)
-            val isDesktop = desktopModeTabs[tab.id] == true
+            liveUrl = actualUrl
+            wv.title?.takeIf { it.isNotBlank() }?.let { liveTitle = it }
+            syncPasswordBridgeForOrigin(wv, tabId, isIncognito, actualUrl)
+            val isDesktop = desktopModeTabs[tabId] == true
             injectViewportForMode(wv, isDesktop = isDesktop, forceZoom = currentSettings.forceEnableZoom)
             if (currentSettings.javascriptEnabled) {
                 wv.evaluateJavascript(
@@ -462,8 +477,8 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             } else {
                 true
             }
-            val lastUrl = runCatching { view?.url }.getOrNull().orEmpty().ifBlank { tab.url }
-            val lastTitle = runCatching { view?.title }.getOrNull().orEmpty().ifBlank { tab.title }
+            val lastUrl = runCatching { view?.url }.getOrNull().orEmpty().ifBlank { liveUrl }
+            val lastTitle = runCatching { view?.title }.getOrNull().orEmpty().ifBlank { liveTitle }
             callbacks.onDevErrorLogged(
                 tabId = tab.id,
                 type = DeveloperModeTools.DevErrorType.CRASH,
@@ -549,22 +564,27 @@ object WebViewHttpAuthBridge {
 }
 
 private fun WebViewPool.buildBansifyWebChromeClient(tab: BrowserTab): WebChromeClient {
+    val tabId = tab.id
+    val isIncognito = tab.isIncognito
     return object : WebChromeClient() {
         override fun onProgressChanged(view: WebView?, newProgress: Int) {
-            callbacks.onProgressChanged(tab.id, newProgress)
+            callbacks.onProgressChanged(tabId, newProgress)
         }
 
         override fun onReceivedTitle(view: WebView?, title: String?) {
             if (!title.isNullOrBlank()) {
-                callbacks.onTitleReceived(tab.id, title)
+                callbacks.onTitleReceived(tabId, title)
             }
         }
 
         override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
-            if (icon != null) {
-                FaviconCache.put(view?.url ?: tab.url, icon)
+            val iconUrl = view?.url?.takeIf { it.isNotBlank() }
+                ?: activePageHosts[tabId]?.let { "https://$it" }
+                ?: tab.url
+            if (icon != null && iconUrl.isNotBlank()) {
+                FaviconCache.put(iconUrl, icon)
             }
-            callbacks.onFaviconReceived(tab.id, icon)
+            callbacks.onFaviconReceived(tabId, icon)
         }
 
         override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
@@ -620,7 +640,8 @@ private fun WebViewPool.buildBansifyWebChromeClient(tab: BrowserTab): WebChromeC
         ): Boolean {
             if (filePathCallback == null) return false
             val acceptTypes = fileChooserParams?.acceptTypes ?: arrayOf("*/*")
-            callbacks.onFileChooserRequested(filePathCallback, acceptTypes)
+            val allowMultiple = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+            callbacks.onFileChooserRequested(filePathCallback, acceptTypes, allowMultiple)
             return true
         }
 
@@ -632,13 +653,16 @@ private fun WebViewPool.buildBansifyWebChromeClient(tab: BrowserTab): WebChromeC
                 if (req.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) add(SitePermission.MICROPHONE)
             }
             if (wanted.isEmpty()) {
-                req.deny()
+                runCatching { req.deny() }
                 return
             }
             val granted = mutableSetOf<String>()
             var outstanding = wanted.size
+            val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
             wanted.forEach { permission ->
-                callbacks.onSitePermissionRequest(tab.id, origin, permission) { allowed ->
+                callbacks.onSitePermissionRequest(tabId, origin, permission) { allowed ->
+                    var shouldResolve = false
+                    var grantArray: Array<String> = emptyArray()
                     synchronized(granted) {
                         if (allowed) {
                             when (permission) {
@@ -649,7 +673,15 @@ private fun WebViewPool.buildBansifyWebChromeClient(tab: BrowserTab): WebChromeC
                         }
                         outstanding -= 1
                         if (outstanding == 0) {
-                            if (granted.isEmpty()) req.deny() else req.grant(granted.toTypedArray())
+                            shouldResolve = true
+                            grantArray = granted.toTypedArray()
+                        }
+                    }
+                    if (shouldResolve) {
+                        mainHandler.post {
+                            runCatching {
+                                if (grantArray.isEmpty()) req.deny() else req.grant(grantArray)
+                            }
                         }
                     }
                 }
@@ -688,10 +720,15 @@ private fun WebViewPool.buildBansifyWebChromeClient(tab: BrowserTab): WebChromeC
                 return false
             }
             val popupId = "popup_${System.currentTimeMillis()}_${popupCounter++}"
-            val popup = createPopupWebView(popupId, tab, currentSettings)
+            val liveParentSnapshot = tab.copy(
+                url = view?.url.orEmpty().ifBlank { tab.url },
+                isDesktopSite = desktopModeTabs[tabId] == true,
+                engineOverride = tabEngineOverrides[tabId]
+            )
+            val popup = createPopupWebView(popupId, liveParentSnapshot, currentSettings)
             transport.webView = popup
             resultMsg.sendToTarget()
-            callbacks.onPopupTabCreated(popupId, tab.isIncognito, openerTabId = tab.id)
+            callbacks.onPopupTabCreated(popupId, isIncognito, openerTabId = tabId)
             return true
         }
 

@@ -42,6 +42,9 @@ object GeckoRuntimeProvider {
     @Volatile
     private var pendingClearFlags: Long = 0L
 
+    @Volatile
+    private var isIncognitoModeActive: Boolean = false
+
     private val _status = MutableStateFlow(RuntimeStatus.UNINITIALIZED)
     val status: StateFlow<RuntimeStatus> = _status.asStateFlow()
 
@@ -128,6 +131,22 @@ object GeckoRuntimeProvider {
     }
 
     /**
+     * Updates GeckoView's runtime [ContentBlocking.CookieBehavior] when the active tab switches
+     * between normal and Incognito mode so [ThirdPartyCookiePolicy.BLOCK_INCOGNITO] is enforced.
+     */
+    fun syncCookieBehaviorForActiveTab(settings: BrowserSettings, isIncognitoTab: Boolean) {
+        isIncognitoModeActive = isIncognitoTab
+        val runtime = instance ?: return
+        runCatching {
+            runtime.settings.contentBlocking.setCookieBehavior(
+                GeckoSessionSettingsMapper.resolveCookieBehavior(settings, isIncognitoTab)
+            )
+        }.onFailure { t ->
+            Log.w(TAG, "Failed to update GeckoView cookie behavior for incognito=$isIncognitoTab", t)
+        }
+    }
+
+    /**
      * Clears cookies, caches, and/or site storage inside Mozilla GeckoView's [StorageController].
      * If GeckoRuntime is not yet initialized in this process, records the requested clear flags
      * so they are applied immediately before any page loads if GeckoRuntime starts later.
@@ -206,7 +225,7 @@ object GeckoRuntimeProvider {
     private fun applySettingsToRuntime(runtime: GeckoRuntime, settings: BrowserSettings) {
         try {
             EngineCookieSyncBridge.cookiesEnabled = settings.cookiesEnabled
-            GeckoSessionSettingsMapper.applyRuntimeSettings(runtime, settings)
+            GeckoSessionSettingsMapper.applyRuntimeSettings(runtime, settings, isIncognitoModeActive)
             EngineCookieSyncBridge.bind(runtime)
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to apply settings to GeckoRuntime", t)

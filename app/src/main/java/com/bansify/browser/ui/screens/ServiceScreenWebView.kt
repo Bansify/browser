@@ -239,7 +239,7 @@ internal fun configureServiceWebView(
     onLoadingStateChange: (isLoading: Boolean, progress: Int) -> Unit,
     onMainFrameError: () -> Unit,
     onOpenInRealTab: (String) -> Unit,
-    onFileChooserRequested: ((ValueCallback<Array<Uri>>, Array<String>) -> Unit)?
+    onFileChooserRequested: ((ValueCallback<Array<Uri>>, Array<String>, Boolean) -> Unit)?
 ) {
     webView.adBlockAllowlist = adBlockAllowlist
     webView.layoutParams = ViewGroup.LayoutParams(
@@ -466,7 +466,8 @@ internal fun configureServiceWebView(
         ): Boolean {
             if (filePathCallback == null || onFileChooserRequested == null) return false
             val acceptTypes = fileChooserParams?.acceptTypes ?: arrayOf("*/*")
-            onFileChooserRequested(filePathCallback, acceptTypes)
+            val allowMultiple = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+            onFileChooserRequested(filePathCallback, acceptTypes, allowMultiple)
             return true
         }
     }

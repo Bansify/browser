@@ -29,9 +29,14 @@ import com.bansify.browser.data.TimeRange
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // --- Downloads: live progress, cancel, retry, open, share ----------------
 
@@ -76,6 +81,68 @@ fun BrowserViewModel.onDownloadRecorded(
     }
 }
 
+suspend fun BrowserViewModel.onStreamDownloadStarted(
+    fileName: String,
+    url: String,
+    mimeType: String,
+    totalBytes: Long
+): Long {
+    val rowId = repository.insertDownload(
+        DownloadEntity(
+            fileName = fileName,
+            url = url,
+            mimeType = mimeType,
+            sizeBytes = totalBytes,
+            category = UrlUtils.inferDownloadCategory(fileName, mimeType),
+            status = "Downloading",
+            localPath = "",
+            managerId = -2L
+        )
+    )
+    BansifyFeedback.event(SoundEvent.DOWNLOAD_START)
+    _downloadProgress.update { it + (rowId to 0.02f) }
+    showSnackbar(
+        message = getString(R.string.snackbar_downloading_fmt, fileName),
+        actionLabel = getString(R.string.action_view),
+        onAction = { openOverlay(BrowserOverlay.Downloads) }
+    )
+    return rowId
+}
+
+fun BrowserViewModel.onStreamDownloadProgress(downloadId: Long, progress: Float) {
+    _downloadProgress.update { current ->
+        if (downloadId in current) current + (downloadId to progress.coerceIn(0.02f, 0.99f)) else current
+    }
+}
+
+fun BrowserViewModel.onStreamDownloadFinished(
+    downloadId: Long,
+    fileName: String,
+    success: Boolean,
+    cancelled: Boolean,
+    sizeBytes: Long,
+    localPath: String
+) {
+    _downloadProgress.update { it - downloadId }
+    if (cancelled) return
+    viewModelScope.launch {
+        if (success) {
+            repository.updateDownloadStatus(downloadId, "Completed", sizeBytes, localPath)
+            BansifyFeedback.event(SoundEvent.DOWNLOAD_END)
+            triggerDownloadSavedChip()
+            showSnackbar(
+                message = getString(R.string.snackbar_saved_fmt, fileName),
+                actionLabel = getString(R.string.action_view),
+                onAction = { openOverlay(BrowserOverlay.Downloads) }
+            )
+        } else {
+            repository.updateDownloadStatus(downloadId, "Failed", sizeBytes, localPath)
+            BansifyFeedback.event(SoundEvent.DOWNLOAD_FAIL)
+            showSnackbar(getString(R.string.snackbar_download_failed_fmt, fileName))
+        }
+    }
+}
+
 internal fun BrowserViewModel.triggerDownloadSavedChip() {
     savedChipDismissJob?.cancel()
     savedChipDismissJob = viewModelScope.launch {
@@ -91,68 +158,88 @@ internal val BrowserViewModel.downloadManager: DownloadManager?
 internal fun BrowserViewModel.watchDownloads() {
     viewModelScope.launch {
         val finishedStatuses = mutableMapOf<Long, String>()
-        while (true) {
-            delay(500)
-            val active = runCatching { repository.getActiveDownloads() }.getOrDefault(emptyList())
-            finishedStatuses.keys.retainAll(active.map { it.id }.toSet())
+        val dmTrackedIds = mutableSetOf<Long>()
+        repository.activeDownloadsFlow.collectLatest { active ->
+            val currentIds = active.map { it.id }.toSet()
+            finishedStatuses.keys.retainAll(currentIds)
             if (active.isEmpty()) {
-                if (_downloadProgress.value.isNotEmpty()) _downloadProgress.value = emptyMap()
+                if (dmTrackedIds.isNotEmpty()) {
+                    val staleIds = dmTrackedIds.toSet()
+                    dmTrackedIds.clear()
+                    _downloadProgress.update { it - staleIds }
+                }
                 finishedStatuses.clear()
-                continue
+                return@collectLatest
             }
-            val dm = downloadManager ?: continue
-            val progress = mutableMapOf<Long, Float>()
-            active.forEach { row ->
-                runCatching {
-                    dm.query(DownloadManager.Query().setFilterById(row.managerId)).use { cursor ->
-                        if (cursor == null || !cursor.moveToFirst()) return@use
-                        val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                        val done = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                        val statusCode = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                        when (statusCode) {
-                            DownloadManager.STATUS_SUCCESSFUL -> {
-                                if (finishedStatuses[row.id] != "Completed") {
-                                    finishedStatuses[row.id] = "Completed"
-                                    BansifyFeedback.event(SoundEvent.DOWNLOAD_END)
-                                    triggerDownloadSavedChip()
-                                    val resolvedUri = runCatching {
-                                        dm.getUriForDownloadedFile(row.managerId)?.toString()
-                                    }.getOrNull().orEmpty().ifBlank { row.localPath }
-                                    viewModelScope.launch {
-                                        repository.updateDownloadStatus(
-                                            row.id,
-                                            "Completed",
-                                            if (total > 0) total else done,
-                                            resolvedUri
-                                        )
-                                        showSnackbar(getString(R.string.snackbar_downloaded_fmt, row.fileName))
+            val dm = downloadManager ?: return@collectLatest
+            val removedIds = dmTrackedIds - currentIds
+            if (removedIds.isNotEmpty()) {
+                dmTrackedIds.removeAll(removedIds)
+                _downloadProgress.update { it - removedIds }
+            }
+            dmTrackedIds.addAll(currentIds)
+
+            while (currentCoroutineContext().isActive) {
+                val progress = mutableMapOf<Long, Float>()
+                val completedNow = mutableSetOf<Long>()
+                active.forEach { row ->
+                    runCatching {
+                        dm.query(DownloadManager.Query().setFilterById(row.managerId)).use { cursor ->
+                            if (cursor == null || !cursor.moveToFirst()) return@use
+                            val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                            val done = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                            val statusCode = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                            when (statusCode) {
+                                DownloadManager.STATUS_SUCCESSFUL -> {
+                                    completedNow.add(row.id)
+                                    if (finishedStatuses[row.id] != "Completed") {
+                                        finishedStatuses[row.id] = "Completed"
+                                        BansifyFeedback.event(SoundEvent.DOWNLOAD_END)
+                                        triggerDownloadSavedChip()
+                                        val resolvedUri = runCatching {
+                                            dm.getUriForDownloadedFile(row.managerId)?.toString()
+                                        }.getOrNull().orEmpty().ifBlank { row.localPath }
+                                        viewModelScope.launch {
+                                            repository.updateDownloadStatus(
+                                                row.id,
+                                                "Completed",
+                                                if (total > 0) total else done,
+                                                resolvedUri
+                                            )
+                                            showSnackbar(getString(R.string.snackbar_downloaded_fmt, row.fileName))
+                                        }
                                     }
                                 }
-                            }
-                            DownloadManager.STATUS_FAILED -> {
-                                if (finishedStatuses[row.id] != "Failed") {
-                                    finishedStatuses[row.id] = "Failed"
-                                    BansifyFeedback.event(SoundEvent.DOWNLOAD_FAIL)
-                                    viewModelScope.launch {
-                                        repository.updateDownloadStatus(row.id, "Failed", done, row.localPath)
-                                        showSnackbar(getString(R.string.snackbar_download_failed_fmt, row.fileName))
+                                DownloadManager.STATUS_FAILED -> {
+                                    completedNow.add(row.id)
+                                    if (finishedStatuses[row.id] != "Failed") {
+                                        finishedStatuses[row.id] = "Failed"
+                                        BansifyFeedback.event(SoundEvent.DOWNLOAD_FAIL)
+                                        viewModelScope.launch {
+                                            repository.updateDownloadStatus(row.id, "Failed", done, row.localPath)
+                                            showSnackbar(getString(R.string.snackbar_download_failed_fmt, row.fileName))
+                                        }
                                     }
                                 }
-                            }
-                            else -> {
-                                progress[row.id] = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0.05f
+                                else -> {
+                                    progress[row.id] = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0.05f
+                                }
                             }
                         }
                     }
                 }
+                _downloadProgress.update { current ->
+                    (current - completedNow) + progress
+                }
+                delay(500)
             }
-            _downloadProgress.value = progress
         }
     }
 }
 
 fun BrowserViewModel.cancelDownload(id: Long) {
     viewModelScope.launch {
+        com.bansify.browser.browser.gecko.GeckoDownloadHelper.cancelStreamDownload(id)
         val row = repository.getDownloadById(id) ?: return@launch
         if (row.managerId >= 0) runCatching { downloadManager?.remove(row.managerId) }
         repository.deleteDownload(id)
@@ -641,6 +728,7 @@ fun BrowserViewModel.deleteHistoryItem(id: Long) {
 
 fun BrowserViewModel.deleteDownload(id: Long) {
     viewModelScope.launch {
+        com.bansify.browser.browser.gecko.GeckoDownloadHelper.cancelStreamDownload(id)
         val row = repository.getDownloadById(id)
         if (row != null && row.status == "Downloading" && row.managerId >= 0) {
             runCatching { downloadManager?.remove(row.managerId) }
@@ -718,8 +806,70 @@ fun BrowserViewModel.toggleIncognitoBlockThirdPartyCookies(block: Boolean) {
 }
 
 /**
- * Bulk clear across all sites for the selected [timeRange].
- * For clearing only the active site's cookies and storage (host + path scoped), use [clearSiteDataForActiveSite].
+ * Fast, bounded, off-main-thread cookie expiration helper scoped strictly to [hosts].
+ * Avoids the O(N^4) Cartesian setCookie explosion on the Main Thread while expiring both
+ * host-only and `.domain` cookies across root and optional bounded path prefixes.
+ */
+private fun clearCookiesForHostsOnIo(
+    hosts: Set<String>,
+    extraPathsByHost: Map<String, Set<String>> = emptyMap()
+) {
+    if (hosts.isEmpty()) return
+    val cookieManager = CookieManager.getInstance()
+    hosts.forEach { rawHost ->
+        val host = rawHost.trim().lowercase().trimEnd('.')
+        if (host.isBlank()) return@forEach
+        val baseDomain = host.removePrefix("www.")
+        val targetHosts = buildSet {
+            add(host)
+            if (baseDomain != host && baseDomain.contains('.')) add(baseDomain)
+        }
+        val paths = buildSet {
+            add("/")
+            extraPathsByHost[host]?.take(3)?.forEach { p ->
+                if (p.startsWith("/")) add(p)
+            }
+        }
+        val discoveredNames = linkedSetOf<String>()
+        for (target in targetHosts) {
+            for (path in paths) {
+                val raw = runCatching { cookieManager.getCookie("https://$target$path") }.getOrNull().orEmpty()
+                if (raw.isNotBlank()) {
+                    raw.split(';').forEach { pair ->
+                        val name = pair.substringBefore('=', "").trim()
+                        if (name.isNotEmpty()) discoveredNames.add(name)
+                    }
+                }
+            }
+        }
+        if (discoveredNames.isEmpty()) return@forEach
+        for (target in targetHosts) {
+            val probeUrl = "https://$target/"
+            val domainVariants = listOf("", "; Domain=$target", "; Domain=.$target")
+            for (name in discoveredNames) {
+                for (path in paths) {
+                    for (domainPart in domainVariants) {
+                        cookieManager.setCookie(
+                            probeUrl,
+                            "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=$path$domainPart; Secure"
+                        )
+                        cookieManager.setCookie(
+                            probeUrl,
+                            "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=$path$domainPart"
+                        )
+                    }
+                }
+            }
+        }
+    }
+    runCatching { cookieManager.flush() }
+}
+
+/**
+ * Bulk clear across sites for the selected [timeRange].
+ * When [timeRange] is partial (e.g. Last 15 min / 1 hour / 24 hours / 7 days), cookies and site
+ * storage are cleared only for origins/hosts visited during that window rather than wiping every
+ * saved login from all time.
  */
 fun BrowserViewModel.clearBrowsingData(
     timeRange: TimeRange,
@@ -731,26 +881,78 @@ fun BrowserViewModel.clearBrowsingData(
     onClearWebViewCache: () -> Unit
 ) {
     viewModelScope.launch {
+        val isAllTime = timeRange == TimeRange.ALL_TIME
+        val cutoff = if (isAllTime) 0L else System.currentTimeMillis() - timeRange.durationMillis
+
+        // Collect URLs visited within the selected time window BEFORE deleting history.
+        val rangedUrls = if (!isAllTime && (clearCookies || clearSiteData)) {
+            val fromHistory = runCatching { repository.getHistoryUrlsSince(cutoff) }.getOrDefault(emptyList())
+            val fromRecentTabs = _tabs.value
+                .filter { !it.isIncognito && !it.isNewTab && it.lastAccessedAt >= cutoff }
+                .map { it.url }
+            (fromHistory + fromRecentTabs).distinct()
+        } else {
+            emptyList()
+        }
+
         if (clearHistory) {
             repository.clearHistory(timeRange)
             _recentSearches.value = emptyList()
         }
-        if (clearCookies) {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
+
+        if (isAllTime) {
+            if (clearCookies) {
+                withContext(Dispatchers.IO) {
+                    CookieManager.getInstance().removeAllCookies(null)
+                    CookieManager.getInstance().flush()
+                }
+            }
+            if (clearCache) {
+                onClearWebViewCache()
+                WebViewPool.active?.clearAllCaches()
+            }
+            if (clearSiteData) WebStorage.getInstance().deleteAllData()
+            if (clearCookies || clearCache || clearSiteData) {
+                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+                    clearCookies = clearCookies,
+                    clearCache = clearCache,
+                    clearSiteData = clearSiteData
+                )
+            }
+        } else {
+            val hosts = rangedUrls.mapNotNull { runCatching { Uri.parse(it).host?.lowercase() }.getOrNull() }
+                .filter { it.isNotBlank() }
+                .toSet()
+            val origins = rangedUrls.mapNotNull { url ->
+                PasswordCrypto.extractOrigin(url).takeIf { it.isNotBlank() }
+            }.toSet()
+
+            if (clearCookies && hosts.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    clearCookiesForHostsOnIo(hosts)
+                }
+            }
+            if (clearSiteData && origins.isNotEmpty()) {
+                origins.forEach { origin ->
+                    runCatching { WebStorage.getInstance().deleteOrigin(origin) }
+                }
+            }
+            if ((clearCookies || clearSiteData) && hosts.isNotEmpty()) {
+                hosts.forEach { host ->
+                    com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
+                }
+            }
+            if (clearCache) {
+                onClearWebViewCache()
+                WebViewPool.active?.clearAllCaches()
+                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+                    clearCookies = false,
+                    clearCache = true,
+                    clearSiteData = false
+                )
+            }
         }
-        if (clearCache) {
-            onClearWebViewCache()
-            WebViewPool.active?.clearAllCaches()
-        }
-        if (clearSiteData) WebStorage.getInstance().deleteAllData()
-        if (clearCookies || clearCache || clearSiteData) {
-            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
-                clearCookies = clearCookies,
-                clearCache = clearCache,
-                clearSiteData = clearSiteData
-            )
-        }
+
         if (closeOpenTabs) closeAllTabs(incognitoOnly = false)
         _overlay.value = BrowserOverlay.None
         showSnackbar(getString(R.string.snackbar_cleared_browsing_data))
@@ -759,76 +961,38 @@ fun BrowserViewModel.clearBrowsingData(
 
 /**
  * Host- and path-scoped cookie & site storage clear for the active tab's site only.
- * Never wipes cookies belonging to other domains.
+ * Runs off the Main Thread so it never causes UI freezes/ANRs, and never wipes global caches
+ * or cookies belonging to other domains.
  */
-fun BrowserViewModel.clearSiteDataForActiveSite(onClearWebViewCache: () -> Unit) {
+fun BrowserViewModel.clearSiteDataForActiveSite(onAfterClear: () -> Unit) {
     val activeUrl = activeTab.value.url
     val origin = PasswordCrypto.extractOrigin(activeUrl)
     val parsedUri = runCatching { Uri.parse(activeUrl) }.getOrNull()
     val host = parsedUri?.host?.lowercase().orEmpty()
     val rawPath = parsedUri?.path.orEmpty()
-    val cookieManager = CookieManager.getInstance()
-    if (host.isNotBlank()) {
-        val pathPrefixes = buildSet {
-            add("/")
-            val segments = rawPath.split('/').filter { it.isNotEmpty() }
-            var acc = ""
-            for (seg in segments) {
-                acc += "/$seg"
-                add(acc)
-                add("$acc/")
-            }
-        }
-        val baseDomain = host.removePrefix("www.")
-        val domainAttributes = buildSet {
-            add("")
-            add(host)
-            add(".$host")
-            if (baseDomain != host && baseDomain.contains('.')) {
-                add(baseDomain)
-                add(".$baseDomain")
-            }
-        }
-        val probeUrls = buildSet {
-            for (p in pathPrefixes) {
-                add("https://$host$p")
-                add("http://$host$p")
-                if (baseDomain != host && baseDomain.contains('.')) {
-                    add("https://$baseDomain$p")
-                    add("http://$baseDomain$p")
-                }
-            }
-        }
-        val discoveredCookieNames = mutableSetOf<String>()
-        for (probeUrl in probeUrls) {
-            val rawCookies = cookieManager.getCookie(probeUrl).orEmpty()
-            rawCookies.split(';').forEach { pair ->
-                val name = pair.substringBefore('=', "").trim()
-                if (name.isNotEmpty()) discoveredCookieNames.add(name)
-            }
-        }
-        for (probeUrl in probeUrls) {
-            for (name in discoveredCookieNames) {
-                for (pathAttr in pathPrefixes) {
-                    for (domainAttr in domainAttributes) {
-                        val domainPart = if (domainAttr.isEmpty()) "" else "; Domain=$domainAttr"
-                        cookieManager.setCookie(
-                            probeUrl,
-                            "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=$pathAttr$domainPart"
-                        )
-                        cookieManager.setCookie(
-                            probeUrl,
-                            "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=$pathAttr$domainPart; Secure"
-                        )
-                    }
-                }
-            }
-        }
-        cookieManager.flush()
-        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
-    }
-    if (origin.isNotBlank()) runCatching { WebStorage.getInstance().deleteOrigin(origin) }
-    onClearWebViewCache()
     _showPageInfoSheet.value = false
-    showSnackbar(getString(R.string.snackbar_cookies_site_data_cleared))
+
+    viewModelScope.launch {
+        if (host.isNotBlank()) {
+            val boundedPaths = buildSet {
+                add("/")
+                val segments = rawPath.split('/').filter { it.isNotEmpty() }.take(3)
+                var acc = ""
+                for (seg in segments) {
+                    acc += "/$seg"
+                    add(acc)
+                }
+            }
+            withContext(Dispatchers.IO) {
+                clearCookiesForHostsOnIo(
+                    hosts = setOf(host),
+                    extraPathsByHost = mapOf(host to boundedPaths)
+                )
+            }
+            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
+        }
+        if (origin.isNotBlank()) runCatching { WebStorage.getInstance().deleteOrigin(origin) }
+        onAfterClear()
+        showSnackbar(getString(R.string.snackbar_cookies_site_data_cleared))
+    }
 }

@@ -121,7 +121,7 @@ fun ServiceScreen(
     adBlockAllowlist: Set<String> = emptySet(),
     onClose: () -> Unit,
     onOpenInRealTab: (String) -> Unit,
-    onFileChooserRequested: ((ValueCallback<Array<Uri>>, Array<String>) -> Unit)? = null
+    onFileChooserRequested: ((ValueCallback<Array<Uri>>, Array<String>, Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val isDark = LocalIsDarkBrowserTheme.current

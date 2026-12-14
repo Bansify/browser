@@ -15,24 +15,40 @@ import com.bansify.browser.browser.WebViewPool
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.WebResponse
 
 /**
  * Handles GeckoView external responses (`ContentDelegate.onExternalResponse`) safely:
  * - Streams `response.body` directly into Downloads (MediaStore on API 29+, Downloads dir on API <29)
- *   so authenticated GeckoView sessions, POST downloads, one-time signed links, Incognito downloads,
- *   and `blob:` / `data:` downloads all work without leaking normal WebView cookies!
+ *   with live chunked progress reporting and cancellation support so authenticated GeckoView sessions,
+ *   POST downloads, one-time signed links, Incognito downloads, and `blob:` / `data:` downloads all
+ *   work without leaking normal WebView cookies.
  * - Falls back to `DownloadManager` only when `response.body == null` for public `http(s)` URLs,
  *   omitting normal WebView cookies when `isIncognito == true` and honoring notification settings.
  */
 object GeckoDownloadHelper {
 
     private const val TAG = "GeckoDownloadHelper"
+    private const val STREAM_BUFFER_BYTES = 16 * 1024
+    private const val PROGRESS_EMIT_INTERVAL_MS = 150L
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val activeStreamJobs = ConcurrentHashMap<Long, Job>()
+
+    fun cancelStreamDownload(downloadId: Long): Boolean {
+        val job = activeStreamJobs.remove(downloadId) ?: return false
+        job.cancel()
+        return true
+    }
 
     fun handleExternalResponse(
         context: Context,
@@ -48,7 +64,10 @@ object GeckoDownloadHelper {
             sizeBytes: Long,
             localPath: String,
             managerId: Long
-        ) -> Unit
+        ) -> Unit,
+        onStreamStarted: (suspend (fileName: String, url: String, mimeType: String, totalBytes: Long) -> Long)? = null,
+        onStreamProgress: ((downloadId: Long, progress: Float) -> Unit)? = null,
+        onStreamFinished: ((downloadId: Long, fileName: String, success: Boolean, cancelled: Boolean, sizeBytes: Long, localPath: String) -> Unit)? = null
     ) {
         val url = response.uri.orEmpty()
         val headers = response.headers
@@ -78,7 +97,11 @@ object GeckoDownloadHelper {
                     fileName = safeName,
                     url = url,
                     mimeType = mimeType,
-                    onDownloadRecorded = onDownloadRecorded
+                    contentLength = contentLength,
+                    onDownloadRecorded = onDownloadRecorded,
+                    onStreamStarted = onStreamStarted,
+                    onStreamProgress = onStreamProgress,
+                    onStreamFinished = onStreamFinished
                 )
             } else {
                 enqueueViaDownloadManager(
@@ -124,21 +147,69 @@ object GeckoDownloadHelper {
         return candidate
     }
 
+    private fun computeStreamProgress(bytesWritten: Long, contentLength: Long): Float {
+        return if (contentLength > 0L) {
+            (bytesWritten.toFloat() / contentLength.toFloat()).coerceIn(0.02f, 0.99f)
+        } else {
+            // Smoothly advance indeterminate progress so live streaming activity is visible.
+            (0.05f + 0.85f * (1f - 1f / (1f + bytesWritten.toFloat() / 512_000f))).coerceIn(0.05f, 0.90f)
+        }
+    }
+
     private fun streamBodyToDownloads(
         context: Context,
         inputStream: InputStream,
         fileName: String,
         url: String,
         mimeType: String,
-        onDownloadRecorded: (String, String, String, Long, String, Long) -> Unit
+        contentLength: Long,
+        onDownloadRecorded: (String, String, String, Long, String, Long) -> Unit,
+        onStreamStarted: (suspend (String, String, String, Long) -> Long)?,
+        onStreamProgress: ((Long, Float) -> Unit)?,
+        onStreamFinished: ((Long, String, Boolean, Boolean, Long, String) -> Unit)?
     ) {
         ioScope.launch {
+            var downloadRowId = -1L
             var bytesWritten = 0L
             var savedPathOrUri = ""
             var finalFileName = fileName
             var pendingMediaStoreUri: Uri? = null
             var fallbackDestFile: File? = null
             try {
+                if (onStreamStarted != null) {
+                    downloadRowId = runCatching {
+                        withContext(Dispatchers.Main) {
+                            onStreamStarted(fileName, url, mimeType, contentLength)
+                        }
+                    }.getOrDefault(-1L)
+                    if (downloadRowId > 0L) {
+                        coroutineContext[Job]?.let { activeStreamJobs[downloadRowId] = it }
+                    }
+                }
+
+                val buffer = ByteArray(STREAM_BUFFER_BYTES)
+                var lastEmitMs = 0L
+
+                suspend fun copyWithProgress(out: java.io.OutputStream) {
+                    inputStream.use { input ->
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            out.write(buffer, 0, read)
+                            bytesWritten += read
+                            if (downloadRowId > 0L && onStreamProgress != null) {
+                                val now = System.currentTimeMillis()
+                                if (now - lastEmitMs >= PROGRESS_EMIT_INTERVAL_MS) {
+                                    lastEmitMs = now
+                                    val progress = computeStreamProgress(bytesWritten, contentLength)
+                                    onStreamProgress(downloadRowId, progress)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, fileName)
@@ -152,11 +223,7 @@ object GeckoDownloadHelper {
                         pendingMediaStoreUri = uri
                         val outStream = resolver.openOutputStream(uri)
                             ?: throw java.io.IOException("Failed to open MediaStore output stream")
-                        outStream.use { out ->
-                            inputStream.use { input ->
-                                bytesWritten = input.copyTo(out)
-                            }
-                        }
+                        outStream.use { out -> copyWithProgress(out) }
                         values.clear()
                         values.put(MediaStore.Downloads.IS_PENDING, 0)
                         resolver.update(uri, values, null, null)
@@ -170,24 +237,39 @@ object GeckoDownloadHelper {
                     val destFile = resolveUniqueFile(dir, fileName)
                     fallbackDestFile = destFile
                     finalFileName = destFile.name
-                    FileOutputStream(destFile).use { out ->
-                        inputStream.use { input ->
-                            bytesWritten = input.copyTo(out)
-                        }
-                    }
+                    FileOutputStream(destFile).use { out -> copyWithProgress(out) }
                     fallbackDestFile = null
                     savedPathOrUri = destFile.absolutePath
                 }
-                kotlinx.coroutines.withContext(Dispatchers.Main) {
-                    onDownloadRecorded(
-                        finalFileName,
-                        url,
-                        mimeType,
-                        bytesWritten,
-                        savedPathOrUri,
-                        -1L
-                    )
+
+                withContext(Dispatchers.Main) {
+                    if (downloadRowId > 0L && onStreamFinished != null) {
+                        onStreamFinished(downloadRowId, finalFileName, true, false, bytesWritten, savedPathOrUri)
+                    } else {
+                        onDownloadRecorded(
+                            finalFileName,
+                            url,
+                            mimeType,
+                            bytesWritten,
+                            savedPathOrUri,
+                            -1L
+                        )
+                    }
                 }
+            } catch (ce: CancellationException) {
+                runCatching { inputStream.close() }
+                pendingMediaStoreUri?.let { orphanUri ->
+                    runCatching { context.contentResolver.delete(orphanUri, null, null) }
+                }
+                fallbackDestFile?.let { partialFile ->
+                    runCatching { if (partialFile.exists()) partialFile.delete() }
+                }
+                if (downloadRowId > 0L && onStreamFinished != null) {
+                    withContext(NonCancellable + Dispatchers.Main) {
+                        onStreamFinished(downloadRowId, finalFileName, false, true, bytesWritten, "")
+                    }
+                }
+                throw ce
             } catch (t: Throwable) {
                 Log.w(TAG, "Failed streaming GeckoView download $fileName", t)
                 runCatching { inputStream.close() }
@@ -197,14 +279,22 @@ object GeckoDownloadHelper {
                 fallbackDestFile?.let { partialFile ->
                     runCatching { if (partialFile.exists()) partialFile.delete() }
                 }
-                kotlinx.coroutines.withContext(Dispatchers.Main) {
-                    runCatching {
-                        android.widget.Toast.makeText(
-                            context,
-                            "Download failed: $fileName",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                withContext(NonCancellable + Dispatchers.Main) {
+                    if (downloadRowId > 0L && onStreamFinished != null) {
+                        onStreamFinished(downloadRowId, finalFileName, false, false, bytesWritten, "")
+                    } else {
+                        runCatching {
+                            android.widget.Toast.makeText(
+                                context,
+                                "Download failed: $fileName",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
+                }
+            } finally {
+                if (downloadRowId > 0L) {
+                    activeStreamJobs.remove(downloadRowId)
                 }
             }
         }

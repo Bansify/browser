@@ -7,6 +7,7 @@ import android.net.Uri
 import android.speech.RecognizerIntent
 import android.view.View
 import android.view.WindowManager
+import android.webkit.MimeTypeMap
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import androidx.activity.compose.BackHandler
@@ -128,10 +129,27 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     var pendingFileChooserCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
 
     val fileChooserLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents()
-    ) { uris ->
-        pendingFileChooserCallback?.onReceiveValue(uris.toTypedArray())
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val callback = pendingFileChooserCallback
         pendingFileChooserCallback = null
+        if (callback == null) return@rememberLauncherForActivityResult
+        if (result.resultCode != Activity.RESULT_OK || result.data == null) {
+            callback.onReceiveValue(null)
+            return@rememberLauncherForActivityResult
+        }
+        val intentData = result.data
+        val uris = buildList {
+            val clip = intentData?.clipData
+            if (clip != null && clip.itemCount > 0) {
+                for (i in 0 until clip.itemCount) {
+                    clip.getItemAt(i)?.uri?.let { add(it) }
+                }
+            } else {
+                intentData?.data?.let { add(it) }
+            }
+        }
+        callback.onReceiveValue(uris.takeIf { it.isNotEmpty() }?.toTypedArray())
     }
 
     var pendingOsPermission by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -172,10 +190,58 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         }
     }
 
-    fun handleFileChooser(filePathCallback: ValueCallback<Array<Uri>>, acceptTypes: Array<String>) {
+    fun handleFileChooser(
+        filePathCallback: ValueCallback<Array<Uri>>,
+        acceptTypes: Array<String>,
+        allowMultiple: Boolean
+    ) {
         pendingFileChooserCallback?.onReceiveValue(null)
         pendingFileChooserCallback = filePathCallback
-        fileChooserLauncher.launch(acceptTypes.firstOrNull { it.isNotBlank() } ?: "*/*")
+        val mimeMap = MimeTypeMap.getSingleton()
+        val normalizedMimes = linkedSetOf<String>()
+        var hasWildcard = false
+        acceptTypes.forEach { rawEntry ->
+            rawEntry.split(',').forEach { token ->
+                val clean = token.trim().lowercase()
+                when {
+                    clean.isBlank() -> Unit
+                    clean == "*" || clean == "*/*" -> hasWildcard = true
+                    clean.startsWith(".") -> {
+                        val ext = clean.removePrefix(".")
+                        val mapped = mimeMap.getMimeTypeFromExtension(ext)
+                        if (!mapped.isNullOrBlank()) {
+                            normalizedMimes.add(mapped)
+                        } else {
+                            hasWildcard = true
+                        }
+                    }
+                    clean.contains('/') -> normalizedMimes.add(clean)
+                    else -> {
+                        val mapped = mimeMap.getMimeTypeFromExtension(clean)
+                        if (!mapped.isNullOrBlank()) normalizedMimes.add(mapped)
+                    }
+                }
+            }
+        }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple)
+            when {
+                hasWildcard || normalizedMimes.isEmpty() -> type = "*/*"
+                normalizedMimes.size == 1 -> type = normalizedMimes.first()
+                else -> {
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, normalizedMimes.toTypedArray())
+                }
+            }
+        }
+        try {
+            fileChooserLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            pendingFileChooserCallback?.onReceiveValue(null)
+            pendingFileChooserCallback = null
+            viewModel.showSnackbar("No file picker available")
+        }
     }
 
     val webViewPool = rememberBrowserWebViewPool(
@@ -268,6 +334,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 viewModel.onPageError(tabId, url, message, isSslError)
             }
 
+            override fun onExternalUrlError(message: String) {
+                viewModel.showSnackbar(message)
+            }
+
             override fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int) {
                 viewModel.updateFindResults(activeMatchOrdinal, numberOfMatches)
             }
@@ -281,6 +351,37 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 managerId: Long
             ) {
                 viewModel.onDownloadRecorded(fileName, url, mimeType, sizeBytes, localPath, managerId)
+            }
+
+            override suspend fun onStreamDownloadStarted(
+                fileName: String,
+                url: String,
+                mimeType: String,
+                totalBytes: Long
+            ): Long {
+                return viewModel.onStreamDownloadStarted(fileName, url, mimeType, totalBytes)
+            }
+
+            override fun onStreamDownloadProgress(downloadId: Long, progress: Float) {
+                viewModel.onStreamDownloadProgress(downloadId, progress)
+            }
+
+            override fun onStreamDownloadFinished(
+                downloadId: Long,
+                fileName: String,
+                success: Boolean,
+                cancelled: Boolean,
+                sizeBytes: Long,
+                localPath: String
+            ) {
+                viewModel.onStreamDownloadFinished(
+                    downloadId = downloadId,
+                    fileName = fileName,
+                    success = success,
+                    cancelled = cancelled,
+                    sizeBytes = sizeBytes,
+                    localPath = localPath
+                )
             }
 
             override fun onRequestDownloadConfirmation(
@@ -371,10 +472,14 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             webViewPool.updateSettingsForAll(tabs, settings)
         }
     }
-    LaunchedEffect(adBlockAllowlist) {
+    LaunchedEffect(settings.adBlockEnabled, adBlockAllowlist) {
         val allowed = adBlockAllowlist
         webViewPool.adBlockAllowlistHosts = allowed
         webViewPool.adsAllowedFor = { host -> AdBlocker.matchHost(host, allowed) }
+        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.updateAdBlockConfig(
+            enabled = settings.adBlockEnabled,
+            allowlist = allowed
+        )
     }
     LaunchedEffect(tabs, bookmarks, shortcuts, history) {
         val knownUrls = buildList {
@@ -386,6 +491,12 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         com.bansify.browser.browser.gecko.EngineCookieSyncBridge.registerKnownUrls(knownUrls)
     }
     LaunchedEffect(activeTab.id) { webViewPool.updateRendererPriorities(activeTab.id) }
+    LaunchedEffect(activeTab.id, activeTab.isIncognito, settings.cookiesEnabled, settings.thirdPartyCookiePolicy, settings.geckoTotalCookieProtection) {
+        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(
+            settings = settings,
+            isIncognitoTab = activeTab.isIncognito
+        )
+    }
 
     val isIncognitoLocked by viewModel.isIncognitoLocked.collectAsStateWithLifecycle()
     val hasIncognitoTab = tabs.any { it.isIncognito }
