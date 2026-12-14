@@ -445,28 +445,30 @@ fun ChromeOverflowMenu(
                     MenuHairlineDivider(dividerColor)
 
                     // Engine, Extensions, Privacy, optional Developer Tools & Settings
-                    UnifiedMenuRow(
-                        icon = Icons.Outlined.Memory,
-                        label = "Engine: ${activeEngine.badgeLabel}",
-                        pastel = if (activeEngine == BrowserEngine.GECKOVIEW) BansifyPastelPalette.Peach else BansifyPastelPalette.Cyan,
-                        expressivePastel = expressivePastel,
-                        toggleChecked = activeEngine == BrowserEngine.GECKOVIEW,
-                        testTag = "menu_switch_engine",
-                        onClick = {
-                            val next = if (activeEngine == BrowserEngine.WEBVIEW) BrowserEngine.GECKOVIEW else BrowserEngine.WEBVIEW
-                            onSelectEngine(next)
-                            onDismiss()
-                        }
-                    )
-                    UnifiedMenuRow(
-                        icon = Icons.Outlined.Extension,
-                        label = "Extensions",
-                        pastel = BansifyPastelPalette.Purple,
-                        expressivePastel = expressivePastel,
-                        showChevron = true,
-                        testTag = "menu_extensions",
-                        onClick = { onDismiss(); onExtensions() }
-                    )
+                    if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                        UnifiedMenuRow(
+                            icon = Icons.Outlined.Memory,
+                            label = "Engine: ${activeEngine.badgeLabel}",
+                            pastel = if (activeEngine == BrowserEngine.GECKOVIEW) BansifyPastelPalette.Peach else BansifyPastelPalette.Cyan,
+                            expressivePastel = expressivePastel,
+                            toggleChecked = activeEngine == BrowserEngine.GECKOVIEW,
+                            testTag = "menu_switch_engine",
+                            onClick = {
+                                val next = if (activeEngine == BrowserEngine.WEBVIEW) BrowserEngine.GECKOVIEW else BrowserEngine.WEBVIEW
+                                onSelectEngine(next)
+                                onDismiss()
+                            }
+                        )
+                        UnifiedMenuRow(
+                            icon = Icons.Outlined.Extension,
+                            label = "Extensions",
+                            pastel = BansifyPastelPalette.Purple,
+                            expressivePastel = expressivePastel,
+                            showChevron = true,
+                            testTag = "menu_extensions",
+                            onClick = { onDismiss(); onExtensions() }
+                        )
+                    }
                     UnifiedMenuRow(
                         icon = Icons.Outlined.DeleteOutline,
                         label = stringResource(R.string.delete_browsing_data),

@@ -121,6 +121,7 @@ fun BrowserViewModel.handoffTabEngineIfRuleMatches(
     url: String,
     currentEngine: com.bansify.browser.data.BrowserEngine
 ): Boolean {
+    if (!com.bansify.browser.BuildConfig.HAS_GECKOVIEW) return false
     val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return false
     if (tab.isIncognito || tab.engineOverride != null) return false
     val currentSettings = settings.value
@@ -438,6 +439,10 @@ fun BrowserViewModel.createGeckoTab(
     url: String = BrowserTab.NEW_TAB_URL,
     isIncognito: Boolean = false
 ) {
+    if (!com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+        createNewTab(url = url, isIncognito = isIncognito)
+        return
+    }
     createNewTab(
         url = url,
         isIncognito = isIncognito,

@@ -68,13 +68,17 @@ class EngineRouter(
     fun destroySession(tabId: String) {
         sessions.remove(tabId)?.destroy()
         webViewPool.destroyTab(tabId)
-        GeckoSessionRegistry.destroy(tabId)
+        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            GeckoSessionRegistry.destroy(tabId)
+        }
     }
 
     fun destroyAll() {
         sessions.keys.toList().forEach { tabId ->
             sessions.remove(tabId)?.destroy()
         }
-        GeckoSessionRegistry.destroyAll()
+        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            GeckoSessionRegistry.destroyAll()
+        }
     }
 }

@@ -153,13 +153,15 @@ fun BansifySettingsHome(
                 pastel = BansifyPastelPalette.Purple,
                 artSeed = 1,
                 rows = buildList {
-                    val engineSummary = if (settings.browserEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                        "GeckoView (Quantum) • Gecko 133 + ETP (${settings.geckoEtpLevel.label})"
-                    } else {
-                        "WebView (Blink) • Chromium Blink + V8"
+                    if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                        val engineSummary = if (settings.browserEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                            "GeckoView (Quantum) • Gecko 133 + ETP (${settings.geckoEtpLevel.label})"
+                        } else {
+                            "WebView (Blink) • Chromium Blink + V8"
+                        }
+                        add(SettingsRow("Browser engine", engineSummary, SettingsSubScreen.BROWSER_ENGINE, Icons.Outlined.Code, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_browser_engine"))
+                        add(SettingsRow("Extensions", "Firefox Add-ons (.xpi) & Mozilla store", SettingsSubScreen.EXTENSIONS, Icons.Outlined.Extension, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_extensions"))
                     }
-                    add(SettingsRow("Browser engine", engineSummary, SettingsSubScreen.BROWSER_ENGINE, Icons.Outlined.Code, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_browser_engine"))
-                    add(SettingsRow("Extensions", "Firefox Add-ons (.xpi) & Mozilla store", SettingsSubScreen.EXTENSIONS, Icons.Outlined.Extension, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_extensions"))
                     add(SettingsRow("Device & display", deviceSummary, SettingsSubScreen.DEVICE_DISPLAY, Icons.Outlined.Devices, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan, "settings_device_display"))
                     if (resolvedDevice == DeviceFormFactor.ANDROID_TV || settings.deviceFormFactor == DeviceFormFactor.ANDROID_TV) {
                         val tvSub = if (settings.tvPointerEnabled) {
@@ -230,8 +232,9 @@ fun BansifySettingsHome(
                     add(
                         SettingsRow("Show onboarding again", "Replay the 4-step welcome guide", SettingsSubScreen.MAIN, Icons.Outlined.CheckCircle, BansifyTokens.CardMint, BansifyTokens.OnCardMint, "settings_show_onboarding_again")
                     )
+                    val editionLabel = if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) "Dual-Engine" else "WebView-Only"
                     add(
-                        SettingsRow("About Bansify", "Bansify Browser $appVersion", SettingsSubScreen.ABOUT, Icons.Outlined.Info, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_about")
+                        SettingsRow("About Bansify", "Bansify Browser $appVersion • $editionLabel", SettingsSubScreen.ABOUT, Icons.Outlined.Info, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_about")
                     )
                 }
             )

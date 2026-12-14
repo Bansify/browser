@@ -9,6 +9,7 @@ plugins {
 }
 
 val selfUpdateEnabled = (project.findProperty("selfUpdateEnabled") as? String)?.toBooleanStrictOrNull() ?: true
+val webviewOnly = (project.findProperty("webviewOnly") as? String)?.toBooleanStrictOrNull() ?: false
 
 android {
   namespace = "com.bansify.browser"
@@ -22,6 +23,8 @@ android {
     versionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull() ?: 2
     versionName = (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.1.0"
     buildConfigField("boolean", "SELF_UPDATE_ENABLED", selfUpdateEnabled.toString())
+    buildConfigField("boolean", "HAS_GECKOVIEW", (!webviewOnly).toString())
+    buildConfigField("String", "ENGINE_VARIANT", if (webviewOnly) "\"webview\"" else "\"dual\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -155,17 +158,19 @@ tasks.register("verifyReleaseApkSize") {
   description = "Verifies that the built single-ABI (arm64-v8a) release APK stays within the size budget."
   mustRunAfter("assembleRelease")
   val releaseDirProvider = layout.buildDirectory.dir("outputs/apk/release")
+  val isWebViewOnlyBuild = webviewOnly
   doLast {
     val releaseDir = releaseDirProvider.get().asFile
     val apks = releaseDir.walkTopDown().filter { it.isFile && it.extension == "apk" }.toList()
     check(apks.isNotEmpty()) { "No release APK found in ${releaseDir.absolutePath}. Run assembleRelease first." }
-    val limitBytes = 110L * 1024L * 1024L
+    val limitMb = if (isWebViewOnlyBuild) 35L else 110L
+    val limitBytes = limitMb * 1024L * 1024L
     apks.forEach { apk ->
       val sizeBytes = apk.length()
       val sizeMb = "%.2f".format(sizeBytes / (1024.0 * 1024.0))
-      println("Release APK ${apk.name}: $sizeMb MB ($sizeBytes bytes, limit 110.00 MB)")
+      println("Release APK ${apk.name}: $sizeMb MB ($sizeBytes bytes, limit $limitMb.00 MB)")
       check(sizeBytes <= limitBytes) {
-        "FAIL: Release APK ${apk.name} is $sizeMb MB, exceeding the 110 MB single-ABI limit!"
+        "FAIL: Release APK ${apk.name} is $sizeMb MB, exceeding the $limitMb MB single-ABI limit!"
       }
     }
   }
@@ -209,7 +214,12 @@ dependencies {
   implementation(libs.mlkit.barcode.scanning)
   implementation(libs.mlkit.translate)
   implementation(libs.mlkit.language.id)
-  implementation(libs.geckoview)
+  if (webviewOnly) {
+    // WebView-only build: compile against GeckoView APIs without packaging libxul.so, omni.ja, or GeckoView DEX.
+    compileOnly(libs.geckoview)
+  } else {
+    implementation(libs.geckoview)
+  }
   // implementation(libs.coil.compose) // disabled: it pulled okhttp 4.12 into a minified release and broke startup
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)

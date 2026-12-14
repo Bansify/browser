@@ -133,125 +133,127 @@ fun PageInfoBottomSheet(
                 }
             }
 
-            // Per-tab Rendering Engine override & Per-Domain Auto-Rule row
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.Memory,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Tab engine: ${effectiveEngine.shortLabel} (${effectiveEngine.badgeLabel})",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
+            // Per-tab Rendering Engine override & Per-Domain Auto-Rule row (Dual-Engine builds only)
+            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.Memory,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
                         )
-                        Text(
-                            text = when {
-                                tab.engineOverride != null -> "Pinned to ${effectiveEngine.shortLabel} for this tab"
-                                siteEngineRule != null -> "Auto-rule for $host (${siteEngineRule.shortLabel})"
-                                else -> "Using default (${globalEngine.shortLabel})"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Tab engine: ${effectiveEngine.shortLabel} (${effectiveEngine.badgeLabel})",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = when {
+                                    tab.engineOverride != null -> "Pinned to ${effectiveEngine.shortLabel} for this tab"
+                                    siteEngineRule != null -> "Auto-rule for $host (${siteEngineRule.shortLabel})"
+                                    else -> "Using default (${globalEngine.shortLabel})"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = { onDismiss(); onOpenEngineSettings() }) {
+                            Text("Configure")
+                        }
                     }
-                    TextButton(onClick = { onDismiss(); onOpenEngineSettings() }) {
-                        Text("Configure")
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 38.dp)) {
-                    FilterChip(
-                        selected = tab.engineOverride == null,
-                        onClick = { onSelectTabEngineOverride(null) },
-                        label = { Text("Default") },
-                        modifier = Modifier.testTag("page_info_engine_default")
-                    )
-                    FilterChip(
-                        selected = tab.engineOverride == BrowserEngine.WEBVIEW,
-                        onClick = { onSelectTabEngineOverride(BrowserEngine.WEBVIEW) },
-                        label = { Text("WebView") },
-                        modifier = Modifier.testTag("page_info_engine_webview")
-                    )
-                    FilterChip(
-                        selected = tab.engineOverride == BrowserEngine.GECKOVIEW,
-                        onClick = { onSelectTabEngineOverride(BrowserEngine.GECKOVIEW) },
-                        label = { Text("GeckoView") },
-                        modifier = Modifier.testTag("page_info_engine_geckoview")
-                    )
-                }
-
-                if (host.isNotBlank() && tab.url.startsWith("http", ignoreCase = true)) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Always open $host with:",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 38.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 38.dp)) {
                         FilterChip(
-                            selected = siteEngineRule == null,
-                            onClick = { onSelectSiteEngineRule(null) },
-                            label = { Text("Global") },
-                            modifier = Modifier.testTag("page_info_site_rule_default")
+                            selected = tab.engineOverride == null,
+                            onClick = { onSelectTabEngineOverride(null) },
+                            label = { Text("Default") },
+                            modifier = Modifier.testTag("page_info_engine_default")
                         )
                         FilterChip(
-                            selected = siteEngineRule == BrowserEngine.WEBVIEW,
-                            onClick = { onSelectSiteEngineRule(BrowserEngine.WEBVIEW) },
-                            label = { Text("Always WebView") },
-                            modifier = Modifier.testTag("page_info_site_rule_webview")
+                            selected = tab.engineOverride == BrowserEngine.WEBVIEW,
+                            onClick = { onSelectTabEngineOverride(BrowserEngine.WEBVIEW) },
+                            label = { Text("WebView") },
+                            modifier = Modifier.testTag("page_info_engine_webview")
                         )
                         FilterChip(
-                            selected = siteEngineRule == BrowserEngine.GECKOVIEW,
-                            onClick = { onSelectSiteEngineRule(BrowserEngine.GECKOVIEW) },
-                            label = { Text("Always Gecko") },
-                            modifier = Modifier.testTag("page_info_site_rule_geckoview")
+                            selected = tab.engineOverride == BrowserEngine.GECKOVIEW,
+                            onClick = { onSelectTabEngineOverride(BrowserEngine.GECKOVIEW) },
+                            label = { Text("GeckoView") },
+                            modifier = Modifier.testTag("page_info_engine_geckoview")
                         )
+                    }
+
+                    if (host.isNotBlank() && tab.url.startsWith("http", ignoreCase = true)) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Always open $host with:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 38.dp)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 38.dp)) {
+                            FilterChip(
+                                selected = siteEngineRule == null,
+                                onClick = { onSelectSiteEngineRule(null) },
+                                label = { Text("Global") },
+                                modifier = Modifier.testTag("page_info_site_rule_default")
+                            )
+                            FilterChip(
+                                selected = siteEngineRule == BrowserEngine.WEBVIEW,
+                                onClick = { onSelectSiteEngineRule(BrowserEngine.WEBVIEW) },
+                                label = { Text("Always WebView") },
+                                modifier = Modifier.testTag("page_info_site_rule_webview")
+                            )
+                            FilterChip(
+                                selected = siteEngineRule == BrowserEngine.GECKOVIEW,
+                                onClick = { onSelectSiteEngineRule(BrowserEngine.GECKOVIEW) },
+                                label = { Text("Always Gecko") },
+                                modifier = Modifier.testTag("page_info_site_rule_geckoview")
+                            )
+                        }
                     }
                 }
-            }
 
-            // Per-Site Gecko ETP Shield toggle when GeckoView is active
-            if (effectiveEngine == BrowserEngine.GECKOVIEW && host.isNotBlank()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Shield,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Gecko Enhanced Tracking Protection",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                // Per-Site Gecko ETP Shield toggle when GeckoView is active
+                if (effectiveEngine == BrowserEngine.GECKOVIEW && host.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Shield,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
                         )
-                        Text(
-                            text = if (etpEnabledOnSite) "Active on $host" else "Bypassed for $host",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Gecko Enhanced Tracking Protection",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (etpEnabledOnSite) "Active on $host" else "Bypassed for $host",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = etpEnabledOnSite,
+                            onCheckedChange = { enabled ->
+                                etpEnabledOnSite = enabled
+                                GeckoEngineController.setHostEtpBypassed(host, bypassed = !enabled)
+                                onToggleSiteGeckoEtp(enabled)
+                            },
+                            modifier = Modifier.testTag("page_info_gecko_etp_switch")
                         )
                     }
-                    Switch(
-                        checked = etpEnabledOnSite,
-                        onCheckedChange = { enabled ->
-                            etpEnabledOnSite = enabled
-                            GeckoEngineController.setHostEtpBypassed(host, bypassed = !enabled)
-                            onToggleSiteGeckoEtp(enabled)
-                        },
-                        modifier = Modifier.testTag("page_info_gecko_etp_switch")
-                    )
                 }
             }
 

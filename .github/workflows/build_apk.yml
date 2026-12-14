@@ -1,4 +1,4 @@
-name: Build APKs (Push)
+name: Build Dual-Engine APKs (Push)
 
 on:
   push:
@@ -11,15 +11,15 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: build-apk-${{ github.ref }}
+  group: build-dual-engine-apk-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: write
 
 jobs:
-  build_apks:
-    name: Build Debug & Signed Release APKs
+  build_dual_engine_apks:
+    name: Build Dual-Engine (WebView + GeckoView) Debug & Signed Release APKs
     runs-on: ubuntu-latest
 
     steps:
@@ -52,7 +52,7 @@ jobs:
           V_NAME="1.0.${V_CODE}"
           echo "code=${V_CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${V_NAME}" >> "$GITHUB_OUTPUT"
-          echo "Building Bansify Browser v${V_NAME} (versionCode=${V_CODE})"
+          echo "Building Bansify Browser Dual-Engine v${V_NAME} (versionCode=${V_CODE})"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -73,14 +73,15 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
-      - name: Build Debug APK & Release APK (No AAB on push)
+      - name: Build Dual-Engine Debug & Release APKs
         run: >
-          ./gradlew assembleDebug assembleRelease
+          ./gradlew assembleDebug assembleRelease verifyReleaseApkSize
+          -PwebviewOnly=false
           -PversionCode=${{ steps.version.outputs.code }}
           -PversionName=${{ steps.version.outputs.name }}
           --no-daemon --stacktrace
 
-      - name: Prepare Keystore & Sign Release APK
+      - name: Prepare Keystore & Sign Dual-Engine Release APK
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -123,12 +124,12 @@ jobs:
             --ks-pass env:KS_PASS \
             --key-pass env:KEY_PASS \
             --ks-key-alias "$KEY_ALIAS" \
-            --out "output_apks/BansifyBrowser-v${V_NAME}-Release.apk" \
+            --out "output_apks/BansifyBrowser-v${V_NAME}-DualEngine-Release.apk" \
             aligned-release.apk
-          "$BUILD_TOOLS_DIR/apksigner" verify -v "output_apks/BansifyBrowser-v${V_NAME}-Release.apk"
+          "$BUILD_TOOLS_DIR/apksigner" verify -v "output_apks/BansifyBrowser-v${V_NAME}-DualEngine-Release.apk"
 
           DEBUG_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          cp "$DEBUG_APK" "output_apks/BansifyBrowser-v${V_NAME}-Debug.apk"
+          cp "$DEBUG_APK" "output_apks/BansifyBrowser-v${V_NAME}-DualEngine-Debug.apk"
 
           (
             cd output_apks
@@ -140,18 +141,18 @@ jobs:
           rm -f release.keystore aligned-release.apk
           ls -lh output_apks/
 
-      - name: Upload Debug & Release APK Artifacts
+      - name: Upload Dual-Engine Debug & Release APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BansifyBrowser-v${{ steps.version.outputs.name }}-APKs
+          name: BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-APKs
           path: |
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Debug.apk
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Debug.apk.sha256
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Release.apk
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Release.apk.sha256
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Debug.apk
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Debug.apk.sha256
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Release.apk
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Release.apk.sha256
           if-no-files-found: error
 
-      - name: Create Automatic GitHub Release
+      - name: Create Automatic GitHub Release (Dual-Engine APKs)
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -162,7 +163,7 @@ jobs:
           prerelease: false
           generate_release_notes: true
           files: |
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Release.apk
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Release.apk.sha256
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Debug.apk
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-Debug.apk.sha256
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Release.apk
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Release.apk.sha256
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Debug.apk
+            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Debug.apk.sha256

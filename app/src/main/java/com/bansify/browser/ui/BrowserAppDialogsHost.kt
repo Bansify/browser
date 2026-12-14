@@ -169,7 +169,9 @@ internal fun BrowserAppDialogsAndSheetsHost(
                     com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(context, updated, settings)
                     com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(updated.id, updated.url, settings)
                 } else {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(updated.id)
+                    if (BuildConfig.HAS_GECKOVIEW) {
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(updated.id)
+                    }
                     webViewPool.getOrCreateWebView(updated, settings)
                     webViewPool.applyEngineChange(viewModel.tabs.value, settings, reloadTabId = updated.id)
                 }
@@ -194,11 +196,13 @@ internal fun BrowserAppDialogsAndSheetsHost(
                         current.copy(siteEngineRules = nextRules)
                     }
                     val targetEngine = ruleEngine ?: settings.browserEngine
-                    if (targetEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                    if (BuildConfig.HAS_GECKOVIEW && targetEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
                         com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(context, updatedTab, settings)
                         com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(updatedTab.id, updatedTab.url, settings)
                     } else {
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(updatedTab.id)
+                        if (BuildConfig.HAS_GECKOVIEW) {
+                            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(updatedTab.id)
+                        }
                         webViewPool.getOrCreateWebView(updatedTab, settings)
                         webViewPool.applyEngineChange(viewModel.tabs.value, settings, reloadTabId = updatedTab.id)
                     }
@@ -243,7 +247,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
     }
 
     val showExtensionsSheet = viewModel.showExtensionsToolbarSheet.collectAsState().value
-    if (showExtensionsSheet) {
+    if (BuildConfig.HAS_GECKOVIEW && showExtensionsSheet) {
         com.bansify.browser.ui.components.ExtensionToolbarBottomSheet(
             activeTab = activeTab,
             effectiveEngine = activeTab.effectiveEngine(settings),
@@ -412,12 +416,14 @@ internal fun BrowserAppDialogsAndSheetsHost(
         )
     }
 
-    val pendingExtensionInstall = com.bansify.browser.browser.gecko.ExtensionManager
-        .pendingInstallPrompt
-        .collectAsState()
-        .value
-    pendingExtensionInstall?.let { prompt ->
-        com.bansify.browser.ui.components.ExtensionInstallDialog(prompt = prompt)
+    if (BuildConfig.HAS_GECKOVIEW) {
+        val pendingExtensionInstall = com.bansify.browser.browser.gecko.ExtensionManager
+            .pendingInstallPrompt
+            .collectAsState()
+            .value
+        pendingExtensionInstall?.let { prompt ->
+            com.bansify.browser.ui.components.ExtensionInstallDialog(prompt = prompt)
+        }
     }
 
     val pendingDownloadConfirm = viewModel.pendingDownloadConfirm.collectAsState().value
@@ -429,20 +435,22 @@ internal fun BrowserAppDialogsAndSheetsHost(
         )
     }
 
-    com.bansify.browser.ui.components.GeckoOverlayHosts(
-        onOpenInNewTab = { url, incog -> viewModel.createNewTab(url = url, isIncognito = incog) },
-        onCopyLink = { url -> copyBrowserUrlToClipboard(context, viewModel, url) },
-        onShareLink = { title, url -> shareBrowserText(context, title, url) },
-        onDownloadUrl = { url, suggestedName, incog ->
-            viewModel.enqueueDirectDownload(
-                url = url,
-                suggestedFileName = suggestedName,
-                isIncognito = incog
-            )
-        }
-    )
+    if (BuildConfig.HAS_GECKOVIEW) {
+        com.bansify.browser.ui.components.GeckoOverlayHosts(
+            onOpenInNewTab = { url, incog -> viewModel.createNewTab(url = url, isIncognito = incog) },
+            onCopyLink = { url -> copyBrowserUrlToClipboard(context, viewModel, url) },
+            onShareLink = { title, url -> shareBrowserText(context, title, url) },
+            onDownloadUrl = { url, suggestedName, incog ->
+                viewModel.enqueueDirectDownload(
+                    url = url,
+                    suggestedFileName = suggestedName,
+                    isIncognito = incog
+                )
+            }
+        )
 
-    com.bansify.browser.ui.components.GeckoPromptDialogHost()
+        com.bansify.browser.ui.components.GeckoPromptDialogHost()
+    }
 
     val pendingWebViewHttpAuth = com.bansify.browser.browser.WebViewHttpAuthBridge
         .activeRequest

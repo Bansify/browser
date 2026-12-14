@@ -87,7 +87,11 @@ internal fun BrowserAppMainScaffold(
     var dismissedSimplifiedUrl by remember { mutableStateOf<String?>(null) }
 
     val activeProfile by viewModel.activeProfile.collectAsState()
-    val geckoFullscreenTabId by com.bansify.browser.browser.gecko.GeckoContextMenuBridge.fullscreenTabId.collectAsState()
+    val geckoFullscreenTabId = if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+        com.bansify.browser.browser.gecko.GeckoContextMenuBridge.fullscreenTabId.collectAsState().value
+    } else {
+        null
+    }
 
     val toolbarComposable: @Composable (Boolean) -> Unit = { inScrollableHome ->
         ChromeToolbar(
