@@ -346,9 +346,17 @@ private val BLOCKED_EXTERNAL_SCHEMES = setOf(
     "vbscript"
 )
 
-internal fun WebViewPool.handleExternalScheme(
+/**
+ * Shared external app / deep-link URI dispatcher used by both Android WebView and Mozilla
+ * GeckoView (`upi://`, `intent://`, `mailto:`, `tel:`, `sms:`, `market://`, `whatsapp://`, etc.).
+ * Blocks unsafe schemes and self-targeting intents; returns `true` when the URI was handled
+ * (or blocked) externally and must not be loaded by the browser engine.
+ */
+fun handleExternalBrowserScheme(
+    context: android.content.Context,
     uri: Uri,
-    onFallbackUrl: ((String) -> Unit)? = null
+    onFallbackUrl: ((String) -> Unit)? = null,
+    onError: ((String) -> Unit)? = null
 ): Boolean {
     val scheme = uri.scheme?.lowercase().orEmpty()
     if (scheme.isBlank() || scheme in BLOCKED_EXTERNAL_SCHEMES) {
@@ -396,13 +404,23 @@ internal fun WebViewPool.handleExternalScheme(
         if (safeFallback != null && onFallbackUrl != null) {
             onFallbackUrl(safeFallback)
         } else {
-            callbacks.onExternalUrlError("No app found to open ${uri.scheme} link")
+            onError?.invoke("No app found to open ${uri.scheme} link")
         }
         true
     } catch (_: Exception) {
         true
     }
 }
+
+internal fun WebViewPool.handleExternalScheme(
+    uri: Uri,
+    onFallbackUrl: ((String) -> Unit)? = null
+): Boolean = handleExternalBrowserScheme(
+    context = context,
+    uri = uri,
+    onFallbackUrl = onFallbackUrl,
+    onError = { msg -> callbacks.onExternalUrlError(msg) }
+)
 
 @SuppressLint("SetJavaScriptEnabled")
 internal fun WebViewPool.applySettingsToWebView(
@@ -413,7 +431,9 @@ internal fun WebViewPool.applySettingsToWebView(
     val ws = webView.settings
     ws.javaScriptEnabled = settings.javascriptEnabled
     ws.domStorageEnabled = true
-    ws.databaseEnabled = true
+    ws.databaseEnabled = !tab.isIncognito
+    @Suppress("DEPRECATION")
+    ws.saveFormData = !tab.isIncognito && settings.saveFormDataEnabled
     ws.loadsImagesAutomatically = settings.loadImagesEnabled
     ws.blockNetworkImage = !settings.loadImagesEnabled
     // Keep true so async OAuth / Sign in with Google popups (e.g. GSI / Firebase signInWithPopup)
@@ -591,11 +611,12 @@ internal fun WebViewPool.attachPasswordBridge(
 
 internal fun WebViewPool.syncPasswordBridgeForOrigin(
     webView: WebView,
-    tab: BrowserTab,
+    tabId: String,
+    isIncognito: Boolean,
     url: String?
 ) {
-    if (tab.isIncognito) return
-    val bridge = passwordBridges[tab.id] ?: return
+    if (isIncognito) return
+    val bridge = passwordBridges[tabId] ?: return
     bridge.currentPageOrigin = if (isInternalBridgeAllowedOrigin(url)) {
         PasswordCrypto.extractOrigin(url.orEmpty())
     } else {

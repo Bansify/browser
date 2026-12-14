@@ -219,57 +219,142 @@ class BrowserProfileStore(context: Context) {
     }
 
     /**
-     * Snapshots current WebView cookies for [urls] into an Android Keystore AES-GCM encrypted
-     * per-profile store so switching profiles isolates website sessions.
+     * Snapshots current WebView cookies (plus any cached security attributes from
+     * [com.bansify.browser.browser.gecko.EngineCookieSyncBridge]) for [urls] into an Android
+     * Keystore AES-GCM encrypted per-profile store so switching profiles isolates website sessions.
      */
     fun saveCookiesForProfile(profileId: String, urls: Collection<String>) {
         runCatching {
             val cm = android.webkit.CookieManager.getInstance()
-            val origins = urls.mapNotNull { raw ->
-                val uri = android.net.Uri.parse(raw)
+            val allCandidateUrls = LinkedHashSet<String>(urls.size + 64).apply {
+                addAll(urls)
+                addAll(com.bansify.browser.browser.gecko.EngineCookieSyncBridge.getTrackedUrlsSnapshot())
+            }
+            val origins = allCandidateUrls.mapNotNull { raw ->
+                val uri = runCatching { android.net.Uri.parse(raw) }.getOrNull() ?: return@mapNotNull null
                 val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 val scheme = uri.scheme?.lowercase()?.takeIf { it == "http" || it == "https" } ?: "https"
                 "$scheme://$host/"
             }.distinct()
 
-            val obj = JSONObject()
+            val entries = JSONArray()
             origins.forEach { origin ->
                 val cookieHeader = cm.getCookie(origin)
-                if (!cookieHeader.isNullOrBlank()) {
-                    obj.put(origin, cookieHeader)
+                if (cookieHeader.isNullOrBlank()) return@forEach
+                val host = runCatching { android.net.Uri.parse(origin).host?.lowercase() }.getOrNull().orEmpty()
+                val isHttps = origin.startsWith("https://", ignoreCase = true)
+                val cookiesArr = JSONArray()
+                cookieHeader.split(';').forEach { pair ->
+                    val trimmed = pair.trim()
+                    val eqIdx = trimmed.indexOf('=')
+                    if (eqIdx <= 0) return@forEach
+                    val name = trimmed.substring(0, eqIdx).trim()
+                    val value = trimmed.substring(eqIdx + 1).trim()
+                    if (name.isEmpty()) return@forEach
+                    val meta = com.bansify.browser.browser.gecko.EngineCookieSyncBridge.getCookieMeta(host, name)
+                    cookiesArr.put(
+                        JSONObject().apply {
+                            put("name", name)
+                            put("value", value)
+                            put("path", meta?.path ?: "/")
+                            put("secure", meta?.secure ?: (isHttps || name.startsWith("__Secure-") || name.startsWith("__Host-")))
+                            put("httpOnly", meta?.httpOnly ?: false)
+                            put("sameSite", meta?.sameSite ?: inferDefaultSameSite(name, isHttps))
+                            put("hostOnly", meta?.hostOnly ?: name.startsWith("__Host-"))
+                            if (meta != null && !meta.hostOnly && meta.domain.startsWith(".") && !name.startsWith("__Host-")) {
+                                put("domain", meta.domain)
+                            }
+                        }
+                    )
+                }
+                if (cookiesArr.length() > 0) {
+                    entries.put(
+                        JSONObject().apply {
+                            put("origin", origin)
+                            put("cookies", cookiesArr)
+                        }
+                    )
                 }
             }
-            if (obj.length() > 0) {
-                val enc = PasswordCrypto.encrypt(obj.toString())
+            if (entries.length() > 0) {
+                val root = JSONObject().apply {
+                    put("__v", 2)
+                    put("entries", entries)
+                }
+                val enc = PasswordCrypto.encrypt(root.toString())
                 prefs.edit()
                     .putString("profile_cookies_cipher_$profileId", enc.cipherBase64)
                     .putString("profile_cookies_iv_$profileId", enc.ivBase64)
+                    .apply()
+            } else {
+                prefs.edit()
+                    .remove("profile_cookies_cipher_$profileId")
+                    .remove("profile_cookies_iv_$profileId")
                     .apply()
             }
         }
     }
 
-    /**
-     * Clears the shared WebView cookie jar, WebStorage (localStorage/IndexedDB), and GeckoView
-     * cookies/site storage, then restores the target profile's encrypted cookie snapshot into both
-     * engines so each profile has genuinely isolated login sessions.
-     */
-    fun swapCookieJarToProfile(outgoingProfileId: String, targetProfileId: String, knownUrls: Collection<String>) {
-        saveCookiesForProfile(outgoingProfileId, knownUrls)
-        runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
-        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
-            clearCookies = true,
-            clearCache = false,
-            clearSiteData = true
+    private fun inferDefaultSameSite(cookieName: String, isHttps: Boolean): String {
+        if (!isHttps) return "lax"
+        if (cookieName.startsWith("__Secure-3P") ||
+            cookieName.startsWith("__Secure-1P") ||
+            cookieName in setOf("SID", "HSID", "SSID", "APISID", "SAPISID", "SIDCC", "NID", "AEC", "SOCS", "LOGIN_INFO")
         ) {
+            return "no_restriction"
+        }
+        return "lax"
+    }
+
+    /**
+     * Deterministically swaps the cookie jar and site storage from [outgoingProfileId] to
+     * [targetProfileId], awaiting GeckoView export, storage clearing, and WebView cookie removal
+     * BEFORE returning so caller tabs never load against a half-cleared or wrong profile's cookies.
+     */
+    suspend fun swapCookieJarToProfile(
+        outgoingProfileId: String?,
+        targetProfileId: String,
+        knownUrls: Collection<String>
+    ) {
+        if (!outgoingProfileId.isNullOrBlank()) {
+            // Pull any GeckoView-only cookies into WebView before snapshotting outgoing profile.
             runCatching {
-                val cm = android.webkit.CookieManager.getInstance()
-                cm.removeAllCookies {
-                    restoreCookiesForProfile(targetProfileId)
+                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.exportGeckoCookiesAndAwait(1_200L)
+            }
+            saveCookiesForProfile(outgoingProfileId, knownUrls)
+        }
+        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.resetForProfileSwitch()
+        runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
+
+        // Await GeckoView cookie + site storage wipe with a safety timeout.
+        kotlinx.coroutines.withTimeoutOrNull(2_000L) {
+            kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+                    clearCookies = true,
+                    clearCache = false,
+                    clearSiteData = true
+                ) {
+                    if (cont.isActive) cont.resumeWith(Result.success(Unit))
                 }
-                cm.flush()
             }
         }
+
+        // Await WebView removeAllCookies before restoring target profile cookies.
+        kotlinx.coroutines.withTimeoutOrNull(2_000L) {
+            kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+                runCatching {
+                    val cm = android.webkit.CookieManager.getInstance()
+                    cm.removeAllCookies {
+                        if (cont.isActive) cont.resumeWith(Result.success(Unit))
+                    }
+                    cm.flush()
+                }.onFailure {
+                    if (cont.isActive) cont.resumeWith(Result.success(Unit))
+                }
+            }
+        }
+
+        restoreCookiesForProfile(targetProfileId)
     }
 
     fun restoreCookiesForProfile(profileId: String) {
@@ -281,19 +366,76 @@ class BrowserProfileStore(context: Context) {
             val obj = JSONObject(raw)
             val cm = android.webkit.CookieManager.getInstance()
             val restoredUrls = mutableListOf<String>()
-            val keys = obj.keys()
-            while (keys.hasNext()) {
-                val origin = keys.next()
-                val cookieHeader = obj.optString(origin)
-                if (cookieHeader.isBlank()) continue
-                restoredUrls.add(origin)
-                cookieHeader.split(';').forEach { pair ->
-                    val trimmed = pair.trim()
-                    if (trimmed.contains('=')) {
-                        cm.setCookie(origin, "$trimmed; Path=/")
+
+            if (obj.optInt("__v", 1) >= 2 && obj.has("entries")) {
+                val entries = obj.optJSONArray("entries")
+                if (entries != null) {
+                    for (i in 0 until entries.length()) {
+                        val entry = entries.optJSONObject(i) ?: continue
+                        val origin = entry.optString("origin").trim()
+                        val cookies = entry.optJSONArray("cookies") ?: continue
+                        if (origin.isBlank()) continue
+                        restoredUrls.add(origin)
+                        val isHttps = origin.startsWith("https://", ignoreCase = true)
+                        for (j in 0 until cookies.length()) {
+                            val c = cookies.optJSONObject(j) ?: continue
+                            val name = c.optString("name").trim()
+                            val value = c.optString("value", "")
+                            if (name.isEmpty()) continue
+                            val path = c.optString("path", "/").ifBlank { "/" }
+                            val sameSite = c.optString("sameSite", "lax").lowercase()
+                            val isSameSiteNone = sameSite == "no_restriction"
+                            val secure = c.optBoolean("secure", isHttps) || isSameSiteNone ||
+                                name.startsWith("__Secure-") || name.startsWith("__Host-")
+                            val httpOnly = c.optBoolean("httpOnly", false)
+                            val hostOnly = c.optBoolean("hostOnly", name.startsWith("__Host-"))
+                            val domain = c.optString("domain", "").trim()
+                            val header = buildString {
+                                append("$name=$value; Path=$path")
+                                if (!hostOnly && domain.startsWith(".") && !name.startsWith("__Host-")) {
+                                    append("; Domain=$domain")
+                                }
+                                when (sameSite) {
+                                    "no_restriction" -> append("; SameSite=None")
+                                    "lax" -> append("; SameSite=Lax")
+                                    "strict" -> append("; SameSite=Strict")
+                                }
+                                if (secure) append("; Secure")
+                                if (httpOnly) append("; HttpOnly")
+                            }
+                            cm.setCookie(origin, header)
+                        }
+                    }
+                }
+            } else {
+                // Backwards-compatible legacy format: { "https://host/": "k=v; k2=v2" }
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val origin = keys.next()
+                    val cookieHeader = obj.optString(origin)
+                    if (cookieHeader.isBlank()) continue
+                    restoredUrls.add(origin)
+                    val isHttps = origin.startsWith("https://", ignoreCase = true)
+                    cookieHeader.split(';').forEach { pair ->
+                        val trimmed = pair.trim()
+                        val eqIdx = trimmed.indexOf('=')
+                        if (eqIdx > 0) {
+                            val name = trimmed.substring(0, eqIdx).trim()
+                            val sameSite = inferDefaultSameSite(name, isHttps)
+                            val needSecure = isHttps || sameSite == "no_restriction" ||
+                                name.startsWith("__Secure-") || name.startsWith("__Host-")
+                            val header = buildString {
+                                append("$trimmed; Path=/")
+                                if (sameSite == "no_restriction") append("; SameSite=None")
+                                else append("; SameSite=Lax")
+                                if (needSecure) append("; Secure")
+                            }
+                            cm.setCookie(origin, header)
+                        }
                     }
                 }
             }
+
             cm.flush()
             if (restoredUrls.isNotEmpty()) {
                 com.bansify.browser.browser.gecko.EngineCookieSyncBridge.registerKnownUrls(restoredUrls)

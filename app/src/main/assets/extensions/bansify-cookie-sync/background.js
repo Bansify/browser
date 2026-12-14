@@ -10,6 +10,7 @@
   const NATIVE_APP = "bansifyCookieBridge";
   let port = null;
   let importDepth = 0;
+  let adBlockConfig = { enabled: true, allowlist: [] };
   const recentImportKeys = new Map();
   const IMPORT_ECHO_TTL_MS = 2500;
 
@@ -189,26 +190,44 @@
               unpartitioned[0] ||
               null;
 
+            const hintedSameSite =
+              typeof pair.sameSite === "string" &&
+              (pair.sameSite === "no_restriction" || pair.sameSite === "lax" || pair.sameSite === "strict")
+                ? pair.sameSite
+                : null;
             const inferredSameSite =
               existing && existing.sameSite
                 ? String(existing.sameSite)
-                : isHttps && isCrossSiteSsoCookie(cookieName, targetUrl)
-                  ? "no_restriction"
-                  : "lax";
+                : hintedSameSite
+                  ? hintedSameSite
+                  : isHttps && isCrossSiteSsoCookie(cookieName, targetUrl)
+                    ? "no_restriction"
+                    : "lax";
             const effectiveSecure =
               inferredSameSite === "no_restriction"
                 ? true
                 : existing
                   ? Boolean(existing.secure || isSecurePrefix)
-                  : isHttps || isSecurePrefix;
+                  : typeof pair.secure === "boolean"
+                    ? Boolean(pair.secure || isSecurePrefix)
+                    : isHttps || isSecurePrefix;
 
             const setDetails = {
               url: targetUrl,
               name: cookieName,
               value: cookieValue,
-              path: existing && existing.path ? String(existing.path) : "/",
+              path:
+                existing && existing.path
+                  ? String(existing.path)
+                  : typeof pair.path === "string" && pair.path
+                    ? pair.path
+                    : "/",
               secure: effectiveSecure,
-              httpOnly: existing ? Boolean(existing.httpOnly) : false,
+              httpOnly: existing
+                ? Boolean(existing.httpOnly)
+                : typeof pair.httpOnly === "boolean"
+                  ? Boolean(pair.httpOnly)
+                  : false,
               sameSite: inferredSameSite
             };
 
@@ -310,6 +329,11 @@
           dumpAllGeckoCookies(msg.domain || null, msg.reason || "manual");
         } else if (msg.type === "fill_gecko_credential") {
           fillGeckoCredential(msg);
+        } else if (msg.type === "update_adblock_config") {
+          adBlockConfig = {
+            enabled: Boolean(msg.enabled),
+            allowlist: Array.isArray(msg.allowlist) ? msg.allowlist.map((h) => String(h || "")) : []
+          };
         }
       });
       port.onDisconnect.addListener(() => {
@@ -323,7 +347,11 @@
   }
 
   browser.runtime.onMessage.addListener((msg, sender) => {
-    if (!port || !msg || typeof msg !== "object") return undefined;
+    if (!msg || typeof msg !== "object") return undefined;
+    if (msg.type === "get_adblock_config") {
+      return Promise.resolve(adBlockConfig);
+    }
+    if (!port) return undefined;
     if (!sender || !sender.tab || sender.tab.incognito) return undefined;
     const senderUrl = String(sender.url || sender.tab.url || "");
     if (!senderUrl.startsWith("https://")) return undefined;

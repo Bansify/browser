@@ -132,8 +132,10 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         runCatching {
             val poolState = Bundle()
-            WebViewPool.active?.saveStateTo(poolState)
-            outState.putBundle("webview_pool_state", poolState)
+            WebViewPool.active?.saveStateTo(poolState, activeTabId = viewModel.activeTabId.value)
+            if (!poolState.isEmpty) {
+                outState.putBundle("webview_pool_state", poolState)
+            }
         }
         super.onSaveInstanceState(outState)
     }

@@ -92,7 +92,11 @@ class WebViewPool(
         fun onJsDialog(dialog: JsDialogState)
         fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback)
         fun onHideCustomView()
-        fun onFileChooserRequested(filePathCallback: ValueCallback<Array<Uri>>, acceptTypes: Array<String>)
+        fun onFileChooserRequested(
+            filePathCallback: ValueCallback<Array<Uri>>,
+            acceptTypes: Array<String>,
+            allowMultiple: Boolean = false
+        )
         fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int)
         fun onOpenNewTabRequest(url: String, isIncognito: Boolean)
 
@@ -201,8 +205,10 @@ class WebViewPool(
         return tabEngineOverrides[tabId] ?: settings.browserEngine
     }
 
-    /** Hosts an incognito tab actually visited, so their cookies can be removed when it closes. */
-    internal val incognitoHosts = mutableSetOf<String>()
+    /** Hosts & origins an incognito WebView tab visited, plus pre-existing cookie names for safe cleanup. */
+    internal val incognitoHosts: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    internal val incognitoOrigins: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    internal val incognitoBaselineCookieNames = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
     internal var popupCounter = 0
     internal var currentSettings: BrowserSettings = BrowserSettings()
 
@@ -217,6 +223,9 @@ class WebViewPool(
     companion object {
         /** Maximum live WebView instances kept in RAM simultaneously before oldest background tabs hibernate. */
         internal const val MAX_LIVE_WEBVIEWS = 5
+        /** Safe Binder budget for onSaveInstanceState so many tabs never trigger TransactionTooLargeException. */
+        private const val MAX_SAVED_STATE_BYTES = 220 * 1024
+        private const val MAX_SAVED_STATE_TABS = 3
 
         /** Live pool for the process, so the activity can save WebView state on rotation/kill. */
         @Volatile
@@ -582,17 +591,58 @@ class WebViewPool(
         if (active === this) active = null
     }
 
-    /** Writes every live WebView's navigation state into [outState] for a later restore. */
-    fun saveStateTo(outState: Bundle) {
-        hibernatedStates.forEach { (tabId, savedBundle) ->
-            outState.putBundle("wv_state_$tabId", savedBundle)
-        }
-        webViews.forEach { (tabId, webView) ->
+    /**
+     * Writes a strictly size-bounded subset of live non-incognito WebView states into [outState]
+     * (prioritizing [activeTabId] and up to [MAX_SAVED_STATE_TABS] most-recently-used tabs, capped
+     * at [MAX_SAVED_STATE_BYTES]) so backgrounding with many tabs never throws
+     * `TransactionTooLargeException`. Remaining tabs cleanly reload from Room/DataStore URLs.
+     */
+    fun saveStateTo(outState: Bundle, activeTabId: String? = null) {
+        val candidates = webViews.entries
+            .filter { (tabId, _) -> tabId !in incognitoTabIds }
+            .sortedByDescending { (tabId, _) ->
+                if (tabId == activeTabId) Long.MAX_VALUE else (webViewLastUsedMs[tabId] ?: 0L)
+            }
+            .take(MAX_SAVED_STATE_TABS)
+
+        var totalBytes = 0
+        for ((tabId, webView) in candidates) {
             runCatching {
                 val state = Bundle()
                 webView.saveState(state)
-                outState.putBundle("wv_state_$tabId", state)
+                if (state.isEmpty) return@runCatching
+                val parcel = android.os.Parcel.obtain()
+                val sizeBytes = try {
+                    parcel.writeBundle(state)
+                    parcel.dataSize()
+                } finally {
+                    parcel.recycle()
+                }
+                if (totalBytes + sizeBytes <= MAX_SAVED_STATE_BYTES) {
+                    outState.putBundle("wv_state_$tabId", state)
+                    totalBytes += sizeBytes
+                }
             }
+        }
+    }
+
+    internal fun recordIncognitoNavigation(url: String) {
+        val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return
+        val host = parsed.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return
+        val scheme = parsed.scheme?.lowercase()?.takeIf { it == "http" || it == "https" } ?: "https"
+        incognitoHosts.add(host)
+        incognitoOrigins.add("$scheme://$host")
+        if (!incognitoBaselineCookieNames.containsKey(host)) {
+            val cm = CookieManager.getInstance()
+            val existingNames = buildSet {
+                listOf("https://$host/", "http://$host/").forEach { probe ->
+                    cm.getCookie(probe).orEmpty().split(';').forEach { pair ->
+                        val name = pair.substringBefore('=', "").trim()
+                        if (name.isNotEmpty()) add(name)
+                    }
+                }
+            }
+            incognitoBaselineCookieNames.putIfAbsent(host, existingNames)
         }
     }
 
@@ -600,8 +650,9 @@ class WebViewPool(
      * Called when the last incognito tab closes.
      *
      * Incognito tabs default to GeckoView private mode (isolated in-memory cookie jar). When
-     * WebView fallback was used, only clear cookies for [incognitoHosts] that are NOT currently
-     * open in active normal tabs so closing Incognito never logs out active normal sessions.
+     * WebView fallback was used, wipes WebStorage (localStorage/IndexedDB) and cookies for
+     * visited incognito hosts, while preserving pre-existing cookies of hosts still open in
+     * active normal tabs (deleting only cookies newly added during the incognito session).
      */
     fun clearIncognitoData(activeNormalHosts: Set<String> = emptySet()) {
         val protectedHosts = buildSet {
@@ -614,28 +665,53 @@ class WebViewPool(
         }
         val cookieManager = CookieManager.getInstance()
         val hosts = incognitoHosts.toList()
+        val origins = incognitoOrigins.toList()
+        val baselines = HashMap(incognitoBaselineCookieNames)
         incognitoHosts.clear()
+        incognitoOrigins.clear()
+        incognitoBaselineCookieNames.clear()
+
         hosts.forEach { host ->
             val lowerHost = host.lowercase()
             val isProtectedByNormalTab = protectedHosts.any { normal ->
                 normal == lowerHost || normal.endsWith(".$lowerHost") || lowerHost.endsWith(".$normal")
             }
-            if (isProtectedByNormalTab) return@forEach
+            val baselineNames = baselines[lowerHost].orEmpty()
             listOf("https://$host/", "http://$host/").forEach { url ->
                 val cookies = cookieManager.getCookie(url).orEmpty()
                 if (cookies.isBlank()) return@forEach
                 cookies.split(';').forEach { pair ->
                     val name = pair.substringBefore('=', "").trim()
-                    if (name.isNotEmpty()) {
-                        cookieManager.setCookie(url, "$name=; Max-Age=0; Path=/")
-                        cookieManager.setCookie(url, "$name=; Max-Age=0; Path=/; Secure")
-                        cookieManager.setCookie(url, "$name=; Max-Age=0; Domain=$host; Path=/")
-                        cookieManager.setCookie(url, "$name=; Max-Age=0; Domain=.$host; Path=/")
-                    }
+                    if (name.isEmpty()) return@forEach
+                    if (isProtectedByNormalTab && name in baselineNames) return@forEach
+                    cookieManager.setCookie(url, "$name=; Max-Age=0; Path=/")
+                    cookieManager.setCookie(url, "$name=; Max-Age=0; Path=/; Secure")
+                    cookieManager.setCookie(url, "$name=; Max-Age=0; Domain=$host; Path=/")
+                    cookieManager.setCookie(url, "$name=; Max-Age=0; Domain=.$host; Path=/")
                 }
             }
         }
         cookieManager.flush()
+
+        val webStorage = runCatching { android.webkit.WebStorage.getInstance() }.getOrNull()
+        if (webStorage != null) {
+            origins.forEach { origin ->
+                val host = runCatching { Uri.parse(origin).host?.lowercase() }.getOrNull().orEmpty()
+                val isProtectedByNormalTab = host.isNotBlank() && protectedHosts.any { normal ->
+                    normal == host || normal.endsWith(".$host") || host.endsWith(".$normal")
+                }
+                if (!isProtectedByNormalTab) {
+                    runCatching { webStorage.deleteOrigin(origin) }
+                }
+            }
+        }
+        runCatching {
+            android.webkit.WebViewDatabase.getInstance(context).apply {
+                clearFormData()
+                clearHttpAuthUsernamePassword()
+            }
+        }
+
         val remainingIncognitoIds = incognitoTabIds.toList()
         incognitoTabIds.clear()
         remainingIncognitoIds.forEach { tabId ->

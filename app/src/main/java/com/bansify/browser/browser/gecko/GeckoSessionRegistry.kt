@@ -1,15 +1,19 @@
 package com.bansify.browser.browser.gecko
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import com.bansify.browser.browser.GeckoEngineController
+import com.bansify.browser.browser.handleExternalBrowserScheme
+import com.bansify.browser.data.BansifyOAuth
 import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.SitePermission
+import com.bansify.browser.data.ThirdPartyCookiePolicy
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +38,18 @@ object GeckoSessionRegistry {
 
     private const val TAG = "GeckoSessionRegistry"
     const val MAX_CONCURRENT_SESSIONS = 8
+    private val INTERNAL_GECKO_SCHEMES = setOf(
+        "http",
+        "https",
+        "about",
+        "data",
+        "blob",
+        "moz-extension",
+        "javascript",
+        "resource",
+        "chrome",
+        "view-source"
+    )
 
     interface SessionCallbacks {
         fun onPageStarted(tabId: String, url: String)
@@ -48,8 +64,12 @@ object GeckoSessionRegistry {
         /** A popup or script called window.close() inside GeckoView. */
         fun onCloseTabRequest(tabId: String) {}
         fun onPageError(tabId: String, url: String, message: String, isSslError: Boolean)
+        fun onExternalUrlError(message: String) {}
         fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int) {}
         fun onDownloadStarted(fileName: String, url: String, mimeType: String, sizeBytes: Long, localPath: String, managerId: Long) {}
+        suspend fun onStreamDownloadStarted(fileName: String, url: String, mimeType: String, totalBytes: Long): Long = -1L
+        fun onStreamDownloadProgress(downloadId: Long, progress: Float) {}
+        fun onStreamDownloadFinished(downloadId: Long, fileName: String, success: Boolean, cancelled: Boolean, sizeBytes: Long, localPath: String) {}
         fun onRequestDownloadConfirmation(request: PendingGeckoDownload) {
             request.onConfirm(request.suggestedFileName)
         }
@@ -132,12 +152,14 @@ object GeckoSessionRegistry {
     ): ManagedGeckoSession? {
         appContextRef = context.applicationContext
         latestSettings = settings
+        GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(settings, tab.isIncognito)
         managedSessions[tab.id]?.let { existing ->
             existing.lastAccessedAt = System.currentTimeMillis()
             applyTabAndSettings(existing, tab, settings)
             return existing
         }
         val runtime = GeckoRuntimeProvider.get(context, settings) ?: return null
+        GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(settings, tab.isIncognito)
         synchronized(lock) {
             managedSessions[tab.id]?.let { existing ->
                 existing.lastAccessedAt = System.currentTimeMillis()
@@ -248,10 +270,35 @@ object GeckoSessionRegistry {
                 session: GeckoSession,
                 request: GeckoSession.NavigationDelegate.LoadRequest
             ): GeckoResult<AllowOrDeny>? {
-                val targetUri = request.uri
+                val targetUri = request.uri.trim()
                 if (ExtensionManager.isAmoInstallUrl(targetUri)) {
                     ExtensionManager.install(appContext, targetUri)
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
+                val parsedUri = runCatching { Uri.parse(targetUri) }.getOrNull()
+                if (parsedUri != null && BansifyOAuth.isCallback(parsedUri)) {
+                    runCatching {
+                        val callbackIntent = Intent(Intent.ACTION_VIEW, parsedUri).apply {
+                            setPackage(appContext.packageName)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                        appContext.startActivity(callbackIntent)
+                    }.onFailure { t ->
+                        Log.w(TAG, "Failed dispatching Bansify OAuth callback from GeckoView", t)
+                    }
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
+                val scheme = parsedUri?.scheme?.lowercase().orEmpty()
+                if (parsedUri != null && scheme.isNotBlank() && scheme !in INTERNAL_GECKO_SCHEMES) {
+                    val handled = handleExternalBrowserScheme(
+                        context = appContext,
+                        uri = parsedUri,
+                        onFallbackUrl = { fallback -> loadUrl(tabId, fallback, latestSettings) },
+                        onError = { msg -> callbacks?.onExternalUrlError(msg) }
+                    )
+                    if (handled) {
+                        return GeckoResult.fromValue(AllowOrDeny.DENY)
+                    }
                 }
                 if (!managed.isIncognito &&
                     !request.isRedirect &&
@@ -303,15 +350,21 @@ object GeckoSessionRegistry {
                     managed._url.value = cleanUrl
                     managed._isSecure.value = cleanUrl.startsWith("https://", ignoreCase = true) ||
                         GeckoEngineController.isGeckoDiagnosticUrl(cleanUrl)
-                    // Dynamically update ETP based on per-domain bypasses and SSO/OAuth hosts
+                    // Dynamically update ETP based on per-domain bypasses, SSO/OAuth hosts, and Incognito cookie policy
                     runCatching {
                         val host = Uri.parse(cleanUrl).host?.lowercase().orEmpty()
                         if (host.isNotBlank()) {
                             val currentSettings = latestSettings
-                            val shouldUseEtp = currentSettings.adBlockEnabled &&
-                                currentSettings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF &&
-                                !GeckoEngineController.isHostEtpBypassed(host) &&
-                                !GeckoSessionSettingsMapper.isSsoIdentityHost(host)
+                            val isBypassedOrSso = GeckoEngineController.isHostEtpBypassed(host) ||
+                                GeckoSessionSettingsMapper.isSsoIdentityHost(host)
+                            val forceIncognitoCookieBlock = managed.isIncognito &&
+                                currentSettings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO
+                            val shouldUseEtp = !isBypassedOrSso && (
+                                forceIncognitoCookieBlock || (
+                                    currentSettings.adBlockEnabled &&
+                                        currentSettings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
+                                    )
+                                )
                             session.settings.useTrackingProtection = shouldUseEtp
                         }
                     }
@@ -357,11 +410,17 @@ object GeckoSessionRegistry {
                     val currentSettings = latestSettings
                     val initialUrl = uri.ifBlank { "about:blank" }
                     val popupHost = runCatching { Uri.parse(initialUrl).host?.lowercase() }.getOrNull().orEmpty()
-                    val useEtp = currentSettings.adBlockEnabled &&
-                        currentSettings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF &&
-                        (popupHost.isBlank() ||
-                            (!GeckoEngineController.isHostEtpBypassed(popupHost) &&
-                                !GeckoSessionSettingsMapper.isSsoIdentityHost(popupHost)))
+                    val isBypassedOrSso = popupHost.isNotBlank() &&
+                        (GeckoEngineController.isHostEtpBypassed(popupHost) ||
+                            GeckoSessionSettingsMapper.isSsoIdentityHost(popupHost))
+                    val forceIncognitoCookieBlock = managed.isIncognito &&
+                        currentSettings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO
+                    val useEtp = !isBypassedOrSso && (
+                        forceIncognitoCookieBlock || (
+                            currentSettings.adBlockEnabled &&
+                                currentSettings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
+                            )
+                        )
                     val popupSessionSettings = GeckoSessionSettings.Builder()
                         .usePrivateMode(managed.isIncognito)
                         .useTrackingProtection(useEtp)
@@ -460,6 +519,15 @@ object GeckoSessionRegistry {
                     },
                     onDownloadRecorded = { fileName, url, mimeType, sizeBytes, localPath, managerId ->
                         callbacks?.onDownloadStarted(fileName, url, mimeType, sizeBytes, localPath, managerId)
+                    },
+                    onStreamStarted = { fileName, url, mimeType, totalBytes ->
+                        callbacks?.onStreamDownloadStarted(fileName, url, mimeType, totalBytes) ?: -1L
+                    },
+                    onStreamProgress = { downloadId, progress ->
+                        callbacks?.onStreamDownloadProgress(downloadId, progress)
+                    },
+                    onStreamFinished = { downloadId, fileName, success, cancelled, sizeBytes, localPath ->
+                        callbacks?.onStreamDownloadFinished(downloadId, fileName, success, cancelled, sizeBytes, localPath)
                     }
                 )
             }
@@ -702,12 +770,17 @@ object GeckoSessionRegistry {
             }
             val cleanHost = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull().orEmpty()
             if (settings != null) {
-                managed.session.settings.useTrackingProtection =
-                    settings.adBlockEnabled &&
-                        settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF &&
-                        (cleanHost.isBlank() ||
-                            (!GeckoEngineController.isHostEtpBypassed(cleanHost) &&
-                                !GeckoSessionSettingsMapper.isSsoIdentityHost(cleanHost)))
+                val isBypassedOrSso = cleanHost.isNotBlank() &&
+                    (GeckoEngineController.isHostEtpBypassed(cleanHost) ||
+                        GeckoSessionSettingsMapper.isSsoIdentityHost(cleanHost))
+                val forceIncognitoCookieBlock = managed.isIncognito &&
+                    settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO
+                managed.session.settings.useTrackingProtection = !isBypassedOrSso && (
+                    forceIncognitoCookieBlock || (
+                        settings.adBlockEnabled &&
+                            settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
+                        )
+                    )
             }
             managed._url.value = url
             managed.session.loadUri(url)

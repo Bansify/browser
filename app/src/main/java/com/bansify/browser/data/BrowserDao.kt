@@ -45,6 +45,9 @@ interface BrowserDao {
     @Query("DELETE FROM history WHERE id = :id")
     suspend fun deleteHistoryById(id: Long)
 
+    @Query("SELECT DISTINCT url FROM history WHERE profileId = :profileId AND visitedAt >= :sinceTimestamp")
+    suspend fun getHistoryUrlsSince(sinceTimestamp: Long, profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): List<String>
+
     @Query("DELETE FROM history WHERE profileId = :profileId AND visitedAt >= :sinceTimestamp")
     suspend fun deleteHistorySince(sinceTimestamp: Long, profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID)
 
@@ -72,6 +75,9 @@ interface BrowserDao {
 
     @Query("SELECT * FROM downloads WHERE status = 'Downloading' AND managerId >= 0")
     suspend fun getActiveDownloads(): List<DownloadEntity>
+
+    @Query("SELECT * FROM downloads WHERE status = 'Downloading' AND managerId >= 0")
+    fun getActiveDownloadsFlow(): Flow<List<DownloadEntity>>
 
     @Query("UPDATE downloads SET managerId = :managerId, status = :status WHERE id = :id")
     suspend fun updateDownloadManagerId(id: Long, managerId: Long, status: String)

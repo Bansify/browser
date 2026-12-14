@@ -451,6 +451,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             .catch { emit(emptySet()) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
+    internal val pendingPermissionQueue = ArrayDeque<PendingSitePermission>()
     internal val _pendingPermission = MutableStateFlow<PendingSitePermission?>(null)
     val pendingPermission: StateFlow<PendingSitePermission?> = _pendingPermission.asStateFlow()
 

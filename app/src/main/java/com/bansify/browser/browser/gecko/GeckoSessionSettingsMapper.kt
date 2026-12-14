@@ -107,14 +107,17 @@ object GeckoSessionSettingsMapper {
         settings: BrowserSettings,
         currentUrl: String = tab.url
     ): Boolean {
-        if (!settings.adBlockEnabled || settings.geckoEtpLevel == GeckoEtpLevel.OFF) {
-            return false
-        }
         val host = (
             runCatching { java.net.URI(currentUrl).host }.getOrNull()
                 ?: runCatching { Uri.parse(currentUrl)?.host }.getOrNull()
             )?.lowercase().orEmpty()
         if (host.isNotBlank() && (GeckoEngineController.isHostEtpBypassed(host) || isSsoIdentityHost(host))) {
+            return false
+        }
+        if (tab.isIncognito && settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO) {
+            return true
+        }
+        if (!settings.adBlockEnabled || settings.geckoEtpLevel == GeckoEtpLevel.OFF) {
             return false
         }
         return true
@@ -145,7 +148,11 @@ object GeckoSessionSettingsMapper {
     /**
      * Applies runtime-wide [BrowserSettings] to an initialized [GeckoRuntime].
      */
-    fun applyRuntimeSettings(runtime: GeckoRuntime, settings: BrowserSettings) {
+    fun applyRuntimeSettings(
+        runtime: GeckoRuntime,
+        settings: BrowserSettings,
+        isIncognitoActive: Boolean = false
+    ) {
         runCatching {
             val rs = runtime.settings
             rs.javaScriptEnabled = settings.javascriptEnabled
@@ -156,7 +163,7 @@ object GeckoSessionSettingsMapper {
             rs.setAllowInsecureConnections(resolveAllowInsecureConnections(settings))
             rs.setPreferredColorScheme(resolvePreferredColorScheme(settings))
             rs.contentBlocking.setAntiTracking(resolveAntiTrackingFlags(settings))
-            rs.contentBlocking.setCookieBehavior(resolveCookieBehavior(settings))
+            rs.contentBlocking.setCookieBehavior(resolveCookieBehavior(settings, isIncognitoActive))
             rs.contentBlocking.setSafeBrowsing(resolveSafeBrowsingFlags(settings.safeBrowsingLevel))
         }
     }

@@ -227,7 +227,13 @@ internal fun BrowserAppDialogsAndSheetsHost(
             },
             onDismiss = { viewModel.setPageInfoVisible(false) },
             onClearSiteData = {
-                viewModel.clearSiteDataForActiveSite { webViewPool.clearAllCaches() }
+                viewModel.clearSiteDataForActiveSite {
+                    if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
+                    } else {
+                        webViewPool.reload(activeTab.id)
+                    }
+                }
             },
             onOpenSiteSettings = {
                 viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.SITE_SETTINGS))

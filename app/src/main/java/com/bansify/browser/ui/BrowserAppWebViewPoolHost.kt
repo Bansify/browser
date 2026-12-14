@@ -50,7 +50,7 @@ internal fun rememberBrowserWebViewPool(
     viewModel: BrowserViewModel,
     onShowCustomView: (View, WebChromeClient.CustomViewCallback) -> Unit,
     onHideCustomView: () -> Unit,
-    onFileChooserRequested: (ValueCallback<Array<Uri>>, Array<String>) -> Unit
+    onFileChooserRequested: (ValueCallback<Array<Uri>>, Array<String>, Boolean) -> Unit
 ): WebViewPool {
     return remember {
         WebViewPool(
@@ -111,9 +111,10 @@ internal fun rememberBrowserWebViewPool(
 
                 override fun onFileChooserRequested(
                     filePathCallback: ValueCallback<Array<Uri>>,
-                    acceptTypes: Array<String>
+                    acceptTypes: Array<String>,
+                    allowMultiple: Boolean
                 ) {
-                    onFileChooserRequested(filePathCallback, acceptTypes)
+                    onFileChooserRequested(filePathCallback, acceptTypes, allowMultiple)
                 }
 
                 override fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int) {
