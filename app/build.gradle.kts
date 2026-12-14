@@ -10,6 +10,8 @@ plugins {
 
 val selfUpdateEnabled = (project.findProperty("selfUpdateEnabled") as? String)?.toBooleanStrictOrNull() ?: true
 val webviewOnly = (project.findProperty("webviewOnly") as? String)?.toBooleanStrictOrNull() ?: false
+val splitAbis = (project.findProperty("splitAbis") as? String)?.toBooleanStrictOrNull() ?: false
+val allAbis = (project.findProperty("allAbis") as? String)?.toBooleanStrictOrNull() ?: false
 
 android {
   namespace = "com.bansify.browser"
@@ -28,10 +30,23 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    // Release builds ship arm64-v8a only so the dual-engine (WebView + GeckoView) release APK
-    // stays under the 70 MB ceiling. Debug builds add x86_64 below for emulator support.
-    ndk {
-      abiFilters += listOf("arm64-v8a")
+    // Local builds keep arm64-v8a (+ x86_64 on debug) for fast iteration.
+    // CI passes -PsplitAbis=true for per-ABI + universal APKs, or -PallAbis=true for multi-ABI AABs.
+    if (!splitAbis && !allAbis) {
+      ndk {
+        abiFilters += listOf("arm64-v8a")
+      }
+    }
+  }
+
+  if (splitAbis) {
+    splits {
+      abi {
+        isEnable = true
+        reset()
+        include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+        isUniversalApk = true
+      }
     }
   }
 
@@ -69,8 +84,10 @@ android {
     }
     debug {
       // Default debug signing: no committed keystore required.
-      ndk {
-        abiFilters += listOf("x86_64")
+      if (!splitAbis && !allAbis) {
+        ndk {
+          abiFilters += listOf("x86_64")
+        }
       }
     }
   }
@@ -155,7 +172,7 @@ if (!selfUpdateEnabled) {
 
 tasks.register("verifyReleaseApkSize") {
   group = "verification"
-  description = "Verifies that the built single-ABI (arm64-v8a) release APK stays within the size budget."
+  description = "Verifies that built release APKs (per-ABI and universal) stay within their size budgets."
   mustRunAfter("assembleRelease")
   val releaseDirProvider = layout.buildDirectory.dir("outputs/apk/release")
   val isWebViewOnlyBuild = webviewOnly
@@ -163,14 +180,20 @@ tasks.register("verifyReleaseApkSize") {
     val releaseDir = releaseDirProvider.get().asFile
     val apks = releaseDir.walkTopDown().filter { it.isFile && it.extension == "apk" }.toList()
     check(apks.isNotEmpty()) { "No release APK found in ${releaseDir.absolutePath}. Run assembleRelease first." }
-    val limitMb = if (isWebViewOnlyBuild) 35L else 110L
-    val limitBytes = limitMb * 1024L * 1024L
     apks.forEach { apk ->
+      val isUniversal = apk.name.contains("universal", ignoreCase = true)
+      val limitMb = when {
+        isWebViewOnlyBuild && isUniversal -> 50L
+        isWebViewOnlyBuild -> 35L
+        isUniversal -> 360L
+        else -> 110L
+      }
+      val limitBytes = limitMb * 1024L * 1024L
       val sizeBytes = apk.length()
       val sizeMb = "%.2f".format(sizeBytes / (1024.0 * 1024.0))
       println("Release APK ${apk.name}: $sizeMb MB ($sizeBytes bytes, limit $limitMb.00 MB)")
       check(sizeBytes <= limitBytes) {
-        "FAIL: Release APK ${apk.name} is $sizeMb MB, exceeding the $limitMb MB single-ABI limit!"
+        "FAIL: Release APK ${apk.name} is $sizeMb MB, exceeding the $limitMb MB limit!"
       }
     }
   }

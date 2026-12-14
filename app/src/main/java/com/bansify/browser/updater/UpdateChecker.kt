@@ -38,11 +38,34 @@ object UpdateChecker {
     @Volatile
     private var cachedReleaseJson: String? = null
 
+    private fun defaultSupportedAbis(): List<String> =
+        runCatching { android.os.Build.SUPPORTED_ABIS?.toList().orEmpty() }
+            .getOrDefault(emptyList())
+            .map { it.lowercase(Locale.US) }
+            .filter { it.isNotBlank() }
+
+    private val knownAbiTags = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+
+    private fun detectAbiTag(lowerAssetName: String): String? {
+        // Check x86_64 before x86 so x86_64 is never misclassified as x86.
+        for (abi in knownAbiTags) {
+            if (lowerAssetName.contains("-$abi-") ||
+                lowerAssetName.contains("_${abi}_") ||
+                lowerAssetName.contains("-$abi.") ||
+                lowerAssetName.contains("_$abi.")
+            ) {
+                return abi
+            }
+        }
+        return null
+    }
+
     suspend fun latest(
         currentVersion: String,
         currentVersionCode: Int = BuildConfig.VERSION_CODE,
         isDebugBuild: Boolean = BuildConfig.DEBUG,
-        isWebViewOnly: Boolean = !BuildConfig.HAS_GECKOVIEW
+        isWebViewOnly: Boolean = !BuildConfig.HAS_GECKOVIEW,
+        supportedAbis: List<String> = defaultSupportedAbis()
     ): Result<RemoteRelease?> = withContext(Dispatchers.IO) {
         runCatching {
             val existingEtag = cachedEtag
@@ -76,7 +99,8 @@ object UpdateChecker {
                     currentVersion = currentVersion,
                     currentVersionCode = currentVersionCode,
                     isDebugBuild = isDebugBuild,
-                    isWebViewOnly = isWebViewOnly
+                    isWebViewOnly = isWebViewOnly,
+                    supportedAbis = supportedAbis
                 )
             } finally {
                 conn.disconnect()
@@ -85,11 +109,11 @@ object UpdateChecker {
     }
 
     /**
-     * Parses a GitHub Release JSON payload and selects the APK asset matching [isDebugBuild]
-     * and [isWebViewOnly]:
-     * - WebView-Only builds select `*-WebView-Release.apk` or `*-WebView-Debug.apk`.
-     * - Dual-Engine builds select `*-DualEngine-Release.apk` or `*-DualEngine-Debug.apk`
-     *   (falling back to legacy untagged `*-Release.apk` / `*-Debug.apk` assets).
+     * Parses a GitHub Release JSON payload and selects the APK asset matching [isDebugBuild],
+     * [isWebViewOnly], and the device's [supportedAbis]:
+     * - Prefers the device's primary ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`),
+     *   falling back to `universal`, then legacy untagged APKs.
+     * - WebView-Only builds select `*-WebView-*`, Dual-Engine builds select `*-DualEngine-*`.
      * - Never selects `.aab` files.
      */
     internal fun parseLatestRelease(
@@ -97,7 +121,8 @@ object UpdateChecker {
         currentVersion: String,
         currentVersionCode: Int = 0,
         isDebugBuild: Boolean = BuildConfig.DEBUG,
-        isWebViewOnly: Boolean = !BuildConfig.HAS_GECKOVIEW
+        isWebViewOnly: Boolean = !BuildConfig.HAS_GECKOVIEW,
+        supportedAbis: List<String> = defaultSupportedAbis()
     ): RemoteRelease? {
         val json = JSONObject(rawJson)
         if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) {
@@ -126,7 +151,9 @@ object UpdateChecker {
             val isDebug: Boolean,
             val isExplicitRelease: Boolean,
             val isWebViewAsset: Boolean,
-            val isDualEngineAsset: Boolean
+            val isDualEngineAsset: Boolean,
+            val abiTag: String?,
+            val isUniversal: Boolean
         )
 
         val apkCandidates = mutableListOf<AssetCandidate>()
@@ -156,6 +183,8 @@ object UpdateChecker {
                     lower.contains("_dualengine") ||
                     lower.contains("-dual-") ||
                     lower.contains("_dual_")
+                val abiTag = detectAbiTag(lower)
+                val isUniversal = lower.contains("-universal") || lower.contains("_universal") || lower.contains(".universal.")
                 apkCandidates.add(
                     AssetCandidate(
                         name = name,
@@ -164,7 +193,9 @@ object UpdateChecker {
                         isDebug = isDebug,
                         isExplicitRelease = isExplicitRelease,
                         isWebViewAsset = isWebViewAsset,
-                        isDualEngineAsset = isDualEngineAsset
+                        isDualEngineAsset = isDualEngineAsset,
+                        abiTag = abiTag,
+                        isUniversal = isUniversal
                     )
                 )
             }
@@ -177,13 +208,22 @@ object UpdateChecker {
                 .ifEmpty { apkCandidates.filter { !it.isDebug } }
         }
 
-        val chosenAsset: AssetCandidate? = if (isWebViewOnly) {
-            buildTypeMatches.firstOrNull { it.isWebViewAsset }
-                ?: buildTypeMatches.firstOrNull { !it.isDualEngineAsset }
+        val engineMatches = if (isWebViewOnly) {
+            buildTypeMatches.filter { it.isWebViewAsset }
+                .ifEmpty { buildTypeMatches.filter { !it.isDualEngineAsset } }
         } else {
-            buildTypeMatches.firstOrNull { it.isDualEngineAsset }
-                ?: buildTypeMatches.firstOrNull { !it.isWebViewAsset }
+            buildTypeMatches.filter { it.isDualEngineAsset }
+                .ifEmpty { buildTypeMatches.filter { !it.isWebViewAsset } }
         }
+
+        val normalizedAbis = supportedAbis.map { it.lowercase(Locale.US) }
+        val chosenAsset: AssetCandidate? =
+            normalizedAbis.firstNotNullOfOrNull { abi ->
+                engineMatches.firstOrNull { it.abiTag == abi }
+            }
+                ?: engineMatches.firstOrNull { it.isUniversal }
+                ?: engineMatches.firstOrNull { it.abiTag == null }
+                ?: engineMatches.firstOrNull()
 
         val chosenSha256 = chosenAsset?.let { sha256Map[it.name.lowercase(Locale.US)] }
 
