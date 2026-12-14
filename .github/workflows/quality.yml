@@ -111,12 +111,15 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      # Compile both Dual-Engine and WebView-Only variants (including R8 minification on Release) without uploading APK artifacts on PRs.
+      # Compile both Dual-Engine and WebView-Only variants (including per-ABI splits, universal APK, AAB & R8).
       - name: Compile Dual-Engine Debug and Release (R8)
         run: ./gradlew :app:assembleDebug :app:assembleRelease :app:verifyReleaseApkSize -PwebviewOnly=false --no-daemon --stacktrace
 
-      - name: Compile WebView-Only Debug and Release (R8)
-        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:verifyReleaseApkSize -PwebviewOnly=true --no-daemon --stacktrace
+      - name: Compile WebView-Only Per-ABI, Universal APKs & AAB (R8)
+        run: |
+          rm -rf app/build/outputs/apk app/build/outputs/bundle
+          ./gradlew :app:assembleDebug :app:assembleRelease :app:verifyReleaseApkSize -PwebviewOnly=true -PsplitAbis=true --no-daemon --stacktrace
+          ./gradlew :app:bundleRelease -PwebviewOnly=true -PallAbis=true --no-daemon --stacktrace
 
   lint:
     name: Android Lint (Non-blocking)

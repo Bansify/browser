@@ -1,4 +1,4 @@
-name: Build Dual-Engine APKs (Push)
+name: Build Dual-Engine APKs & AAB (Push)
 
 on:
   push:
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   build_dual_engine_apks:
-    name: Build Dual-Engine (WebView + GeckoView) Debug & Signed Release APKs
+    name: Build Dual-Engine Per-ABI APKs, Universal APK & PlayStore AAB
     runs-on: ubuntu-latest
 
     steps:
@@ -73,15 +73,27 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
-      - name: Build Dual-Engine Debug & Release APKs
-        run: >
-          ./gradlew assembleDebug assembleRelease verifyReleaseApkSize
-          -PwebviewOnly=false
-          -PversionCode=${{ steps.version.outputs.code }}
-          -PversionName=${{ steps.version.outputs.name }}
-          --no-daemon --stacktrace
+      - name: Build Dual-Engine Per-ABI & Universal APKs (Debug + Release)
+        run: |
+          rm -rf app/build/outputs/apk
+          ./gradlew assembleDebug assembleRelease verifyReleaseApkSize \
+            -PwebviewOnly=false \
+            -PsplitAbis=true \
+            -PversionCode=${{ steps.version.outputs.code }} \
+            -PversionName=${{ steps.version.outputs.name }} \
+            --no-daemon --stacktrace
 
-      - name: Prepare Keystore & Sign Dual-Engine Release APK
+      - name: Build Dual-Engine Multi-ABI PlayStore AAB
+        run: |
+          rm -rf app/build/outputs/bundle
+          ./gradlew bundleRelease \
+            -PwebviewOnly=false \
+            -PallAbis=true \
+            -PversionCode=${{ steps.version.outputs.code }} \
+            -PversionName=${{ steps.version.outputs.name }} \
+            --no-daemon --stacktrace
+
+      - name: Sign Dual-Engine Per-ABI & Universal Release APKs, AAB & Collect Debug APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -117,42 +129,66 @@ jobs:
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
           echo "Using Android build-tools: $BUILD_TOOLS_DIR"
 
-          UNSIGNED_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" aligned-release.apk
-          "$BUILD_TOOLS_DIR/apksigner" sign \
-            --ks release.keystore \
-            --ks-pass env:KS_PASS \
-            --key-pass env:KEY_PASS \
-            --ks-key-alias "$KEY_ALIAS" \
-            --out "output_apks/BansifyBrowser-v${V_NAME}-DualEngine-Release.apk" \
-            aligned-release.apk
-          "$BUILD_TOOLS_DIR/apksigner" verify -v "output_apks/BansifyBrowser-v${V_NAME}-DualEngine-Release.apk"
+          for ABI in arm64-v8a armeabi-v7a x86_64 x86 universal; do
+            UNSIGNED_APK=$(find app/build/outputs/apk/release -maxdepth 2 -name "*-${ABI}-release*.apk" | head -n 1)
+            if [ -z "$UNSIGNED_APK" ]; then
+              echo "::error::Missing Dual-Engine Release APK for ABI: ${ABI}"
+              ls -la app/build/outputs/apk/release
+              exit 1
+            fi
+            "$BUILD_TOOLS_DIR/zipalign" -f -v -p 4 "$UNSIGNED_APK" "aligned-dual-${ABI}.apk"
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks release.keystore \
+              --ks-pass env:KS_PASS \
+              --key-pass env:KEY_PASS \
+              --ks-key-alias "$KEY_ALIAS" \
+              --out "output_apks/BansifyBrowser-v${V_NAME}-DualEngine-${ABI}-Release.apk" \
+              "aligned-dual-${ABI}.apk"
+            "$BUILD_TOOLS_DIR/apksigner" verify -v "output_apks/BansifyBrowser-v${V_NAME}-DualEngine-${ABI}-Release.apk"
+            rm -f "aligned-dual-${ABI}.apk"
 
-          DEBUG_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          cp "$DEBUG_APK" "output_apks/BansifyBrowser-v${V_NAME}-DualEngine-Debug.apk"
+            DEBUG_APK=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*-${ABI}-debug*.apk" | head -n 1)
+            if [ -z "$DEBUG_APK" ]; then
+              echo "::error::Missing Dual-Engine Debug APK for ABI: ${ABI}"
+              ls -la app/build/outputs/apk/debug
+              exit 1
+            fi
+            cp "$DEBUG_APK" "output_apks/BansifyBrowser-v${V_NAME}-DualEngine-${ABI}-Debug.apk"
+          done
+
+          UNSIGNED_AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1)
+          if [ -z "$UNSIGNED_AAB" ]; then
+            echo "::error::Missing Dual-Engine Release AAB"
+            exit 1
+          fi
+          cp "$UNSIGNED_AAB" "output_apks/BansifyBrowser-v${V_NAME}-DualEngine-PlayStore.aab"
+          jarsigner -verbose \
+            -sigalg SHA256withRSA \
+            -digestalg SHA-256 \
+            -keystore release.keystore \
+            -storepass "$KS_PASS" \
+            -keypass "$KEY_PASS" \
+            "output_apks/BansifyBrowser-v${V_NAME}-DualEngine-PlayStore.aab" \
+            "$KEY_ALIAS"
 
           (
             cd output_apks
-            for f in *.apk; do
+            for f in *.apk *.aab; do
               sha256sum "$f" > "${f}.sha256"
             done
           )
 
-          rm -f release.keystore aligned-release.apk
+          rm -f release.keystore
           ls -lh output_apks/
 
-      - name: Upload Dual-Engine Debug & Release APK Artifacts
+      - name: Upload Dual-Engine Per-ABI APKs, Universal APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-APKs
-          path: |
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Debug.apk
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Debug.apk.sha256
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Release.apk
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Release.apk.sha256
+          name: BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Builds
+          path: output_apks/*
           if-no-files-found: error
 
-      - name: Create Automatic GitHub Release (Dual-Engine APKs)
+      - name: Create Automatic GitHub Release (Dual-Engine APKs & AAB)
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -163,7 +199,6 @@ jobs:
           prerelease: false
           generate_release_notes: true
           files: |
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Release.apk
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Release.apk.sha256
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Debug.apk
-            output_apks/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Debug.apk.sha256
+            output_apks/*.apk
+            output_apks/*.aab
+            output_apks/*.sha256
