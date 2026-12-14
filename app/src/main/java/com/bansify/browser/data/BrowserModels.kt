@@ -268,6 +268,9 @@ data class BrowserSettings(
      * falling back to the global [browserEngine].
      */
     fun resolveEngineForUrl(url: String): BrowserEngine {
+        if (!com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            return BrowserEngine.WEBVIEW
+        }
         if (siteEngineRules.isEmpty() || url.isBlank() || url == BrowserTab.NEW_TAB_URL) {
             return browserEngine
         }
@@ -329,6 +332,9 @@ data class BrowserTab(
         get() = url.isBlank() || url == NEW_TAB_URL
 
     fun effectiveEngine(settings: BrowserSettings): BrowserEngine {
+        if (!com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            return BrowserEngine.WEBVIEW
+        }
         if (engineOverride != null) return engineOverride
         // Route Incognito tabs to Mozilla GeckoView private mode (ephemeral isolated cookies/storage)
         // whenever GeckoView is available, preventing Android WebView's global CookieManager leak.

@@ -269,7 +269,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     DisposableEffect(viewModel) {
-        val geckoCallbacks = object : com.bansify.browser.browser.gecko.GeckoSessionRegistry.SessionCallbacks {
+        val geckoCallbacks: com.bansify.browser.browser.gecko.GeckoSessionRegistry.SessionCallbacks? =
+            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                object : com.bansify.browser.browser.gecko.GeckoSessionRegistry.SessionCallbacks {
             override fun onPageStarted(tabId: String, url: String) {
                 viewModel.onWebPageStarted(tabId, url)
             }
@@ -436,10 +438,17 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     viewModel.onPasswordCaptureSubmitted(tabId, origin, username, plainPassword)
                 }
             }
+            }
+        } else {
+            null
         }
-        com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks = geckoCallbacks
+        if (geckoCallbacks != null) {
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks = geckoCallbacks
+        }
         onDispose {
-            if (com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks === geckoCallbacks) {
+            if (geckoCallbacks != null &&
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks === geckoCallbacks
+            ) {
                 com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks = null
             }
             engineRouter.destroyAll()
@@ -449,24 +458,28 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     var lastAppliedEngine by remember { mutableStateOf(settings.browserEngine) }
     LaunchedEffect(settings) {
-        com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(tabs, settings)
-        if (lastAppliedEngine != settings.browserEngine) {
-            lastAppliedEngine = settings.browserEngine
-            tabs.filter { !it.isIncognito && !it.isNewTab }.forEach { tab ->
-                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
-                    url = tab.url,
-                    isIncognito = false
+        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(tabs, settings)
+            if (lastAppliedEngine != settings.browserEngine) {
+                lastAppliedEngine = settings.browserEngine
+                tabs.filter { !it.isIncognito && !it.isNewTab }.forEach { tab ->
+                    com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
+                        url = tab.url,
+                        isIncognito = false
+                    )
+                }
+                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.pushAllWebViewCookiesToGecko()
+                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.requestGeckoCookiesToWebView(
+                    url = activeTab.url.takeIf { !activeTab.isNewTab },
+                    isIncognito = activeTab.isIncognito
                 )
-            }
-            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.pushAllWebViewCookiesToGecko()
-            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.requestGeckoCookiesToWebView(
-                url = activeTab.url.takeIf { !activeTab.isNewTab },
-                isIncognito = activeTab.isIncognito
-            )
-            webViewPool.applyEngineChange(tabs, settings, reloadTabId = activeTab.id)
-            if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW && !activeTab.isNewTab) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(context, activeTab, settings)
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(activeTab.id, activeTab.url, settings)
+                webViewPool.applyEngineChange(tabs, settings, reloadTabId = activeTab.id)
+                if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW && !activeTab.isNewTab) {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(context, activeTab, settings)
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(activeTab.id, activeTab.url, settings)
+                }
+            } else {
+                webViewPool.updateSettingsForAll(tabs, settings)
             }
         } else {
             webViewPool.updateSettingsForAll(tabs, settings)
@@ -476,26 +489,32 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         val allowed = adBlockAllowlist
         webViewPool.adBlockAllowlistHosts = allowed
         webViewPool.adsAllowedFor = { host -> AdBlocker.matchHost(host, allowed) }
-        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.updateAdBlockConfig(
-            enabled = settings.adBlockEnabled,
-            allowlist = allowed
-        )
+        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.updateAdBlockConfig(
+                enabled = settings.adBlockEnabled,
+                allowlist = allowed
+            )
+        }
     }
     LaunchedEffect(tabs, bookmarks, shortcuts, history) {
-        val knownUrls = buildList {
-            tabs.filter { !it.isIncognito && !it.isNewTab }.forEach { add(it.url) }
-            bookmarks.forEach { add(it.url) }
-            shortcuts.forEach { add(it.url) }
-            history.take(40).forEach { add(it.url) }
+        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            val knownUrls = buildList {
+                tabs.filter { !it.isIncognito && !it.isNewTab }.forEach { add(it.url) }
+                bookmarks.forEach { add(it.url) }
+                shortcuts.forEach { add(it.url) }
+                history.take(40).forEach { add(it.url) }
+            }
+            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.registerKnownUrls(knownUrls)
         }
-        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.registerKnownUrls(knownUrls)
     }
     LaunchedEffect(activeTab.id) { webViewPool.updateRendererPriorities(activeTab.id) }
     LaunchedEffect(activeTab.id, activeTab.isIncognito, settings.cookiesEnabled, settings.thirdPartyCookiePolicy, settings.geckoTotalCookieProtection) {
-        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(
-            settings = settings,
-            isIncognitoTab = activeTab.isIncognito
-        )
+        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(
+                settings = settings,
+                isIncognitoTab = activeTab.isIncognito
+            )
+        }
     }
 
     val isIncognitoLocked by viewModel.isIncognitoLocked.collectAsStateWithLifecycle()
@@ -518,7 +537,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 .mapNotNull { runCatching { Uri.parse(it.url).host?.lowercase() }.getOrNull() }
                 .toSet()
             webViewPool.clearIncognitoData(activeNormalHosts)
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroyIncognitoSessions()
+            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroyIncognitoSessions()
+            }
         }
         hadIncognitoTab = hasIncognitoTab
     }
@@ -547,7 +568,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         webViewPool.loadUrl(tabId, url, currentSettings)
                     }
                 } else {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.stopLoading(tabId)
+                    if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.stopLoading(tabId)
+                    }
                     webViewPool.getOrCreateWebView(tab, currentSettings)
                     webViewPool.loadUrl(tabId, url, currentSettings)
                 }

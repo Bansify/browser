@@ -147,8 +147,10 @@ internal fun BrowserAppOverflowMenuHost(
             val clamped = newZoom.coerceIn(50, 200)
             viewModel.updateSettings { it.copy(textZoomPercent = clamped) }
             webViewPool.setPageZoomPercent(activeTab.id, clamped)
-            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.currentOrNull?.let { rt ->
-                runCatching { rt.settings.fontSizeFactor = clamped / 100f }
+            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.currentOrNull?.let { rt ->
+                    runCatching { rt.settings.fontSizeFactor = clamped / 100f }
+                }
             }
         },
         onToggleDesktopSite = {

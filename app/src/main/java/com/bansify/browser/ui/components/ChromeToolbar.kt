@@ -429,21 +429,23 @@ fun ChromeToolbar(
                         ToolbarDownloadChip(state = downloadChipState, onClick = onDownloadChipClick)
                     }
 
-                    val installedExtensions by com.bansify.browser.browser.gecko.ExtensionManager.extensions.collectAsState()
-                    val isGeckoTab = activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
-                    if (isGeckoTab || installedExtensions.isNotEmpty()) {
-                        HomeFlowerToolbarButton(
-                            pastel = BansifyPastelPalette.Purple,
-                            onClick = onExtensionsClick,
-                            testTag = "toolbar_extensions_button",
-                            size = 38.dp
-                        ) { tint ->
-                            Icon(
-                                imageVector = androidx.compose.material.icons.Icons.Outlined.Extension,
-                                contentDescription = "Extensions",
-                                tint = tint,
-                                modifier = Modifier.size(18.dp)
-                            )
+                    if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                        val installedExtensions by com.bansify.browser.browser.gecko.ExtensionManager.extensions.collectAsState()
+                        val isGeckoTab = activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
+                        if (isGeckoTab || installedExtensions.isNotEmpty()) {
+                            HomeFlowerToolbarButton(
+                                pastel = BansifyPastelPalette.Purple,
+                                onClick = onExtensionsClick,
+                                testTag = "toolbar_extensions_button",
+                                size = 38.dp
+                            ) { tint ->
+                                Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Outlined.Extension,
+                                    contentDescription = "Extensions",
+                                    tint = tint,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
 

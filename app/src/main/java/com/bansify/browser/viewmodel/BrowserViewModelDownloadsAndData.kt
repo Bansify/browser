@@ -239,7 +239,9 @@ internal fun BrowserViewModel.watchDownloads() {
 
 fun BrowserViewModel.cancelDownload(id: Long) {
     viewModelScope.launch {
-        com.bansify.browser.browser.gecko.GeckoDownloadHelper.cancelStreamDownload(id)
+        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            com.bansify.browser.browser.gecko.GeckoDownloadHelper.cancelStreamDownload(id)
+        }
         val row = repository.getDownloadById(id) ?: return@launch
         if (row.managerId >= 0) runCatching { downloadManager?.remove(row.managerId) }
         repository.deleteDownload(id)
@@ -728,7 +730,9 @@ fun BrowserViewModel.deleteHistoryItem(id: Long) {
 
 fun BrowserViewModel.deleteDownload(id: Long) {
     viewModelScope.launch {
-        com.bansify.browser.browser.gecko.GeckoDownloadHelper.cancelStreamDownload(id)
+        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            com.bansify.browser.browser.gecko.GeckoDownloadHelper.cancelStreamDownload(id)
+        }
         val row = repository.getDownloadById(id)
         if (row != null && row.status == "Downloading" && row.managerId >= 0) {
             runCatching { downloadManager?.remove(row.managerId) }
@@ -912,7 +916,7 @@ fun BrowserViewModel.clearBrowsingData(
                 WebViewPool.active?.clearAllCaches()
             }
             if (clearSiteData) WebStorage.getInstance().deleteAllData()
-            if (clearCookies || clearCache || clearSiteData) {
+            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW && (clearCookies || clearCache || clearSiteData)) {
                 com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
                     clearCookies = clearCookies,
                     clearCache = clearCache,
@@ -937,7 +941,7 @@ fun BrowserViewModel.clearBrowsingData(
                     runCatching { WebStorage.getInstance().deleteOrigin(origin) }
                 }
             }
-            if ((clearCookies || clearSiteData) && hosts.isNotEmpty()) {
+            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW && (clearCookies || clearSiteData) && hosts.isNotEmpty()) {
                 hosts.forEach { host ->
                     com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
                 }
@@ -945,11 +949,13 @@ fun BrowserViewModel.clearBrowsingData(
             if (clearCache) {
                 onClearWebViewCache()
                 WebViewPool.active?.clearAllCaches()
-                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
-                    clearCookies = false,
-                    clearCache = true,
-                    clearSiteData = false
-                )
+                if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                    com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+                        clearCookies = false,
+                        clearCache = true,
+                        clearSiteData = false
+                    )
+                }
             }
         }
 
@@ -989,7 +995,9 @@ fun BrowserViewModel.clearSiteDataForActiveSite(onAfterClear: () -> Unit) {
                     extraPathsByHost = mapOf(host to boundedPaths)
                 )
             }
-            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
+            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
+            }
         }
         if (origin.isNotBlank()) runCatching { WebStorage.getInstance().deleteOrigin(origin) }
         onAfterClear()

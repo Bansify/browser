@@ -41,7 +41,8 @@ object UpdateChecker {
     suspend fun latest(
         currentVersion: String,
         currentVersionCode: Int = BuildConfig.VERSION_CODE,
-        isDebugBuild: Boolean = BuildConfig.DEBUG
+        isDebugBuild: Boolean = BuildConfig.DEBUG,
+        isWebViewOnly: Boolean = !BuildConfig.HAS_GECKOVIEW
     ): Result<RemoteRelease?> = withContext(Dispatchers.IO) {
         runCatching {
             val existingEtag = cachedEtag
@@ -74,7 +75,8 @@ object UpdateChecker {
                     rawJson = raw,
                     currentVersion = currentVersion,
                     currentVersionCode = currentVersionCode,
-                    isDebugBuild = isDebugBuild
+                    isDebugBuild = isDebugBuild,
+                    isWebViewOnly = isWebViewOnly
                 )
             } finally {
                 conn.disconnect()
@@ -83,16 +85,19 @@ object UpdateChecker {
     }
 
     /**
-     * Parses a GitHub Release JSON payload and selects the APK asset matching [isDebugBuild]:
-     * - When `isDebugBuild == true`: selects `BansifyBrowser-v*-Debug.apk` (or `*-debug.apk`).
-     * - When `isDebugBuild == false`: selects `BansifyBrowser-v*-Release.apk` (or a non-debug `.apk`).
+     * Parses a GitHub Release JSON payload and selects the APK asset matching [isDebugBuild]
+     * and [isWebViewOnly]:
+     * - WebView-Only builds select `*-WebView-Release.apk` or `*-WebView-Debug.apk`.
+     * - Dual-Engine builds select `*-DualEngine-Release.apk` or `*-DualEngine-Debug.apk`
+     *   (falling back to legacy untagged `*-Release.apk` / `*-Debug.apk` assets).
      * - Never selects `.aab` files.
      */
     internal fun parseLatestRelease(
         rawJson: String,
         currentVersion: String,
         currentVersionCode: Int = 0,
-        isDebugBuild: Boolean = BuildConfig.DEBUG
+        isDebugBuild: Boolean = BuildConfig.DEBUG,
+        isWebViewOnly: Boolean = !BuildConfig.HAS_GECKOVIEW
     ): RemoteRelease? {
         val json = JSONObject(rawJson)
         if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) {
@@ -119,7 +124,9 @@ object UpdateChecker {
             val url: String,
             val size: Long,
             val isDebug: Boolean,
-            val isExplicitRelease: Boolean
+            val isExplicitRelease: Boolean,
+            val isWebViewAsset: Boolean,
+            val isDualEngineAsset: Boolean
         )
 
         val apkCandidates = mutableListOf<AssetCandidate>()
@@ -144,23 +151,38 @@ object UpdateChecker {
             if (lower.endsWith(".apk")) {
                 val isDebug = lower.contains("-debug") || lower.contains("_debug") || lower.contains(".debug.")
                 val isExplicitRelease = lower.contains("-release") || lower.contains("_release") || lower.contains(".release.")
+                val isWebViewAsset = lower.contains("-webview") || lower.contains("_webview") || lower.contains(".webview.")
+                val isDualEngineAsset = lower.contains("-dualengine") ||
+                    lower.contains("_dualengine") ||
+                    lower.contains("-dual-") ||
+                    lower.contains("_dual_")
                 apkCandidates.add(
                     AssetCandidate(
                         name = name,
                         url = url,
                         size = a.optLong("size", 0L),
                         isDebug = isDebug,
-                        isExplicitRelease = isExplicitRelease
+                        isExplicitRelease = isExplicitRelease,
+                        isWebViewAsset = isWebViewAsset,
+                        isDualEngineAsset = isDualEngineAsset
                     )
                 )
             }
         }
 
-        val chosenAsset: AssetCandidate? = if (isDebugBuild) {
-            apkCandidates.firstOrNull { it.isDebug }
+        val buildTypeMatches = if (isDebugBuild) {
+            apkCandidates.filter { it.isDebug }
         } else {
-            apkCandidates.firstOrNull { it.isExplicitRelease && !it.isDebug }
-                ?: apkCandidates.firstOrNull { !it.isDebug }
+            apkCandidates.filter { it.isExplicitRelease && !it.isDebug }
+                .ifEmpty { apkCandidates.filter { !it.isDebug } }
+        }
+
+        val chosenAsset: AssetCandidate? = if (isWebViewOnly) {
+            buildTypeMatches.firstOrNull { it.isWebViewAsset }
+                ?: buildTypeMatches.firstOrNull { !it.isDualEngineAsset }
+        } else {
+            buildTypeMatches.firstOrNull { it.isDualEngineAsset }
+                ?: buildTypeMatches.firstOrNull { !it.isWebViewAsset }
         }
 
         val chosenSha256 = chosenAsset?.let { sha256Map[it.name.lowercase(Locale.US)] }

@@ -228,7 +228,9 @@ class BrowserProfileStore(context: Context) {
             val cm = android.webkit.CookieManager.getInstance()
             val allCandidateUrls = LinkedHashSet<String>(urls.size + 64).apply {
                 addAll(urls)
-                addAll(com.bansify.browser.browser.gecko.EngineCookieSyncBridge.getTrackedUrlsSnapshot())
+                if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                    addAll(com.bansify.browser.browser.gecko.EngineCookieSyncBridge.getTrackedUrlsSnapshot())
+                }
             }
             val origins = allCandidateUrls.mapNotNull { raw ->
                 val uri = runCatching { android.net.Uri.parse(raw) }.getOrNull() ?: return@mapNotNull null
@@ -251,7 +253,11 @@ class BrowserProfileStore(context: Context) {
                     val name = trimmed.substring(0, eqIdx).trim()
                     val value = trimmed.substring(eqIdx + 1).trim()
                     if (name.isEmpty()) return@forEach
-                    val meta = com.bansify.browser.browser.gecko.EngineCookieSyncBridge.getCookieMeta(host, name)
+                    val meta = if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.getCookieMeta(host, name)
+                    } else {
+                        null
+                    }
                     cookiesArr.put(
                         JSONObject().apply {
                             put("name", name)
@@ -318,23 +324,29 @@ class BrowserProfileStore(context: Context) {
     ) {
         if (!outgoingProfileId.isNullOrBlank()) {
             // Pull any GeckoView-only cookies into WebView before snapshotting outgoing profile.
-            runCatching {
-                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.exportGeckoCookiesAndAwait(1_200L)
+            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                runCatching {
+                    com.bansify.browser.browser.gecko.EngineCookieSyncBridge.exportGeckoCookiesAndAwait(1_200L)
+                }
             }
             saveCookiesForProfile(outgoingProfileId, knownUrls)
         }
-        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.resetForProfileSwitch()
+        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.resetForProfileSwitch()
+        }
         runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
 
         // Await GeckoView cookie + site storage wipe with a safety timeout.
-        kotlinx.coroutines.withTimeoutOrNull(2_000L) {
-            kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
-                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
-                    clearCookies = true,
-                    clearCache = false,
-                    clearSiteData = true
-                ) {
-                    if (cont.isActive) cont.resumeWith(Result.success(Unit))
+        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            kotlinx.coroutines.withTimeoutOrNull(2_000L) {
+                kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+                    com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+                        clearCookies = true,
+                        clearCache = false,
+                        clearSiteData = true
+                    ) {
+                        if (cont.isActive) cont.resumeWith(Result.success(Unit))
+                    }
                 }
             }
         }
@@ -437,7 +449,7 @@ class BrowserProfileStore(context: Context) {
             }
 
             cm.flush()
-            if (restoredUrls.isNotEmpty()) {
+            if (restoredUrls.isNotEmpty() && com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
                 com.bansify.browser.browser.gecko.EngineCookieSyncBridge.registerKnownUrls(restoredUrls)
                 com.bansify.browser.browser.gecko.EngineCookieSyncBridge.pushAllWebViewCookiesToGecko(
                     isInitialBootstrap = false

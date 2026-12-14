@@ -176,10 +176,14 @@ object GeckoEngineController {
     )
 
     val isNativeGeckoArtifactPresent: Boolean by lazy {
-        runCatching {
-            Class.forName("org.mozilla.geckoview.GeckoRuntime")
-            true
-        }.getOrDefault(false)
+        if (!com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            false
+        } else {
+            runCatching {
+                Class.forName("org.mozilla.geckoview.GeckoRuntime")
+                true
+            }.getOrDefault(false)
+        }
     }
 
     fun buildGeckoUserAgent(isDesktop: Boolean): String {
@@ -424,8 +428,13 @@ object GeckoEngineController {
     ): String {
         val stats = _etpStats.value
         val nativePresent = isNativeGeckoArtifactPresent
-        val runtimeStatus = com.bansify.browser.browser.gecko.GeckoRuntimeProvider.status.value.name
-        val runtimeReady = com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized
+        val runtimeStatus = if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.status.value.name
+        } else {
+            "NOT_BUNDLED (WebView-Only APK)"
+        }
+        val runtimeReady = com.bansify.browser.BuildConfig.HAS_GECKOVIEW &&
+            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized
         return """
             <!DOCTYPE html>
             <html lang="en">

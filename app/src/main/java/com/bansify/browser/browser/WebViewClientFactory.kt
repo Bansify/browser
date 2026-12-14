@@ -379,7 +379,9 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             )
             if (!tab.isIncognito) {
                 runCatching { CookieManager.getInstance().flush() }
-                if (com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized) {
+                if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW &&
+                    com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized
+                ) {
                     com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
                         url = actualUrl,
                         isIncognito = false

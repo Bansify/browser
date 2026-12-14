@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   release:
-    name: Gate, Test, Build 3 Assets & Publish GitHub Release
+    name: Gate, Test, Build Dual-Engine & WebView-Only Assets & Publish Release
     runs-on: ubuntu-latest
 
     steps:
@@ -93,14 +93,15 @@ jobs:
       - name: Run Unit Tests Gate Before Release
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
-      - name: Build Debug APK, Release APK & PlayStore AAB
+      - name: Build Dual-Engine Debug APK, Release APK & PlayStore AAB
         run: >
-          ./gradlew assembleDebug assembleRelease bundleRelease
+          ./gradlew assembleDebug assembleRelease bundleRelease verifyReleaseApkSize
+          -PwebviewOnly=false
           -PversionCode=${{ steps.version.outputs.code }}
           -PversionName=${{ steps.version.outputs.name }}
           --no-daemon --stacktrace
 
-      - name: Sign Release APK, PlayStore AAB & Collect Debug APK
+      - name: Sign Dual-Engine Release APK, PlayStore AAB & Collect Debug APK
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -128,37 +129,78 @@ jobs:
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
 
           UNSIGNED_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" aligned-release.apk
+          "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_APK" aligned-dual-release.apk
           "$BUILD_TOOLS_DIR/apksigner" sign \
             --ks release.keystore \
             --ks-pass env:KS_PASS \
             --key-pass env:KEY_PASS \
             --ks-key-alias "$KEY_ALIAS" \
-            --out "output_release/BansifyBrowser-v${V_NAME}-Release.apk" \
-            aligned-release.apk
-          "$BUILD_TOOLS_DIR/apksigner" verify -v "output_release/BansifyBrowser-v${V_NAME}-Release.apk"
+            --out "output_release/BansifyBrowser-v${V_NAME}-DualEngine-Release.apk" \
+            aligned-dual-release.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify -v "output_release/BansifyBrowser-v${V_NAME}-DualEngine-Release.apk"
 
           UNSIGNED_AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1)
-          cp "$UNSIGNED_AAB" "output_release/BansifyBrowser-v${V_NAME}-PlayStore.aab"
+          cp "$UNSIGNED_AAB" "output_release/BansifyBrowser-v${V_NAME}-DualEngine-PlayStore.aab"
           jarsigner -verbose \
             -sigalg SHA256withRSA \
             -digestalg SHA-256 \
             -keystore release.keystore \
             -storepass "$KS_PASS" \
             -keypass "$KEY_PASS" \
-            "output_release/BansifyBrowser-v${V_NAME}-PlayStore.aab" \
+            "output_release/BansifyBrowser-v${V_NAME}-DualEngine-PlayStore.aab" \
             "$KEY_ALIAS"
 
           DEBUG_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          cp "$DEBUG_APK" "output_release/BansifyBrowser-v${V_NAME}-Debug.apk"
+          cp "$DEBUG_APK" "output_release/BansifyBrowser-v${V_NAME}-DualEngine-Debug.apk"
 
-          cd output_release
-          for f in *.apk *.aab; do
-            sha256sum "$f" > "${f}.sha256"
-          done
-          cd ..
+          rm -f aligned-dual-release.apk
 
-          rm -f release.keystore aligned-release.apk
+      - name: Build WebView-Only Debug & Release APKs (No GeckoView)
+        run: >
+          ./gradlew assembleDebug assembleRelease verifyReleaseApkSize
+          -PwebviewOnly=true
+          -PversionCode=${{ steps.version.outputs.code }}
+          -PversionName=${{ steps.version.outputs.name }}
+          --no-daemon --stacktrace
+
+      - name: Sign WebView-Only Release APK, Collect Debug APK & Generate Checksums
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD }}
+          V_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -e
+          if [ -z "$KEY_ALIAS" ]; then
+            KEY_ALIAS=$(keytool -list -keystore release.keystore -storepass "$KS_PASS" 2>/dev/null \
+              | grep -i "PrivateKeyEntry" | head -n 1 | sed 's/,.*//' | xargs)
+          fi
+          KEY_ALIAS="${KEY_ALIAS:-bansify_key}"
+
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+
+          UNSIGNED_WEBVIEW_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$UNSIGNED_WEBVIEW_APK" aligned-webview-release.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks release.keystore \
+            --ks-pass env:KS_PASS \
+            --key-pass env:KEY_PASS \
+            --ks-key-alias "$KEY_ALIAS" \
+            --out "output_release/BansifyBrowser-v${V_NAME}-WebView-Release.apk" \
+            aligned-webview-release.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify -v "output_release/BansifyBrowser-v${V_NAME}-WebView-Release.apk"
+
+          DEBUG_WEBVIEW_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          cp "$DEBUG_WEBVIEW_APK" "output_release/BansifyBrowser-v${V_NAME}-WebView-Debug.apk"
+
+          (
+            cd output_release
+            for f in *.apk *.aab; do
+              sha256sum "$f" > "${f}.sha256"
+            done
+          )
+
+          rm -f release.keystore aligned-webview-release.apk
           ls -lh output_release/
 
       - name: Create & Push Git Tag
@@ -189,11 +231,15 @@ jobs:
           body: ${{ inputs.notes }}
           generate_release_notes: ${{ inputs.notes == '' }}
           files: |
-            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-Debug.apk
-            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-Debug.apk.sha256
-            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-Release.apk
-            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-Release.apk.sha256
-            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-PlayStore.aab
-            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-PlayStore.aab.sha256
+            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Release.apk
+            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Release.apk.sha256
+            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Debug.apk
+            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Debug.apk.sha256
+            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-WebView-Release.apk
+            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-WebView-Release.apk.sha256
+            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-WebView-Debug.apk
+            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-WebView-Debug.apk.sha256
+            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-PlayStore.aab
+            output_release/BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-PlayStore.aab.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
