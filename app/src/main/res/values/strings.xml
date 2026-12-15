@@ -913,6 +913,40 @@
     <string name="menu_section_workspace">Workspace &amp; system</string>
     <string name="menu_section_workspace_and_system">Workspace &amp; system</string>
     <string name="cd_menu_panel_dot_fmt">Menu panel %1$d of %2$d</string>
+
+    <!-- Anonymous Bug Report & Feature Request Box (Home Screen) -->
+    <string name="home_report_title">Bugs &amp; Feature Ideas</string>
+    <string name="home_report_subtitle">Anonymous • No sign-in required</string>
+    <string name="home_report_view_all">View all</string>
+    <string name="cd_open_public_reports">Open public bug and feature reports on browser.bansify.com</string>
+    <string name="home_report_kind_bug">Report Bug</string>
+    <string name="home_report_kind_feature">Feature Idea</string>
+    <string name="home_report_public_tracker">All Reports</string>
+    <string name="home_report_help_label">Help</string>
+    <string name="home_report_category_label">Category</string>
+    <string name="report_cat_geckoview">GeckoView</string>
+    <string name="report_cat_webview">WebView</string>
+    <string name="report_cat_extensions">Extensions</string>
+    <string name="report_cat_ui_home">Home &amp; UI</string>
+    <string name="report_cat_downloads">Downloads</string>
+    <string name="report_cat_privacy">Privacy &amp; AdBlock</string>
+    <string name="report_cat_sync">Sync &amp; Account</string>
+    <string name="report_cat_performance">Performance</string>
+    <string name="report_cat_other">Other</string>
+    <string name="home_report_bug_title_label">Bug summary</string>
+    <string name="home_report_feature_title_label">Feature title</string>
+    <string name="home_report_bug_title_hint">e.g. Extension panel not opening on site</string>
+    <string name="home_report_feature_title_hint">e.g. Custom background image on Home</string>
+    <string name="home_report_details_label">Details</string>
+    <string name="home_report_bug_details_hint">Tell us what happened and how to reproduce it…</string>
+    <string name="home_report_feature_details_hint">Describe your idea and how it would help…</string>
+    <string name="home_report_submit_anonymous">Submit Anonymously</string>
+    <string name="home_report_submitting">Submitting…</string>
+    <string name="home_report_open_portal">Open Web</string>
+    <string name="home_report_submitted_ok">Submitted anonymously! Thank you for helping improve Bansify Browser.</string>
+    <string name="home_report_err_title_short">Please enter a short summary (at least 4 characters).</string>
+    <string name="home_report_err_details_short">Please add a few more details (at least 10 characters).</string>
+    <string name="home_report_privacy_note">Sent anonymously with app version &amp; engine info only. No personal data is shared.</string>
 </resources>
 
 

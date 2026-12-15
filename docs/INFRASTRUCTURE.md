@@ -14,9 +14,9 @@ Account: **The Bansify Org** (`53c7503cbecd6c548349980df2dc7b7f`)
 | Thing | Name | Purpose |
 |---|---|---|
 | Worker | `accounts` | Bansify Accounts: sign-in, sessions, **OAuth 2.0 + PKCE provider** |
-| Worker | **`browser`** | **Browser sync API** (bookmarks, tabs, credentials). D1 binding `DB`. Custom domain **`api.browser.bansify.com`** |
-| Pages | `browserweb` | Static site for **browser.bansify.com** (source: `Bansify/browser` → `web/`) |
-| D1 | `browser` | Sync tables for this app |
+| Worker | **`browser`** | **Browser sync, backup & anonymous community reports API**. D1 binding `DB`. Custom domain **`api.browser.bansify.com`** |
+| Pages | `browserweb` | Static site for **browser.bansify.com** including `/reports` Bug & Feature portal (source: `Bansify/browser` → `web/`) |
+| D1 | `browser` | Sync tables, chunked backups, and anonymous `community_reports` table |
 | D1 | `accounts` | Accounts + `ecosystem_apps` (the OAuth client registry) |
 
 ### D1 `browser`
@@ -24,20 +24,24 @@ Account: **The Bansify Org** (`53c7503cbecd6c548349980df2dc7b7f`)
 `9fdaa39c-e02b-4987-95b8-4be8d68b2e32`
 
 ```
-users          id, email, created_at
-devices        id, user_id, name, platform, last_seen
-bookmarks      id (<user_id>:<id>), user_id, url, title, folder, sort_order, updated_at, deleted
-tab_sessions   id (<user_id>:<device_id>:<id>), user_id, device_id, url, title, position, updated_at, deleted
-credentials    id (<user_id>:<id>), user_id, origin, username, password_cipher, iv, updated_at, deleted
-backup_meta    user_id, kind, version, chunks, bytes, updated_at
-backups        user_id, kind, chunk_index, data
+users              id, email, created_at
+devices            id, user_id, name, platform, last_seen
+bookmarks          id (<user_id>:<id>), user_id, url, title, folder, sort_order, updated_at, deleted
+tab_sessions       id (<user_id>:<device_id>:<id>), user_id, device_id, url, title, position, updated_at, deleted
+credentials        id (<user_id>:<id>), user_id, origin, username, password_cipher, iv, updated_at, deleted
+backup_meta        user_id, kind, version, chunks, bytes, updated_at
+backups            user_id, kind, chunk_index, data
+community_reports  id, kind, category, title, description, status, source, app_version, engine_variant, active_engine, android_version, upvotes, created_at
 ```
 
 No history table, by design: history never leaves the device. All sync `ON CONFLICT(id)` upserts
 enforce `WHERE user_id = excluded.user_id` and prefix IDs with `<user_id>:` so accounts can never
-collide or overwrite each other's rows.
+collide or overwrite each other's rows. `community_reports` is defined in
+`server/migrations/0002_community_reports.sql` (and auto-bootstrapped with `CREATE TABLE IF NOT EXISTS`
+on first hit) and stores strictly anonymous bug reports & feature requests with no account ID, email,
+or raw IP address.
 
-### Worker `browser` — sync API
+### Worker `browser` — sync, backup & community reports API
 
 Base URL: **`https://api.browser.bansify.com`** (Workers custom domain; the
 `browser.bansify.workers.dev` host still answers but is not used by the app)
@@ -45,6 +49,9 @@ Base URL: **`https://api.browser.bansify.com`** (Workers custom domain; the
 | Endpoint | Auth | Purpose |
 |---|---|---|
 | `GET /health` | none | `{ok:true}` deploy check (public CORS) |
+| `GET /v1/reports` | none | Public categorized listing of anonymous bug reports & feature requests (`?kind=`, `?category=`, `?status=`, `?q=`, `?sort=newest\|top`, `?limit=`, `?offset=`) + live counts |
+| `POST /v1/reports` | none | Anonymous bug report / feature request submission (strict allowlist validation, 8 req/10 min per IP hash, duplicate guard) |
+| `POST /v1/reports/:id/upvote` | none | Anonymous community upvote increment (rate-limited per IP hash) |
 | `GET /v1/me` | Bearer | user + device list + backup metadata |
 | `POST /v1/sync/push` | Bearer | user-scoped upsert of bookmarks (max 500) / tabs (max 200) / E2E-encrypted credentials (max 500) |
 | `GET /v1/sync/pull?since=<ms>` | Bearer | changes since a cursor (bookmarks, tabs, credentials, devices) |
@@ -52,10 +59,12 @@ Base URL: **`https://api.browser.bansify.com`** (Workers custom domain; the
 | `GET/PUT/DELETE /v1/backup/<kind>` | Bearer | atomic chunked E2E-encrypted snapshot storage in a single D1 batch (used for shortcuts & settings sync) |
 
 Every authenticated request verifies the bearer token against
-`https://accounts.bansify.com/api/oauth/userinfo` (cached for 60s in isolate memory keyed by
+`https://accounts.bansify.com/api/oauth/userinfo` (cached for 15s in isolate memory keyed by
 SHA-256 token digest), enforces per-user isolate rate limiting (60 req/min), validates payload
 sizes, and restricts CORS to official Bansify origins
-(`browser.bansify.com`, `accounts.bansify.com`, `bansify.com`, `www.bansify.com`). Bindings: `DB` →
+(`browser.bansify.com`, `accounts.bansify.com`, `bansify.com`, `www.bansify.com`). Public
+`/v1/reports` routes enforce pre-auth and IP-hashed rate limits, payload size caps (8 KB),
+strict field allowlists, and parameterized D1 statements. Bindings: `DB` →
 D1 `browser`. Compatibility date `2026-11-01`.
 
 ## OAuth client

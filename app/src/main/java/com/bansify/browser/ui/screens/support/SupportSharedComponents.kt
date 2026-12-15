@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Icon
@@ -183,7 +184,8 @@ internal fun SupportSubmittedPayloadCard(
     jsonPayload: String,
     isDark: Boolean,
     context: Context,
-    onShowSnackbar: (String) -> Unit
+    onShowSnackbar: (String) -> Unit,
+    onOpenPublicReports: (() -> Unit)? = null
 ) {
     val onSurface = if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
     val onVariant = if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
@@ -248,6 +250,38 @@ internal fun SupportSubmittedPayloadCard(
                 }
             }
             Text(text = jsonPayload, color = onVariant, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            if (onOpenPublicReports != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .background(BansifyPastelPalette.Blue.container.copy(alpha = if (isDark) 0.24f else 0.85f))
+                        .clickable {
+                            BansifyFeedback.click()
+                            onOpenPublicReports()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "View on browser.bansify.com/reports",
+                            color = blueTint,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                            contentDescription = null,
+                            tint = blueTint,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -259,9 +293,10 @@ internal fun saveFeedbackSubmission(
     message: String,
     contact: String,
     includeMeta: Boolean,
-    settings: BrowserSettings
+    settings: BrowserSettings,
+    serverId: String? = null
 ): SavedFeedbackEntry {
-    val id = "#FB-${(1000..9999).random()}"
+    val id = serverId?.takeIf { it.isNotBlank() } ?: "#FB-${(1000..9999).random()}"
     val timestamp = SimpleDateFormat("dd MMM HH:mm", Locale.US).format(Date())
     val json = JSONObject().apply {
         put("id", id)
@@ -321,9 +356,10 @@ internal fun saveBugContribution(
     attachDiagnostics: Boolean,
     settings: BrowserSettings,
     densityDpi: Int,
-    adBlockedCount: Long
+    adBlockedCount: Long,
+    serverId: String? = null
 ): SavedBugContribution {
-    val id = "#BANS-${(1000..9999).random()}"
+    val id = serverId?.takeIf { it.isNotBlank() } ?: "#BANS-${(1000..9999).random()}"
     val timestamp = SimpleDateFormat("dd MMM HH:mm", Locale.US).format(Date())
     val json = JSONObject().apply {
         put("id", id)

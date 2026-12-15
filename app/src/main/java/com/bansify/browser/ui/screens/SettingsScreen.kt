@@ -107,7 +107,8 @@ fun SettingsScreen(
     onOpenExtensionPage: (url: String, title: String) -> Unit = { url, _ -> onBrowseAmoInGeckoTab(url) },
     onOpenExtensionPopupById: (String) -> Unit = {},
     hasSyncPassphrase: Boolean = false,
-    onSetSyncPassphrase: (String?) -> Unit = {}
+    onSetSyncPassphrase: (String?) -> Unit = {},
+    onOpenUrl: (String) -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -173,7 +174,10 @@ fun SettingsScreen(
                 adBlockedCount = adBlockedCount,
                 onBack = onBack,
                 onNavigateSubScreen = onNavigateSubScreen,
-                onShowSnackbar = onShowSnackbar
+                onShowSnackbar = onShowSnackbar,
+                onOpenPublicReports = {
+                    onOpenUrl(com.bansify.browser.data.CommunityReportApi.PUBLIC_REPORTS_URL)
+                }
             )
         }
 
@@ -181,7 +185,10 @@ fun SettingsScreen(
             com.bansify.browser.ui.screens.support.FeedbackRatingScreen(
                 settings = settings,
                 onBack = onBack,
-                onShowSnackbar = onShowSnackbar
+                onShowSnackbar = onShowSnackbar,
+                onOpenPublicReports = {
+                    onOpenUrl(com.bansify.browser.data.CommunityReportApi.PUBLIC_REPORTS_URL)
+                }
             )
         }
 
@@ -191,7 +198,10 @@ fun SettingsScreen(
                 activeTabUrl = activeTab.url,
                 adBlockedCount = adBlockedCount,
                 onBack = onBack,
-                onShowSnackbar = onShowSnackbar
+                onShowSnackbar = onShowSnackbar,
+                onOpenPublicReports = {
+                    onOpenUrl(com.bansify.browser.data.CommunityReportApi.PUBLIC_REPORTS_URL)
+                }
             )
         }
 

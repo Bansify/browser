@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,11 +25,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.RateReview
-import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -40,6 +45,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,20 +55,28 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.BuildConfig
+import com.bansify.browser.R
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.CommunityReportApi
+import com.bansify.browser.data.CommunityReportCategory
+import com.bansify.browser.data.CommunityReportKind
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.BansifyPillSwitch
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
+import com.bansify.browser.ui.components.ExpressivePastelIconBadge
 import com.bansify.browser.ui.components.LocalExpressiveSurfacePastel
 import com.bansify.browser.ui.components.buildPolarFlowerPath
 import com.bansify.browser.ui.components.buildScallop12Path
@@ -71,15 +85,20 @@ import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.screens.ExpressiveSettingsSectionTitle
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FeedbackRatingScreen(
     settings: BrowserSettings,
     onBack: () -> Unit,
-    onShowSnackbar: (String) -> Unit
+    onShowSnackbar: (String) -> Unit,
+    onOpenPublicReports: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val isDark = LocalIsDarkBrowserTheme.current
     val canvas = if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
     val container = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
@@ -92,16 +111,28 @@ fun FeedbackRatingScreen(
         mutableStateListOf<SavedFeedbackEntry>().apply { addAll(loadSavedFeedbackEntries(prefs)) }
     }
 
+    val availableCategories = remember {
+        CommunityReportCategory.entries.filter { cat ->
+            BuildConfig.HAS_GECKOVIEW ||
+                (cat != CommunityReportCategory.GECKOVIEW && cat != CommunityReportCategory.EXTENSIONS)
+        }
+    }
+
     var selectedStars by rememberSaveable { mutableIntStateOf(5) }
-    var selectedCategory by rememberSaveable { mutableStateOf("UI & Design") }
+    var selectedCategorySlug by rememberSaveable { mutableStateOf(CommunityReportCategory.UI_HOME.slug) }
+    val selectedCategory = remember(selectedCategorySlug, availableCategories) {
+        availableCategories.firstOrNull { it.slug == selectedCategorySlug } ?: CommunityReportCategory.UI_HOME
+    }
+    var featureTitle by rememberSaveable { mutableStateOf("") }
     var feedbackMessage by rememberSaveable { mutableStateOf("") }
-    var contactHandle by rememberSaveable { mutableStateOf("") }
     var includeDeviceMeta by rememberSaveable { mutableStateOf(true) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var submitError by remember { mutableStateOf<String?>(null) }
     var lastSubmittedEntry by remember { mutableStateOf<SavedFeedbackEntry?>(null) }
 
-    val categories = remember {
-        listOf("UI & Design", "Speed & Performance", "Ad Blocker", "Tab Switcher", "Sync & Account", "Sound & Haptics", "Feature Request")
-    }
+    val selectedCategoryLabel = stringResource(selectedCategory.labelRes)
+    val titleTooShortMsg = stringResource(R.string.home_report_err_title_short)
+    val detailsTooShortMsg = stringResource(R.string.home_report_err_details_short)
 
     val ratingHeadline = when (selectedStars) {
         5 -> "5 ★ — Loved it! Fast, Private & Expressive"
@@ -122,20 +153,63 @@ fun FeedbackRatingScreen(
                 .stepScrollSound()
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .imePadding()
                 .testTag("feedback_rating_screen"),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             item(key = "feedback_header") {
                 ExpressivePastelHeroHeader(
-                    title = "Rate & send feedback",
-                    subtitle = "Give Bansify Browser a star rating and share your feedback directly inside the app.",
+                    title = "Feature ideas & feedback",
+                    subtitle = "Rate Bansify Browser or request new features anonymously. Published directly to browser.bansify.com/reports.",
                     icon = Icons.Outlined.RateReview,
                     pastel = activePastel,
                     badgeText = "$selectedStars / 5 ★",
                     onBack = onBack,
                     inScrollableList = true
                 )
+                Spacer(Modifier.height(10.dp))
+            }
+
+            item(key = "feedback_portal_banner") {
+                ExpressiveGroupedCard(index = 0, totalCount = 1, pastel = BansifyPastelPalette.Blue) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                BansifyFeedback.click()
+                                onOpenPublicReports()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("feedback_open_portal_banner"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressivePastelIconBadge(
+                            icon = Icons.Outlined.Forum,
+                            pastel = BansifyPastelPalette.Blue
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "Public Feature & Feedback Board",
+                                color = onSurface,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "See community requests & vote on browser.bansify.com/reports",
+                                color = onVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                            contentDescription = stringResource(R.string.cd_open_public_reports),
+                            tint = if (isDark) BansifyPastelPalette.Blue.container else BansifyPastelPalette.Blue.onContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
             }
 
@@ -199,7 +273,7 @@ fun FeedbackRatingScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(50.dp)
-                                        .clickable {
+                                        .clickable(enabled = !isSubmitting) {
                                             BansifyFeedback.selection()
                                             selectedStars = star
                                         }
@@ -239,19 +313,19 @@ fun FeedbackRatingScreen(
             }
 
             item(key = "feedback_form_section") {
-                ExpressiveSettingsSectionTitle("Your feedback details")
+                ExpressiveSettingsSectionTitle("Your feature idea or feedback")
                 ExpressiveGroupedCard(index = 0, totalCount = 2, pastel = activePastel) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(text = "What area is your feedback about?", color = onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(text = "Category (for public board)", color = onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            categories.forEach { category ->
-                                val selected = category == selectedCategory
+                            availableCategories.forEach { cat ->
+                                val selected = cat == selectedCategory
                                 val chipBg = if (selected) {
                                     if (isDark) activePastel.container else activePastel.onContainer
                                 } else {
@@ -266,34 +340,48 @@ fun FeedbackRatingScreen(
                                     modifier = Modifier
                                         .clip(BansifyTokens.FullShape)
                                         .background(chipBg)
-                                        .clickable {
+                                        .clickable(enabled = !isSubmitting) {
                                             BansifyFeedback.selection()
-                                            selectedCategory = category
+                                            selectedCategorySlug = cat.slug
                                         }
                                         .padding(horizontal = 13.dp, vertical = 7.dp)
+                                        .testTag("feedback_cat_${cat.slug}")
                                 ) {
-                                    Text(text = category, color = chipFg, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = stringResource(cat.labelRes),
+                                        color = chipFg,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
                             }
                         }
 
                         OutlinedTextField(
-                            value = feedbackMessage,
-                            onValueChange = { feedbackMessage = it },
-                            label = { Text("Write your feedback or suggestion") },
-                            placeholder = { Text("Tell us what you love, what feels fast, or what we should improve...") },
-                            minLines = 4,
-                            maxLines = 7,
-                            modifier = Modifier.fillMaxWidth().testTag("feedback_message_input")
+                            value = featureTitle,
+                            onValueChange = {
+                                if (it.length <= 120) featureTitle = it
+                                submitError = null
+                            },
+                            enabled = !isSubmitting,
+                            label = { Text("Feature / feedback headline (optional)") },
+                            placeholder = { Text("e.g., Custom background image on Home") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("feedback_title_input")
                         )
 
                         OutlinedTextField(
-                            value = contactHandle,
-                            onValueChange = { contactHandle = it },
-                            label = { Text("Email or GitHub / Telegram handle (optional)") },
-                            placeholder = { Text("you@example.com or @username") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("feedback_contact_input")
+                            value = feedbackMessage,
+                            onValueChange = {
+                                if (it.length <= 1600) feedbackMessage = it
+                                submitError = null
+                            },
+                            enabled = !isSubmitting,
+                            label = { Text("Describe your idea or feedback *") },
+                            placeholder = { Text("Tell us what you love, what feels fast, or what feature we should build next...") },
+                            minLines = 4,
+                            maxLines = 7,
+                            modifier = Modifier.fillMaxWidth().testTag("feedback_message_input")
                         )
                     }
                 }
@@ -304,7 +392,7 @@ fun FeedbackRatingScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .clickable(enabled = !isSubmitting) {
                                 BansifyFeedback.selection()
                                 includeDeviceMeta = !includeDeviceMeta
                             }
@@ -312,18 +400,47 @@ fun FeedbackRatingScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(text = "Include app version & device form-factor", color = onSurface, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                            Text(text = "Include form-factor in description", color = onSurface, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
                             Text(
-                                text = "Attaches v${BuildConfig.VERSION_NAME}, ${settings.deviceFormFactor.displayName} mode & Android ${Build.VERSION.RELEASE}",
+                                text = "Attaches v${BuildConfig.VERSION_NAME}, ${settings.deviceFormFactor.displayName} mode & Android ${Build.VERSION.RELEASE}. Always anonymous.",
                                 color = onVariant,
                                 fontSize = 12.sp
                             )
                         }
                         Spacer(Modifier.width(10.dp))
-                        BansifyPillSwitch(checked = includeDeviceMeta, onCheckedChange = { includeDeviceMeta = it })
+                        BansifyPillSwitch(
+                            checked = includeDeviceMeta,
+                            onCheckedChange = { if (!isSubmitting) includeDeviceMeta = it }
+                        )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
+            }
+
+            submitError?.let { errText ->
+                item(key = "feedback_error_banner") {
+                    ExpressiveGroupedCard(index = 0, totalCount = 1, pastel = BansifyPastelPalette.Rose) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ErrorOutline,
+                                contentDescription = null,
+                                tint = if (isDark) BansifyPastelPalette.Rose.container else BansifyPastelPalette.Rose.onContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = errText,
+                                color = if (isDark) BansifyPastelPalette.Rose.container else BansifyPastelPalette.Rose.onContainer,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
             }
 
             item(key = "feedback_submit_cta") {
@@ -333,32 +450,106 @@ fun FeedbackRatingScreen(
                         .fillMaxWidth()
                         .height(52.dp)
                         .clip(BansifyTokens.FullShape)
-                        .background(primaryBg)
-                        .clickable {
+                        .background(if (isSubmitting) primaryBg.copy(alpha = 0.7f) else primaryBg)
+                        .clickable(enabled = !isSubmitting) {
                             BansifyFeedback.click()
-                            val cleanMsg = feedbackMessage.trim().ifBlank { "$selectedStars-star rating for $selectedCategory" }
-                            val entry = saveFeedbackSubmission(
-                                prefs = prefs,
-                                stars = selectedStars,
-                                category = selectedCategory,
-                                message = cleanMsg,
-                                contact = contactHandle.trim(),
-                                includeMeta = includeDeviceMeta,
-                                settings = settings
-                            )
-                            savedEntries.add(0, entry)
-                            lastSubmittedEntry = entry
-                            feedbackMessage = ""
-                            onShowSnackbar("Thank you! Your $selectedStars★ feedback (${entry.id}) has been saved.")
+                            val typedTitle = featureTitle.trim()
+                            val cleanMsg = feedbackMessage.trim()
+                            if (typedTitle.isNotEmpty() && typedTitle.length < 4) {
+                                submitError = titleTooShortMsg
+                                return@clickable
+                            }
+                            if (cleanMsg.length < 10) {
+                                submitError = detailsTooShortMsg
+                                return@clickable
+                            }
+                            val finalTitle = typedTitle.ifBlank {
+                                "$selectedStars★ feedback — $selectedCategoryLabel"
+                            }
+                            val composedDescription = buildString {
+                                append("Rating: $selectedStars/5 ★")
+                                if (includeDeviceMeta) {
+                                    append(" • ${settings.deviceFormFactor.displayName} mode")
+                                }
+                                append("\n\n")
+                                append(cleanMsg)
+                            }
+                            submitError = null
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            isSubmitting = true
+
+                            scope.launch {
+                                val result = CommunityReportApi.submitAnonymousReport(
+                                    kind = CommunityReportKind.FEATURE,
+                                    category = selectedCategory,
+                                    title = finalTitle,
+                                    description = composedDescription,
+                                    activeEngine = settings.browserEngine
+                                )
+                                isSubmitting = false
+                                result.onSuccess { reportId ->
+                                    val entry = saveFeedbackSubmission(
+                                        prefs = prefs,
+                                        stars = selectedStars,
+                                        category = selectedCategoryLabel,
+                                        message = cleanMsg,
+                                        contact = "",
+                                        includeMeta = includeDeviceMeta,
+                                        settings = settings,
+                                        serverId = reportId
+                                    )
+                                    savedEntries.add(0, entry)
+                                    lastSubmittedEntry = entry
+                                    featureTitle = ""
+                                    feedbackMessage = ""
+                                    onShowSnackbar("Submitted anonymously ($reportId)! Thank you for your $selectedStars★ feedback.")
+                                }.onFailure { err ->
+                                    val msg = err.message ?: "Could not submit feedback. Please try again."
+                                    submitError = msg
+                                    onShowSnackbar(msg)
+                                }
+                            }
                         }
                         .testTag("feedback_submit_button"),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(imageVector = Icons.Outlined.Send, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Text(text = "Submit $selectedStars★ Feedback", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        if (isSubmitting) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.home_report_submitting),
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.Send,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Submit $selectedStars★ Anonymously",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.home_report_privacy_note),
+                    color = onVariant,
+                    fontSize = 11.5.sp,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
                 Spacer(Modifier.height(14.dp))
             }
 
@@ -366,12 +557,13 @@ fun FeedbackRatingScreen(
                 item(key = "feedback_submitted_preview") {
                     SupportSubmittedPayloadCard(
                         icon = Icons.Outlined.CheckCircle,
-                        headerTitle = "Feedback Queued (${submitted.id})",
+                        headerTitle = "Submitted (${submitted.id})",
                         shareSubject = "Bansify Browser Feedback ${submitted.id}",
                         jsonPayload = submitted.jsonPayload,
                         isDark = isDark,
                         context = context,
-                        onShowSnackbar = onShowSnackbar
+                        onShowSnackbar = onShowSnackbar,
+                        onOpenPublicReports = onOpenPublicReports
                     )
                     Spacer(Modifier.height(12.dp))
                 }
@@ -381,7 +573,7 @@ fun FeedbackRatingScreen(
                 item(key = "feedback_history_title") {
                     ExpressiveSettingsSectionTitle("Your submitted feedback (${savedEntries.size})")
                 }
-                items(count = savedEntries.size, key = { idx -> savedEntries[idx].id }) { idx ->
+                items(count = savedEntries.size, key = { idx -> "${savedEntries[idx].id}_$idx" }) { idx ->
                     val item = savedEntries[idx]
                     ExpressiveGroupedCard(index = idx, totalCount = savedEntries.size, pastel = activePastel) {
                         Column(
@@ -393,7 +585,14 @@ fun FeedbackRatingScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(text = "${"★".repeat(item.stars)} • ${item.category}", color = onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = "${"★".repeat(item.stars)} • ${item.category}",
+                                    color = onSurface,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
                                 Text(text = "${item.id} • ${item.timestamp}", color = onVariant, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                             }
                             Text(text = item.message, color = onVariant, fontSize = 13.sp)

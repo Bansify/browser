@@ -465,7 +465,10 @@ sealed interface BrowserOverlay {
     data object Downloads : BrowserOverlay
     data object RecentTabs : BrowserOverlay
     data object DeleteBrowsingData : BrowserOverlay
-    data class Settings(val subScreen: SettingsSubScreen = SettingsSubScreen.MAIN) : BrowserOverlay
+    data class Settings(
+        val subScreen: SettingsSubScreen = SettingsSubScreen.MAIN,
+        val closeOnBack: Boolean = false
+    ) : BrowserOverlay
     data class Service(val id: ServiceId) : BrowserOverlay
 }
 
