@@ -390,6 +390,30 @@ internal fun BrowserAppMainScaffold(
                         },
                         onCustomizeHomeClick = {
                             viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.HOMEPAGE))
+                        },
+                        onOpenBugReport = {
+                            viewModel.openOverlay(
+                                BrowserOverlay.Settings(
+                                    subScreen = SettingsSubScreen.BUG_REPORT,
+                                    closeOnBack = true
+                                )
+                            )
+                        },
+                        onOpenFeatureFeedback = {
+                            viewModel.openOverlay(
+                                BrowserOverlay.Settings(
+                                    subScreen = SettingsSubScreen.FEEDBACK,
+                                    closeOnBack = true
+                                )
+                            )
+                        },
+                        onOpenHelpSupport = {
+                            viewModel.openOverlay(
+                                BrowserOverlay.Settings(
+                                    subScreen = SettingsSubScreen.HELP_SUPPORT,
+                                    closeOnBack = true
+                                )
+                            )
                         }
                     )
                 } else if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {

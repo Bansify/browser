@@ -578,6 +578,10 @@ fun BrowserViewModel.navigateSettingsSubScreen(subScreen: SettingsSubScreen) {
 fun BrowserViewModel.navigateSettingsBack() {
     val current = _overlay.value
     if (current is BrowserOverlay.Settings) {
+        if (current.closeOnBack) {
+            _overlay.value = BrowserOverlay.None
+            return
+        }
         when (current.subScreen) {
             SettingsSubScreen.MAIN -> _overlay.value = BrowserOverlay.None
             SettingsSubScreen.SAFE_BROWSING,

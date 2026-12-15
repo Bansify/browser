@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Search
@@ -95,7 +97,8 @@ fun HelpSupportScreen(
     adBlockedCount: Long,
     onBack: () -> Unit,
     onNavigateSubScreen: (SettingsSubScreen) -> Unit,
-    onShowSnackbar: (String) -> Unit
+    onShowSnackbar: (String) -> Unit,
+    onOpenPublicReports: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
@@ -241,6 +244,45 @@ fun HelpSupportScreen(
                             .testTag("help_open_bug_report_card"),
                         onClick = { onNavigateSubScreen(SettingsSubScreen.BUG_REPORT) }
                     )
+                }
+                Spacer(Modifier.height(10.dp))
+                ExpressiveGroupedCard(index = 0, totalCount = 1, pastel = BansifyPastelPalette.Blue) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                BansifyFeedback.click()
+                                onOpenPublicReports()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("help_open_public_reports_card"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressivePastelIconBadge(
+                            icon = Icons.Outlined.Forum,
+                            pastel = BansifyPastelPalette.Blue
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "Public Bug & Feature Tracker",
+                                color = onSurface,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "View all categorized reports on browser.bansify.com/reports",
+                                color = onVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                            contentDescription = "Open public reports",
+                            tint = if (isDark) BansifyPastelPalette.Blue.container else BansifyPastelPalette.Blue.onContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
             }

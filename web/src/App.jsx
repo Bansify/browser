@@ -9,11 +9,13 @@ import {
   fetchLatestRelease
 } from './lib/release.js'
 import LegalPage, { legalPath } from './pages/Legal.jsx'
+import ReportsPage, { isReportsPath } from './pages/Reports.jsx'
 
 const NAV = [
   { href: '/#features', label: 'Features' },
   { href: '/#platforms', label: 'Platforms' },
   { href: '/#downloads', label: 'Downloads' },
+  { href: '/reports', label: 'Reports', isRoute: true },
   { href: '/#faq', label: 'FAQ' }
 ]
 
@@ -201,18 +203,42 @@ function useRelease() {
   return { release, status }
 }
 
-function Header({ release }) {
+function Header({ release, onNavigate }) {
   const [open, setOpen] = useState(false)
+  const handleLink = (e, href, isRoute) => {
+    if (isRoute && onNavigate) {
+      e.preventDefault()
+      setOpen(false)
+      onNavigate(href)
+    } else {
+      setOpen(false)
+    }
+  }
+
   return (
     <header className="site-header">
       <div className="wrap header-inner">
-        <a className="brand" href="#top" aria-label="Bansify Browser home">
+        <a
+          className="brand"
+          href="/"
+          aria-label="Bansify Browser home"
+          onClick={(e) => {
+            if (onNavigate && window.location.pathname !== '/') {
+              e.preventDefault()
+              onNavigate('/')
+            }
+          }}
+        >
           <img src="/icon-192.png" alt="" width="36" height="36" />
           <span>Bansify Browser</span>
         </a>
         <nav className="nav-desktop" aria-label="Sections">
           {NAV.map((item) => (
-            <a key={item.href} href={item.href}>
+            <a
+              key={item.href}
+              href={item.href}
+              onClick={(e) => handleLink(e, item.href, item.isRoute)}
+            >
               {item.label}
             </a>
           ))}
@@ -242,7 +268,11 @@ function Header({ release }) {
       {open && (
         <nav id="mobile-nav" className="nav-mobile" aria-label="Sections">
           {NAV.map((item) => (
-            <a key={item.href} href={item.href} onClick={() => setOpen(false)}>
+            <a
+              key={item.href}
+              href={item.href}
+              onClick={(e) => handleLink(e, item.href, item.isRoute)}
+            >
               {item.label}
             </a>
           ))}
@@ -512,12 +542,21 @@ function Faq() {
   )
 }
 
-function Footer({ release }) {
+function Footer({ release, onNavigate }) {
   return (
     <footer className="site-footer">
       <div className="wrap footer-grid">
         <div>
-          <a className="brand" href="/">
+          <a
+            className="brand"
+            href="/"
+            onClick={(e) => {
+              if (onNavigate && window.location.pathname !== '/') {
+                e.preventDefault()
+                onNavigate('/')
+              }
+            }}
+          >
             <img src="/icon-192.png" alt="" width="32" height="32" />
             <span>Bansify Browser</span>
           </a>
@@ -526,6 +565,17 @@ function Footer({ release }) {
           </p>
         </div>
         <div className="footer-links">
+          <a
+            href="/reports"
+            onClick={(e) => {
+              if (onNavigate) {
+                e.preventDefault()
+                onNavigate('/reports')
+              }
+            }}
+          >
+            Bug &amp; Feature Reports
+          </a>
           <a href={`https://github.com/${REPO}`} target="_blank" rel="noopener">
             Source and issues
           </a>
@@ -546,16 +596,55 @@ function Footer({ release }) {
 export default function App() {
   const { release, status } = useRelease()
   const platform = useMemo(() => detectPlatform(), [])
-  const path = legalPath(window.location.pathname)
+  const [route, setRoute] = useState(() => ({
+    pathname: window.location.pathname,
+    hash: window.location.hash
+  }))
 
-  if (path) {
+  useEffect(() => {
+    const syncRoute = () => {
+      setRoute({
+        pathname: window.location.pathname,
+        hash: window.location.hash
+      })
+    }
+    window.addEventListener('popstate', syncRoute)
+    window.addEventListener('hashchange', syncRoute)
+    return () => {
+      window.removeEventListener('popstate', syncRoute)
+      window.removeEventListener('hashchange', syncRoute)
+    }
+  }, [])
+
+  const navigateTo = (targetPath) => {
+    if (window.location.pathname !== targetPath || window.location.hash) {
+      window.history.pushState({}, '', targetPath)
+      setRoute({ pathname: targetPath, hash: '' })
+      window.scrollTo(0, 0)
+    }
+  }
+
+  const legal = legalPath(route.pathname)
+  if (legal) {
     return (
       <>
-        <Header release={release} />
+        <Header release={release} onNavigate={navigateTo} />
         <main>
-          <LegalPage path={path} />
+          <LegalPage path={legal} />
         </main>
-        <Footer release={release} />
+        <Footer release={release} onNavigate={navigateTo} />
+      </>
+    )
+  }
+
+  if (isReportsPath(route.pathname, route.hash)) {
+    return (
+      <>
+        <Header release={release} onNavigate={navigateTo} />
+        <main>
+          <ReportsPage onNavigateHome={() => navigateTo('/')} />
+        </main>
+        <Footer release={release} onNavigate={navigateTo} />
       </>
     )
   }
@@ -565,15 +654,39 @@ export default function App() {
       <a className="skip-link" href="#features">
         Skip to content
       </a>
-      <Header release={release} />
+      <Header release={release} onNavigate={navigateTo} />
       <main>
         <Hero release={release} status={status} platform={platform} />
         <Features />
         <Platforms release={release} />
         <Downloads release={release} status={status} />
+        <section className="section section-alt" id="community-feedback">
+          <div className="wrap community-cta-banner card">
+            <div>
+              <p className="section-eyebrow">Community Feedback</p>
+              <h2>Found a bug or want a new feature?</h2>
+              <p className="section-lede">
+                Browse all anonymous bug reports and feature requests organized by category, upvote
+                ideas, or submit your own — no account needed.
+              </p>
+            </div>
+            <div className="community-cta-actions">
+              <a
+                className="btn btn-primary btn-lg"
+                href="/reports"
+                onClick={(e) => {
+                  e.preventDefault()
+                  navigateTo('/reports')
+                }}
+              >
+                Open Bug &amp; Feature Reports
+              </a>
+            </div>
+          </div>
+        </section>
         <Faq />
       </main>
-      <Footer release={release} />
+      <Footer release={release} onNavigate={navigateTo} />
     </>
   )
 }

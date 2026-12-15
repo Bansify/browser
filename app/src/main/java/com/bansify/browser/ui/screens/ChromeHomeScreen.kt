@@ -52,6 +52,7 @@ import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
+import com.bansify.browser.ui.components.HomeReportFeedbackCard
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
@@ -63,6 +64,7 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
  *    or pinned at the bottom (`SearchBarPosition.BOTTOM`), configurable in Settings -> Homepage
  * 4. Website Shortcuts Dock Card (controlled by `settings.showNtpShortcuts`)
  * 5. Bansify Apps / Services Dock Card (controlled by `settings.showNtpBansifyServices`)
+ * 6. Anonymous Bug Report & Feature Request Box (`HomeReportFeedbackCard`)
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -81,7 +83,10 @@ fun ChromeHomeScreen(
     onOpenDownloads: () -> Unit = {},
     onOpenService: (ServiceId) -> Unit = {},
     onSelectSearchEngine: (SearchEngine) -> Unit = {},
-    onCustomizeHomeClick: () -> Unit = {}
+    onCustomizeHomeClick: () -> Unit = {},
+    onOpenBugReport: () -> Unit = {},
+    onOpenFeatureFeedback: () -> Unit = {},
+    onOpenHelpSupport: () -> Unit = {}
 ) {
     val dark = LocalIsDarkBrowserTheme.current
     val background = if (isIncognito) {
@@ -193,6 +198,18 @@ fun ChromeHomeScreen(
                         )
                         Spacer(Modifier.height(14.dp))
                     }
+                }
+            }
+
+            if (!isIncognito) {
+                item(key = "ntp_community_report_box") {
+                    HomeReportFeedbackCard(
+                        onOpenBugReport = onOpenBugReport,
+                        onOpenFeatureFeedback = onOpenFeatureFeedback,
+                        onOpenPublicReports = onOpenUrl,
+                        onOpenHelpSupport = onOpenHelpSupport
+                    )
+                    Spacer(Modifier.height(14.dp))
                 }
             }
         }

@@ -525,7 +525,8 @@ internal fun BrowserAppOverlaysHost(
                     }
                 },
                 hasSyncPassphrase = hasSyncPassphrase,
-                onSetSyncPassphrase = { phrase -> viewModel.setSyncPassphrase(phrase) }
+                onSetSyncPassphrase = { phrase -> viewModel.setSyncPassphrase(phrase) },
+                onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) }
             )
         }
 

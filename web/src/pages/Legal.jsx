@@ -35,8 +35,9 @@ function PrivacyPolicy() {
       <Section title="This website">
         <ul>
           <li>
-            No accounts, no sign-in, no newsletter. There is no form on this site that sends
-            anything anywhere.
+            No accounts, no sign-in, no newsletter. If you choose to submit a bug report or feature
+            request on <code>/reports</code> (or from the app), only the report text, category, and
+            optional app/engine version are stored — never an account, email, or personal identity.
           </li>
           <li>
             No analytics, no advertising, no tracking pixels, no third-party scripts. The page
