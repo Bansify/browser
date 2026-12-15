@@ -51,7 +51,7 @@ fun GeckoViewContainer(
     val context = LocalContext.current
     val runtimeStatus by GeckoRuntimeProvider.status.collectAsState()
 
-    val managedSession = remember(activeTab.id, activeTab.isIncognito, activeTab.isDesktopSite, settings.geckoEtpLevel) {
+    val managedSession = remember(activeTab.id, activeTab.isIncognito) {
         GeckoSessionRegistry.getOrCreate(
             context = context,
             tab = activeTab,
@@ -67,9 +67,7 @@ fun GeckoViewContainer(
     DisposableEffect(activeTab.id, managedSession) {
         runCatching { managedSession.session.setActive(true) }
         onDispose {
-            runCatching { managedSession.attachedView?.releaseSession() }
-            managedSession.attachedView = null
-            runCatching { managedSession.session.setActive(false) }
+            GeckoSessionRegistry.detachViewIfAttached(managedSession)
         }
     }
 
@@ -86,25 +84,10 @@ fun GeckoViewContainer(
                 }
             },
             update = { view ->
-                if (view.session !== managedSession.session) {
-                    runCatching {
-                        view.releaseSession()
-                        managedSession.session.setActive(true)
-                        view.setSession(managedSession.session)
-                        managedSession.attachedView = view
-                    }
-                } else {
-                    managedSession.attachedView = view
-                }
+                GeckoSessionRegistry.attachView(managedSession, view)
             },
             onRelease = { view ->
-                if (managedSession.attachedView === view) {
-                    managedSession.attachedView = null
-                }
-                runCatching {
-                    view.releaseSession()
-                    managedSession.session.setActive(false)
-                }
+                GeckoSessionRegistry.detachAnyView(view)
             },
             modifier = Modifier
                 .fillMaxSize()

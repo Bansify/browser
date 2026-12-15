@@ -166,7 +166,12 @@ internal fun BrowserAppDialogsAndSheetsHost(
                 val updated = viewModel.setEngineOverrideForActiveTab(overrideEngine)
                 val effective = updated.effectiveEngine(settings)
                 if (effective == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(context, updated, settings)
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
+                        context = context,
+                        tab = updated,
+                        settings = settings,
+                        autoLoadInitialUrl = false
+                    )
                     com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(updated.id, updated.url, settings)
                 } else {
                     if (BuildConfig.HAS_GECKOVIEW) {
@@ -197,7 +202,12 @@ internal fun BrowserAppDialogsAndSheetsHost(
                     }
                     val targetEngine = ruleEngine ?: settings.browserEngine
                     if (BuildConfig.HAS_GECKOVIEW && targetEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(context, updatedTab, settings)
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
+                            context = context,
+                            tab = updatedTab,
+                            settings = settings,
+                            autoLoadInitialUrl = false
+                        )
                         com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(updatedTab.id, updatedTab.url, settings)
                     } else {
                         if (BuildConfig.HAS_GECKOVIEW) {
@@ -254,7 +264,12 @@ internal fun BrowserAppDialogsAndSheetsHost(
             onDismiss = { viewModel.setExtensionsToolbarSheetVisible(false) },
             onSwitchTabToGecko = {
                 val updated = viewModel.setEngineOverrideForActiveTab(com.bansify.browser.data.BrowserEngine.GECKOVIEW)
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(context, updated, settings)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
+                    context = context,
+                    tab = updated,
+                    settings = settings,
+                    autoLoadInitialUrl = false
+                )
                 com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(updated.id, updated.url, settings)
                 viewModel.showSnackbar("Switched tab to GeckoView for Firefox extensions")
             },
@@ -265,16 +280,61 @@ internal fun BrowserAppDialogsAndSheetsHost(
                     webViewPool.reload(activeTab.id)
                 }
             },
-            onOpenExtensionPageInGeckoTab = { extUrl ->
-                viewModel.createGeckoTab(url = extUrl)
+            onOpenExtensionPopup = { ext ->
+                val opened = com.bansify.browser.browser.gecko.ExtensionActionController.openExtensionPopupOrOptions(
+                    context = context,
+                    extension = ext,
+                    activeTabId = activeTab.id
+                )
+                if (!opened) {
+                    viewModel.showSnackbar("This extension does not provide a popup panel or options page")
+                }
+            },
+            onOpenExtensionOptions = { extUrl, extTitle ->
+                viewModel.createGeckoTab(
+                    url = extUrl,
+                    initialTitle = extTitle,
+                    showEngineNotice = false
+                )
             },
             onOpenExtensionsManager = {
                 viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.EXTENSIONS))
             },
             onBrowseAmoStore = {
-                viewModel.createGeckoTab(url = com.bansify.browser.browser.gecko.ExtensionManager.AMO_ANDROID_STORE_URL)
-            }
+                viewModel.createGeckoTab(
+                    url = com.bansify.browser.browser.gecko.ExtensionManager.AMO_ANDROID_STORE_URL,
+                    showEngineNotice = false
+                )
+            },
+            onShowSnackbar = { msg -> viewModel.showSnackbar(msg) }
         )
+    }
+
+    if (BuildConfig.HAS_GECKOVIEW) {
+        val activeExtPopup = com.bansify.browser.browser.gecko.ExtensionActionController
+            .activePopup
+            .collectAsState()
+            .value
+        val extIcons = com.bansify.browser.browser.gecko.ExtensionActionController
+            .extensionIcons
+            .collectAsState()
+            .value
+        activeExtPopup?.let { popup ->
+            com.bansify.browser.ui.components.ExtensionPopupSheet(
+                popup = popup,
+                iconBitmap = extIcons[popup.extensionId],
+                onOpenOptionsPage = { url, title ->
+                    viewModel.createGeckoTab(
+                        url = url,
+                        initialTitle = title,
+                        showEngineNotice = false
+                    )
+                },
+                onDismiss = {
+                    com.bansify.browser.browser.gecko.ExtensionActionController.dismissPopup()
+                }
+            )
+        }
     }
 
     val activeInAppDoc = viewModel.activeInAppDocument.collectAsState().value

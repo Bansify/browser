@@ -492,7 +492,31 @@ internal fun BrowserAppOverlaysHost(
                     viewModel.openUrlInActiveTab(GeckoEngineController.ABOUT_GECKO_URL)
                 },
                 onBrowseAmoInGeckoTab = { amoUrl ->
-                    viewModel.createGeckoTab(url = amoUrl)
+                    viewModel.createGeckoTab(url = amoUrl, showEngineNotice = false)
+                },
+                onOpenExtensionPage = { extUrl, extTitle ->
+                    viewModel.createGeckoTab(
+                        url = extUrl,
+                        initialTitle = extTitle,
+                        showEngineNotice = false
+                    )
+                },
+                onOpenExtensionPopupById = { extId ->
+                    if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                        val ext = com.bansify.browser.browser.gecko.ExtensionManager.extensions.value
+                            .firstOrNull { it.id == extId }
+                        if (ext != null) {
+                            viewModel.closeOverlay()
+                            val opened = com.bansify.browser.browser.gecko.ExtensionActionController.openExtensionPopupOrOptions(
+                                context = context,
+                                extension = ext,
+                                activeTabId = activeTab.id
+                            )
+                            if (!opened) {
+                                viewModel.showSnackbar("This extension does not provide a popup panel or options page")
+                            }
+                        }
+                    }
                 },
                 hasSyncPassphrase = hasSyncPassphrase,
                 onSetSyncPassphrase = { phrase -> viewModel.setSyncPassphrase(phrase) }

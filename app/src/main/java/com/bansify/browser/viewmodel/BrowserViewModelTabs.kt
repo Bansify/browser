@@ -45,6 +45,13 @@ fun BrowserViewModel.clearAdBlockAllowlist() {
     viewModelScope.launch { sitePermissionStore.clearAdBlockAllowlist() }
 }
 
+private fun isSecureBrowserUrl(url: String): Boolean {
+    return url.startsWith("https://", ignoreCase = true) ||
+        com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(url) ||
+        UrlUtils.isExtensionUrl(url) ||
+        url.startsWith("about:", ignoreCase = true)
+}
+
 fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
     val trimmed = rawInput.trim()
     val currentSettings = settings.value
@@ -54,6 +61,7 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
         trimmed.isNotEmpty() &&
         trimmed != BrowserTab.NEW_TAB_URL &&
         !com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(trimmed) &&
+        !UrlUtils.isInternalBrowserUrl(trimmed) &&
         !trimmed.startsWith("http://", ignoreCase = true) &&
         !trimmed.startsWith("https://", ignoreCase = true) &&
         !trimmed.contains('.')
@@ -73,6 +81,8 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
             customTemplate = currentSettings.customSearchTemplate
         )
     }
+    val forceGeckoForExtension = com.bansify.browser.BuildConfig.HAS_GECKOVIEW &&
+        UrlUtils.isExtensionUrl(resolved)
     updateTab(tab.id) {
         it.copy(
             url = resolved,
@@ -81,8 +91,12 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
                 com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(resolved) -> "about:gecko"
                 else -> UrlUtils.extractDisplayHost(resolved)
             },
-            isSecure = resolved.startsWith("https://", ignoreCase = true) ||
-                com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(resolved),
+            engineOverride = if (forceGeckoForExtension) {
+                com.bansify.browser.data.BrowserEngine.GECKOVIEW
+            } else {
+                it.engineOverride
+            },
+            isSecure = isSecureBrowserUrl(resolved),
             isLoading = resolved != BrowserTab.NEW_TAB_URL,
             progress = if (resolved != BrowserTab.NEW_TAB_URL) 10 else 0,
             lastAccessedAt = System.currentTimeMillis()
@@ -306,31 +320,38 @@ fun BrowserViewModel.adoptPopupTab(
     isIncognito: Boolean,
     initialUrl: String = "about:blank",
     openerTabId: String? = null,
-    engineOverride: com.bansify.browser.data.BrowserEngine? = null
+    engineOverride: com.bansify.browser.data.BrowserEngine? = null,
+    initialTitle: String? = null,
+    selectTab: Boolean = true
 ) {
     if (_tabs.value.any { it.id == tabId }) {
-        _activeTabId.value = tabId
+        if (selectTab) {
+            _activeTabId.value = tabId
+            _overlay.value = BrowserOverlay.None
+        }
         return
     }
     val resolvedUrl = initialUrl.trim().ifBlank { "about:blank" }
     val popupTab = BrowserTab(
         id = tabId,
         url = resolvedUrl,
-        title = if (resolvedUrl != "about:blank") {
-            UrlUtils.extractDisplayHost(resolvedUrl)
-        } else {
-            "Loading..."
+        title = when {
+            !initialTitle.isNullOrBlank() -> initialTitle
+            resolvedUrl != "about:blank" -> UrlUtils.extractDisplayHost(resolvedUrl)
+            else -> "Loading..."
         },
         isIncognito = isIncognito,
         engineOverride = engineOverride,
         openerTabId = openerTabId,
-        isSecure = resolvedUrl.startsWith("https://", ignoreCase = true) || resolvedUrl == "about:blank",
+        isSecure = isSecureBrowserUrl(resolvedUrl) || resolvedUrl == "about:blank",
         isLoading = true,
         progress = 10
     )
     _tabs.update { it + popupTab }
-    _activeTabId.value = tabId
-    _overlay.value = BrowserOverlay.None
+    if (selectTab) {
+        _activeTabId.value = tabId
+        _overlay.value = BrowserOverlay.None
+    }
 }
 
 fun BrowserViewModel.closePopupTab(tabId: String) {
@@ -384,7 +405,9 @@ fun BrowserViewModel.onRendererGone(tabId: String, didCrash: Boolean) {
 fun BrowserViewModel.createNewTab(
     url: String = BrowserTab.NEW_TAB_URL,
     isIncognito: Boolean = false,
-    engineOverride: com.bansify.browser.data.BrowserEngine? = null
+    engineOverride: com.bansify.browser.data.BrowserEngine? = null,
+    initialTitle: String? = null,
+    selectTab: Boolean = true
 ) {
     val normalCount = _tabs.value.count { !it.isIncognito }
     if (!isIncognito && normalCount >= MAX_TABS) {
@@ -407,9 +430,16 @@ fun BrowserViewModel.createNewTab(
             currentSettings.customSearchTemplate
         )
     }
+    val effectiveEngineOverride = when {
+        engineOverride != null -> engineOverride
+        com.bansify.browser.BuildConfig.HAS_GECKOVIEW && UrlUtils.isExtensionUrl(resolved) ->
+            com.bansify.browser.data.BrowserEngine.GECKOVIEW
+        else -> null
+    }
     val newTab = BrowserTab(
         url = resolved,
         title = when {
+            !initialTitle.isNullOrBlank() -> initialTitle
             resolved == BrowserTab.NEW_TAB_URL ->
                 if (isIncognito) getString(R.string.new_incognito_tab) else getString(R.string.new_tab)
             com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(resolved) -> "about:gecko"
@@ -417,17 +447,18 @@ fun BrowserViewModel.createNewTab(
         },
         isIncognito = isIncognito,
         isDesktopSite = currentSettings.defaultDesktopSite,
-        engineOverride = engineOverride,
-        isSecure = resolved.startsWith("https://", ignoreCase = true) ||
-            com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(resolved),
+        engineOverride = effectiveEngineOverride,
+        isSecure = isSecureBrowserUrl(resolved),
         isLoading = resolved != BrowserTab.NEW_TAB_URL,
         progress = if (resolved != BrowserTab.NEW_TAB_URL) 10 else 0
     )
     _tabs.update { it + newTab }
-    _activeTabId.value = newTab.id
-    _overlay.value = BrowserOverlay.None
-    _findInPage.value = FindInPageState()
-    _readingModeContent.value = null
+    if (selectTab) {
+        _activeTabId.value = newTab.id
+        _overlay.value = BrowserOverlay.None
+        _findInPage.value = FindInPageState()
+        _readingModeContent.value = null
+    }
     BansifyFeedback.event(SoundEvent.TAB_OPEN, isIncognito = isIncognito)
     if (resolved != BrowserTab.NEW_TAB_URL) {
         _loadUrlCommands.tryEmit(newTab.id to resolved)
@@ -437,18 +468,25 @@ fun BrowserViewModel.createNewTab(
 
 fun BrowserViewModel.createGeckoTab(
     url: String = BrowserTab.NEW_TAB_URL,
-    isIncognito: Boolean = false
+    isIncognito: Boolean = false,
+    initialTitle: String? = null,
+    showEngineNotice: Boolean = false
 ) {
     if (!com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-        createNewTab(url = url, isIncognito = isIncognito)
+        createNewTab(url = url, isIncognito = isIncognito, initialTitle = initialTitle)
         return
     }
+    val alreadyUsingGecko = settings.value.browserEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW ||
+        activeTab.value.effectiveEngine(settings.value) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
     createNewTab(
         url = url,
         isIncognito = isIncognito,
-        engineOverride = com.bansify.browser.data.BrowserEngine.GECKOVIEW
+        engineOverride = com.bansify.browser.data.BrowserEngine.GECKOVIEW,
+        initialTitle = initialTitle
     )
-    showSnackbar("Firefox (GeckoView) engine active for this tab")
+    if (showEngineNotice && !alreadyUsingGecko && !UrlUtils.isExtensionUrl(url)) {
+        showSnackbar("Firefox (GeckoView) engine active for this tab")
+    }
 }
 
 fun BrowserViewModel.reorderTab(fromTabId: String, toTabId: String) {
@@ -704,8 +742,7 @@ fun BrowserViewModel.onWebPageStarted(tabId: String, url: String) {
         val nextUrl = if (isTransientBlank) current.url else trimmedUrl
         current.copy(
             url = nextUrl,
-            isSecure = nextUrl.startsWith("https://", ignoreCase = true) ||
-                com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(nextUrl),
+            isSecure = isSecureBrowserUrl(nextUrl),
             isLoading = true,
             progress = 15
         )
@@ -728,14 +765,15 @@ fun BrowserViewModel.onWebPageFinished(
         val nextUrl = if (isTransientBlank) current.url else trimmedUrl
         val nextTitle = when {
             !isTransientBlank && title.isNotBlank() && !title.equals("about:blank", ignoreCase = true) -> title
+            !isTransientBlank && UrlUtils.isExtensionUrl(nextUrl) && current.title.isNotBlank() && current.title != "Extension" ->
+                current.title
             !isTransientBlank -> UrlUtils.extractDisplayHost(nextUrl)
             else -> current.title
         }
         current.copy(
             url = nextUrl,
             title = nextTitle,
-            isSecure = nextUrl.startsWith("https://", ignoreCase = true) ||
-                com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(nextUrl),
+            isSecure = isSecureBrowserUrl(nextUrl),
             isLoading = false,
             progress = 100,
             canGoBack = canGoBack,
@@ -745,10 +783,17 @@ fun BrowserViewModel.onWebPageFinished(
     if (!isTransientBlank && tab != null) {
         BansifyFeedback.event(SoundEvent.PAGE_LOADED, isIncognito = tab.isIncognito)
     }
-    if (!isTransientBlank && tab != null && !tab.isIncognito) {
+    val shouldRecordHistory = !isTransientBlank &&
+        tab != null &&
+        !tab.isIncognito &&
+        !UrlUtils.isInternalBrowserUrl(trimmedUrl) &&
+        !trimmedUrl.startsWith("data:", ignoreCase = true)
+    if (shouldRecordHistory) {
         viewModelScope.launch {
             repository.recordHistory(title, trimmedUrl)
         }
+    }
+    if (!isTransientBlank && tab != null && !tab.isIncognito) {
         persistNormalTabs()
     }
 }
@@ -821,8 +866,7 @@ fun BrowserViewModel.onGeckoLocationChanged(
             url = updatedUrl,
             canGoBack = canGoBack,
             canGoForward = canGoForward,
-            isSecure = updatedUrl.startsWith("https://", ignoreCase = true) ||
-                com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(updatedUrl)
+            isSecure = isSecureBrowserUrl(updatedUrl)
         )
     }
 }

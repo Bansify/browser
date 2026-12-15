@@ -85,6 +85,8 @@ object GeckoRuntimeProvider {
                         settings != null && settings.developerModeUnlocked && settings.developerOptionsEnabled
                     )
                     .consoleOutput(false)
+                    .extensionsWebAPIEnabled(true)
+                    .extensionsProcessEnabled(true)
                     .javaScriptEnabled(settings?.javascriptEnabled ?: true)
                     .webFontsEnabled(true)
                     .automaticFontSizeAdjustment(true)
