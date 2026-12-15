@@ -1,10 +1,16 @@
-name: Build WebView-Only APKs & AAB (Push)
+name: Build WebView-Only APKs & AAB
 
 on:
-  workflow_run:
-    workflows: [ "Build Dual-Engine APKs & AAB (Push)" ]
-    types: [ completed ]
-    branches: [ "main", "master" ]
+  workflow_call:
+    inputs:
+      version_name:
+        description: "Release version name passed from the push build workflow (e.g. 1.0.250)"
+        required: true
+        type: string
+      version_code:
+        description: "Numeric Android versionCode passed from the push build workflow (e.g. 250)"
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       version_name:
@@ -21,24 +27,17 @@ on:
         default: true
         type: boolean
 
-concurrency:
-  group: build-webview-only-apk-${{ github.event.workflow_run.head_branch || github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: write
 
 jobs:
   build_webview_apks:
     name: Build WebView-Only Per-ABI APKs, Universal APK & PlayStore AAB
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: AGENTS.md Safety Gate
         run: |
@@ -62,17 +61,12 @@ jobs:
       - name: Compute Version Numbers
         id: version
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          UPSTREAM_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
           SELF_RUN_NUMBER: ${{ github.run_number }}
           INPUT_NAME: ${{ inputs.version_name }}
           INPUT_CODE: ${{ inputs.version_code }}
         run: |
           set -e
-          if [ "$EVENT_NAME" = "workflow_run" ] && [ -n "$UPSTREAM_RUN_NUMBER" ]; then
-            V_CODE=$((100 + UPSTREAM_RUN_NUMBER))
-            V_NAME="1.0.${V_CODE}"
-          elif [ -n "$INPUT_NAME" ] && [ -n "$INPUT_CODE" ]; then
+          if [ -n "$INPUT_NAME" ] && [ -n "$INPUT_CODE" ]; then
             V_NAME="${INPUT_NAME#v}"
             V_CODE="$INPUT_CODE"
           else
@@ -217,8 +211,8 @@ jobs:
           path: output_apks/*
           if-no-files-found: error
 
-      - name: Attach WebView-Only APKs & AAB to GitHub Release
-        if: ${{ github.event_name == 'workflow_run' || inputs.publish_release }}
+      - name: Attach WebView-Only APKs & AAB to GitHub Release (Standalone Dispatch)
+        if: ${{ github.event_name == 'workflow_dispatch' && github.workflow == 'Build WebView-Only APKs & AAB' && inputs.publish_release }}
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
