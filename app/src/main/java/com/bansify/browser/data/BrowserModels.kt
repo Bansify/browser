@@ -159,6 +159,7 @@ data class BrowserSettings(
     val geckoResistFingerprinting: Boolean = false,
     val searchEngine: SearchEngine = SearchEngine.GOOGLE,
     val addressBarPosition: AddressBarPosition = AddressBarPosition.TOP,
+    val homeToolbarPosition: AddressBarPosition = AddressBarPosition.TOP,
     val searchBarPosition: SearchBarPosition = SearchBarPosition.TOP,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themeStyle: BrowserThemeStyle = BrowserThemeStyle.EXPRESSIVE,

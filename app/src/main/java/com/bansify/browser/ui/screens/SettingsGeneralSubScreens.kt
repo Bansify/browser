@@ -112,6 +112,30 @@ internal fun LazyListScope.settingsHomepageItems(
         }
 
         Spacer(modifier = Modifier.height(18.dp))
+        ExpressiveSettingsSectionTitle("Home action toolbar")
+        ExpressiveSwitchCard(
+            index = 0,
+            totalCount = 1,
+            title = "Home toolbar at bottom",
+            subtitle = "Move Home, Profile, Tabs, and Menu bar to the bottom for one-handed use",
+            checked = settings.homeToolbarPosition == com.bansify.browser.data.AddressBarPosition.BOTTOM,
+            icon = Icons.Outlined.Home,
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+            testTag = "settings_homepage_toolbar_bottom_switch",
+            onCheckedChange = { moveBottom ->
+                onUpdateSettings {
+                    it.copy(
+                        homeToolbarPosition = if (moveBottom) {
+                            com.bansify.browser.data.AddressBarPosition.BOTTOM
+                        } else {
+                            com.bansify.browser.data.AddressBarPosition.TOP
+                        }
+                    )
+                }
+            }
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
         ExpressiveSettingsSectionTitle("Home page cards")
         ExpressiveSwitchCard(
             index = 0,

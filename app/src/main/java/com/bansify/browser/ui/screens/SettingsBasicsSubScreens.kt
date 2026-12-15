@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -54,6 +55,7 @@ import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.SafeBrowsingLevel
+import com.bansify.browser.data.SearchBarPosition
 import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.ThirdPartyCookiePolicy
@@ -193,6 +195,54 @@ internal fun LazyListScope.settingsAddressBarItems(
                 AddressBarMiniPreview(isBottom = pos == AddressBarPosition.BOTTOM)
             }
         }
+    }
+    item(key = "address_bar_home_one_handed_section") {
+        val tokens = BansifyTokens
+        Spacer(modifier = Modifier.height(18.dp))
+        ExpressiveSettingsSectionTitle("Home screen (one-handed)")
+        ExpressiveSwitchCard(
+            index = 0,
+            totalCount = 2,
+            title = "Home toolbar at bottom",
+            subtitle = "Move Home, Profile, Tabs, and Menu bar to the bottom of the Home screen",
+            checked = settings.homeToolbarPosition == AddressBarPosition.BOTTOM,
+            icon = Icons.Outlined.Home,
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+            testTag = "settings_home_toolbar_bottom_switch",
+            onCheckedChange = { moveBottom ->
+                onUpdateSettings {
+                    it.copy(
+                        homeToolbarPosition = if (moveBottom) {
+                            AddressBarPosition.BOTTOM
+                        } else {
+                            AddressBarPosition.TOP
+                        }
+                    )
+                }
+            }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSwitchCard(
+            index = 1,
+            totalCount = 2,
+            title = "Home search bar at bottom",
+            subtitle = "Pin the search bar at the bottom of the Home screen for easy thumb reach",
+            checked = settings.searchBarPosition == SearchBarPosition.BOTTOM,
+            icon = Icons.Outlined.Search,
+            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
+            testTag = "settings_home_search_bar_bottom_switch",
+            onCheckedChange = { moveBottom ->
+                onUpdateSettings {
+                    it.copy(
+                        searchBarPosition = if (moveBottom) {
+                            SearchBarPosition.BOTTOM
+                        } else {
+                            SearchBarPosition.TOP
+                        }
+                    )
+                }
+            }
+        )
     }
 }
 

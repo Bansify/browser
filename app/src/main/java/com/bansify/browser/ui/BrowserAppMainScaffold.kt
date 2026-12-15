@@ -157,13 +157,23 @@ internal fun BrowserAppMainScaffold(
             onPasteAndGo = { input -> viewModel.openUrlInActiveTab(input) },
             onToggleAddressBarPosition = {
                 val nextPos = if (isBottomAddressBar) AddressBarPosition.TOP else AddressBarPosition.BOTTOM
-                viewModel.updateSettings { it.copy(addressBarPosition = nextPos) }
-                val message = if (nextPos == AddressBarPosition.BOTTOM) {
-                    "Address bar moved to bottom"
+                if (activeTab.isNewTab) {
+                    viewModel.updateSettings { it.copy(homeToolbarPosition = nextPos) }
+                    val message = if (nextPos == AddressBarPosition.BOTTOM) {
+                        "Home toolbar moved to bottom"
+                    } else {
+                        "Home toolbar moved to top"
+                    }
+                    viewModel.showSnackbar(message)
                 } else {
-                    "Address bar moved to top"
+                    viewModel.updateSettings { it.copy(addressBarPosition = nextPos) }
+                    val message = if (nextPos == AddressBarPosition.BOTTOM) {
+                        "Address bar moved to bottom"
+                    } else {
+                        "Address bar moved to top"
+                    }
+                    viewModel.showSnackbar(message)
                 }
-                viewModel.showSnackbar(message)
             },
             onEditUrlClick = {
                 val seed = if (activeTab.isNewTab) "" else activeTab.url

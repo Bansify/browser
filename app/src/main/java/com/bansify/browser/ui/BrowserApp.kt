@@ -816,10 +816,12 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val useIncognitoTheme = activeTab.isIncognito &&
         (overlay == BrowserOverlay.None || overlay is BrowserOverlay.Omnibox)
 
-    val isBottomAddressBar = settings.addressBarPosition == AddressBarPosition.BOTTOM &&
-        !activeTab.isNewTab &&
-        resolvedFormFactor != DeviceFormFactor.DESKTOP &&
-        !isTvMode
+    val canUseBottomChrome = resolvedFormFactor != DeviceFormFactor.DESKTOP && !isTvMode
+    val isBottomAddressBar = canUseBottomChrome && if (activeTab.isNewTab) {
+        settings.homeToolbarPosition == AddressBarPosition.BOTTOM
+    } else {
+        settings.addressBarPosition == AddressBarPosition.BOTTOM
+    }
     val isTabletLayout = when (resolvedFormFactor) {
         DeviceFormFactor.TABLET, DeviceFormFactor.DESKTOP, DeviceFormFactor.ANDROID_TV -> true
         DeviceFormFactor.PHONE -> false

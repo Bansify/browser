@@ -334,10 +334,15 @@ internal fun LazyListScope.settingsAppearanceItems(
                         color = onSurface
                     )
                     Text(
-                        text = if (settings.addressBarPosition == AddressBarPosition.BOTTOM) {
-                            "Bottom toolbar"
-                        } else {
-                            "Top toolbar"
+                        text = when {
+                            settings.addressBarPosition == AddressBarPosition.BOTTOM &&
+                                settings.homeToolbarPosition == AddressBarPosition.BOTTOM ->
+                                "Bottom toolbar • Home bar at bottom"
+                            settings.addressBarPosition == AddressBarPosition.BOTTOM ->
+                                "Bottom toolbar"
+                            settings.homeToolbarPosition == AddressBarPosition.BOTTOM ->
+                                "Top toolbar • Home bar at bottom"
+                            else -> "Top toolbar"
                         },
                         fontSize = 13.sp,
                         color = onVariant

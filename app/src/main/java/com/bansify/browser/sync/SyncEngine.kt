@@ -751,6 +751,16 @@ class SyncEngine(
                                     obj.optString("addressBarPosition", cur.addressBarPosition.name)
                                 )
                             }.getOrDefault(cur.addressBarPosition),
+                            homeToolbarPosition = runCatching {
+                                AddressBarPosition.valueOf(
+                                    obj.optString("homeToolbarPosition", cur.homeToolbarPosition.name)
+                                )
+                            }.getOrDefault(cur.homeToolbarPosition),
+                            searchBarPosition = runCatching {
+                                com.bansify.browser.data.SearchBarPosition.valueOf(
+                                    obj.optString("searchBarPosition", cur.searchBarPosition.name)
+                                )
+                            }.getOrDefault(cur.searchBarPosition),
                             useCustomHomepage = obj.optBoolean("useCustomHomepage", cur.useCustomHomepage),
                             customHomepageUrl = sanitizeSyncedHomepageUrl(
                                 obj.optString("customHomepageUrl", cur.customHomepageUrl),
@@ -777,6 +787,8 @@ class SyncEngine(
             put("searchEngine", current.searchEngine.name)
             put("themeMode", current.themeMode.name)
             put("addressBarPosition", current.addressBarPosition.name)
+            put("homeToolbarPosition", current.homeToolbarPosition.name)
+            put("searchBarPosition", current.searchBarPosition.name)
             put("useCustomHomepage", current.useCustomHomepage)
             put("customHomepageUrl", current.customHomepageUrl)
             put("adBlockEnabled", current.adBlockEnabled)
