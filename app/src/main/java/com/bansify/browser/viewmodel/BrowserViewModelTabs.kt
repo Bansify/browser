@@ -58,6 +58,7 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
     val tab = activeTab.value
 
     if (!tab.isIncognito &&
+        currentSettings.saveSearchHistory &&
         trimmed.isNotEmpty() &&
         trimmed != BrowserTab.NEW_TAB_URL &&
         !com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(trimmed) &&
@@ -795,6 +796,7 @@ fun BrowserViewModel.onWebPageFinished(
     val shouldRecordHistory = !isTransientBlank &&
         tab != null &&
         !tab.isIncognito &&
+        settings.value.saveBrowsingHistory &&
         !UrlUtils.isInternalBrowserUrl(trimmedUrl) &&
         !trimmedUrl.startsWith("data:", ignoreCase = true)
     if (shouldRecordHistory) {

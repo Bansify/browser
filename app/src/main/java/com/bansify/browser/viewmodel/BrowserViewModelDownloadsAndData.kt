@@ -787,11 +787,32 @@ fun BrowserViewModel.deleteShortcut(id: Long) {
 }
 
 fun BrowserViewModel.updateSettings(transform: (BrowserSettings) -> BrowserSettings) {
-    val preview = transform(settings.value)
-    if (preview.onboardingCompleted != settings.value.onboardingCompleted) {
+    val previous = settings.value
+    val preview = transform(previous)
+    if (preview.onboardingCompleted != previous.onboardingCompleted) {
         _onboardingOverride.value = preview.onboardingCompleted
     }
+    if (preview.clearDataOnExitEnabled != previous.clearDataOnExitEnabled ||
+        preview.clearOnExitHistory != previous.clearOnExitHistory ||
+        preview.clearOnExitCookies != previous.clearOnExitCookies ||
+        preview.clearOnExitCache != previous.clearOnExitCache ||
+        preview.clearOnExitTabs != previous.clearOnExitTabs
+    ) {
+        com.bansify.browser.browser.ExitDataCleaner.syncWithSettings(getApplication(), preview)
+    }
     viewModelScope.launch { repository.updateSettings(transform) }
+}
+
+fun BrowserViewModel.onExitDataCleared(clearHistory: Boolean, clearTabs: Boolean) {
+    if (clearHistory) {
+        _recentSearches.value = emptyList()
+    }
+    if (clearTabs) {
+        val freshTab = com.bansify.browser.data.BrowserTab()
+        _tabs.value = listOf(freshTab)
+        _activeTabId.value = freshTab.id
+        _recentlyClosedTabs.value = emptyList()
+    }
 }
 
 fun BrowserViewModel.completeOnboarding() {

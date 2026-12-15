@@ -947,6 +947,29 @@
     <string name="home_report_err_title_short">Please enter a short summary (at least 4 characters).</string>
     <string name="home_report_err_details_short">Please add a few more details (at least 10 characters).</string>
     <string name="home_report_privacy_note">Sent anonymously with app version &amp; engine info only. No personal data is shared.</string>
+
+    <!-- History & Search Saving Toggles + Automatic Clear Data on Exit -->
+    <string name="privacy_history_section_title">History &amp; search privacy</string>
+    <string name="privacy_save_browsing_history_title">Save browsing history</string>
+    <string name="privacy_save_browsing_history_on_subtitle">Visited pages are saved in History</string>
+    <string name="privacy_save_browsing_history_off_subtitle">Paused — visited sites will not be saved to History</string>
+    <string name="privacy_save_search_history_title">Save search history</string>
+    <string name="privacy_save_search_history_on_subtitle">Recent search queries are remembered in the address bar</string>
+    <string name="privacy_save_search_history_off_subtitle">Paused — search queries will not be saved</string>
+
+    <string name="privacy_clear_on_exit_section_title">Automatic cleanup on exit</string>
+    <string name="privacy_clear_on_exit_master_title">Clear browsing data on exit</string>
+    <string name="privacy_clear_on_exit_master_on_subtitle">Automatically wipes selected data whenever you close or swipe away Bansify Browser</string>
+    <string name="privacy_clear_on_exit_master_off_subtitle">Automatically clear selected browsing data when exiting — no manual quit button needed</string>
+    <string name="privacy_clear_on_exit_history_title">Browsing &amp; search history</string>
+    <string name="privacy_clear_on_exit_history_subtitle">Clears visited pages and recent address bar searches</string>
+    <string name="privacy_clear_on_exit_cookies_title">Cookies &amp; site data</string>
+    <string name="privacy_clear_on_exit_cookies_subtitle_dual">Signs out sites and clears WebView &amp; GeckoView storage</string>
+    <string name="privacy_clear_on_exit_cookies_subtitle_webview">Signs out sites and clears WebView cookies &amp; site storage</string>
+    <string name="privacy_clear_on_exit_cache_title">Cached images &amp; files</string>
+    <string name="privacy_clear_on_exit_cache_subtitle">Frees cached web assets on exit</string>
+    <string name="privacy_clear_on_exit_tabs_title">Close all open tabs</string>
+    <string name="privacy_clear_on_exit_tabs_subtitle">Starts fresh with a single new tab next time you open Bansify</string>
 </resources>
 
 

@@ -68,6 +68,13 @@ class BrowserPreferences(private val context: Context) {
                 .putBoolean("expressive_pastel_cards", settings.expressivePastelCards)
                 .putBoolean("compact_density", settings.compactDensity)
                 .putString("search_engine", settings.searchEngine.name)
+                .putBoolean("save_browsing_history", settings.saveBrowsingHistory)
+                .putBoolean("save_search_history", settings.saveSearchHistory)
+                .putBoolean("clear_data_on_exit_enabled", settings.clearDataOnExitEnabled)
+                .putBoolean("clear_on_exit_history", settings.clearOnExitHistory)
+                .putBoolean("clear_on_exit_cookies", settings.clearOnExitCookies)
+                .putBoolean("clear_on_exit_cache", settings.clearOnExitCache)
+                .putBoolean("clear_on_exit_tabs", settings.clearOnExitTabs)
                 .apply()
         }
     }
@@ -98,6 +105,13 @@ class BrowserPreferences(private val context: Context) {
         val searchEngine = runCatching { bootCache.getString("search_engine", null) }.getOrNull()
             ?.let { runCatching { SearchEngine.valueOf(it) }.getOrNull() }
             ?: SearchEngine.GOOGLE
+        val saveBrowsingHistory = runCatching { bootCache.getBoolean("save_browsing_history", true) }.getOrDefault(true)
+        val saveSearchHistory = runCatching { bootCache.getBoolean("save_search_history", true) }.getOrDefault(true)
+        val clearDataOnExitEnabled = runCatching { bootCache.getBoolean("clear_data_on_exit_enabled", false) }.getOrDefault(false)
+        val clearOnExitHistory = runCatching { bootCache.getBoolean("clear_on_exit_history", true) }.getOrDefault(true)
+        val clearOnExitCookies = runCatching { bootCache.getBoolean("clear_on_exit_cookies", true) }.getOrDefault(true)
+        val clearOnExitCache = runCatching { bootCache.getBoolean("clear_on_exit_cache", true) }.getOrDefault(true)
+        val clearOnExitTabs = runCatching { bootCache.getBoolean("clear_on_exit_tabs", false) }.getOrDefault(false)
 
         BrowserSettings(
             onboardingCompleted = onboarding,
@@ -109,7 +123,14 @@ class BrowserPreferences(private val context: Context) {
             searchBarPosition = searchBarPos,
             expressivePastelCards = expressivePastel,
             compactDensity = compact,
-            searchEngine = searchEngine
+            searchEngine = searchEngine,
+            saveBrowsingHistory = saveBrowsingHistory,
+            saveSearchHistory = saveSearchHistory,
+            clearDataOnExitEnabled = clearDataOnExitEnabled,
+            clearOnExitHistory = clearOnExitHistory,
+            clearOnExitCookies = clearOnExitCookies,
+            clearOnExitCache = clearOnExitCache,
+            clearOnExitTabs = clearOnExitTabs
         )
     }.getOrDefault(BrowserSettings())
 
@@ -142,6 +163,13 @@ class BrowserPreferences(private val context: Context) {
         val DO_NOT_TRACK = booleanPreferencesKey("do_not_track")
         val THIRD_PARTY_COOKIES = stringPreferencesKey("third_party_cookies")
         val LOCK_INCOGNITO_ON_LEAVE = booleanPreferencesKey("lock_incognito_on_leave")
+        val SAVE_BROWSING_HISTORY = booleanPreferencesKey("save_browsing_history")
+        val SAVE_SEARCH_HISTORY = booleanPreferencesKey("save_search_history")
+        val CLEAR_DATA_ON_EXIT_ENABLED = booleanPreferencesKey("clear_data_on_exit_enabled")
+        val CLEAR_ON_EXIT_HISTORY = booleanPreferencesKey("clear_on_exit_history")
+        val CLEAR_ON_EXIT_COOKIES = booleanPreferencesKey("clear_on_exit_cookies")
+        val CLEAR_ON_EXIT_CACHE = booleanPreferencesKey("clear_on_exit_cache")
+        val CLEAR_ON_EXIT_TABS = booleanPreferencesKey("clear_on_exit_tabs")
         val SAVE_FORM_DATA = booleanPreferencesKey("save_form_data")
         val AUTOFILL_ADDRESSES = booleanPreferencesKey("autofill_addresses")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
@@ -278,6 +306,13 @@ class BrowserPreferences(private val context: Context) {
                 ?.let { runCatching { ThirdPartyCookiePolicy.valueOf(it) }.getOrNull() }
                 ?: ThirdPartyCookiePolicy.BLOCK_INCOGNITO,
             lockIncognitoOnLeave = prefs[Keys.LOCK_INCOGNITO_ON_LEAVE] ?: false,
+            saveBrowsingHistory = prefs[Keys.SAVE_BROWSING_HISTORY] ?: true,
+            saveSearchHistory = prefs[Keys.SAVE_SEARCH_HISTORY] ?: true,
+            clearDataOnExitEnabled = prefs[Keys.CLEAR_DATA_ON_EXIT_ENABLED] ?: false,
+            clearOnExitHistory = prefs[Keys.CLEAR_ON_EXIT_HISTORY] ?: true,
+            clearOnExitCookies = prefs[Keys.CLEAR_ON_EXIT_COOKIES] ?: true,
+            clearOnExitCache = prefs[Keys.CLEAR_ON_EXIT_CACHE] ?: true,
+            clearOnExitTabs = prefs[Keys.CLEAR_ON_EXIT_TABS] ?: false,
             saveFormDataEnabled = prefs[Keys.SAVE_FORM_DATA] ?: true,
             autofillAddressesEnabled = prefs[Keys.AUTOFILL_ADDRESSES] ?: true,
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
@@ -397,6 +432,13 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.DO_NOT_TRACK] = updated.doNotTrackEnabled
         prefs[Keys.THIRD_PARTY_COOKIES] = updated.thirdPartyCookiePolicy.name
         prefs[Keys.LOCK_INCOGNITO_ON_LEAVE] = updated.lockIncognitoOnLeave
+        prefs[Keys.SAVE_BROWSING_HISTORY] = updated.saveBrowsingHistory
+        prefs[Keys.SAVE_SEARCH_HISTORY] = updated.saveSearchHistory
+        prefs[Keys.CLEAR_DATA_ON_EXIT_ENABLED] = updated.clearDataOnExitEnabled
+        prefs[Keys.CLEAR_ON_EXIT_HISTORY] = updated.clearOnExitHistory
+        prefs[Keys.CLEAR_ON_EXIT_COOKIES] = updated.clearOnExitCookies
+        prefs[Keys.CLEAR_ON_EXIT_CACHE] = updated.clearOnExitCache
+        prefs[Keys.CLEAR_ON_EXIT_TABS] = updated.clearOnExitTabs
         prefs[Keys.SAVE_FORM_DATA] = updated.saveFormDataEnabled
         prefs[Keys.AUTOFILL_ADDRESSES] = updated.autofillAddressesEnabled
         prefs[Keys.NOTIFICATIONS_ENABLED] = updated.notificationsEnabled
