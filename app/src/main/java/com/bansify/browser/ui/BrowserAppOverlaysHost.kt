@@ -109,25 +109,26 @@ internal fun BrowserAppOverflowMenuHost(
         },
         onFindInPage = { viewModel.setFindInPageActive(true) },
         onPrint = {
-            val wv = webViewPool.getWebViewIfExists(activeTab.id)
-            val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-            if (wv != null && printManager != null) {
-                val jobName = activeTab.title.ifBlank { context.getString(R.string.app_name) }
-                runCatching {
-                    printManager.print(
-                        jobName,
-                        wv.createPrintDocumentAdapter(jobName),
-                        PrintAttributes.Builder().build()
-                    )
-                }.onFailure { viewModel.showSnackbar(context.getString(R.string.snackbar_printing_unavailable)) }
-            } else if (!activeTab.isNewTab &&
-                activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
-            ) {
+            val isGecko = activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
+            if (!activeTab.isNewTab && isGecko && com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
                 com.bansify.browser.browser.gecko.GeckoPageHelper.printPage(context, activeTab) { msg ->
                     viewModel.showSnackbar(msg)
                 }
             } else {
-                viewModel.showSnackbar(context.getString(R.string.snackbar_nothing_to_print))
+                val wv = webViewPool.getWebViewIfExists(activeTab.id)
+                val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                if (!activeTab.isNewTab && wv != null && printManager != null) {
+                    val jobName = activeTab.title.ifBlank { context.getString(R.string.app_name) }
+                    runCatching {
+                        printManager.print(
+                            jobName,
+                            wv.createPrintDocumentAdapter(jobName),
+                            PrintAttributes.Builder().build()
+                        )
+                    }.onFailure { viewModel.showSnackbar(context.getString(R.string.snackbar_printing_unavailable)) }
+                } else {
+                    viewModel.showSnackbar(context.getString(R.string.snackbar_nothing_to_print))
+                }
             }
         },
         onScanQrCode = { viewModel.setQrScannerVisible(true) },
@@ -492,13 +493,18 @@ internal fun BrowserAppOverlaysHost(
                     viewModel.openUrlInActiveTab(GeckoEngineController.ABOUT_GECKO_URL)
                 },
                 onBrowseAmoInGeckoTab = { amoUrl ->
-                    viewModel.createGeckoTab(url = amoUrl, showEngineNotice = false)
+                    viewModel.createGeckoTab(
+                        url = amoUrl,
+                        showEngineNotice = false,
+                        openerTabId = activeTab.id
+                    )
                 },
                 onOpenExtensionPage = { extUrl, extTitle ->
                     viewModel.createGeckoTab(
                         url = extUrl,
                         initialTitle = extTitle,
-                        showEngineNotice = false
+                        showEngineNotice = false,
+                        openerTabId = activeTab.id
                     )
                 },
                 onOpenExtensionPopupById = { extId ->

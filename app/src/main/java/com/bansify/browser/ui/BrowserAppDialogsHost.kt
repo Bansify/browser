@@ -166,6 +166,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
                 val updated = viewModel.setEngineOverrideForActiveTab(overrideEngine)
                 val effective = updated.effectiveEngine(settings)
                 if (effective == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                    webViewPool.destroyTab(updated.id)
                     com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
                         context = context,
                         tab = updated,
@@ -202,6 +203,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
                     }
                     val targetEngine = ruleEngine ?: settings.browserEngine
                     if (BuildConfig.HAS_GECKOVIEW && targetEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                        webViewPool.destroyTab(updatedTab.id)
                         com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
                             context = context,
                             tab = updatedTab,
@@ -264,6 +266,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
             onDismiss = { viewModel.setExtensionsToolbarSheetVisible(false) },
             onSwitchTabToGecko = {
                 val updated = viewModel.setEngineOverrideForActiveTab(com.bansify.browser.data.BrowserEngine.GECKOVIEW)
+                webViewPool.destroyTab(updated.id)
                 com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
                     context = context,
                     tab = updated,
@@ -294,7 +297,8 @@ internal fun BrowserAppDialogsAndSheetsHost(
                 viewModel.createGeckoTab(
                     url = extUrl,
                     initialTitle = extTitle,
-                    showEngineNotice = false
+                    showEngineNotice = false,
+                    openerTabId = activeTab.id
                 )
             },
             onOpenExtensionsManager = {
@@ -303,7 +307,8 @@ internal fun BrowserAppDialogsAndSheetsHost(
             onBrowseAmoStore = {
                 viewModel.createGeckoTab(
                     url = com.bansify.browser.browser.gecko.ExtensionManager.AMO_ANDROID_STORE_URL,
-                    showEngineNotice = false
+                    showEngineNotice = false,
+                    openerTabId = activeTab.id
                 )
             },
             onShowSnackbar = { msg -> viewModel.showSnackbar(msg) }
@@ -327,7 +332,8 @@ internal fun BrowserAppDialogsAndSheetsHost(
                     viewModel.createGeckoTab(
                         url = url,
                         initialTitle = title,
-                        showEngineNotice = false
+                        showEngineNotice = false,
+                        openerTabId = activeTab.id
                     )
                 },
                 onDismiss = {
@@ -497,7 +503,13 @@ internal fun BrowserAppDialogsAndSheetsHost(
 
     if (BuildConfig.HAS_GECKOVIEW) {
         com.bansify.browser.ui.components.GeckoOverlayHosts(
-            onOpenInNewTab = { url, incog -> viewModel.createNewTab(url = url, isIncognito = incog) },
+            onOpenInNewTab = { url, incog ->
+                viewModel.createNewTab(
+                    url = url,
+                    isIncognito = incog,
+                    openerTabId = activeTab.id
+                )
+            },
             onCopyLink = { url -> copyBrowserUrlToClipboard(context, viewModel, url) },
             onShareLink = { title, url -> shareBrowserText(context, title, url) },
             onDownloadUrl = { url, suggestedName, incog ->

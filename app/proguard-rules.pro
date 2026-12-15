@@ -7,8 +7,14 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# --- App entry points & packages --------------------------------------------
--keep class com.bansify.browser.** { *; }
+# --- App entry points & reflection-safe members ------------------------------
+# Manifest components (Application, Activities, Services, Providers) are kept
+# automatically by AAPT2. Keep ViewModel constructors and enum valueOf/values
+# used by DataStore & boot cache deserialization so R8 can shrink dead code.
+-keepclassmembers enum com.bansify.browser.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
 -keep class * extends androidx.lifecycle.ViewModel {
     <init>(...);
 }

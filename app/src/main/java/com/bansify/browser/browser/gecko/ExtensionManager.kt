@@ -45,8 +45,14 @@ object ExtensionManager {
         val onCancel: () -> Unit
     )
 
+    private const val PREFS_NAME = "bansify_gecko_ext_prefs"
+    private const val KEY_INSTALLED_EXT_COUNT = "installed_ext_count"
+
     private val _extensions = MutableStateFlow<List<WebExtension>>(emptyList())
     val extensions: StateFlow<List<WebExtension>> = _extensions.asStateFlow()
+
+    private val _cachedExtensionCount = MutableStateFlow(0)
+    val cachedExtensionCount: StateFlow<Int> = _cachedExtensionCount.asStateFlow()
 
     private val _pendingInstallPrompt = MutableStateFlow<PendingInstallPrompt?>(null)
     val pendingInstallPrompt: StateFlow<PendingInstallPrompt?> = _pendingInstallPrompt.asStateFlow()
@@ -59,6 +65,36 @@ object ExtensionManager {
 
     @Volatile
     private var boundRuntime: GeckoRuntime? = null
+
+    @Volatile
+    private var appContextRef: Context? = null
+
+    /**
+     * Reads the persisted count of user-installed Firefox extensions synchronously on app launch
+     * without initializing [GeckoRuntime], so the toolbar puzzle icon appears immediately even
+     * when WebView is the default engine.
+     */
+    fun initCachedCount(context: Context) {
+        val appCtx = context.applicationContext
+        appContextRef = appCtx
+        runCatching {
+            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            _cachedExtensionCount.value = prefs.getInt(KEY_INSTALLED_EXT_COUNT, 0).coerceAtLeast(0)
+        }
+    }
+
+    private fun persistCachedCount(count: Int) {
+        val safe = count.coerceAtLeast(0)
+        _cachedExtensionCount.value = safe
+        appContextRef?.let { ctx ->
+            runCatching {
+                ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putInt(KEY_INSTALLED_EXT_COUNT, safe)
+                    .apply()
+            }
+        }
+    }
 
     /**
      * Binds [ExtensionManager] to the shared [GeckoRuntime] and registers the prompt delegate
@@ -202,6 +238,7 @@ object ExtensionManager {
 
     /** Ensures [GeckoRuntime] is initialized and bound before running an extension action. */
     fun ensureBound(context: Context): GeckoRuntime? {
+        appContextRef = context.applicationContext
         pruneStaleCachedXpis(context)
         boundRuntime?.let { return it }
         val rt = GeckoRuntimeProvider.get(context) ?: return null
@@ -219,6 +256,7 @@ object ExtensionManager {
                         ?.filter { ext -> !ext.isBuiltIn && ext.id != EngineCookieSyncBridge.BUILTIN_COOKIE_SYNC_ID }
                         ?: emptyList()
                     _extensions.value = userExtensions
+                    persistCachedCount(userExtensions.size)
                     ExtensionActionController.bindExtensions(rt, userExtensions)
                 },
                 { t ->

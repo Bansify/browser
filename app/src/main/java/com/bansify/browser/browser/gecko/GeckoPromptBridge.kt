@@ -5,13 +5,15 @@ import android.net.Uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PromptDelegate
 
 /**
  * Bridges Mozilla GeckoView's [PromptDelegate] callbacks (JS alert/confirm/prompt, HTML `<select>`
- * dropdowns, `<input type="file">` pickers, HTTP Basic/Digest auth, and date/time inputs) to a
+ * dropdowns, `<input type="file">` pickers, HTTP Basic/Digest auth, Date/Time/Color pickers,
+ * beforeunload confirmations, form repost confirmations, and popup permission requests) to a
  * reactive [StateFlow] rendered by Material 3 Compose dialogs in `GeckoPromptDialogHost`.
  */
 object GeckoPromptBridge {
@@ -142,7 +144,10 @@ object GeckoPromptBridge {
 
         data class DateTime(
             val title: String,
+            val type: Int,
             val defaultValue: String,
+            val minValue: String,
+            val maxValue: String,
             private val prompt: PromptDelegate.DateTimePrompt,
             private val result: GeckoResult<PromptDelegate.PromptResponse>
         ) : PendingPrompt() {
@@ -152,6 +157,70 @@ object GeckoPromptBridge {
 
             override fun dismiss() {
                 completeOnce(result) { prompt.dismiss() }
+            }
+        }
+
+        data class ColorPicker(
+            val title: String,
+            val defaultHex: String,
+            private val prompt: PromptDelegate.ColorPrompt,
+            private val result: GeckoResult<PromptDelegate.PromptResponse>
+        ) : PendingPrompt() {
+            fun confirm(hexColor: String) {
+                completeOnce(result) { prompt.confirm(hexColor) }
+            }
+
+            override fun dismiss() {
+                completeOnce(result) { prompt.dismiss() }
+            }
+        }
+
+        data class BeforeUnload(
+            val title: String,
+            private val prompt: PromptDelegate.BeforeUnloadPrompt,
+            private val result: GeckoResult<PromptDelegate.PromptResponse>
+        ) : PendingPrompt() {
+            fun confirm(leave: Boolean) {
+                completeOnce(result) {
+                    prompt.confirm(if (leave) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
+                }
+            }
+
+            override fun dismiss() {
+                confirm(false)
+            }
+        }
+
+        data class RepostConfirm(
+            val title: String,
+            private val prompt: PromptDelegate.RepostConfirmPrompt,
+            private val result: GeckoResult<PromptDelegate.PromptResponse>
+        ) : PendingPrompt() {
+            fun confirm(resend: Boolean) {
+                completeOnce(result) {
+                    prompt.confirm(if (resend) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
+                }
+            }
+
+            override fun dismiss() {
+                confirm(false)
+            }
+        }
+
+        data class PopupRequest(
+            val title: String,
+            val targetUri: String,
+            private val prompt: PromptDelegate.PopupPrompt,
+            private val result: GeckoResult<PromptDelegate.PromptResponse>
+        ) : PendingPrompt() {
+            fun confirm(allow: Boolean) {
+                completeOnce(result) {
+                    prompt.confirm(if (allow) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
+                }
+            }
+
+            override fun dismiss() {
+                confirm(false)
             }
         }
     }
@@ -303,8 +372,82 @@ object GeckoPromptBridge {
             val res = GeckoResult<PromptDelegate.PromptResponse>()
             present(
                 PendingPrompt.DateTime(
-                    title = prompt.title.orEmpty().ifBlank { "Select date or time" },
+                    title = prompt.title.orEmpty().ifBlank {
+                        when (prompt.type) {
+                            PromptDelegate.DateTimePrompt.Type.DATE -> "Select date"
+                            PromptDelegate.DateTimePrompt.Type.TIME -> "Select time"
+                            PromptDelegate.DateTimePrompt.Type.DATETIME_LOCAL -> "Select date & time"
+                            PromptDelegate.DateTimePrompt.Type.MONTH -> "Select month"
+                            PromptDelegate.DateTimePrompt.Type.WEEK -> "Select week"
+                            else -> "Select date or time"
+                        }
+                    },
+                    type = prompt.type,
                     defaultValue = prompt.defaultValue.orEmpty(),
+                    minValue = prompt.minValue.orEmpty(),
+                    maxValue = prompt.maxValue.orEmpty(),
+                    prompt = prompt,
+                    result = res
+                )
+            )
+            return res
+        }
+
+        override fun onColorPrompt(
+            session: GeckoSession,
+            prompt: PromptDelegate.ColorPrompt
+        ): GeckoResult<PromptDelegate.PromptResponse> {
+            val res = GeckoResult<PromptDelegate.PromptResponse>()
+            present(
+                PendingPrompt.ColorPicker(
+                    title = prompt.title.orEmpty().ifBlank { "Choose color" },
+                    defaultHex = prompt.defaultValue.orEmpty().ifBlank { "#3B82F6" },
+                    prompt = prompt,
+                    result = res
+                )
+            )
+            return res
+        }
+
+        override fun onBeforeUnloadPrompt(
+            session: GeckoSession,
+            prompt: PromptDelegate.BeforeUnloadPrompt
+        ): GeckoResult<PromptDelegate.PromptResponse> {
+            val res = GeckoResult<PromptDelegate.PromptResponse>()
+            present(
+                PendingPrompt.BeforeUnload(
+                    title = prompt.title.orEmpty().ifBlank { "Leave site?" },
+                    prompt = prompt,
+                    result = res
+                )
+            )
+            return res
+        }
+
+        override fun onRepostConfirmPrompt(
+            session: GeckoSession,
+            prompt: PromptDelegate.RepostConfirmPrompt
+        ): GeckoResult<PromptDelegate.PromptResponse> {
+            val res = GeckoResult<PromptDelegate.PromptResponse>()
+            present(
+                PendingPrompt.RepostConfirm(
+                    title = prompt.title.orEmpty().ifBlank { "Confirm form resubmission" },
+                    prompt = prompt,
+                    result = res
+                )
+            )
+            return res
+        }
+
+        override fun onPopupPrompt(
+            session: GeckoSession,
+            prompt: PromptDelegate.PopupPrompt
+        ): GeckoResult<PromptDelegate.PromptResponse> {
+            val res = GeckoResult<PromptDelegate.PromptResponse>()
+            present(
+                PendingPrompt.PopupRequest(
+                    title = prompt.title.orEmpty().ifBlank { "Pop-up blocked" },
+                    targetUri = prompt.targetUri.orEmpty(),
                     prompt = prompt,
                     result = res
                 )

@@ -58,6 +58,7 @@ object GeckoSessionRegistry {
         fun onTitleChanged(tabId: String, title: String)
         fun onProgressChanged(tabId: String, progress: Int)
         fun onSecurityChanged(tabId: String, isSecure: Boolean)
+        fun onFaviconReceived(tabId: String, icon: Bitmap?) {}
         fun onOpenNewTabRequest(url: String, isIncognito: Boolean)
         /** A site called window.open() in GeckoView: a linked GeckoSession is already registered under [tabId]. */
         fun onPopupTabCreated(tabId: String, url: String, isIncognito: Boolean, openerTabId: String) {}
@@ -105,10 +106,17 @@ object GeckoSessionRegistry {
         @Volatile var lastAccessedAt: Long = System.currentTimeMillis()
         @Volatile var lastLoadRequestUrl: String = ""
         @Volatile var lastLoadRequestTimeMs: Long = 0L
+        @Volatile var scrollY: Int = 0
+        @Volatile var lastSavedSessionState: GeckoSession.SessionState? = null
         internal val crashTimestamps = ArrayDeque<Long>()
     }
 
+    private const val MAX_SAVED_STATE_BYTES = 180 * 1024
+    private const val MAX_SAVED_STATE_TABS = 3
+    private const val STATE_KEY_PREFIX = "gecko_state_"
+
     private val managedSessions = ConcurrentHashMap<String, ManagedGeckoSession>()
+    private val pendingSessionStates = ConcurrentHashMap<String, GeckoSession.SessionState>()
     private val lock = Any()
     private val popupCounter = java.util.concurrent.atomic.AtomicInteger(0)
 
@@ -123,6 +131,107 @@ object GeckoSessionRegistry {
 
     val count: Int
         get() = managedSessions.size
+
+    /**
+     * Saves up to [MAX_SAVED_STATE_TABS] non-incognito [GeckoSession.SessionState] snapshots
+     * (strictly size-bounded below [MAX_SAVED_STATE_BYTES]) so rotation or OS process recreation
+     * preserves scroll position, form inputs, and back/forward history in GeckoView tabs.
+     */
+    fun saveStateTo(outState: android.os.Bundle, activeTabId: String? = null) {
+        val candidates = managedSessions.values
+            .filter { !it.isIncognito && it.lastSavedSessionState != null }
+            .sortedByDescending { managed ->
+                if (managed.tabId == activeTabId) Long.MAX_VALUE else managed.lastAccessedAt
+            }
+            .take(MAX_SAVED_STATE_TABS)
+
+        var totalBytes = 0
+        for (managed in candidates) {
+            val state = managed.lastSavedSessionState ?: continue
+            runCatching {
+                val parcel = android.os.Parcel.obtain()
+                val sizeBytes = try {
+                    parcel.writeParcelable(state, 0)
+                    parcel.dataSize()
+                } finally {
+                    parcel.recycle()
+                }
+                if (totalBytes + sizeBytes <= MAX_SAVED_STATE_BYTES) {
+                    outState.putParcelable("$STATE_KEY_PREFIX${managed.tabId}", state)
+                    totalBytes += sizeBytes
+                }
+            }
+        }
+    }
+
+    /**
+     * Loads previously saved [GeckoSession.SessionState] parcelables from [savedState] so
+     * [getOrCreate] restores them cleanly when the tab's session is opened.
+     */
+    fun restorePendingStatesFrom(savedState: android.os.Bundle?) {
+        if (savedState == null || savedState.isEmpty) return
+        runCatching {
+            savedState.classLoader = GeckoSession.SessionState::class.java.classLoader
+            for (key in savedState.keySet()) {
+                if (!key.startsWith(STATE_KEY_PREFIX)) continue
+                val tabId = key.removePrefix(STATE_KEY_PREFIX)
+                if (tabId.isBlank()) continue
+                val state = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    savedState.getParcelable(key, GeckoSession.SessionState::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    savedState.getParcelable(key) as? GeckoSession.SessionState
+                }
+                if (state != null) {
+                    pendingSessionStates[tabId] = state
+                }
+            }
+        }.onFailure { t ->
+            Log.w(TAG, "Failed to restore pending GeckoSession states", t)
+        }
+    }
+
+    /**
+     * Pauses active GeckoView rendering when the activity moves to background (unless background
+     * media playback is enabled for the active tab) to reduce CPU/battery drain.
+     */
+    fun onActivityPaused(activeTabId: String?, allowBackgroundMedia: Boolean) {
+        managedSessions.values.forEach { managed ->
+            val keepActive = allowBackgroundMedia && managed.tabId == activeTabId
+            if (!keepActive) {
+                runCatching { managed.session.setActive(false) }
+            }
+        }
+    }
+
+    /**
+     * Re-activates the currently attached foreground GeckoSession on activity resume so
+     * surface rendering and extension tab focus resume without blank frames.
+     */
+    fun onActivityResumed(activeTabId: String?) {
+        val active = activeTabId?.let { managedSessions[it] }
+            ?: managedSessions.values.firstOrNull { it.attachedView != null }
+            ?: return
+        if (active.attachedView != null) {
+            runCatching {
+                val rt = GeckoRuntimeProvider.currentOrNull
+                if (!active.session.isOpen && rt != null) {
+                    active.session.open(rt)
+                    val pending = active.lastSavedSessionState
+                    if (pending != null) {
+                        active.session.restoreState(pending)
+                    } else {
+                        val lastUrl = active._url.value
+                        if (lastUrl.isNotBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
+                            active.session.loadUri(lastUrl)
+                        }
+                    }
+                }
+                active.session.setActive(true)
+                ExtensionActionController.setTabActive(active.tabId, active.session, true)
+            }
+        }
+    }
 
     fun getAllManaged(): List<ManagedGeckoSession> = managedSessions.values.toList()
 
@@ -337,7 +446,17 @@ object GeckoSessionRegistry {
                 managedSessions[tab.id] = managed
                 ExtensionActionController.attachSessionDelegates(managed)
 
-                if (autoLoadInitialUrl && !tab.isNewTab) {
+                val savedState = if (!tab.isIncognito) pendingSessionStates.remove(tab.id) else null
+                if (savedState != null) {
+                    managed._url.value = tab.url
+                    managed.lastSavedSessionState = savedState
+                    runCatching { geckoSession.restoreState(savedState) }
+                        .onFailure {
+                            if (autoLoadInitialUrl && !tab.isNewTab) {
+                                loadUrl(tab.id, tab.url, settings)
+                            }
+                        }
+                } else if (autoLoadInitialUrl && !tab.isNewTab) {
                     loadUrl(tab.id, tab.url, settings)
                 }
                 Log.i(TAG, "Created real GeckoSession for tab=${tab.id} (incognito=${tab.isIncognito})")
@@ -409,6 +528,12 @@ object GeckoSessionRegistry {
         val session = managed.session
 
         session.promptDelegate = GeckoPromptBridge.createDelegate()
+        session.mediaSessionDelegate = GeckoMediaSessionController.createDelegate(appContext, tabId)
+        session.scrollDelegate = object : GeckoSession.ScrollDelegate {
+            override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
+                managed.scrollY = scrollY
+            }
+        }
 
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLoadRequest(
@@ -651,10 +776,13 @@ object GeckoSessionRegistry {
                     return
                 }
                 val currentSettings = latestSettings
+                val isDesktopMode = managed.session.settings.userAgentMode ==
+                    GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
                 GeckoDownloadHelper.handleExternalResponse(
                     context = appContext,
                     response = response,
                     isIncognito = managed.isIncognito,
+                    isDesktopSite = isDesktopMode,
                     notificationsEnabled = currentSettings.downloadNotificationsEnabled,
                     askBeforeSaving = currentSettings.askWhereToSaveDownloads,
                     onRequestConfirm = { req ->
@@ -867,6 +995,15 @@ object GeckoSessionRegistry {
                 callbacks?.onSecurityChanged(tabId, securityInfo.isSecure)
             }
 
+            override fun onSessionStateChange(
+                session: GeckoSession,
+                sessionState: GeckoSession.SessionState
+            ) {
+                if (!managed.isIncognito) {
+                    managed.lastSavedSessionState = sessionState
+                }
+            }
+
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 managed._isLoading.value = false
                 managed._progress.value = 100
@@ -885,6 +1022,12 @@ object GeckoSessionRegistry {
                     canGoForward = managed._canGoForward.value,
                     isSecure = managed._isSecure.value
                 )
+                GeckoFaviconFetcher.fetchForPage(
+                    url = currentUrl,
+                    isIncognito = managed.isIncognito
+                ) { iconBmp ->
+                    callbacks?.onFaviconReceived(tabId, iconBmp)
+                }
             }
         }
     }
@@ -1060,6 +1203,8 @@ object GeckoSessionRegistry {
         if (GeckoContextMenuBridge.fullscreenTabId.value == tabId) {
             GeckoContextMenuBridge.setFullscreen(tabId, false)
         }
+        GeckoMediaSessionController.clearIfMatches(tabId)
+        pendingSessionStates.remove(tabId)
         synchronized(lock) {
             managedSessions.remove(tabId)?.let { managed ->
                 ExtensionActionController.detachSessionDelegates(tabId, managed.session)
@@ -1082,6 +1227,8 @@ object GeckoSessionRegistry {
     }
 
     fun destroyAll() {
+        GeckoMediaSessionController.clearAll()
+        pendingSessionStates.clear()
         synchronized(lock) {
             val allIds = managedSessions.keys.toList()
             allIds.forEach { destroy(it) }

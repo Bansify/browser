@@ -74,6 +74,30 @@ class WebViewPool(
         }
     }
 
+    /**
+     * Pauses WebViews when the activity goes to the background to reduce CPU/battery drain,
+     * keeping the active tab's media playback running if [allowBackgroundMedia] is enabled.
+     */
+    fun onActivityPaused(activeTabId: String?, allowBackgroundMedia: Boolean) {
+        webViews.forEach { (tabId, webView) ->
+            val keepPlaying = allowBackgroundMedia && tabId == activeTabId
+            if (!keepPlaying) {
+                runCatching { webView.onPause() }
+            }
+        }
+    }
+
+    /**
+     * Resumes WebViews when the activity returns to the foreground.
+     */
+    fun onActivityResumed(activeTabId: String?) {
+        webViews.forEach { (tabId, webView) ->
+            if (tabId == activeTabId || webView.parent != null) {
+                runCatching { webView.onResume() }
+            }
+        }
+    }
+
     interface Callbacks {
         fun onPageStarted(tabId: String, url: String)
         fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean)

@@ -309,8 +309,16 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 viewModel.onGeckoSecurityChanged(tabId, isSecure)
             }
 
+            override fun onFaviconReceived(tabId: String, icon: android.graphics.Bitmap?) {
+                viewModel.onWebFaviconReceived(tabId, icon)
+            }
+
             override fun onOpenNewTabRequest(url: String, isIncognito: Boolean) {
-                viewModel.createNewTab(url = url, isIncognito = isIncognito)
+                viewModel.createNewTab(
+                    url = url,
+                    isIncognito = isIncognito,
+                    openerTabId = viewModel.activeTab.value.id
+                )
             }
 
             override fun onPopupTabCreated(
@@ -479,7 +487,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                             url = url,
                             isIncognito = false,
                             initialTitle = title,
-                            showEngineNotice = false
+                            showEngineNotice = false,
+                            openerTabId = viewModel.activeTab.value.id
                         )
                     }
 
@@ -535,6 +544,13 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     url = activeTab.url.takeIf { !activeTab.isNewTab },
                     isIncognito = activeTab.isIncognito
                 )
+                tabs.forEach { tab ->
+                    if (tab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                        webViewPool.destroyTab(tab.id)
+                    } else {
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(tab.id)
+                    }
+                }
                 webViewPool.applyEngineChange(tabs, settings, reloadTabId = activeTab.id)
                 if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW && !activeTab.isNewTab) {
                     com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
@@ -629,7 +645,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                         autoLoadInitialUrl = false
                     )
                     if (managed != null) {
-                        webViewPool.stopLoading(tabId)
+                        webViewPool.destroyTab(tabId)
                         com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(tabId, url, currentSettings)
                     } else {
                         webViewPool.getOrCreateWebView(tab, currentSettings)
@@ -637,7 +653,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     }
                 } else {
                     if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.stopLoading(tabId)
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(tabId)
                     }
                     webViewPool.getOrCreateWebView(tab, currentSettings)
                     webViewPool.loadUrl(tabId, url, currentSettings)
@@ -721,7 +737,13 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             webViewPool.goBack(activeTab.id)
         }
         if (!wentBack) {
-            viewModel.openUrlInActiveTab(BrowserTab.NEW_TAB_URL)
+            val openerId = activeTab.openerTabId
+            val hasLivingOpener = openerId != null && tabs.any { it.id == openerId }
+            if (hasLivingOpener || UrlUtils.isExtensionUrl(activeTab.url)) {
+                viewModel.closeTab(activeTab.id, allowUndo = false)
+            } else {
+                viewModel.openUrlInActiveTab(BrowserTab.NEW_TAB_URL)
+            }
         }
     }
 
