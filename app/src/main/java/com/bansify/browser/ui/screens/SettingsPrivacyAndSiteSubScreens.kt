@@ -1,5 +1,6 @@
 package com.bansify.browser.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,17 +10,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoDelete
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Cached
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Cookie
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.TabUnselected
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.SafeBrowsingLevel
@@ -253,6 +260,123 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
             pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
             onCheckedChange = { v -> onUpdateSettings { it.copy(lockIncognitoOnLeave = v) } }
         )
+
+        Spacer(modifier = Modifier.height(14.dp))
+        ExpressiveSettingsSectionTitle(stringResource(R.string.privacy_history_section_title))
+        ExpressiveSwitchCard(
+            index = 0,
+            totalCount = 2,
+            title = stringResource(R.string.privacy_save_browsing_history_title),
+            subtitle = stringResource(
+                if (settings.saveBrowsingHistory) {
+                    R.string.privacy_save_browsing_history_on_subtitle
+                } else {
+                    R.string.privacy_save_browsing_history_off_subtitle
+                }
+            ),
+            checked = settings.saveBrowsingHistory,
+            icon = Icons.Outlined.History,
+            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
+            testTag = "privacy_save_browsing_history_switch",
+            onCheckedChange = { v -> onUpdateSettings { it.copy(saveBrowsingHistory = v) } }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSwitchCard(
+            index = 1,
+            totalCount = 2,
+            title = stringResource(R.string.privacy_save_search_history_title),
+            subtitle = stringResource(
+                if (settings.saveSearchHistory) {
+                    R.string.privacy_save_search_history_on_subtitle
+                } else {
+                    R.string.privacy_save_search_history_off_subtitle
+                }
+            ),
+            checked = settings.saveSearchHistory,
+            icon = Icons.Outlined.ManageSearch,
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+            testTag = "privacy_save_search_history_switch",
+            onCheckedChange = { v -> onUpdateSettings { it.copy(saveSearchHistory = v) } }
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+        ExpressiveSettingsSectionTitle(stringResource(R.string.privacy_clear_on_exit_section_title))
+        val exitGroupCount = if (settings.clearDataOnExitEnabled) 5 else 1
+        ExpressiveSwitchCard(
+            index = 0,
+            totalCount = exitGroupCount,
+            title = stringResource(R.string.privacy_clear_on_exit_master_title),
+            subtitle = stringResource(
+                if (settings.clearDataOnExitEnabled) {
+                    R.string.privacy_clear_on_exit_master_on_subtitle
+                } else {
+                    R.string.privacy_clear_on_exit_master_off_subtitle
+                }
+            ),
+            checked = settings.clearDataOnExitEnabled,
+            icon = Icons.Outlined.AutoDelete,
+            pastel = BansifyPastelPair(tokens.CardRose, tokens.OnCardRose),
+            testTag = "privacy_clear_on_exit_master_switch",
+            onCheckedChange = { v -> onUpdateSettings { it.copy(clearDataOnExitEnabled = v) } }
+        )
+        AnimatedVisibility(visible = settings.clearDataOnExitEnabled) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                ExpressiveSwitchCard(
+                    index = 1,
+                    totalCount = 5,
+                    title = stringResource(R.string.privacy_clear_on_exit_history_title),
+                    subtitle = stringResource(R.string.privacy_clear_on_exit_history_subtitle),
+                    checked = settings.clearOnExitHistory,
+                    icon = Icons.Outlined.History,
+                    pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
+                    testTag = "privacy_clear_on_exit_history_switch",
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(clearOnExitHistory = v) } }
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                ExpressiveSwitchCard(
+                    index = 2,
+                    totalCount = 5,
+                    title = stringResource(R.string.privacy_clear_on_exit_cookies_title),
+                    subtitle = stringResource(
+                        if (BuildConfig.HAS_GECKOVIEW) {
+                            R.string.privacy_clear_on_exit_cookies_subtitle_dual
+                        } else {
+                            R.string.privacy_clear_on_exit_cookies_subtitle_webview
+                        }
+                    ),
+                    checked = settings.clearOnExitCookies,
+                    icon = Icons.Outlined.Cookie,
+                    pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
+                    testTag = "privacy_clear_on_exit_cookies_switch",
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(clearOnExitCookies = v) } }
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                ExpressiveSwitchCard(
+                    index = 3,
+                    totalCount = 5,
+                    title = stringResource(R.string.privacy_clear_on_exit_cache_title),
+                    subtitle = stringResource(R.string.privacy_clear_on_exit_cache_subtitle),
+                    checked = settings.clearOnExitCache,
+                    icon = Icons.Outlined.Cached,
+                    pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
+                    testTag = "privacy_clear_on_exit_cache_switch",
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(clearOnExitCache = v) } }
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                ExpressiveSwitchCard(
+                    index = 4,
+                    totalCount = 5,
+                    title = stringResource(R.string.privacy_clear_on_exit_tabs_title),
+                    subtitle = stringResource(R.string.privacy_clear_on_exit_tabs_subtitle),
+                    checked = settings.clearOnExitTabs,
+                    icon = Icons.Outlined.TabUnselected,
+                    pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
+                    testTag = "privacy_clear_on_exit_tabs_switch",
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(clearOnExitTabs = v) } }
+                )
+            }
+        }
     }
 }
 

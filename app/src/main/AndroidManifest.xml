@@ -140,6 +140,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Runs automatic Clear Data on Exit when the user swipes Bansify Browser away from Recents -->
+        <service
+            android:name=".browser.ExitCleanupService"
+            android:exported="false"
+            android:stopWithTask="false" />
+
         <!-- Lets the user open or share a downloaded file without exposing the whole disk. -->
         <provider
             android:name="androidx.core.content.FileProvider"

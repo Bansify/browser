@@ -60,6 +60,9 @@ interface BrowserDao {
     @Query("DELETE FROM history WHERE profileId = :profileId")
     suspend fun clearAllHistory(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID)
 
+    @Query("DELETE FROM history")
+    suspend fun clearAllHistoryEveryProfile()
+
     // --- Downloads (profile-scoped) ---
     @Query("SELECT * FROM downloads WHERE profileId = :profileId ORDER BY downloadedAt DESC")
     fun getAllDownloads(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): Flow<List<DownloadEntity>>
@@ -122,6 +125,9 @@ interface BrowserDao {
 
     @Query("DELETE FROM saved_tabs WHERE profileId = :profileId")
     suspend fun clearSavedTabs(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID)
+
+    @Query("DELETE FROM saved_tabs")
+    suspend fun clearAllSavedTabsEveryProfile()
 
     @Transaction
     suspend fun replaceSavedTabs(

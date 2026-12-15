@@ -507,6 +507,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
 
+            // Ensure any pending Clear Data on Exit cleanup finishes before restoring saved tabs.
+            runCatching {
+                com.bansify.browser.browser.ExitDataCleaner.runStartupRecoveryCleanupIfNeeded(application)
+            }
+
             val saved = runCatching { repository.loadSavedTabs(activeProfile.value.id) }
                 .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("LOAD_SAVED_TABS", it, application) }
                 .getOrDefault(emptyList())

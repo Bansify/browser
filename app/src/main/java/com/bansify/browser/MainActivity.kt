@@ -65,10 +65,15 @@ class MainActivity : ComponentActivity() {
                 com.bansify.browser.browser.gecko.ExtensionManager.initCachedCount(applicationContext)
             }
         }
+        val exitRecovery = runCatching {
+            com.bansify.browser.browser.ExitDataCleaner.runStartupRecoveryCleanupIfNeeded(applicationContext)
+        }.getOrDefault(com.bansify.browser.browser.ExitDataCleaner.ExitCleanupResult())
+
         // Hand the saved WebView and GeckoView states before the first tab is composed, so a
         // rotation or a process restore keeps scroll position, form input and history.
+        // Skip restoring stale page state if Clear Data on Exit wiped tabs during startup recovery.
         runCatching {
-            if (!BansifyCrashGuardian.isSafeRecoveryBoot) {
+            if (!BansifyCrashGuardian.isSafeRecoveryBoot && !exitRecovery.clearedTabs) {
                 WebViewPool.pendingState = savedInstanceState?.getBundle("webview_pool_state")
                 if (BuildConfig.HAS_GECKOVIEW) {
                     com.bansify.browser.browser.gecko.GeckoSessionRegistry.restorePendingStatesFrom(
@@ -87,6 +92,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             BrowserApp(viewModel = viewModel)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        runCatching {
+            com.bansify.browser.browser.ExitDataCleaner.markSessionActive(applicationContext)
         }
     }
 
@@ -154,6 +166,25 @@ class MainActivity : ComponentActivity() {
         if (!isChangingConfigurations) {
             runCatching { viewModel.lockIncognitoTabsIfEnabled() }
         }
+    }
+
+    override fun onDestroy() {
+        if (isFinishing && !isChangingConfigurations) {
+            runCatching {
+                if (com.bansify.browser.browser.ExitDataCleaner.isClearOnExitEnabled(applicationContext)) {
+                    com.bansify.browser.browser.ExitDataCleaner.performExitCleanupBlocking(
+                        context = applicationContext,
+                        onInMemoryClear = { clearHistory, clearTabs ->
+                            viewModel.onExitDataCleared(clearHistory = clearHistory, clearTabs = clearTabs)
+                        }
+                    )
+                    applicationContext.stopService(
+                        Intent(applicationContext, com.bansify.browser.browser.ExitCleanupService::class.java)
+                    )
+                }
+            }
+        }
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
