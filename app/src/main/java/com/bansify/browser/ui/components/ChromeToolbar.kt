@@ -357,12 +357,23 @@ fun ChromeToolbar(
                         }
                     }
 
-                    val displayUrl = remember(activeTab.url) {
-                        activeTab.url
-                            .removePrefix("https://")
-                            .removePrefix("http://")
-                            .removePrefix("www.")
-                            .trimEnd('/')
+                    val displayUrl = remember(activeTab.url, activeTab.title) {
+                        if (com.bansify.browser.browser.UrlUtils.isExtensionUrl(activeTab.url)) {
+                            val extName = if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                                com.bansify.browser.browser.gecko.ExtensionActionController.resolveDisplayNameForUrl(activeTab.url)
+                            } else {
+                                null
+                            }
+                            extName
+                                ?: activeTab.title.takeIf { it.isNotBlank() && it != "Extension" }
+                                ?: "Extension"
+                        } else {
+                            activeTab.url
+                                .removePrefix("https://")
+                                .removePrefix("http://")
+                                .removePrefix("www.")
+                                .trimEnd('/')
+                        }
                     }
 
                     // Spacious Pill URL Bar with Chrome horizontal/vertical swipe gestures & long-press menu

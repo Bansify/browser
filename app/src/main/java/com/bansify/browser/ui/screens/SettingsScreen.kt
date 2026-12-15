@@ -104,6 +104,8 @@ fun SettingsScreen(
     onOpenService: (ServiceId) -> Unit = {},
     onOpenGeckoDiagnostics: () -> Unit = {},
     onBrowseAmoInGeckoTab: (String) -> Unit = {},
+    onOpenExtensionPage: (url: String, title: String) -> Unit = { url, _ -> onBrowseAmoInGeckoTab(url) },
+    onOpenExtensionPopupById: (String) -> Unit = {},
     hasSyncPassphrase: Boolean = false,
     onSetSyncPassphrase: (String?) -> Unit = {}
 ) {
@@ -117,6 +119,8 @@ fun SettingsScreen(
                     onBack = onBack,
                     onUpdateSettings = onUpdateSettings,
                     onBrowseAmoInGeckoTab = onBrowseAmoInGeckoTab,
+                    onOpenExtensionPage = onOpenExtensionPage,
+                    onOpenExtensionPopup = { ext -> onOpenExtensionPopupById(ext.id) },
                     onShowSnackbar = onShowSnackbar
                 )
             } else {

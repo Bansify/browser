@@ -1,9 +1,11 @@
 package com.bansify.browser.ui.screens
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -65,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bansify.browser.browser.gecko.ExtensionActionController
 import com.bansify.browser.browser.gecko.ExtensionManager
 import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserSettings
@@ -89,8 +94,8 @@ import org.mozilla.geckoview.WebExtension
  * 1. Browse & one-tap install extensions from the official Mozilla Add-ons store (`addons.mozilla.org`)
  *    inside a real GeckoView tab.
  * 2. Import local `.xpi` / `.zip` extension packages with PK-ZIP signature + manifest inspection.
- * 3. View installed extensions, inspect permissions, toggle enable/disable, toggle Private Browsing
- *    (Incognito) access, or uninstall cleanly.
+ * 3. View installed extensions, open their Dashboard/Settings or Popup Panel, inspect permissions,
+ *    toggle enable/disable, toggle Private Browsing (Incognito) access, or uninstall cleanly.
  */
 @Composable
 fun ExtensionsScreen(
@@ -98,6 +103,8 @@ fun ExtensionsScreen(
     onBack: () -> Unit,
     onUpdateSettings: ((BrowserSettings) -> BrowserSettings) -> Unit,
     onBrowseAmoInGeckoTab: (String) -> Unit,
+    onOpenExtensionPage: (url: String, title: String) -> Unit = { url, _ -> onBrowseAmoInGeckoTab(url) },
+    onOpenExtensionPopup: (WebExtension) -> Unit = {},
     onShowSnackbar: (String) -> Unit
 ) {
     BackHandler { onBack() }
@@ -107,6 +114,8 @@ fun ExtensionsScreen(
     val canvasBg = expressiveCanvasColor()
 
     val extensions by ExtensionManager.extensions.collectAsState()
+    val extensionIcons by ExtensionActionController.extensionIcons.collectAsState()
+    val actionSnapshots by ExtensionActionController.actionSnapshots.collectAsState()
     val isInstalling by ExtensionManager.isInstalling.collectAsState()
     val statusMessage by ExtensionManager.lastStatusMessage.collectAsState()
 
@@ -387,14 +396,26 @@ fun ExtensionsScreen(
             } else {
                 itemsIndexed(extensions, key = { _, ext -> ext.id }) { index, ext ->
                     val isExpanded = expandedExtensionId == ext.id
+                    val snapshot = actionSnapshots[ext.id]
+                    val iconBmp = snapshot?.iconBitmap ?: extensionIcons[ext.id]
                     InstalledExtensionCard(
                         extension = ext,
+                        iconBitmap = iconBmp,
+                        hasInteractiveAction = snapshot?.hasAction == true && snapshot.enabled,
                         index = index,
                         totalCount = extensions.size,
                         expanded = isExpanded,
                         onToggleExpand = {
                             BansifyFeedback.click()
                             expandedExtensionId = if (isExpanded) null else ext.id
+                        },
+                        onOpenDashboard = { url, title ->
+                            BansifyFeedback.click()
+                            onOpenExtensionPage(url, title)
+                        },
+                        onOpenPanel = {
+                            BansifyFeedback.click()
+                            onOpenExtensionPopup(ext)
                         },
                         onToggleEnabled = { enabled ->
                             BansifyFeedback.selection()
@@ -500,10 +521,14 @@ private fun QuickAmoChip(
 @Composable
 private fun InstalledExtensionCard(
     extension: WebExtension,
+    iconBitmap: Bitmap?,
+    hasInteractiveAction: Boolean,
     index: Int,
     totalCount: Int,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
+    onOpenDashboard: (url: String, title: String) -> Unit,
+    onOpenPanel: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
     onTogglePrivateBrowsing: (Boolean) -> Unit,
     onRequestRemove: () -> Unit
@@ -514,6 +539,8 @@ private fun InstalledExtensionCard(
     val description = meta?.description?.takeIf { it.isNotBlank() } ?: "Firefox WebExtension (${extension.id})"
     val isEnabled = meta?.enabled ?: true
     val isAllowedInPrivate = meta?.allowedInPrivateBrowsing ?: false
+    val optionsUrl = meta?.optionsPageUrl?.takeIf { it.isNotBlank() }
+    val imageBitmap = remember(iconBitmap) { iconBitmap?.asImageBitmap() }
     val rawPermissions = remember(extension.id, meta) {
         val perms = meta?.permissions?.toList().orEmpty()
         val origins = meta?.origins?.toList().orEmpty()
@@ -537,10 +564,27 @@ private fun InstalledExtensionCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ExpressivePastelIconBadge(
-                    icon = Icons.Outlined.Extension,
-                    pastel = bansifyPastelPair(index)
-                )
+                if (imageBitmap != null) {
+                    val pastel = bansifyPastelPair(index)
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(pastel.container),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = imageBitmap,
+                            contentDescription = name,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                } else {
+                    ExpressivePastelIconBadge(
+                        icon = Icons.Outlined.Extension,
+                        pastel = bansifyPastelPair(index)
+                    )
+                }
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
@@ -593,6 +637,48 @@ private fun InstalledExtensionCard(
                         .padding(top = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (isEnabled && (optionsUrl != null || hasInteractiveAction)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (optionsUrl != null) {
+                                FilledTonalButton(
+                                    onClick = { onOpenDashboard(optionsUrl, name) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("extension_open_dashboard_btn_${extension.id}"),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Tune,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Dashboard / Settings", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (hasInteractiveAction) {
+                                FilledTonalButton(
+                                    onClick = onOpenPanel,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("extension_open_panel_btn_${extension.id}"),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Extension,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Open Panel", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+
                     Text(
                         text = "ID: ${extension.id}",
                         fontSize = 11.5.sp,

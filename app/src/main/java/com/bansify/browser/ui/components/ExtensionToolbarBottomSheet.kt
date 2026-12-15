@@ -1,5 +1,7 @@
 package com.bansify.browser.ui.components
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -40,9 +43,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -51,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.browser.gecko.ExtensionActionController
 import com.bansify.browser.browser.gecko.ExtensionManager
 import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserTab
@@ -61,9 +68,9 @@ import org.mozilla.geckoview.WebExtension
 
 /**
  * Toolbar Quick Extensions Sheet:
- * Lets the user view installed Firefox WebExtensions on the current tab, toggle extensions
- * on/off with one tap, launch an extension's options/popup page in GeckoView, switch the tab
- * to GeckoView if it is currently on WebView, or jump to the full Extensions Manager / AMO store.
+ * Lets the user view installed Firefox WebExtensions on the current tab with live icons & badge
+ * counters, open an extension's interactive popup panel or full Dashboard/Options page, toggle
+ * extensions on/off, switch the tab to GeckoView if on WebView, or open the Extensions Manager.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,13 +80,17 @@ fun ExtensionToolbarBottomSheet(
     onDismiss: () -> Unit,
     onSwitchTabToGecko: () -> Unit,
     onReloadActiveTab: () -> Unit,
-    onOpenExtensionPageInGeckoTab: (String) -> Unit,
+    onOpenExtensionPopup: (WebExtension) -> Unit,
+    onOpenExtensionOptions: (url: String, title: String) -> Unit,
     onOpenExtensionsManager: () -> Unit,
-    onBrowseAmoStore: () -> Unit
+    onBrowseAmoStore: () -> Unit,
+    onShowSnackbar: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val isDark = LocalIsDarkBrowserTheme.current
     val extensions by ExtensionManager.extensions.collectAsState()
+    val actionSnapshots by ExtensionActionController.actionSnapshots.collectAsState()
+    val extensionIcons by ExtensionActionController.extensionIcons.collectAsState()
     val host = UrlUtils.extractDisplayHost(activeTab.url).ifBlank { activeTab.title }
 
     LaunchedEffect(Unit) {
@@ -257,17 +268,29 @@ fun ExtensionToolbarBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(extensions, key = { it.id }) { ext ->
+                        val snapshot = actionSnapshots[ext.id]
+                        val iconBmp = snapshot?.iconBitmap ?: extensionIcons[ext.id]
                         ExtensionQuickActionRow(
                             extension = ext,
+                            snapshot = snapshot,
+                            iconBitmap = iconBmp,
                             isDark = isDark,
                             onToggleEnabled = { enabled ->
-                                ExtensionManager.setEnabled(context, ext, enabled) {
-                                    onReloadActiveTab()
+                                ExtensionManager.setEnabled(context, ext, enabled) { result ->
+                                    result
+                                        .onSuccess { onReloadActiveTab() }
+                                        .onFailure { err ->
+                                            onShowSnackbar(err.message ?: "Failed to update extension")
+                                        }
                                 }
                             },
-                            onOpenPopupOrOptions = { targetUrl ->
+                            onOpenPopup = {
                                 onDismiss()
-                                onOpenExtensionPageInGeckoTab(targetUrl)
+                                onOpenExtensionPopup(ext)
+                            },
+                            onOpenOptions = { optionsUrl, title ->
+                                onDismiss()
+                                onOpenExtensionOptions(optionsUrl, title)
                             }
                         )
                     }
@@ -314,16 +337,21 @@ fun ExtensionToolbarBottomSheet(
 @Composable
 private fun ExtensionQuickActionRow(
     extension: WebExtension,
+    snapshot: ExtensionActionController.ExtensionActionSnapshot?,
+    iconBitmap: Bitmap?,
     isDark: Boolean,
     onToggleEnabled: (Boolean) -> Unit,
-    onOpenPopupOrOptions: (String) -> Unit
+    onOpenPopup: () -> Unit,
+    onOpenOptions: (url: String, title: String) -> Unit
 ) {
     val meta = extension.metaData
     val name = meta?.name?.takeIf { it.isNotBlank() } ?: extension.id
     val version = meta?.version?.takeIf { it.isNotBlank() } ?: "1.0"
     val isEnabled = meta?.enabled ?: true
     val optionsUrl = meta?.optionsPageUrl?.takeIf { it.isNotBlank() }
-        ?: meta?.baseUrl?.takeIf { it.isNotBlank() }
+    val hasAction = snapshot?.hasAction == true && snapshot.enabled
+    val badgeText = snapshot?.badgeText?.takeIf { it.isNotBlank() }
+    val imageBitmap = remember(iconBitmap) { iconBitmap?.asImageBitmap() }
 
     val cardBg = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainer
     val borderColor = if (isEnabled) {
@@ -338,100 +366,193 @@ private fun ExtensionQuickActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .border(1.dp, borderColor, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(enabled = isEnabled && (hasAction || optionsUrl != null)) {
+                BansifyFeedback.click()
+                if (hasAction) {
+                    onOpenPopup()
+                } else if (optionsUrl != null) {
+                    onOpenOptions(optionsUrl, name)
+                }
+            }
+            .testTag("toolbar_ext_row_${extension.id}")
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isEnabled) {
-                            BansifyPastelPalette.Purple.container
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        }
-                    ),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = name.take(1).uppercase(),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isEnabled) {
-                        BansifyPastelPalette.Purple.onContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = name,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "v$version",
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                if (optionsUrl != null && isEnabled) {
-                    Row(
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                BansifyFeedback.click()
-                                onOpenPopupOrOptions(optionsUrl)
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isEnabled) {
+                                BansifyPastelPalette.Purple.container
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
                             }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.OpenInNew,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (imageBitmap != null) {
+                        Image(
+                            bitmap = imageBitmap,
+                            contentDescription = name,
+                            modifier = Modifier.size(24.dp)
                         )
+                    } else {
                         Text(
-                            text = "Open extension options / panel",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
+                            text = name.take(1).uppercase(),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isEnabled) {
+                                BansifyPastelPalette.Purple.onContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = name,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (badgeText != null && isEnabled) {
+                            val badgeBg = snapshot?.badgeBackgroundColor?.let { Color(it) }
+                                ?: MaterialTheme.colorScheme.primary
+                            val badgeFg = snapshot?.badgeTextColor?.let { Color(it) }
+                                ?: MaterialTheme.colorScheme.onPrimary
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = badgeBg
+                            ) {
+                                Text(
+                                    text = badgeText,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = badgeFg,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "v$version",
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                } else {
                     Text(
-                        text = if (isEnabled) "Active on websites" else "Disabled",
+                        text = when {
+                            !isEnabled -> "Disabled"
+                            hasAction -> "Tap to open interactive panel"
+                            optionsUrl != null -> "Tap to open dashboard / settings"
+                            else -> "Active on GeckoView tabs"
+                        },
                         fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = isEnabled,
+                    onCheckedChange = { checked ->
+                        BansifyFeedback.selection()
+                        onToggleEnabled(checked)
+                    }
+                )
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Switch(
-                checked = isEnabled,
-                onCheckedChange = { checked ->
-                    BansifyFeedback.selection()
-                    onToggleEnabled(checked)
+
+            if (isEnabled && (hasAction || optionsUrl != null)) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (hasAction) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    BansifyFeedback.click()
+                                    onOpenPopup()
+                                }
+                                .testTag("toolbar_ext_open_panel_${extension.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Extension,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Open Panel",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                    if (optionsUrl != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    BansifyFeedback.click()
+                                    onOpenOptions(optionsUrl, name)
+                                }
+                                .testTag("toolbar_ext_open_dashboard_${extension.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Tune,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Dashboard / Options",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+                    }
                 }
-            )
+            }
         }
     }
 }

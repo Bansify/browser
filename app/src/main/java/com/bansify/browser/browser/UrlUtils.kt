@@ -12,6 +12,21 @@ import java.util.Locale
 
 object UrlUtils {
 
+    fun isExtensionUrl(url: String): Boolean {
+        return url.trim().startsWith("moz-extension://", ignoreCase = true)
+    }
+
+    fun isInternalBrowserUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return false
+        if (trimmed.equals("about:blank", ignoreCase = true)) return false
+        return trimmed.startsWith("moz-extension://", ignoreCase = true) ||
+            trimmed.startsWith("about:", ignoreCase = true) ||
+            trimmed.startsWith("view-source:", ignoreCase = true) ||
+            trimmed.startsWith("chrome://", ignoreCase = true) ||
+            trimmed.startsWith("resource://", ignoreCase = true)
+    }
+
     fun resolveInputToUrl(
         rawInput: String,
         searchEngine: SearchEngine,
@@ -30,6 +45,11 @@ object UrlUtils {
             trimmed.equals(BrowserTab.NEW_TAB_URL, ignoreCase = true)
         ) {
             return BrowserTab.NEW_TAB_URL
+        }
+
+        // Preserve internal GeckoView & WebExtension schemes (moz-extension://, about:, view-source:, etc.)
+        if (isInternalBrowserUrl(trimmed)) {
+            return trimmed
         }
 
         // Explicit scheme
@@ -73,13 +93,16 @@ object UrlUtils {
     }
 
     fun extractDisplayHost(url: String): String {
-        if (url.isBlank() || url == BrowserTab.NEW_TAB_URL) return ""
+        val trimmed = url.trim()
+        if (trimmed.isBlank() || trimmed == BrowserTab.NEW_TAB_URL) return ""
+        if (isExtensionUrl(trimmed)) return "Extension"
+        if (trimmed.startsWith("about:", ignoreCase = true)) return trimmed
         return try {
-            val uri = Uri.parse(url)
-            val host = uri.host ?: return url
+            val uri = Uri.parse(trimmed)
+            val host = uri.host ?: return trimmed
             host.removePrefix("www.").removePrefix("m.")
         } catch (_: Exception) {
-            url
+            trimmed
         }
     }
 

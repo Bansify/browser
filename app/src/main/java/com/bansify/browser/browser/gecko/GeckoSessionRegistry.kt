@@ -103,6 +103,8 @@ object GeckoSessionRegistry {
         val isSecure: StateFlow<Boolean> = _isSecure.asStateFlow()
         @Volatile var attachedView: GeckoView? = null
         @Volatile var lastAccessedAt: Long = System.currentTimeMillis()
+        @Volatile var lastLoadRequestUrl: String = ""
+        @Volatile var lastLoadRequestTimeMs: Long = 0L
         internal val crashTimestamps = ArrayDeque<Long>()
     }
 
@@ -122,11 +124,152 @@ object GeckoSessionRegistry {
     val count: Int
         get() = managedSessions.size
 
+    fun getAllManaged(): List<ManagedGeckoSession> = managedSessions.values.toList()
+
+    fun findTabIdForSession(session: GeckoSession): String? =
+        managedSessions.values.firstOrNull { it.session === session }?.tabId
+
     fun getManaged(tabId: String): ManagedGeckoSession? = managedSessions[tabId]?.also {
         it.lastAccessedAt = System.currentTimeMillis()
     }
 
     fun getSession(tabId: String): GeckoSession? = getManaged(tabId)?.session
+
+    /**
+     * Safely attaches [managed] to [view], clearing any previous session's `attachedView`
+     * reference first so a later `DisposableEffect.onDispose` for the previous tab can never
+     * accidentally release [managed]'s active session and freeze the tab.
+     */
+    fun attachView(managed: ManagedGeckoSession, view: GeckoView) {
+        runCatching {
+            val previousSession = view.session
+            if (previousSession != null && previousSession !== managed.session) {
+                val prevManaged = managedSessions.values.firstOrNull { it.session === previousSession }
+                if (prevManaged != null) {
+                    if (prevManaged.attachedView === view) {
+                        prevManaged.attachedView = null
+                    }
+                    ExtensionActionController.setTabActive(prevManaged.tabId, previousSession, false)
+                }
+                runCatching { previousSession.setActive(false) }
+                runCatching { view.releaseSession() }
+            }
+            if (view.session !== managed.session) {
+                val rt = GeckoRuntimeProvider.currentOrNull
+                if (!managed.session.isOpen && rt != null) {
+                    managed.session.open(rt)
+                    val lastUrl = managed._url.value
+                    if (lastUrl.isNotBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
+                        managed.session.loadUri(lastUrl)
+                    }
+                }
+                managed.session.setActive(true)
+                view.setSession(managed.session)
+            } else {
+                managed.session.setActive(true)
+            }
+            managed.attachedView = view
+            managed.lastAccessedAt = System.currentTimeMillis()
+            ExtensionActionController.setTabActive(managed.tabId, managed.session, true)
+        }.onFailure { t ->
+            Log.w(TAG, "attachView failed for tab=${managed.tabId}", t)
+        }
+    }
+
+    /**
+     * Detaches [managed] from its `GeckoView` ONLY if that view is still displaying [managed]'s
+     * own [GeckoSession]. Prevents a disposed previous tab from releasing the newly active tab.
+     */
+    fun detachViewIfAttached(managed: ManagedGeckoSession) {
+        runCatching {
+            val view = managed.attachedView
+            managed.attachedView = null
+            if (view != null && view.session === managed.session) {
+                view.releaseSession()
+            }
+            managed.session.setActive(false)
+            ExtensionActionController.setTabActive(managed.tabId, managed.session, false)
+        }
+    }
+
+    /**
+     * Releases whichever [GeckoSession] is currently attached to [view] when the view itself
+     * leaves the Compose hierarchy (e.g. switching to Home or a WebView tab).
+     */
+    fun detachAnyView(view: GeckoView) {
+        runCatching {
+            val currentSession = view.session
+            if (currentSession != null) {
+                val owner = managedSessions.values.firstOrNull { it.session === currentSession }
+                if (owner != null) {
+                    if (owner.attachedView === view) {
+                        owner.attachedView = null
+                    }
+                    ExtensionActionController.setTabActive(owner.tabId, currentSession, false)
+                }
+                currentSession.setActive(false)
+                view.releaseSession()
+            }
+        }
+    }
+
+    /**
+     * Creates and registers an UNOPENED [GeckoSession] for `WebExtension.TabDelegate.onNewTab`
+     * (e.g. uBlock Origin opening Dashboard or Logger via `browser.tabs.create`). GeckoView
+     * opens and navigates the returned session itself.
+     */
+    fun createSessionForExtensionTab(
+        context: Context,
+        initialUrl: String,
+        isIncognito: Boolean,
+        settings: BrowserSettings
+    ): Pair<String, GeckoSession>? {
+        val appContext = context.applicationContext
+        appContextRef = appContext
+        latestSettings = settings
+        GeckoRuntimeProvider.get(appContext, settings) ?: return null
+        return try {
+            val tabId = "gecko_ext_${System.currentTimeMillis()}_${popupCounter.incrementAndGet()}"
+            val cleanUrl = initialUrl.trim().ifBlank { "about:blank" }
+            val sessionSettings = GeckoSessionSettings.Builder()
+                .usePrivateMode(isIncognito)
+                .useTrackingProtection(
+                    settings.adBlockEnabled &&
+                        settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
+                )
+                .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
+                .userAgentMode(
+                    if (settings.defaultDesktopSite) {
+                        GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+                    } else {
+                        GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+                    }
+                )
+                .build()
+            val session = GeckoSession(sessionSettings)
+            val managed = ManagedGeckoSession(
+                tabId = tabId,
+                isIncognito = isIncognito,
+                session = session
+            ).apply {
+                _url.value = cleanUrl
+                _isLoading.value = true
+                _isSecure.value = cleanUrl.startsWith("https://", ignoreCase = true) ||
+                    cleanUrl.startsWith("moz-extension://", ignoreCase = true) ||
+                    cleanUrl.startsWith("about:", ignoreCase = true)
+            }
+            synchronized(lock) {
+                evictLruBackgroundSessionIfNeeded(keepTabId = tabId)
+                wireDelegates(appContext, managed)
+                managedSessions[tabId] = managed
+            }
+            ExtensionActionController.attachSessionDelegates(managed)
+            tabId to session
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to create GeckoSession for extension tab url=$initialUrl", t)
+            null
+        }
+    }
 
     /**
      * Resolves the best matching non-incognito tab ID currently displaying [origin] (preferring
@@ -148,7 +291,8 @@ object GeckoSessionRegistry {
     fun getOrCreate(
         context: Context,
         tab: BrowserTab,
-        settings: BrowserSettings
+        settings: BrowserSettings,
+        autoLoadInitialUrl: Boolean = true
     ): ManagedGeckoSession? {
         appContextRef = context.applicationContext
         latestSettings = settings
@@ -191,8 +335,9 @@ object GeckoSessionRegistry {
                 wireDelegates(context.applicationContext, managed)
                 geckoSession.open(runtime)
                 managedSessions[tab.id] = managed
+                ExtensionActionController.attachSessionDelegates(managed)
 
-                if (!tab.isNewTab) {
+                if (autoLoadInitialUrl && !tab.isNewTab) {
                     loadUrl(tab.id, tab.url, settings)
                 }
                 Log.i(TAG, "Created real GeckoSession for tab=${tab.id} (incognito=${tab.isIncognito})")
@@ -349,6 +494,8 @@ object GeckoSessionRegistry {
                 if (!isTransientBlank) {
                     managed._url.value = cleanUrl
                     managed._isSecure.value = cleanUrl.startsWith("https://", ignoreCase = true) ||
+                        cleanUrl.startsWith("moz-extension://", ignoreCase = true) ||
+                        cleanUrl.startsWith("about:", ignoreCase = true) ||
                         GeckoEngineController.isGeckoDiagnosticUrl(cleanUrl)
                     // Dynamically update ETP based on per-domain bypasses, SSO/OAuth hosts, and Incognito cookie policy
                     runCatching {
@@ -443,6 +590,7 @@ object GeckoSessionRegistry {
                     }
                     wireDelegates(appContext, popupManaged)
                     managedSessions[popupTabId] = popupManaged
+                    ExtensionActionController.attachSessionDelegates(popupManaged)
                     callbacks?.onPopupTabCreated(
                         tabId = popupTabId,
                         url = initialUrl,
@@ -782,7 +930,17 @@ object GeckoSessionRegistry {
                         )
                     )
             }
+            val now = System.currentTimeMillis()
+            if (managed.lastLoadRequestUrl == url &&
+                (now - managed.lastLoadRequestTimeMs) < 900L &&
+                managed._isLoading.value
+            ) {
+                return
+            }
+            managed.lastLoadRequestUrl = url
+            managed.lastLoadRequestTimeMs = now
             managed._url.value = url
+            managed._isLoading.value = true
             managed.session.loadUri(url)
         }.onFailure { t ->
             Log.e(TAG, "loadUrl failed for tab=$tabId url=$url", t)
@@ -904,8 +1062,13 @@ object GeckoSessionRegistry {
         }
         synchronized(lock) {
             managedSessions.remove(tabId)?.let { managed ->
-                runCatching { managed.attachedView?.releaseSession() }
+                ExtensionActionController.detachSessionDelegates(tabId, managed.session)
+                val view = managed.attachedView
                 managed.attachedView = null
+                if (view != null && view.session === managed.session) {
+                    runCatching { view.releaseSession() }
+                }
+                runCatching { managed.session.setActive(false) }
                 runCatching { managed.session.close() }
                     .onFailure { Log.w(TAG, "Error closing GeckoSession for tab=$tabId", it) }
                 Log.i(TAG, "Destroyed GeckoSession for tab=$tabId")
