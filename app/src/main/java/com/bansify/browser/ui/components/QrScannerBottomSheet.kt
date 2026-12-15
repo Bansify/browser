@@ -291,6 +291,7 @@ private fun CameraQrPreviewBox(
     }
 
     DisposableEffect(lifecycleOwner) {
+        val isDisposed = AtomicBoolean(false)
         val cameraExecutor = Executors.newSingleThreadExecutor()
         val options = BarcodeScannerOptions.Builder()
             .setBarcodeFormats(Barcode.FORMAT_QR_CODE, Barcode.FORMAT_AZTEC, Barcode.FORMAT_DATA_MATRIX)
@@ -299,6 +300,7 @@ private fun CameraQrPreviewBox(
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
 
         val listener = Runnable {
+            if (isDisposed.get()) return@Runnable
             val cameraProvider = runCatching { cameraProviderFuture.get() }.getOrNull() ?: return@Runnable
             val preview = Preview.Builder().build().also {
                 it.setSurfaceProvider(previewView.surfaceProvider)
@@ -309,43 +311,60 @@ private fun CameraQrPreviewBox(
                 .build()
 
             analysis.setAnalyzer(cameraExecutor) { imageProxy ->
+                if (isDisposed.get() || hasEmitted.get()) {
+                    runCatching { imageProxy.close() }
+                    return@setAnalyzer
+                }
                 val mediaImage = imageProxy.image
-                if (mediaImage != null && !hasEmitted.get()) {
-                    val image = InputImage.fromMediaImage(
-                        mediaImage,
-                        imageProxy.imageInfo.rotationDegrees
-                    )
-                    scanner.process(image)
-                        .addOnSuccessListener { barcodes ->
-                            val raw = barcodes.firstNotNullOfOrNull { it.rawValue?.takeIf(String::isNotBlank) }
-                            if (raw != null && hasEmitted.compareAndSet(false, true)) {
-                                ContextCompat.getMainExecutor(context).execute {
-                                    onDecoded(raw)
+                if (mediaImage != null) {
+                    try {
+                        val image = InputImage.fromMediaImage(
+                            mediaImage,
+                            imageProxy.imageInfo.rotationDegrees
+                        )
+                        scanner.process(image)
+                            .addOnSuccessListener { barcodes ->
+                                if (isDisposed.get()) return@addOnSuccessListener
+                                val raw = barcodes.firstNotNullOfOrNull { it.rawValue?.takeIf(String::isNotBlank) }
+                                if (raw != null && hasEmitted.compareAndSet(false, true)) {
+                                    ContextCompat.getMainExecutor(context).execute {
+                                        if (!isDisposed.get()) {
+                                            onDecoded(raw)
+                                        }
+                                    }
                                 }
                             }
-                        }
-                        .addOnCompleteListener {
-                            imageProxy.close()
-                        }
+                            .addOnFailureListener {
+                                // Ignore transient ML Kit frame decoding errors.
+                            }
+                            .addOnCompleteListener {
+                                runCatching { imageProxy.close() }
+                            }
+                    } catch (_: Throwable) {
+                        runCatching { imageProxy.close() }
+                    }
                 } else {
-                    imageProxy.close()
+                    runCatching { imageProxy.close() }
                 }
             }
 
-            runCatching {
-                cameraProvider.unbindAll()
-                cameraProvider.bindToLifecycle(
-                    lifecycleOwner,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
-                    preview,
-                    analysis
-                )
+            if (!isDisposed.get()) {
+                runCatching {
+                    cameraProvider.unbindAll()
+                    cameraProvider.bindToLifecycle(
+                        lifecycleOwner,
+                        CameraSelector.DEFAULT_BACK_CAMERA,
+                        preview,
+                        analysis
+                    )
+                }
             }
         }
 
         cameraProviderFuture.addListener(listener, ContextCompat.getMainExecutor(context))
 
         onDispose {
+            isDisposed.set(true)
             runCatching {
                 if (cameraProviderFuture.isDone) {
                     cameraProviderFuture.get().unbindAll()

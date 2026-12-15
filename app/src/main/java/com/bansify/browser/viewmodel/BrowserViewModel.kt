@@ -616,10 +616,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     internal fun persistNormalTabs() {
-        if (!isInitialTabsRestored) return
+        if (!isInitialTabsRestored || com.bansify.browser.browser.ExitDataCleaner.isExiting) return
         val current = _tabs.value
         runCatching { profileStore.saveTabsForProfile(activeProfile.value.id, current) }
         viewModelScope.launch {
+            if (com.bansify.browser.browser.ExitDataCleaner.isExiting) return@launch
             runCatching { repository.persistOpenTabs(current) }
         }
     }

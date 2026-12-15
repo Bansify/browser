@@ -393,7 +393,7 @@ internal fun DevSiteDataScreen(
                         )
                     }
                 } else {
-                    itemsIndexed(localStorageItems, key = { _, item -> "ls_${item.key}" }) { index, entry ->
+                    itemsIndexed(localStorageItems, key = { idx, item -> "ls_${idx}_${item.key}" }) { index, entry ->
                         val isExpanded = expandedKeys.contains(entry.key)
                         val isLong = entry.value.length > 200
                         val displayedValue = if (isLong && !isExpanded) {

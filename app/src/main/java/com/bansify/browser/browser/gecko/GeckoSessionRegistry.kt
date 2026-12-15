@@ -354,6 +354,13 @@ object GeckoSessionRegistry {
                         GeckoSessionSettings.USER_AGENT_MODE_MOBILE
                     }
                 )
+                .viewportMode(
+                    if (settings.defaultDesktopSite) {
+                        GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+                    } else {
+                        GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+                    }
+                )
                 .build()
             val session = GeckoSession(sessionSettings)
             val managed = ManagedGeckoSession(
@@ -407,17 +414,30 @@ object GeckoSessionRegistry {
         latestSettings = settings
         GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(settings, tab.isIncognito)
         managedSessions[tab.id]?.let { existing ->
-            existing.lastAccessedAt = System.currentTimeMillis()
-            applyTabAndSettings(existing, tab, settings)
-            return existing
+            if (existing.session.isOpen) {
+                existing.lastAccessedAt = System.currentTimeMillis()
+                applyTabAndSettings(existing, tab, settings)
+                return existing
+            }
         }
         val runtime = GeckoRuntimeProvider.get(context, settings) ?: return null
         GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(settings, tab.isIncognito)
         synchronized(lock) {
             managedSessions[tab.id]?.let { existing ->
-                existing.lastAccessedAt = System.currentTimeMillis()
-                applyTabAndSettings(existing, tab, settings)
-                return existing
+                if (!existing.session.isOpen) {
+                    val reopened = runCatching {
+                        existing.session.open(runtime)
+                        true
+                    }.getOrDefault(false)
+                    if (!reopened) {
+                        managedSessions.remove(tab.id)
+                    }
+                }
+                if (existing.session.isOpen && managedSessions[tab.id] === existing) {
+                    existing.lastAccessedAt = System.currentTimeMillis()
+                    applyTabAndSettings(existing, tab, settings)
+                    return existing
+                }
             }
             evictLruBackgroundSessionIfNeeded(keepTabId = tab.id)
             return try {
@@ -427,10 +447,17 @@ object GeckoSessionRegistry {
                     .useTrackingProtection(useEtp)
                     .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
                     .userAgentMode(
-                        if (tab.isDesktopSite || settings.defaultDesktopSite) {
+                        if (tab.isDesktopSite) {
                             GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
                         } else {
                             GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+                        }
+                    )
+                    .viewportMode(
+                        if (tab.isDesktopSite) {
+                            GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+                        } else {
+                            GeckoSessionSettings.VIEWPORT_MODE_MOBILE
                         }
                     )
                     .build()
@@ -698,6 +725,7 @@ object GeckoSessionRegistry {
                         .useTrackingProtection(useEtp)
                         .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
                         .userAgentMode(managed.session.settings.userAgentMode)
+                        .viewportMode(managed.session.settings.viewportMode)
                         .build()
                     // Return an UNOPENED GeckoSession so GeckoView opens and links it to the
                     // opener (preserving window.opener, OAuth postMessage, and dFPI login heuristics).
@@ -1084,7 +1112,9 @@ object GeckoSessionRegistry {
             managed.lastLoadRequestTimeMs = now
             managed._url.value = url
             managed._isLoading.value = true
-            managed.session.loadUri(url)
+            GeckoRuntimeProvider.whenClearComplete {
+                runCatching { managed.session.loadUri(url) }
+            }
         }.onFailure { t ->
             Log.e(TAG, "loadUrl failed for tab=$tabId url=$url", t)
         }
@@ -1167,7 +1197,22 @@ object GeckoSessionRegistry {
             } else {
                 GeckoSessionSettings.USER_AGENT_MODE_MOBILE
             }
-            managed.session.reload()
+            managed.session.settings.viewportMode = if (enabled) {
+                GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+            } else {
+                GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+            }
+            val currentUrl = managed._url.value
+            val targetUrl = if (enabled && currentUrl.isNotBlank() && currentUrl != BrowserTab.NEW_TAB_URL) {
+                com.bansify.browser.browser.rewriteMobileHostToDesktop(currentUrl)
+            } else {
+                currentUrl
+            }
+            if (targetUrl.isNotBlank() && targetUrl != currentUrl) {
+                managed.session.loadUri(targetUrl)
+            } else {
+                managed.session.reload(GeckoSession.LOAD_FLAGS_BYPASS_CACHE)
+            }
         }
     }
 

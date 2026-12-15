@@ -213,7 +213,14 @@ fun GeckoViewContainer(
     val hiddenOffsetPx = with(density) { (-48).dp.toPx() }
     val restingRefreshOffsetPx = with(density) { 28.dp.toPx() }
 
-    val managedSession = remember(activeTab.id, activeTab.isIncognito) {
+    val liveManaged = GeckoSessionRegistry.getManaged(activeTab.id)
+    val managedSession = remember(
+        activeTab.id,
+        activeTab.isIncognito,
+        settings.browserEngine,
+        activeTab.engineOverride,
+        liveManaged
+    ) {
         GeckoSessionRegistry.getOrCreate(
             context = context,
             tab = activeTab,

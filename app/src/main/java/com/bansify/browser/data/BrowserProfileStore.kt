@@ -514,9 +514,44 @@ class BrowserProfileStore(context: Context) {
 
     companion object {
         const val DEFAULT_PROFILE_ID = "profile_personal"
+        private const val PREFS_NAME = "bansify_profiles_store"
         private const val KEY_PROFILES_JSON = "profiles_json"
         private const val KEY_ACTIVE_PROFILE_ID = "active_profile_id"
         private const val KEY_PROFILES_V2_MIGRATED = "profiles_v2_migrated"
+
+        /**
+         * Synchronously removes saved tab snapshots for every browser profile so "Clear Data on
+         * Exit -> Open tabs" is never resurrected from SharedPreferences on the next launch.
+         */
+        fun clearAllSavedTabsSync(context: Context) {
+            runCatching {
+                val p = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val tabKeys = p.all.keys.filter { it.startsWith("profile_tabs_") }
+                if (tabKeys.isNotEmpty()) {
+                    val editor = p.edit()
+                    tabKeys.forEach { editor.remove(it) }
+                    editor.commit()
+                }
+            }
+        }
+
+        /**
+         * Synchronously removes encrypted per-profile cookie snapshots for every browser profile
+         * when "Clear Data on Exit -> Cookies & site data" runs.
+         */
+        fun clearAllSavedCookiesSync(context: Context) {
+            runCatching {
+                val p = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val cookieKeys = p.all.keys.filter {
+                    it.startsWith("profile_cookies_cipher_") || it.startsWith("profile_cookies_iv_")
+                }
+                if (cookieKeys.isNotEmpty()) {
+                    val editor = p.edit()
+                    cookieKeys.forEach { editor.remove(it) }
+                    editor.commit()
+                }
+            }
+        }
 
         val AVATAR_COLOR_OPTIONS = listOf(
             0xFF4B46C8L, // Bansify Indigo

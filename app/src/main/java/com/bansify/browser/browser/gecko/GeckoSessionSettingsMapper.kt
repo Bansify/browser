@@ -180,11 +180,16 @@ object GeckoSessionSettingsMapper {
         runCatching {
             val s = session.settings
             s.useTrackingProtection = shouldUseTrackingProtectionForTab(tab, settings, currentUrl)
-            val wantDesktop = tab.isDesktopSite || settings.defaultDesktopSite
+            val wantDesktop = tab.isDesktopSite
             s.userAgentMode = if (wantDesktop) {
                 GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
             } else {
                 GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+            }
+            s.viewportMode = if (wantDesktop) {
+                GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+            } else {
+                GeckoSessionSettings.VIEWPORT_MODE_MOBILE
             }
         }
     }

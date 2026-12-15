@@ -66,7 +66,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         val exitRecovery = runCatching {
-            com.bansify.browser.browser.ExitDataCleaner.runStartupRecoveryCleanupIfNeeded(applicationContext)
+            com.bansify.browser.browser.ExitDataCleaner.runActivityLaunchCleanupIfNeeded(
+                context = applicationContext,
+                isFreshLaunch = savedInstanceState == null
+            )
         }.getOrDefault(com.bansify.browser.browser.ExitDataCleaner.ExitCleanupResult())
 
         // Hand the saved WebView and GeckoView states before the first tab is composed, so a
@@ -98,6 +101,9 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         runCatching {
+            com.bansify.browser.browser.ExitDataCleaner.registerLiveInMemoryClear { clearHistory, clearTabs ->
+                viewModel.onExitDataCleared(clearHistory = clearHistory, clearTabs = clearTabs)
+            }
             com.bansify.browser.browser.ExitDataCleaner.markSessionActive(applicationContext)
         }
     }
@@ -138,7 +144,7 @@ class MainActivity : ComponentActivity() {
         // Keep the last visible page as the tab's preview, so the switcher still has a real
         // card after the process is killed in the background.
         runCatching {
-            if (!currentTab.isNewTab) {
+            if (!currentTab.isNewTab && !com.bansify.browser.browser.ExitDataCleaner.isExiting) {
                 if (BuildConfig.HAS_GECKOVIEW &&
                     currentTab.effectiveEngine(currentSettings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
                 ) {

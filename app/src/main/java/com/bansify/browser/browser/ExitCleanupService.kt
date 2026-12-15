@@ -21,12 +21,19 @@ class ExitCleanupService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        runCatching {
+        val startedAsync = runCatching {
             if (ExitDataCleaner.isClearOnExitEnabled(applicationContext)) {
-                ExitDataCleaner.performExitCleanupBlocking(applicationContext)
+                ExitDataCleaner.performExitCleanupFromTaskRemoved(applicationContext) {
+                    stopSelf()
+                }
+                true
+            } else {
+                false
             }
+        }.getOrDefault(false)
+        if (!startedAsync) {
+            stopSelf()
         }
-        stopSelf()
         super.onTaskRemoved(rootIntent)
     }
 }

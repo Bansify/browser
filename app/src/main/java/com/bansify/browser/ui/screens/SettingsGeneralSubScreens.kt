@@ -285,8 +285,9 @@ internal fun LazyListScope.settingsAccessibilityItems(
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
+                val safeZoom = settings.textZoomPercent.coerceIn(50, 200)
                 Slider(
-                    value = settings.textZoomPercent.toFloat(),
+                    value = safeZoom.toFloat(),
                     onValueChange = { v ->
                         val snapped = (v / 5f).roundToInt() * 5
                         onUpdateSettings { it.copy(textZoomPercent = snapped.coerceIn(50, 200)) }
@@ -297,8 +298,8 @@ internal fun LazyListScope.settingsAccessibilityItems(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.accessibility_text_scaling_preview),
-                    fontSize = (14f * (settings.textZoomPercent / 100f)).sp,
-                    lineHeight = (20f * (settings.textZoomPercent / 100f)).sp,
+                    fontSize = (14f * (safeZoom / 100f)).sp,
+                    lineHeight = (20f * (safeZoom / 100f)).sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

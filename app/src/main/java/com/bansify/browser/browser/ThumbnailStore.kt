@@ -49,6 +49,16 @@ class ThumbnailStore(private val context: Context) {
 
     companion object {
         private const val MAX_THUMB_EDGE_PX = 720
+
+        /** Synchronously deletes every cached tab preview thumbnail from disk. */
+        fun clearAllSync(context: Context) {
+            runCatching {
+                val dir = File(context.applicationContext.filesDir, "tab_thumbs")
+                if (dir.exists()) {
+                    dir.listFiles()?.forEach { it.delete() }
+                }
+            }
+        }
     }
 
     fun delete(tabId: String) {

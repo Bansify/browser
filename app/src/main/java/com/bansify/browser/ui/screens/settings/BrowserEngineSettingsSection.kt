@@ -206,8 +206,8 @@ fun BrowserEngineSettingsSection(
             }
         }
 
-        // Real Mozilla GeckoView Smoke Test Launcher Card (Developer Mode only; also in Developer Options)
-        if (settings.developerOptionsEnabled) {
+        // Real Mozilla GeckoView Smoke Test Launcher Card (Developer Mode only; Dual-Engine builds)
+        if (settings.developerOptionsEnabled && com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh,
@@ -216,11 +216,17 @@ fun BrowserEngineSettingsSection(
                     .clip(RoundedCornerShape(20.dp))
                     .clickable {
                         BansifyFeedback.click()
-                        val intent = android.content.Intent(
-                            context,
-                            com.bansify.browser.ui.dev.GeckoSmokeTestActivity::class.java
-                        )
-                        context.startActivity(intent)
+                        runCatching {
+                            val intent = android.content.Intent(
+                                context,
+                                com.bansify.browser.ui.dev.GeckoSmokeTestActivity::class.java
+                            ).apply {
+                                if (context !is android.app.Activity) {
+                                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            }
+                            context.startActivity(intent)
+                        }
                     }
                     .testTag("gecko_open_smoke_test")
             ) {

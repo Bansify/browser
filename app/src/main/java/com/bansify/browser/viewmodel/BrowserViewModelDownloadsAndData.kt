@@ -800,6 +800,12 @@ fun BrowserViewModel.updateSettings(transform: (BrowserSettings) -> BrowserSetti
     ) {
         com.bansify.browser.browser.ExitDataCleaner.syncWithSettings(getApplication(), preview)
     }
+    if (preview.defaultDesktopSite != previous.defaultDesktopSite) {
+        _tabs.update { tabs ->
+            tabs.map { it.copy(isDesktopSite = preview.defaultDesktopSite) }
+        }
+        persistNormalTabs()
+    }
     viewModelScope.launch { repository.updateSettings(transform) }
 }
 
@@ -808,7 +814,9 @@ fun BrowserViewModel.onExitDataCleared(clearHistory: Boolean, clearTabs: Boolean
         _recentSearches.value = emptyList()
     }
     if (clearTabs) {
-        val freshTab = com.bansify.browser.data.BrowserTab()
+        val freshTab = com.bansify.browser.data.BrowserTab(
+            isDesktopSite = settings.value.defaultDesktopSite
+        )
         _tabs.value = listOf(freshTab)
         _activeTabId.value = freshTab.id
         _recentlyClosedTabs.value = emptyList()

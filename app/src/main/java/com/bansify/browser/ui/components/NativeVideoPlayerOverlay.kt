@@ -236,10 +236,12 @@ fun NativeVideoPlayerOverlay(
     // Pause in-page DOM video when opening direct native VideoView so audio never doubles
     DisposableEffect(useDirectVideoView, activeWebView) {
         if (useDirectVideoView && activeWebView != null) {
-            activeWebView.evaluateJavascript(
-                "(function(){var v=document.querySelector('video');if(v&&!v.paused){v.pause();}})();",
-                null
-            )
+            runCatching {
+                activeWebView.evaluateJavascript(
+                    "(function(){var v=document.querySelector('video');if(v&&!v.paused){v.pause();}})();",
+                    null
+                )
+            }
         }
         onDispose {
             runCatching {
@@ -280,19 +282,21 @@ fun NativeVideoPlayerOverlay(
                         });
                     })();
                 """.trimIndent()
-                activeWebView.evaluateJavascript(pollJs) { raw ->
-                    runCatching {
-                        if (!raw.isNullOrBlank() && raw != "null" && raw != "\"\"") {
-                            val jsonStr = org.json.JSONTokener(raw).nextValue() as? String ?: raw
-                            if (jsonStr.startsWith("{")) {
-                                val obj = org.json.JSONObject(jsonStr)
-                                isPlaying = obj.optBoolean("p", isPlaying)
-                                val d = obj.optInt("d", 0)
-                                val t = obj.optInt("t", 0)
-                                isMuted = obj.optBoolean("m", isMuted)
-                                if (d > 0) durationMs = d
-                                if (!isScrubbing && t >= 0) currentPosMs = t
-                                isBuffering = false
+                runCatching {
+                    activeWebView.evaluateJavascript(pollJs) { raw ->
+                        runCatching {
+                            if (!raw.isNullOrBlank() && raw != "null" && raw != "\"\"") {
+                                val jsonStr = org.json.JSONTokener(raw).nextValue() as? String ?: raw
+                                if (jsonStr.startsWith("{")) {
+                                    val obj = org.json.JSONObject(jsonStr)
+                                    isPlaying = obj.optBoolean("p", isPlaying)
+                                    val d = obj.optInt("d", 0)
+                                    val t = obj.optInt("t", 0)
+                                    isMuted = obj.optBoolean("m", isMuted)
+                                    if (d > 0) durationMs = d
+                                    if (!isScrubbing && t >= 0) currentPosMs = t
+                                    isBuffering = false
+                                }
                             }
                         }
                     }
@@ -307,20 +311,24 @@ fun NativeVideoPlayerOverlay(
         touchControls()
         if (useDirectVideoView) {
             val vv = videoViewRef ?: return
-            if (vv.isPlaying) {
-                vv.pause()
-                isPlaying = false
-            } else {
-                vv.start()
-                isPlaying = true
+            runCatching {
+                if (vv.isPlaying) {
+                    vv.pause()
+                    isPlaying = false
+                } else {
+                    vv.start()
+                    isPlaying = true
+                }
             }
         } else {
             val nextPlay = !isPlaying
             isPlaying = nextPlay
-            activeWebView?.evaluateJavascript(
-                "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){if($nextPlay)v.play();else v.pause();}})();",
-                null
-            )
+            runCatching {
+                activeWebView?.evaluateJavascript(
+                    "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){if($nextPlay)v.play();else v.pause();}})();",
+                    null
+                )
+            }
         }
     }
 
@@ -329,15 +337,19 @@ fun NativeVideoPlayerOverlay(
         touchControls()
         if (useDirectVideoView) {
             val vv = videoViewRef ?: return
-            val target = (vv.currentPosition + deltaMs).coerceIn(0, durationMs.coerceAtLeast(1))
-            vv.seekTo(target)
-            currentPosMs = target
+            runCatching {
+                val target = (vv.currentPosition + deltaMs).coerceIn(0, durationMs.coerceAtLeast(1))
+                vv.seekTo(target)
+                currentPosMs = target
+            }
         } else {
             val deltaSec = deltaMs / 1000.0
-            activeWebView?.evaluateJavascript(
-                "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.currentTime=Math.max(0,(v.currentTime||0)+($deltaSec));}})();",
-                null
-            )
+            runCatching {
+                activeWebView?.evaluateJavascript(
+                    "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.currentTime=Math.max(0,(v.currentTime||0)+($deltaSec));}})();",
+                    null
+                )
+            }
             currentPosMs = (currentPosMs + deltaMs).coerceAtLeast(0)
         }
     }
@@ -347,13 +359,15 @@ fun NativeVideoPlayerOverlay(
         val targetMs = (fraction.coerceIn(0f, 1f) * durationMs).toInt()
         currentPosMs = targetMs
         if (useDirectVideoView) {
-            videoViewRef?.seekTo(targetMs)
+            runCatching { videoViewRef?.seekTo(targetMs) }
         } else {
             val targetSec = targetMs / 1000.0
-            activeWebView?.evaluateJavascript(
-                "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.currentTime=$targetSec;}})();",
-                null
-            )
+            runCatching {
+                activeWebView?.evaluateJavascript(
+                    "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.currentTime=$targetSec;}})();",
+                    null
+                )
+            }
         }
     }
 
@@ -368,10 +382,12 @@ fun NativeVideoPlayerOverlay(
                 mediaPlayerRef?.setVolume(vol, vol)
             }
         } else {
-            activeWebView?.evaluateJavascript(
-                "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.muted=$nextMuted;}})();",
-                null
-            )
+            runCatching {
+                activeWebView?.evaluateJavascript(
+                    "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.muted=$nextMuted;}})();",
+                    null
+                )
+            }
         }
     }
 
@@ -388,10 +404,12 @@ fun NativeVideoPlayerOverlay(
                 }
             }
         } else {
-            activeWebView?.evaluateJavascript(
-                "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.playbackRate=$nextSpeed;}})();",
-                null
-            )
+            runCatching {
+                activeWebView?.evaluateJavascript(
+                    "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.playbackRate=$nextSpeed;}})();",
+                    null
+                )
+            }
         }
     }
 

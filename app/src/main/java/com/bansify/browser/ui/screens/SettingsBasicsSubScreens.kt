@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -288,18 +290,33 @@ internal fun LazyListScope.settingsDefaultBrowserItems(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                val roleManager = remember {
+                val roleManager = remember(context) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        context.getSystemService(android.app.role.RoleManager::class.java)
+                        runCatching {
+                            context.getSystemService(android.app.role.RoleManager::class.java)
+                        }.getOrNull()
                     } else {
                         null
                     }
                 }
-                val alreadyDefault = remember(roleManager) {
+                var alreadyDefault by remember(roleManager) {
+                    mutableStateOf(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            runCatching {
+                                roleManager?.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER) == true
+                            }.getOrDefault(false)
+                        } else {
+                            false
+                        }
+                    )
+                }
+                val defaultBrowserLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult()
+                ) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        roleManager?.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER) == true
-                    } else {
-                        false
+                        alreadyDefault = runCatching {
+                            roleManager?.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER) == true
+                        }.getOrDefault(alreadyDefault)
                     }
                 }
                 if (alreadyDefault) {
@@ -312,17 +329,44 @@ internal fun LazyListScope.settingsDefaultBrowserItems(
                 Button(
                     onClick = {
                         val roleIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            roleManager?.createRequestRoleIntent(
-                                android.app.role.RoleManager.ROLE_BROWSER
-                            )
+                            runCatching {
+                                if (roleManager != null &&
+                                    roleManager.isRoleAvailable(android.app.role.RoleManager.ROLE_BROWSER) &&
+                                    !roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER)
+                                ) {
+                                    roleManager.createRequestRoleIntent(
+                                        android.app.role.RoleManager.ROLE_BROWSER
+                                    )
+                                } else {
+                                    null
+                                }
+                            }.getOrNull()
                         } else {
                             null
                         }
+                        if (roleIntent != null) {
+                            val launched = runCatching {
+                                defaultBrowserLauncher.launch(roleIntent)
+                                true
+                            }.getOrDefault(false)
+                            if (launched) return@Button
+                        }
                         runCatching {
-                            val intent = roleIntent
-                                ?: Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            context.startActivity(intent)
+                            val fallback = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
+                                if (context !is android.app.Activity) {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            }
+                            context.startActivity(fallback)
+                        }.onFailure {
+                            runCatching {
+                                val appSettings = Intent(Settings.ACTION_SETTINGS).apply {
+                                    if (context !is android.app.Activity) {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                }
+                                context.startActivity(appSettings)
+                            }
                         }
                     },
                     shape = RoundedCornerShape(24.dp)

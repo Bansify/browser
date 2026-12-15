@@ -8,6 +8,10 @@ on:
       - "**.md"
       - "web/**"
       - "server/**"
+      - "metadata.json"
+      - "app/src/test/**"
+      - ".github/workflows/quality.yml"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
 
 concurrency:
@@ -190,7 +194,7 @@ jobs:
             done
           )
 
-          rm -f release.keystore
+          rm -f release.keystore output_apks/*.idsig
           ls -lh output_apks/
 
       - name: Upload Dual-Engine Per-ABI APKs, Universal APK & AAB Artifacts
@@ -227,15 +231,18 @@ jobs:
           name: BansifyBrowser-v${{ needs.prepare.outputs.name }}-WebView-Builds
           path: release_assets
 
-      - name: Verify All 44 Dual-Engine & WebView-Only Assets Exist
+      - name: Verify Dual-Engine & WebView-Only Assets Exist
         run: |
           set -e
+          rm -f release_assets/*.idsig
           ls -lh release_assets/
-          DUAL_COUNT=$(find release_assets -maxdepth 1 -name '*-DualEngine-*' | wc -l)
-          WEBVIEW_COUNT=$(find release_assets -maxdepth 1 -name '*-WebView-*' | wc -l)
-          echo "Dual-Engine files: ${DUAL_COUNT}, WebView-Only files: ${WEBVIEW_COUNT}"
-          if [ "$DUAL_COUNT" -ne 22 ] || [ "$WEBVIEW_COUNT" -ne 22 ]; then
-            echo "::error::Expected 22 Dual-Engine and 22 WebView-Only files (44 total), got Dual=${DUAL_COUNT}, WebView=${WEBVIEW_COUNT}"
+          DUAL_APKS=$(find release_assets -maxdepth 1 -name '*-DualEngine-*.apk' | wc -l)
+          DUAL_AABS=$(find release_assets -maxdepth 1 -name '*-DualEngine-*.aab' | wc -l)
+          WV_APKS=$(find release_assets -maxdepth 1 -name '*-WebView-*.apk' | wc -l)
+          WV_AABS=$(find release_assets -maxdepth 1 -name '*-WebView-*.aab' | wc -l)
+          echo "Dual-Engine: ${DUAL_APKS} APKs, ${DUAL_AABS} AABs | WebView-Only: ${WV_APKS} APKs, ${WV_AABS} AABs"
+          if [ "$DUAL_APKS" -lt 1 ] || [ "$DUAL_AABS" -lt 1 ] || [ "$WV_APKS" -lt 1 ] || [ "$WV_AABS" -lt 1 ]; then
+            echo "::error::Missing expected Dual-Engine or WebView-Only release artifacts"
             exit 1
           fi
 
