@@ -131,6 +131,10 @@ fun ChromeHomeScreen(
                 item(key = "ntp_top_bar", contentType = "top_bar") {
                     topHeaderBar()
                 }
+            } else {
+                item(key = "ntp_top_spacer", contentType = "spacer") {
+                    Spacer(Modifier.height(10.dp))
+                }
             }
 
             item(key = "ntp_wordmark", contentType = "wordmark") {
@@ -231,7 +235,7 @@ fun ChromeHomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 12.dp)
+                        .padding(top = 8.dp, bottom = if (topHeaderBar == null) 8.dp else 12.dp)
                 ) {
                     SearchPill(
                         isIncognito = isIncognito,

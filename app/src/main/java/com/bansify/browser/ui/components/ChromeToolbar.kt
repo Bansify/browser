@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -202,8 +203,15 @@ fun ChromeToolbar(
                 )
                 .then(insetModifier)
         ) {
-            if (isBottomPlacement && !activeTab.isNewTab) {
-                ProgressOrDivider(activeTab)
+            if (isBottomPlacement) {
+                if (!activeTab.isNewTab) {
+                    ProgressOrDivider(activeTab)
+                } else {
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+                }
             }
 
             if (findInPage.isActive) {
@@ -214,13 +222,13 @@ fun ChromeToolbar(
                     onClose = onCloseFindInPage
                 )
             } else if (activeTab.isNewTab) {
-                // Clean, balanced Bansify Home Header Row:
+                // Clean, balanced Bansify Home Header/Footer Row:
                 // Left: 44.dp 12-petal flower Home button (or Incognito badge)
                 // Right: 44.dp unified Profile button + 44.dp flower Tabs button + 44.dp flower 3-dot Menu button
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(60.dp)
+                        .height(if (isBottomPlacement) 56.dp else 60.dp)
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
