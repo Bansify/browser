@@ -407,7 +407,8 @@ fun BrowserViewModel.createNewTab(
     isIncognito: Boolean = false,
     engineOverride: com.bansify.browser.data.BrowserEngine? = null,
     initialTitle: String? = null,
-    selectTab: Boolean = true
+    selectTab: Boolean = true,
+    openerTabId: String? = null
 ) {
     val normalCount = _tabs.value.count { !it.isIncognito }
     if (!isIncognito && normalCount >= MAX_TABS) {
@@ -448,6 +449,7 @@ fun BrowserViewModel.createNewTab(
         isIncognito = isIncognito,
         isDesktopSite = currentSettings.defaultDesktopSite,
         engineOverride = effectiveEngineOverride,
+        openerTabId = openerTabId,
         isSecure = isSecureBrowserUrl(resolved),
         isLoading = resolved != BrowserTab.NEW_TAB_URL,
         progress = if (resolved != BrowserTab.NEW_TAB_URL) 10 else 0
@@ -470,10 +472,16 @@ fun BrowserViewModel.createGeckoTab(
     url: String = BrowserTab.NEW_TAB_URL,
     isIncognito: Boolean = false,
     initialTitle: String? = null,
-    showEngineNotice: Boolean = false
+    showEngineNotice: Boolean = false,
+    openerTabId: String? = null
 ) {
     if (!com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-        createNewTab(url = url, isIncognito = isIncognito, initialTitle = initialTitle)
+        createNewTab(
+            url = url,
+            isIncognito = isIncognito,
+            initialTitle = initialTitle,
+            openerTabId = openerTabId
+        )
         return
     }
     val alreadyUsingGecko = settings.value.browserEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW ||
@@ -482,7 +490,8 @@ fun BrowserViewModel.createGeckoTab(
         url = url,
         isIncognito = isIncognito,
         engineOverride = com.bansify.browser.data.BrowserEngine.GECKOVIEW,
-        initialTitle = initialTitle
+        initialTitle = initialTitle,
+        openerTabId = openerTabId
     )
     if (showEngineNotice && !alreadyUsingGecko && !UrlUtils.isExtensionUrl(url)) {
         showSnackbar("Firefox (GeckoView) engine active for this tab")

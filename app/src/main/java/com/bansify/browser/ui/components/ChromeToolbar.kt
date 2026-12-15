@@ -442,8 +442,9 @@ fun ChromeToolbar(
 
                     if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
                         val installedExtensions by com.bansify.browser.browser.gecko.ExtensionManager.extensions.collectAsState()
+                        val cachedExtCount by com.bansify.browser.browser.gecko.ExtensionManager.cachedExtensionCount.collectAsState()
                         val isGeckoTab = activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
-                        if (isGeckoTab || installedExtensions.isNotEmpty()) {
+                        if (isGeckoTab || installedExtensions.isNotEmpty() || cachedExtCount > 0) {
                             HomeFlowerToolbarButton(
                                 pastel = BansifyPastelPalette.Purple,
                                 onClick = onExtensionsClick,

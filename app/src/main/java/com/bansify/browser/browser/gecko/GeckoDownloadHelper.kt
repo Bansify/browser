@@ -44,6 +44,12 @@ object GeckoDownloadHelper {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeStreamJobs = ConcurrentHashMap<Long, Job>()
 
+    init {
+        com.bansify.browser.browser.StreamDownloadForegroundService.onCancelDownloadHandler = { id ->
+            cancelStreamDownload(id)
+        }
+    }
+
     fun cancelStreamDownload(downloadId: Long): Boolean {
         val job = activeStreamJobs.remove(downloadId) ?: return false
         job.cancel()
@@ -54,6 +60,7 @@ object GeckoDownloadHelper {
         context: Context,
         response: WebResponse,
         isIncognito: Boolean,
+        isDesktopSite: Boolean = false,
         notificationsEnabled: Boolean,
         askBeforeSaving: Boolean,
         onRequestConfirm: ((PendingGeckoDownload) -> Unit)?,
@@ -98,6 +105,7 @@ object GeckoDownloadHelper {
                     url = url,
                     mimeType = mimeType,
                     contentLength = contentLength,
+                    notificationsEnabled = notificationsEnabled,
                     onDownloadRecorded = onDownloadRecorded,
                     onStreamStarted = onStreamStarted,
                     onStreamProgress = onStreamProgress,
@@ -111,6 +119,7 @@ object GeckoDownloadHelper {
                     mimeType = mimeType,
                     contentLength = contentLength,
                     isIncognito = isIncognito,
+                    isDesktopSite = isDesktopSite,
                     notificationsEnabled = notificationsEnabled,
                     onDownloadRecorded = onDownloadRecorded
                 )
@@ -163,6 +172,7 @@ object GeckoDownloadHelper {
         url: String,
         mimeType: String,
         contentLength: Long,
+        notificationsEnabled: Boolean,
         onDownloadRecorded: (String, String, String, Long, String, Long) -> Unit,
         onStreamStarted: (suspend (String, String, String, Long) -> Long)?,
         onStreamProgress: ((Long, Float) -> Unit)?,
@@ -170,11 +180,15 @@ object GeckoDownloadHelper {
     ) {
         ioScope.launch {
             var downloadRowId = -1L
+            var fgsTrackingId = System.currentTimeMillis()
             var bytesWritten = 0L
             var savedPathOrUri = ""
             var finalFileName = fileName
             var pendingMediaStoreUri: Uri? = null
             var fallbackDestFile: File? = null
+            val indeterminate = contentLength <= 0L
+            var succeeded = false
+            var cancelled = false
             try {
                 if (onStreamStarted != null) {
                     downloadRowId = runCatching {
@@ -183,12 +197,20 @@ object GeckoDownloadHelper {
                         }
                     }.getOrDefault(-1L)
                     if (downloadRowId > 0L) {
+                        fgsTrackingId = downloadRowId
                         coroutineContext[Job]?.let { activeStreamJobs[downloadRowId] = it }
                     }
                 }
+                com.bansify.browser.browser.StreamDownloadForegroundService.onDownloadStarted(
+                    context = context,
+                    downloadId = fgsTrackingId,
+                    fileName = fileName,
+                    indeterminate = indeterminate
+                )
 
                 val buffer = ByteArray(STREAM_BUFFER_BYTES)
                 var lastEmitMs = 0L
+                var lastNotifMs = 0L
 
                 suspend fun copyWithProgress(out: java.io.OutputStream) {
                     inputStream.use { input ->
@@ -198,13 +220,24 @@ object GeckoDownloadHelper {
                             if (read <= 0) break
                             out.write(buffer, 0, read)
                             bytesWritten += read
-                            if (downloadRowId > 0L && onStreamProgress != null) {
-                                val now = System.currentTimeMillis()
-                                if (now - lastEmitMs >= PROGRESS_EMIT_INTERVAL_MS) {
-                                    lastEmitMs = now
-                                    val progress = computeStreamProgress(bytesWritten, contentLength)
-                                    onStreamProgress(downloadRowId, progress)
-                                }
+                            val now = System.currentTimeMillis()
+                            if (downloadRowId > 0L && onStreamProgress != null &&
+                                now - lastEmitMs >= PROGRESS_EMIT_INTERVAL_MS
+                            ) {
+                                lastEmitMs = now
+                                val progress = computeStreamProgress(bytesWritten, contentLength)
+                                onStreamProgress(downloadRowId, progress)
+                            }
+                            if (now - lastNotifMs >= 450L) {
+                                lastNotifMs = now
+                                val progress = computeStreamProgress(bytesWritten, contentLength)
+                                com.bansify.browser.browser.StreamDownloadForegroundService.onDownloadProgress(
+                                    context = context,
+                                    downloadId = fgsTrackingId,
+                                    fileName = finalFileName,
+                                    progress = progress,
+                                    indeterminate = indeterminate
+                                )
                             }
                         }
                     }
@@ -242,6 +275,7 @@ object GeckoDownloadHelper {
                     savedPathOrUri = destFile.absolutePath
                 }
 
+                succeeded = true
                 withContext(Dispatchers.Main) {
                     if (downloadRowId > 0L && onStreamFinished != null) {
                         onStreamFinished(downloadRowId, finalFileName, true, false, bytesWritten, savedPathOrUri)
@@ -257,6 +291,7 @@ object GeckoDownloadHelper {
                     }
                 }
             } catch (ce: CancellationException) {
+                cancelled = true
                 runCatching { inputStream.close() }
                 pendingMediaStoreUri?.let { orphanUri ->
                     runCatching { context.contentResolver.delete(orphanUri, null, null) }
@@ -296,6 +331,14 @@ object GeckoDownloadHelper {
                 if (downloadRowId > 0L) {
                     activeStreamJobs.remove(downloadRowId)
                 }
+                com.bansify.browser.browser.StreamDownloadForegroundService.onDownloadFinished(
+                    context = context,
+                    downloadId = fgsTrackingId,
+                    fileName = finalFileName,
+                    success = succeeded,
+                    cancelled = cancelled,
+                    notificationsEnabled = notificationsEnabled
+                )
             }
         }
     }
@@ -307,6 +350,7 @@ object GeckoDownloadHelper {
         mimeType: String,
         contentLength: Long,
         isIncognito: Boolean,
+        isDesktopSite: Boolean,
         notificationsEnabled: Boolean,
         onDownloadRecorded: (String, String, String, Long, String, Long) -> Unit
     ) {
@@ -323,7 +367,7 @@ object GeckoDownloadHelper {
                     val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
                     if (!cookies.isNullOrBlank()) addRequestHeader("cookie", cookies)
                 }
-                addRequestHeader("User-Agent", GeckoEngineController.buildGeckoUserAgent(isDesktop = false))
+                addRequestHeader("User-Agent", GeckoEngineController.buildGeckoUserAgent(isDesktop = isDesktopSite))
                 setTitle(fileName)
                 setDescription("Downloading with Bansify Browser")
                 setNotificationVisibility(
