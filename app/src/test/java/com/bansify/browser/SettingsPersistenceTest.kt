@@ -41,12 +41,12 @@ class SettingsPersistenceTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val browserPreferences = BrowserPreferences(context)
 
-        assertEquals(SearchBarPosition.BOTTOM, BrowserSettings().searchBarPosition)
+        assertEquals(SearchBarPosition.TOP, BrowserSettings().searchBarPosition)
 
         val custom = BrowserSettings(
             searchEngine = SearchEngine.DUCKDUCKGO,
             addressBarPosition = AddressBarPosition.BOTTOM,
-            searchBarPosition = SearchBarPosition.TOP,
+            searchBarPosition = SearchBarPosition.BOTTOM,
             themeMode = ThemeMode.DARK,
             accentPalette = AccentPalette.MINT,
             expressivePastelCards = false,
