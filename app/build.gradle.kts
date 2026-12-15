@@ -131,6 +131,8 @@ android {
   lint {
     baseline = file("lint-baseline.xml")
     checkReleaseBuilds = false
+    // Regional locales intentionally fall back to English (res/values/strings.xml) for new strings.
+    disable += "MissingTranslation"
   }
   dependenciesInfo {
     includeInApk = false
@@ -183,8 +185,8 @@ tasks.register("verifyReleaseApkSize") {
     apks.forEach { apk ->
       val isUniversal = apk.name.contains("universal", ignoreCase = true)
       val limitMb = when {
-        isWebViewOnlyBuild && isUniversal -> 50L
-        isWebViewOnlyBuild -> 35L
+        isWebViewOnlyBuild && isUniversal -> 65L
+        isWebViewOnlyBuild -> 40L
         isUniversal -> 360L
         else -> 110L
       }

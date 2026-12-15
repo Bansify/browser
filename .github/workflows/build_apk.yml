@@ -1,4 +1,4 @@
-name: Build Dual-Engine APKs & AAB (Push)
+name: Build Dual-Engine & WebView-Only APKs & AABs (Push)
 
 on:
   push:
@@ -11,16 +11,19 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: build-dual-engine-apk-${{ github.ref }}
+  group: build-push-apks-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: write
 
 jobs:
-  build_dual_engine_apks:
-    name: Build Dual-Engine Per-ABI APKs, Universal APK & PlayStore AAB
+  prepare:
+    name: Safety Gate & Version Resolution
     runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.version.outputs.code }}
+      name: ${{ steps.version.outputs.name }}
 
     steps:
       - name: Checkout repository
@@ -52,7 +55,16 @@ jobs:
           V_NAME="1.0.${V_CODE}"
           echo "code=${V_CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${V_NAME}" >> "$GITHUB_OUTPUT"
-          echo "Building Bansify Browser Dual-Engine v${V_NAME} (versionCode=${V_CODE})"
+          echo "Building Bansify Browser Dual-Engine + WebView-Only v${V_NAME} (versionCode=${V_CODE})"
+
+  build_dual_engine_apks:
+    name: Build Dual-Engine Per-ABI APKs, Universal APK & PlayStore AAB
+    needs: prepare
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -79,8 +91,8 @@ jobs:
           ./gradlew assembleDebug assembleRelease verifyReleaseApkSize \
             -PwebviewOnly=false \
             -PsplitAbis=true \
-            -PversionCode=${{ steps.version.outputs.code }} \
-            -PversionName=${{ steps.version.outputs.name }} \
+            -PversionCode=${{ needs.prepare.outputs.code }} \
+            -PversionName=${{ needs.prepare.outputs.name }} \
             --no-daemon --stacktrace
 
       - name: Build Dual-Engine Multi-ABI PlayStore AAB
@@ -89,8 +101,8 @@ jobs:
           ./gradlew bundleRelease \
             -PwebviewOnly=false \
             -PallAbis=true \
-            -PversionCode=${{ steps.version.outputs.code }} \
-            -PversionName=${{ steps.version.outputs.name }} \
+            -PversionCode=${{ needs.prepare.outputs.code }} \
+            -PversionName=${{ needs.prepare.outputs.name }} \
             --no-daemon --stacktrace
 
       - name: Sign Dual-Engine Per-ABI & Universal Release APKs, AAB & Collect Debug APKs
@@ -99,7 +111,7 @@ jobs:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.RELEASE_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD }}
-          V_NAME: ${{ steps.version.outputs.name }}
+          V_NAME: ${{ needs.prepare.outputs.name }}
         run: |
           set -e
           mkdir -p output_apks
@@ -184,21 +196,60 @@ jobs:
       - name: Upload Dual-Engine Per-ABI APKs, Universal APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-Builds
+          name: BansifyBrowser-v${{ needs.prepare.outputs.name }}-DualEngine-Builds
           path: output_apks/*
           if-no-files-found: error
 
-      - name: Create Automatic GitHub Release (Dual-Engine APKs & AAB)
+  build_webview_only_apks:
+    name: Build WebView-Only Per-ABI APKs, Universal APK & PlayStore AAB
+    needs: prepare
+    uses: ./.github/workflows/build_webview_apk.yml
+    with:
+      version_name: ${{ needs.prepare.outputs.name }}
+      version_code: ${{ needs.prepare.outputs.code }}
+    secrets: inherit
+
+  publish_release:
+    name: Publish Unified GitHub Release (Dual-Engine + WebView-Only)
+    needs: [ prepare, build_dual_engine_apks, build_webview_only_apks ]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Dual-Engine Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: BansifyBrowser-v${{ needs.prepare.outputs.name }}-DualEngine-Builds
+          path: release_assets
+
+      - name: Download WebView-Only Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: BansifyBrowser-v${{ needs.prepare.outputs.name }}-WebView-Builds
+          path: release_assets
+
+      - name: Verify All 44 Dual-Engine & WebView-Only Assets Exist
+        run: |
+          set -e
+          ls -lh release_assets/
+          DUAL_COUNT=$(find release_assets -maxdepth 1 -name '*-DualEngine-*' | wc -l)
+          WEBVIEW_COUNT=$(find release_assets -maxdepth 1 -name '*-WebView-*' | wc -l)
+          echo "Dual-Engine files: ${DUAL_COUNT}, WebView-Only files: ${WEBVIEW_COUNT}"
+          if [ "$DUAL_COUNT" -ne 22 ] || [ "$WEBVIEW_COUNT" -ne 22 ]; then
+            echo "::error::Expected 22 Dual-Engine and 22 WebView-Only files (44 total), got Dual=${DUAL_COUNT}, WebView=${WEBVIEW_COUNT}"
+            exit 1
+          fi
+
+      - name: Create Automatic GitHub Release (All Dual-Engine + WebView-Only Assets)
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: v${{ steps.version.outputs.name }}
-          name: v${{ steps.version.outputs.name }}
+          tag_name: v${{ needs.prepare.outputs.name }}
+          name: v${{ needs.prepare.outputs.name }}
           draft: false
           prerelease: false
           generate_release_notes: true
           files: |
-            output_apks/*.apk
-            output_apks/*.aab
-            output_apks/*.sha256
+            release_assets/*.apk
+            release_assets/*.aab
+            release_assets/*.sha256
