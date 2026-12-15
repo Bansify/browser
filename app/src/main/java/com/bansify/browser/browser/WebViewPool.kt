@@ -393,7 +393,11 @@ class WebViewPool(
         runCatching { Uri.parse(url).host }.getOrNull()?.takeIf { it.isNotBlank() }?.let { host ->
             activePageHosts[tabId] = host.lowercase()
         }
-        webView.loadUrl(url, headers)
+        ExitDataCleaner.whenWebViewReady {
+            if (webViews[tabId] === webView) {
+                runCatching { webView.loadUrl(url, headers) }
+            }
+        }
     }
 
     fun reload(tabId: String) {
@@ -469,7 +473,7 @@ class WebViewPool(
         return if (tab.userAgentPreset != UserAgentPreset.DEFAULT) {
             UserAgentUtils.resolvePreset(tab.userAgentPreset, deviceUa, tab.customUserAgent)
         } else {
-            val wantDesktop = tab.isDesktopSite || settings.defaultDesktopSite
+            val wantDesktop = tab.isDesktopSite
             if (tab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
                 GeckoEngineController.buildGeckoUserAgent(isDesktop = wantDesktop)
             } else if (wantDesktop) {
@@ -575,6 +579,12 @@ class WebViewPool(
         // once avoids concurrent directory deletion races in Chromium's Simple Cache Backend.
         webViews.values.firstOrNull()?.clearCache(true)
         ensureWebViewCacheDirs()
+    }
+
+    fun clearAllHistories() {
+        webViews.values.forEach { wv ->
+            runCatching { wv.clearHistory() }
+        }
     }
 
     fun destroyTab(tabId: String) {

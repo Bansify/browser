@@ -43,6 +43,14 @@ object GeckoRuntimeProvider {
     private var pendingClearFlags: Long = 0L
 
     @Volatile
+    private var activeClearInFlight: Boolean = false
+
+    private val clearGateLock = Any()
+    private val clearWaiters = mutableListOf<() -> Unit>()
+    private val deferredClearCallbacks = mutableListOf<() -> Unit>()
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    @Volatile
     private var isIncognitoModeActive: Boolean = false
 
     private val _status = MutableStateFlow(RuntimeStatus.UNINITIALIZED)
@@ -58,6 +66,38 @@ object GeckoRuntimeProvider {
     /** Returns the existing [GeckoRuntime] if already initialized, without triggering creation. */
     val currentOrNull: GeckoRuntime?
         get() = instance
+
+    /**
+     * Runs [action] immediately if no GeckoView storage clear is in flight; otherwise queues it
+     * on the main looper to run as soon as the in-flight clear completes (bounded by a 2.5s guard).
+     */
+    fun whenClearComplete(action: () -> Unit) {
+        val runNow = synchronized(clearGateLock) {
+            if (!activeClearInFlight) {
+                true
+            } else {
+                clearWaiters.add(action)
+                false
+            }
+        }
+        if (runNow) {
+            action()
+        }
+    }
+
+    private fun releaseClearGate() {
+        val waiters: List<() -> Unit>
+        synchronized(clearGateLock) {
+            activeClearInFlight = false
+            waiters = clearWaiters.toList()
+            clearWaiters.clear()
+        }
+        if (waiters.isNotEmpty()) {
+            mainHandler.post {
+                waiters.forEach { w -> runCatching { w() } }
+            }
+        }
+    }
 
     /**
      * Returns the shared [GeckoRuntime] singleton, creating it on first request.
@@ -98,25 +138,57 @@ object GeckoRuntimeProvider {
                 }
 
                 val runtime = GeckoRuntime.create(appContext, runtimeSettingsBuilder.build())
-                val deferredFlags = pendingClearFlags
-                if (deferredFlags != 0L) {
+                val deferredFlags: Long
+                val deferredCbs: List<() -> Unit>
+                synchronized(clearGateLock) {
+                    deferredFlags = pendingClearFlags
                     pendingClearFlags = 0L
-                    runCatching { runtime.storageController.clearData(deferredFlags) }
+                    deferredCbs = deferredClearCallbacks.toList()
+                    deferredClearCallbacks.clear()
+                    if (deferredFlags != 0L) {
+                        activeClearInFlight = true
+                    }
                 }
                 if (settings != null) {
-                    applySettingsToRuntime(runtime, settings)
+                    applySettingsToRuntime(runtime, settings, bindCookieSync = deferredFlags == 0L)
                 }
                 instance = runtime
                 _lastError.value = null
                 _status.value = RuntimeStatus.READY
                 runCatching { ExtensionManager.bind(runtime) }
-                runCatching { EngineCookieSyncBridge.bind(runtime) }
+
+                if (deferredFlags != 0L) {
+                    val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val finishDeferredClear = {
+                        if (completed.compareAndSet(false, true)) {
+                            deferredCbs.forEach { cb -> runCatching { cb() } }
+                            runCatching { EngineCookieSyncBridge.bind(runtime) }
+                            releaseClearGate()
+                        }
+                    }
+                    mainHandler.postDelayed(finishDeferredClear, 2_500L)
+                    runCatching {
+                        runtime.storageController.clearData(deferredFlags).accept(
+                            { _ -> finishDeferredClear() },
+                            { t ->
+                                Log.w(TAG, "Deferred GeckoView clearData failed", t)
+                                finishDeferredClear()
+                            }
+                        )
+                    }.onFailure { t ->
+                        Log.w(TAG, "Deferred GeckoView clearData invocation failed", t)
+                        finishDeferredClear()
+                    }
+                } else {
+                    runCatching { EngineCookieSyncBridge.bind(runtime) }
+                }
                 Log.i(TAG, "Real Mozilla GeckoRuntime initialized successfully")
                 runtime
             } catch (t: Throwable) {
                 Log.e(TAG, "GeckoRuntime initialization failed; falling back to WebView", t)
                 _lastError.value = "${t.javaClass.simpleName}: ${t.message ?: "unknown error"}"
                 _status.value = RuntimeStatus.FAILED
+                releaseClearGate()
                 null
             }
         }
@@ -151,12 +223,17 @@ object GeckoRuntimeProvider {
     /**
      * Clears cookies, caches, and/or site storage inside Mozilla GeckoView's [StorageController].
      * If GeckoRuntime is not yet initialized in this process, records the requested clear flags
-     * so they are applied immediately before any page loads if GeckoRuntime starts later.
+     * so they are applied immediately before any page loads or cookie sync runs if Gecko starts later.
+     *
+     * When [deferCallbackUntilApplied] is true and GeckoRuntime is not yet initialized, [onComplete]
+     * is held until `GeckoRuntime.create()` actually completes `storageController.clearData(...)`
+     * rather than firing immediately.
      */
     fun clearBrowsingData(
         clearCookies: Boolean,
         clearCache: Boolean,
         clearSiteData: Boolean,
+        deferCallbackUntilApplied: Boolean = false,
         onComplete: (() -> Unit)? = null
     ) {
         var flags = 0L
@@ -176,23 +253,39 @@ object GeckoRuntimeProvider {
         }
         val runtime = instance
         if (runtime == null) {
-            pendingClearFlags = pendingClearFlags or flags
-            onComplete?.invoke()
+            synchronized(clearGateLock) {
+                pendingClearFlags = pendingClearFlags or flags
+                if (deferCallbackUntilApplied && onComplete != null) {
+                    deferredClearCallbacks.add(onComplete)
+                }
+            }
+            if (!deferCallbackUntilApplied) {
+                onComplete?.invoke()
+            }
             return
         }
+        synchronized(clearGateLock) {
+            activeClearInFlight = true
+        }
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val finishClear = {
+            if (completed.compareAndSet(false, true)) {
+                releaseClearGate()
+                onComplete?.invoke()
+            }
+        }
+        mainHandler.postDelayed(finishClear, 2_500L)
         runCatching {
             runtime.storageController.clearData(flags).accept(
-                { _ ->
-                    onComplete?.invoke()
-                },
+                { _ -> finishClear() },
                 { t ->
                     Log.w(TAG, "GeckoView clearData failed", t)
-                    onComplete?.invoke()
+                    finishClear()
                 }
             )
         }.onFailure { t ->
             Log.w(TAG, "GeckoView clearBrowsingData invocation failed", t)
-            onComplete?.invoke()
+            finishClear()
         }
     }
 
@@ -224,11 +317,17 @@ object GeckoRuntimeProvider {
         }
     }
 
-    private fun applySettingsToRuntime(runtime: GeckoRuntime, settings: BrowserSettings) {
+    private fun applySettingsToRuntime(
+        runtime: GeckoRuntime,
+        settings: BrowserSettings,
+        bindCookieSync: Boolean = true
+    ) {
         try {
             EngineCookieSyncBridge.cookiesEnabled = settings.cookiesEnabled
             GeckoSessionSettingsMapper.applyRuntimeSettings(runtime, settings, isIncognitoModeActive)
-            EngineCookieSyncBridge.bind(runtime)
+            if (bindCookieSync) {
+                EngineCookieSyncBridge.bind(runtime)
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to apply settings to GeckoRuntime", t)
         }

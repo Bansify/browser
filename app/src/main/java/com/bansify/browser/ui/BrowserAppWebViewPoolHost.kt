@@ -251,18 +251,27 @@ internal fun rememberBrowserWebViewPool(
 }
 
 internal fun shareBrowserText(context: Context, title: String, text: String) {
-    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, title)
-        putExtra(Intent.EXTRA_TEXT, text)
+    runCatching {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, text.take(65_536))
+        }
+        val chooser = Intent.createChooser(sendIntent, context.getString(R.string.share_via)).apply {
+            if (context !is android.app.Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        context.startActivity(chooser)
     }
-    context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.share_via)))
 }
 
 internal fun copyBrowserUrlToClipboard(context: Context, viewModel: BrowserViewModel, text: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("URL", text))
-    viewModel.showSnackbar(context.getString(R.string.snackbar_link_copied))
+    runCatching {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("URL", text.take(65_536)))
+        viewModel.showSnackbar(context.getString(R.string.snackbar_link_copied))
+    }
 }
 
 internal const val EXTRA_STANDALONE_WEBAPP = "com.bansify.browser.EXTRA_STANDALONE_WEBAPP"

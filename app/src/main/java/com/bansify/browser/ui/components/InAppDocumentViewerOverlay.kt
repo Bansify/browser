@@ -354,21 +354,8 @@ private fun PdfPageCard(
             }
         }
         if (rendered != null) {
-            val previous = bitmap
             aspectRatio = rendered.first
             bitmap = rendered.second
-            if (previous != null && previous !== rendered.second && !previous.isRecycled) {
-                previous.recycle()
-            }
-        }
-    }
-
-    DisposableEffect(bitmap) {
-        val current = bitmap
-        onDispose {
-            if (current != null && !current.isRecycled) {
-                current.recycle()
-            }
         }
     }
 

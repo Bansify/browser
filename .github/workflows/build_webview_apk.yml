@@ -201,7 +201,7 @@ jobs:
             done
           )
 
-          rm -f release.keystore
+          rm -f release.keystore output_apks/*.idsig
           ls -lh output_apks/
 
       - name: Upload WebView-Only Per-ABI APKs, Universal APK & AAB Artifacts

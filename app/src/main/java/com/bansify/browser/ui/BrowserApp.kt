@@ -785,6 +785,31 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         navigateBackInCurrentTab()
     }
 
+    BackHandler(
+        enabled = settings.clearDataOnExitEnabled &&
+            customFullscreenView == null &&
+            readingMode == null &&
+            !findInPage.isActive &&
+            overlay == BrowserOverlay.None &&
+            activeTab.isNewTab
+    ) {
+        val hostActivity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<android.app.Activity>()
+            .firstOrNull()
+        com.bansify.browser.browser.ExitDataCleaner.performExitCleanupAndThen(
+            context = context.applicationContext,
+            onInMemoryClear = { clearHistory, clearTabs ->
+                viewModel.onExitDataCleared(clearHistory = clearHistory, clearTabs = clearTabs)
+            },
+            onComplete = {
+                if (hostActivity != null && !hostActivity.isFinishing && !hostActivity.isDestroyed) {
+                    runCatching { hostActivity.finishAndRemoveTask() }
+                        .onFailure { hostActivity.finish() }
+                }
+            }
+        )
+    }
+
     val isTvMode = resolvedFormFactor == DeviceFormFactor.ANDROID_TV
     webViewPool.isTvModeActive = isTvMode
 

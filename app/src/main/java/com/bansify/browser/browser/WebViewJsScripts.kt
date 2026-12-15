@@ -289,37 +289,62 @@ internal fun WebViewPool.injectViewportForMode(
             var sw = Math.min(window.screen ? window.screen.width : 390, window.outerWidth || 390);
             if (!sw || sw <= 0 || sw > 960) sw = 390;
             var scale = Math.max(0.2, Math.min(1.0, sw / desktopWidth)).toFixed(4);
-            var head = document.head || document.getElementsByTagName('head')[0] || document.documentElement;
-            if (!head) return;
-            var meta = document.querySelector('meta[name="viewport"]');
-            if (!meta) {
-                meta = document.createElement('meta');
-                meta.setAttribute('name', 'viewport');
-                head.appendChild(meta);
+            var desiredContent = 'width=' + desktopWidth + ', initial-scale=' + scale + ', minimum-scale=0.1, maximum-scale=5.0, user-scalable=yes';
+            var applyDesktopViewport = function() {
+                var head = document.head || document.getElementsByTagName('head')[0] || document.documentElement;
+                if (!head) return;
+                var metas = document.querySelectorAll('meta[name="viewport"]');
+                var meta = metas.length > 0 ? metas[0] : null;
+                for (var i = 1; i < metas.length; i++) {
+                    try { metas[i].parentNode && metas[i].parentNode.removeChild(metas[i]); } catch (e) {}
+                }
+                if (!meta) {
+                    meta = document.createElement('meta');
+                    meta.setAttribute('name', 'viewport');
+                    head.appendChild(meta);
+                }
+                if (!meta.hasAttribute('data-bansify-orig-vp')) {
+                    meta.setAttribute('data-bansify-orig-vp', meta.getAttribute('content') || '');
+                }
+                if (meta.getAttribute('content') !== desiredContent) {
+                    meta.setAttribute('content', desiredContent);
+                }
+            };
+            applyDesktopViewport();
+            if (!window.__bansifyDesktopVpObserver && typeof MutationObserver !== 'undefined' && document.head) {
+                try {
+                    window.__bansifyDesktopVpObserver = new MutationObserver(function() {
+                        applyDesktopViewport();
+                    });
+                    window.__bansifyDesktopVpObserver.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
+                } catch (e) {}
             }
-            if (!meta.hasAttribute('data-bansify-orig-vp')) {
-                meta.setAttribute('data-bansify-orig-vp', meta.getAttribute('content') || '');
-            }
-            meta.setAttribute(
-                'content',
-                'width=' + desktopWidth + ', initial-scale=' + scale + ', minimum-scale=0.1, maximum-scale=5.0, user-scalable=yes'
-            );
+            try { window.dispatchEvent(new Event('resize')); } catch (e) {}
         })();
         """.trimIndent()
     } else if (forceZoom) {
         """
         (function() {
+            if (window.__bansifyDesktopVpObserver) {
+                try { window.__bansifyDesktopVpObserver.disconnect(); } catch (e) {}
+                try { delete window.__bansifyDesktopVpObserver; } catch (e) { window.__bansifyDesktopVpObserver = null; }
+            }
             var meta = document.querySelector('meta[name="viewport"]');
             if (meta) {
                 var orig = meta.getAttribute('data-bansify-orig-vp');
                 if (orig !== null) meta.removeAttribute('data-bansify-orig-vp');
                 meta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes');
             }
+            try { window.dispatchEvent(new Event('resize')); } catch (e) {}
         })();
         """.trimIndent()
     } else {
         """
         (function() {
+            if (window.__bansifyDesktopVpObserver) {
+                try { window.__bansifyDesktopVpObserver.disconnect(); } catch (e) {}
+                try { delete window.__bansifyDesktopVpObserver; } catch (e) { window.__bansifyDesktopVpObserver = null; }
+            }
             var meta = document.querySelector('meta[name="viewport"]');
             if (meta && meta.hasAttribute('data-bansify-orig-vp')) {
                 var orig = meta.getAttribute('data-bansify-orig-vp');
@@ -330,10 +355,11 @@ internal fun WebViewPool.injectViewportForMode(
                     meta.setAttribute('content', 'width=device-width, initial-scale=1.0');
                 }
             }
+            try { window.dispatchEvent(new Event('resize')); } catch (e) {}
         })();
         """.trimIndent()
     }
-    webView.evaluateJavascript(script, null)
+    runCatching { webView.evaluateJavascript(script, null) }
 }
 
 private val BLOCKED_EXTERNAL_SCHEMES = setOf(
@@ -479,7 +505,6 @@ internal fun WebViewPool.applySettingsToWebView(
             (tab.userAgentPreset == UserAgentPreset.CUSTOM && !desiredUa.contains("Mobile", ignoreCase = true))
     } else {
         wantDesktop = tab.isDesktopSite ||
-            settings.defaultDesktopSite ||
             (isTvModeActive && settings.tvForceDesktopSite)
         // Keep the HTTP User-Agent aligned with the underlying Blink/WebKit engine and its
         // Sec-CH-UA client-hint headers (Rule 7) so Google Search, GitHub, and Cloudflare

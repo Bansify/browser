@@ -342,6 +342,7 @@ fun BrowserViewModel.adoptPopupTab(
             else -> "Loading..."
         },
         isIncognito = isIncognito,
+        isDesktopSite = settings.value.defaultDesktopSite,
         engineOverride = engineOverride,
         openerTabId = openerTabId,
         isSecure = isSecureBrowserUrl(resolvedUrl) || resolvedUrl == "about:blank",
@@ -566,7 +567,9 @@ fun BrowserViewModel.pruneInactiveTabsIfEnabled() {
         cleanupClosedTabState(tab.id, isIncognito = false)
     }
     val remaining = currentTabs.filterNot { it.id in staleIds }
-    _tabs.value = remaining.ifEmpty { listOf(BrowserTab(isIncognito = false)) }
+    _tabs.value = remaining.ifEmpty {
+        listOf(BrowserTab(isIncognito = false, isDesktopSite = settings.value.defaultDesktopSite))
+    }
     if (_tabs.value.none { it.id == _activeTabId.value }) {
         _activeTabId.value = _tabs.value.last().id
     }
@@ -648,7 +651,10 @@ fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
     cleanupClosedTabState(tabId, target.isIncognito)
 
     if (remaining.isEmpty()) {
-        val replacement = BrowserTab(isIncognito = false)
+        val replacement = BrowserTab(
+            isIncognito = false,
+            isDesktopSite = settings.value.defaultDesktopSite
+        )
         _tabs.value = listOf(replacement)
         _activeTabId.value = replacement.id
     } else {
@@ -702,7 +708,10 @@ fun BrowserViewModel.closeAllTabs(incognitoOnly: Boolean) {
 
     val remaining = currentList.filter { it.isIncognito != incognitoOnly }
     if (remaining.isEmpty()) {
-        val fresh = BrowserTab(isIncognito = false)
+        val fresh = BrowserTab(
+            isIncognito = false,
+            isDesktopSite = settings.value.defaultDesktopSite
+        )
         _tabs.value = listOf(fresh)
         _activeTabId.value = fresh.id
         _overlay.value = BrowserOverlay.None
@@ -794,6 +803,7 @@ fun BrowserViewModel.onWebPageFinished(
         BansifyFeedback.event(SoundEvent.PAGE_LOADED, isIncognito = tab.isIncognito)
     }
     val shouldRecordHistory = !isTransientBlank &&
+        !com.bansify.browser.browser.ExitDataCleaner.isExiting &&
         tab != null &&
         !tab.isIncognito &&
         settings.value.saveBrowsingHistory &&
@@ -801,6 +811,7 @@ fun BrowserViewModel.onWebPageFinished(
         !trimmedUrl.startsWith("data:", ignoreCase = true)
     if (shouldRecordHistory) {
         viewModelScope.launch {
+            if (com.bansify.browser.browser.ExitDataCleaner.isExiting) return@launch
             repository.recordHistory(title, trimmedUrl)
         }
     }

@@ -425,7 +425,7 @@ internal fun LazyListScope.settingsSiteSettingsItems(
         ExpressiveSettingsSectionTitle(stringResource(R.string.site_settings_content_section))
         ExpressiveSwitchCard(
             index = 0,
-            totalCount = 6,
+            totalCount = 8,
             title = stringResource(R.string.site_settings_javascript_title),
             subtitle = stringResource(
                 if (settings.javascriptEnabled) {
@@ -442,7 +442,7 @@ internal fun LazyListScope.settingsSiteSettingsItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 1,
-            totalCount = 6,
+            totalCount = 8,
             title = stringResource(R.string.site_settings_cookies_title),
             subtitle = stringResource(
                 if (settings.cookiesEnabled) {
@@ -459,7 +459,7 @@ internal fun LazyListScope.settingsSiteSettingsItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 2,
-            totalCount = 6,
+            totalCount = 8,
             title = stringResource(R.string.site_settings_popups_title),
             subtitle = stringResource(
                 if (settings.popupsAllowed) {
