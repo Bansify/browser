@@ -153,19 +153,30 @@ object GeckoSessionSettingsMapper {
         settings: BrowserSettings,
         isIncognitoActive: Boolean = false
     ) {
+        val rs = runtime.settings
+        runCatching { rs.javaScriptEnabled = settings.javascriptEnabled }
+        runCatching { rs.remoteDebuggingEnabled = settings.isRemoteDebuggingActive }
+        runCatching { rs.setAboutConfigEnabled(settings.developerModeUnlocked && settings.developerOptionsEnabled) }
+        runCatching { rs.forceUserScalableEnabled = settings.forceEnableZoom }
         runCatching {
-            val rs = runtime.settings
-            rs.javaScriptEnabled = settings.javascriptEnabled
-            rs.remoteDebuggingEnabled = settings.isRemoteDebuggingActive
-            rs.setAboutConfigEnabled(settings.developerModeUnlocked && settings.developerOptionsEnabled)
-            rs.forceUserScalableEnabled = settings.forceEnableZoom
-            rs.fontSizeFactor = (settings.textZoomPercent.coerceIn(50, 200) / 100f)
-            rs.setAllowInsecureConnections(resolveAllowInsecureConnections(settings))
-            rs.setPreferredColorScheme(resolvePreferredColorScheme(settings))
-            rs.contentBlocking.setAntiTracking(resolveAntiTrackingFlags(settings))
-            rs.contentBlocking.setCookieBehavior(resolveCookieBehavior(settings, isIncognitoActive))
-            rs.contentBlocking.setSafeBrowsing(resolveSafeBrowsingFlags(settings.safeBrowsingLevel))
+            if (rs.automaticFontSizeAdjustment) {
+                rs.automaticFontSizeAdjustment = false
+            }
+            // When JavaScript is enabled, the built-in GeckoView extension applies full-page CSS
+            // zoom so text + layout scale cleanly without double-zooming; fall back to native
+            // fontSizeFactor when JavaScript is disabled.
+            val desiredFactor = if (settings.javascriptEnabled) {
+                1.0f
+            } else {
+                settings.textZoomPercent.coerceIn(50, 200) / 100f
+            }
+            rs.fontSizeFactor = desiredFactor
         }
+        runCatching { rs.setAllowInsecureConnections(resolveAllowInsecureConnections(settings)) }
+        runCatching { rs.setPreferredColorScheme(resolvePreferredColorScheme(settings)) }
+        runCatching { rs.contentBlocking.setAntiTracking(resolveAntiTrackingFlags(settings)) }
+        runCatching { rs.contentBlocking.setCookieBehavior(resolveCookieBehavior(settings, isIncognitoActive)) }
+        runCatching { rs.contentBlocking.setSafeBrowsing(resolveSafeBrowsingFlags(settings.safeBrowsingLevel)) }
     }
 
     /**

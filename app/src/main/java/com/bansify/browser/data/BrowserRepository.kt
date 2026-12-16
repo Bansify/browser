@@ -183,7 +183,6 @@ class BrowserRepository(
                 profileId = pid
             )
         )
-        dao.pruneHistoryTo(keep = 500, profileId = pid)
     }
 
     suspend fun deleteHistoryItem(id: Long) = dao.deleteHistoryById(id)

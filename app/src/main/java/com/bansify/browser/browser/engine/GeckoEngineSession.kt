@@ -2,7 +2,6 @@ package com.bansify.browser.browser.engine
 
 import android.content.Context
 import android.graphics.Bitmap
-import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserSettings
@@ -103,9 +102,6 @@ class GeckoEngineSession(
     }
 
     override fun setFontSizePercent(percent: Int) {
-        val rt = GeckoRuntimeProvider.currentOrNull ?: return
-        runCatching {
-            rt.settings.fontSizeFactor = (percent.coerceIn(50, 200) / 100f)
-        }
+        GeckoSessionRegistry.setPageZoomPercent(percent, settingsProvider())
     }
 }

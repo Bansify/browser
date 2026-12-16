@@ -33,7 +33,7 @@ interface BrowserDao {
     suspend fun deleteBookmarksForProfile(profileId: String)
 
     // --- History (profile-scoped) ---
-    @Query("SELECT * FROM history WHERE profileId = :profileId ORDER BY visitedAt DESC LIMIT 500")
+    @Query("SELECT * FROM history WHERE profileId = :profileId ORDER BY visitedAt DESC")
     fun getAllHistory(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): Flow<List<HistoryEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.FolderOff
@@ -115,8 +118,14 @@ internal fun TabSwitcherDialogsHost(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        displayedTabs.take(8).forEach { tab ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        displayedTabs.forEach { tab ->
                             val isChecked = selectedTabIds.contains(tab.id)
                             Row(
                                 modifier = Modifier
@@ -251,9 +260,9 @@ internal fun TabSwitcherDialogsHost(
         val tabCountInGroup = groupedMap[groupName]?.size ?: 0
         AlertDialog(
             onDismissRequest = onDismissClosingGroupConfirm,
-            title = { Text(stringResource(R.string.tab_group_close_confirm_title, groupName)) },
+            title = { Text(stringResource(R.string.tab_group_close_confirm_title_fmt, groupName)) },
             text = {
-                Text(stringResource(R.string.tab_group_close_confirm_body, tabCountInGroup))
+                Text(stringResource(R.string.tab_group_close_confirm_body, groupName, tabCountInGroup))
             },
             confirmButton = {
                 Button(
@@ -285,7 +294,10 @@ internal fun TabSwitcherDialogsHost(
             onDismissRequest = onDismissMovingTabToGroup,
             title = { Text(stringResource(R.string.tab_group_move_tab_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     if (existingGroupNames.isNotEmpty()) {
                         Text(
                             text = stringResource(R.string.tab_group_existing_groups_label),
@@ -329,7 +341,8 @@ internal fun TabSwitcherDialogsHost(
                     OutlinedTextField(
                         value = customGroupName,
                         onValueChange = { customGroupName = it },
-                        label = { Text(stringResource(R.string.tab_group_new_name_placeholder, fallbackNewGroup)) },
+                        label = { Text(stringResource(R.string.tab_group_new_name_placeholder)) },
+                        placeholder = { Text(fallbackNewGroup) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )

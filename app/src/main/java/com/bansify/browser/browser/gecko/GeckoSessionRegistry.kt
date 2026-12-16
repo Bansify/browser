@@ -534,6 +534,7 @@ object GeckoSessionRegistry {
     fun updateSettingsForAll(tabs: List<BrowserTab>, settings: BrowserSettings) {
         latestSettings = settings
         GeckoRuntimeProvider.syncSettingsIfInitialized(settings)
+        EngineCookieSyncBridge.updatePageZoomPercent(settings.textZoomPercent)
         val tabMap = tabs.associateBy { it.id }
         managedSessions.forEach { (tabId, managed) ->
             val tab = tabMap[tabId] ?: return@forEach
@@ -1212,6 +1213,45 @@ object GeckoSessionRegistry {
                 managed.session.loadUri(targetUrl)
             } else {
                 managed.session.reload(GeckoSession.LOAD_FLAGS_BYPASS_CACHE)
+            }
+        }
+    }
+
+    /**
+     * Applies live page zoom ([zoomPercent] in 50..200) across GeckoView sessions.
+     * Uses the built-in extension's CSS `:root { zoom }` for smooth full-page scaling when JS is
+     * enabled, with an immediate inline fallback for `about:gecko` or before the extension port
+     * connects, and native `GeckoRuntimeSettings.fontSizeFactor` when JS is disabled.
+     */
+    fun setPageZoomPercent(
+        zoomPercent: Int,
+        settings: BrowserSettings = latestSettings
+    ) {
+        val clamped = zoomPercent.coerceIn(50, 200)
+        latestSettings = settings.copy(textZoomPercent = clamped)
+        EngineCookieSyncBridge.updatePageZoomPercent(clamped)
+        GeckoRuntimeProvider.currentOrNull?.let { rt ->
+            runCatching {
+                val rs = rt.settings
+                if (rs.automaticFontSizeAdjustment) {
+                    rs.automaticFontSizeAdjustment = false
+                }
+                rs.fontSizeFactor = if (settings.javascriptEnabled) 1.0f else (clamped / 100f)
+            }
+        }
+        if (!settings.javascriptEnabled) return
+        val portReady = EngineCookieSyncBridge.isPortConnected
+        val factorStr = String.format(java.util.Locale.US, "%.2f", clamped / 100f)
+        val jsUri = if (clamped == 100) {
+            "javascript:(function(){try{var el=document.getElementById('__bansify_page_zoom__');if(el&&el.parentNode)el.parentNode.removeChild(el);}catch(_){}})();"
+        } else {
+            "javascript:(function(){try{var id='__bansify_page_zoom__';var css=':root{zoom:$factorStr!important;}';var el=document.getElementById(id);if(el){el.textContent=css;}else{el=document.createElement('style');el.id=id;el.textContent=css;(document.head||document.documentElement).appendChild(el);}}catch(_){}})();"
+        }
+        managedSessions.values.forEach { managed ->
+            val currentUrl = managed._url.value
+            val isDiagnostic = GeckoEngineController.isGeckoDiagnosticUrl(currentUrl)
+            if (managed.session.isOpen && (isDiagnostic || !portReady)) {
+                runCatching { managed.session.loadUri(jsUri) }
             }
         }
     }

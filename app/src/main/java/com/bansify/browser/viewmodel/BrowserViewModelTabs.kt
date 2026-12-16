@@ -68,7 +68,7 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
         !trimmed.contains('.')
     ) {
         _recentSearches.update { prev ->
-            (listOf(trimmed) + prev.filterNot { it.equals(trimmed, ignoreCase = true) }).take(15)
+            listOf(trimmed) + prev.filterNot { it.equals(trimmed, ignoreCase = true) }
         }
     }
 
@@ -412,15 +412,6 @@ fun BrowserViewModel.createNewTab(
     selectTab: Boolean = true,
     openerTabId: String? = null
 ) {
-    val normalCount = _tabs.value.count { !it.isIncognito }
-    if (!isIncognito && normalCount >= MAX_TABS) {
-        showSnackbar(
-            message = getString(R.string.snackbar_tab_limit_reached_fmt, MAX_TABS),
-            actionLabel = getString(R.string.tabs),
-            onAction = { openOverlay(BrowserOverlay.TabSwitcher()) }
-        )
-        return
-    }
     val currentSettings = settings.value
     val resolved = when {
         url == BrowserTab.NEW_TAB_URL -> BrowserTab.NEW_TAB_URL
@@ -562,7 +553,7 @@ fun BrowserViewModel.pruneInactiveTabsIfEnabled() {
     val staleIds = stale.map { it.id }.toSet()
     stale.forEach { tab ->
         _recentlyClosedTabs.update { list ->
-            (listOf(ClosedTab(title = tab.title, url = tab.url)) + list).take(25)
+            listOf(ClosedTab(title = tab.title, url = tab.url)) + list
         }
         cleanupClosedTabState(tab.id, isIncognito = false)
     }
@@ -644,7 +635,7 @@ fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
 
     if (!target.isIncognito && !target.isNewTab) {
         _recentlyClosedTabs.update { list ->
-            (listOf(ClosedTab(title = target.title, url = target.url)) + list).take(25)
+            listOf(ClosedTab(title = target.title, url = target.url)) + list
         }
     }
 
@@ -700,7 +691,7 @@ fun BrowserViewModel.closeAllTabs(incognitoOnly: Boolean) {
     toClose.forEach { tab ->
         if (!tab.isIncognito && !tab.isNewTab) {
             _recentlyClosedTabs.update { list ->
-                (listOf(ClosedTab(title = tab.title, url = tab.url)) + list).take(25)
+                listOf(ClosedTab(title = tab.title, url = tab.url)) + list
             }
         }
         cleanupClosedTabState(tab.id, tab.isIncognito)

@@ -257,6 +257,18 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                 ) {
                     return true
                 }
+                if (request.isForMainFrame && desktopModeTabs[tabId] == true) {
+                    val desktopUrl = rewriteMobileHostToDesktop(targetUrl)
+                    if (desktopUrl != targetUrl) {
+                        val now = System.currentTimeMillis()
+                        val last = desktopRedirectRewrites[tabId]
+                        if (last == null || last.first != desktopUrl || (now - last.second) > 5_000L) {
+                            desktopRedirectRewrites[tabId] = desktopUrl to now
+                            loadUrl(tab.id, desktopUrl, currentSettings, bypassCache = true)
+                            return true
+                        }
+                    }
+                }
                 if (scheme == "http" && forceHttps && request.isForMainFrame) {
                     loadUrl(tab.id, targetUrl, currentSettings)
                     return true
@@ -334,6 +346,11 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             liveUrl = actualUrl
             wv.title?.takeIf { it.isNotBlank() }?.let { liveTitle = it }
             syncPasswordBridgeForOrigin(wv, tabId, isIncognito, actualUrl)
+            if (desktopCacheBypassTabs.remove(tabId) && !isIncognito &&
+                wv.settings.cacheMode != WebSettings.LOAD_DEFAULT
+            ) {
+                wv.settings.cacheMode = WebSettings.LOAD_DEFAULT
+            }
             val isDesktop = desktopModeTabs[tabId] == true
             injectViewportForMode(wv, isDesktop = isDesktop, forceZoom = currentSettings.forceEnableZoom)
             if (currentSettings.javascriptEnabled) {
@@ -492,6 +509,9 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             webViews.remove(tab.id)
             defaultUserAgents.remove(tab.id)
             desktopModeTabs.remove(tab.id)
+            pendingDesktopOverrides.remove(tab.id)
+            desktopCacheBypassTabs.remove(tab.id)
+            desktopRedirectRewrites.remove(tab.id)
             tabEngineOverrides.remove(tab.id)
             activePageHosts.remove(tab.id)
             passwordBridges.remove(tab.id)

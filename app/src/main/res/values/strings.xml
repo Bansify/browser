@@ -793,7 +793,35 @@
     <string name="onboarding_account_body">Sync bookmarks, tabs and passwords across your devices.</string>
     <string name="onboarding_account_history_note">History is never synced.</string>
     <string name="settings_show_onboarding_again">Show onboarding again</string>
-    <string name="settings_show_onboarding_again_sub">Replay the 4-step welcome guide</string>
+    <string name="settings_show_onboarding_again_sub">Replay the welcome &amp; setup guide</string>
+    <string name="onboarding_skip_setup">Skip setup</string>
+    <string name="onboarding_eyebrow_welcome">BANSIFY BROWSER</string>
+    <string name="onboarding_eyebrow_engine">BROWSER ENGINE</string>
+    <string name="onboarding_eyebrow_customize">CUSTOMIZE</string>
+    <string name="onboarding_eyebrow_privacy">PRIVACY</string>
+    <string name="onboarding_eyebrow_default">DEFAULT BROWSER</string>
+    <string name="onboarding_eyebrow_ready">ALL SET</string>
+    <string name="onboarding_welcome_badge">Made in India  •  Private by Design</string>
+    <string name="onboarding_engine_title">Choose your default engine</string>
+    <string name="onboarding_engine_body">Pick how pages load by default. You can still switch per tab anytime.</string>
+    <string name="onboarding_engine_webview_title">Chromium WebView</string>
+    <string name="onboarding_engine_webview_sub">Fast startup, lightweight &amp; battery-friendly</string>
+    <string name="onboarding_engine_gecko_title">Mozilla GeckoView</string>
+    <string name="onboarding_engine_gecko_sub">Real Firefox add-ons &amp; strict tracking protection</string>
+    <string name="onboarding_customize_title">Search &amp; appearance</string>
+    <string name="onboarding_customize_body">Pick your default search engine, theme, and address bar placement.</string>
+    <string name="onboarding_customize_search_label">Search engine</string>
+    <string name="onboarding_customize_theme_label">Theme</string>
+    <string name="onboarding_customize_bar_label">Address bar</string>
+    <string name="onboarding_theme_system">System</string>
+    <string name="onboarding_theme_light">Light</string>
+    <string name="onboarding_theme_dark">Dark</string>
+    <string name="onboarding_bar_top">Top</string>
+    <string name="onboarding_bar_bottom">Bottom</string>
+    <string name="onboarding_default_badge">1-tap setup  •  Ad-blocked links</string>
+    <string name="onboarding_account_ready_title">Ready to browse</string>
+    <string name="onboarding_account_badge">History stays strictly on device</string>
+    <string name="onboarding_start_offline">Continue without account</string>
 
     <!-- Extracted UI strings (Polish phase) -->
     <string name="placeholder_example_https_url">https://example.com</string>
@@ -970,6 +998,29 @@
     <string name="privacy_clear_on_exit_cache_subtitle">Frees cached web assets on exit</string>
     <string name="privacy_clear_on_exit_tabs_title">Close all open tabs</string>
     <string name="privacy_clear_on_exit_tabs_subtitle">Starts fresh with a single new tab next time you open Bansify</string>
+
+    <!-- Home 2-Part Shortcuts + Bookmarks & Browser Updates & Alerts -->
+    <string name="home_shortcuts_section">Home Shortcuts</string>
+    <string name="home_bookmarks_section">Bookmarks</string>
+    <string name="home_bansify_services_section">Bansify Services</string>
+    <string name="home_quick_access_section">Quick Access</string>
+    <string name="home_search_with_bansify">Search With Bansify Browser</string>
+    <string name="home_quick_report">Report</string>
+    <string name="home_quick_idea">Idea</string>
+    <string name="home_quick_reports">Reports</string>
+    <string name="home_quick_alerts">Alerts</string>
+    <string name="home_quick_help">Help</string>
+    <string name="home_quick_settings">Settings</string>
+    <string name="home_bookmarks_empty">No bookmarks yet • Tap to open Bookmarks</string>
+    <string name="cd_browser_alerts">Browser updates &amp; alerts</string>
+    <string name="browser_alerts_title">Updates &amp; Alerts</string>
+    <string name="browser_alerts_subtitle">Browser app updates, release notes, and notices — separate from website notifications</string>
+    <string name="browser_alerts_check_now">Check for updates</string>
+    <string name="browser_alerts_mark_read">Mark all read</string>
+    <string name="browser_alerts_releases_section">Recent releases &amp; changelog</string>
+    <string name="browser_alerts_status_section">Browser status</string>
+    <string name="browser_alerts_website_notif_link">Website &amp; download notification settings</string>
+    <string name="browser_alerts_website_notif_sub">Manage site push alerts separately from browser updates</string>
 </resources>
 
 

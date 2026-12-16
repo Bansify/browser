@@ -478,6 +478,7 @@ sealed interface BrowserOverlay {
         val closeOnBack: Boolean = false
     ) : BrowserOverlay
     data class Service(val id: ServiceId) : BrowserOverlay
+    data object BrowserAlerts : BrowserOverlay
 }
 
 sealed interface JsDialogState {

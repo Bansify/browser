@@ -107,7 +107,7 @@ class SavedAddressStore(context: Context) {
         val updated = if (current.any { it.id == clean.id }) {
             current.map { if (it.id == clean.id) clean else it }
         } else {
-            (listOf(clean) + current).take(10)
+            listOf(clean) + current
         }
         _addresses.value = updated
         persist(updated)

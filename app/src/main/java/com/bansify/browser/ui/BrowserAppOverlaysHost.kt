@@ -149,9 +149,10 @@ internal fun BrowserAppOverflowMenuHost(
             viewModel.updateSettings { it.copy(textZoomPercent = clamped) }
             webViewPool.setPageZoomPercent(activeTab.id, clamped)
             if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.currentOrNull?.let { rt ->
-                    runCatching { rt.settings.fontSizeFactor = clamped / 100f }
-                }
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.setPageZoomPercent(
+                    zoomPercent = clamped,
+                    settings = settings.copy(textZoomPercent = clamped)
+                )
             }
         },
         onToggleDesktopSite = {
@@ -159,7 +160,7 @@ internal fun BrowserAppOverflowMenuHost(
             if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
                 com.bansify.browser.browser.gecko.GeckoSessionRegistry.setDesktopSite(activeTab.id, enabled)
             } else {
-                webViewPool.setDesktopSite(activeTab, enabled)
+                webViewPool.setDesktopSite(activeTab.copy(isDesktopSite = enabled), enabled)
             }
             viewModel.showSnackbar(
                 context.getString(
@@ -541,6 +542,40 @@ internal fun BrowserAppOverlaysHost(
                     viewModel.closeOverlay()
                 },
                 onFileChooserRequested = onFileChooserRequested
+            )
+        }
+
+        BrowserOverlay.BrowserAlerts -> {
+            val announcements = viewModel.browserAnnouncements.collectAsState().value
+            val isLoadingAnnouncements = viewModel.isLoadingAnnouncements.collectAsState().value
+            val announcementsError = viewModel.announcementsError.collectAsState().value
+            com.bansify.browser.ui.screens.BrowserAlertsScreen(
+                updateState = updateState,
+                announcements = announcements,
+                isLoadingAnnouncements = isLoadingAnnouncements,
+                announcementsError = announcementsError,
+                settings = settings,
+                adBlockedCount = adBlockedCount,
+                onBack = { viewModel.closeOverlay() },
+                onRefresh = { viewModel.loadBrowserAnnouncements(forceRefresh = true) },
+                onMarkAllRead = { viewModel.markBrowserAlertsSeen() },
+                onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
+                onDownloadUpdate = { viewModel.downloadUpdate() },
+                onCancelDownload = { viewModel.cancelUpdateDownload() },
+                onInstallUpdate = { viewModel.installPendingUpdate() },
+                onOpenUpdateSheet = { viewModel.openUpdateSheet() },
+                onOpenUrl = { url ->
+                    viewModel.closeOverlay()
+                    viewModel.openUrlInActiveTab(url)
+                },
+                onOpenWebsiteNotificationsSettings = {
+                    viewModel.openOverlay(
+                        BrowserOverlay.Settings(
+                            subScreen = SettingsSubScreen.NOTIFICATIONS,
+                            closeOnBack = true
+                        )
+                    )
+                }
             )
         }
     }

@@ -46,7 +46,6 @@ import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.JsDialogState
-import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.ui.theme.SecureGreen
 
 import androidx.compose.material.icons.outlined.Memory
@@ -382,73 +381,6 @@ fun BookmarkEditDialog(
                         onDismiss()
                     }) {
                         Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
-                    }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-        }
-    )
-}
-
-@Composable
-fun ShortcutDialog(
-    initial: ShortcutEntity? = null,
-    onDismiss: () -> Unit,
-    onSave: (title: String, url: String) -> Unit,
-    onDelete: (() -> Unit)? = null
-) {
-    var title by remember(initial) { mutableStateOf(initial?.title.orEmpty()) }
-    var url by remember(initial) { mutableStateOf(initial?.url.orEmpty()) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (initial == null) R.string.shortcut_add_title else R.string.shortcut_edit_title
-                )
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.field_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.field_url)) },
-                    placeholder = { Text(stringResource(R.string.url_placeholder_example)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    if (url.isNotBlank()) {
-                        onSave(title.trim(), url.trim())
-                    }
-                }
-            ) {
-                Text(stringResource(R.string.done))
-            }
-        },
-        dismissButton = {
-            Row {
-                if (initial != null && onDelete != null) {
-                    TextButton(onClick = {
-                        onDelete()
-                        onDismiss()
-                    }) {
-                        Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error)
                     }
                 }
                 TextButton(onClick = onDismiss) {

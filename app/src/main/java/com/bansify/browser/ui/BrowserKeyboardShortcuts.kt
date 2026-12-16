@@ -86,6 +86,12 @@ private fun handleBrowserKeyEvent(
         BansifyFeedback.dialTick()
         viewModel.updateSettings { it.copy(textZoomPercent = clamped) }
         webViewPool.setPageZoomPercent(activeTab.id, clamped)
+        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.setPageZoomPercent(
+                zoomPercent = clamped,
+                settings = settings.copy(textZoomPercent = clamped)
+            )
+        }
         viewModel.showSnackbar("Zoom: $clamped%")
     }
 

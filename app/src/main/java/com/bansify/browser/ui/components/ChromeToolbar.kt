@@ -61,7 +61,6 @@ import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.ToolbarShortcut
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
-import com.bansify.browser.ui.screens.settings.drawSearchBarFluidArt
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
 sealed interface ToolbarDownloadChipState {
@@ -264,7 +263,7 @@ fun ChromeToolbar(
                         ToolbarDownloadChip(state = downloadChipState, onClick = onDownloadChipClick)
                     }
 
-                    // Unified Browser Profile & Bansify Account button (keeps existing Home icon)
+                    // Unified Browser Profile & Bansify Account button
                     if (!activeTab.isIncognito) {
                         HomeFlowerToolbarButton(
                             pastel = BansifyPastelPalette.Peach,

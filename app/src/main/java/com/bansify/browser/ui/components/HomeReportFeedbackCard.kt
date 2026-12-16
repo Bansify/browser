@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,6 +21,8 @@ import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -53,22 +54,30 @@ private data class HomeCommunityAction(
     val labelRes: Int,
     val icon: ImageVector,
     val pastel: BansifyPastelPair,
+    val showRedDot: Boolean = false,
+    val testTagOverride: String? = null,
+    val redDotTestTagOverride: String? = null,
     val onClick: () -> Unit
 )
 
 /**
- * Compact Bansify Services–style dock card at the bottom of the Home screen.
- *
- * Provides quick one-tap launchers to the full-screen Bug Report, Feature / Feedback,
- * Public Web Reports (`browser.bansify.com/reports`), and Help & Support screens without
- * cluttering the Home screen with inline form inputs.
+ * Compact 6-item Quick Access dock card at the bottom of the Home screen:
+ * 1. Report (Bug Report — with red notification dot)
+ * 2. Idea (Feature Feedback)
+ * 3. Reports (Public Reports tracker — with red notification dot)
+ * 4. Alerts (Browser Updates & Alerts bell — with unread red dot when updates/notices are unseen)
+ * 5. Help (Help & Support)
+ * 6. Settings (Browser Settings)
  */
 @Composable
 fun HomeReportFeedbackCard(
     onOpenBugReport: () -> Unit,
     onOpenFeatureFeedback: () -> Unit,
     onOpenPublicReports: (String) -> Unit,
+    onOpenBrowserAlerts: () -> Unit = {},
+    hasUnreadBrowserAlerts: Boolean = false,
     onOpenHelpSupport: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
@@ -93,31 +102,50 @@ fun HomeReportFeedbackCard(
     val actions = listOf(
         HomeCommunityAction(
             id = "bug_report",
-            labelRes = R.string.home_report_kind_bug,
+            labelRes = R.string.home_quick_report,
             icon = Icons.Outlined.BugReport,
             pastel = BansifyPastelPalette.Rose,
+            showRedDot = true,
             onClick = onOpenBugReport
         ),
         HomeCommunityAction(
             id = "feature_idea",
-            labelRes = R.string.home_report_kind_feature,
+            labelRes = R.string.home_quick_idea,
             icon = Icons.Outlined.Lightbulb,
             pastel = BansifyPastelPalette.Peach,
             onClick = onOpenFeatureFeedback
         ),
         HomeCommunityAction(
             id = "public_reports",
-            labelRes = R.string.home_report_public_tracker,
+            labelRes = R.string.home_quick_reports,
             icon = Icons.Outlined.Forum,
             pastel = BansifyPastelPalette.Blue,
+            showRedDot = true,
             onClick = { onOpenPublicReports(CommunityReportApi.PUBLIC_REPORTS_URL) }
         ),
         HomeCommunityAction(
+            id = "browser_alerts",
+            labelRes = R.string.home_quick_alerts,
+            icon = Icons.Outlined.Notifications,
+            pastel = BansifyPastelPalette.Mint,
+            showRedDot = hasUnreadBrowserAlerts,
+            testTagOverride = "toolbar_browser_notifications_button",
+            redDotTestTagOverride = "toolbar_browser_notifications_red_dot",
+            onClick = onOpenBrowserAlerts
+        ),
+        HomeCommunityAction(
             id = "help_support",
-            labelRes = R.string.home_report_help_label,
+            labelRes = R.string.home_quick_help,
             icon = Icons.AutoMirrored.Outlined.HelpOutline,
             pastel = BansifyPastelPalette.Cyan,
             onClick = onOpenHelpSupport
+        ),
+        HomeCommunityAction(
+            id = "browser_settings",
+            labelRes = R.string.home_quick_settings,
+            icon = Icons.Outlined.Settings,
+            pastel = BansifyPastelPalette.Purple,
+            onClick = onOpenSettings
         )
     )
 
@@ -156,8 +184,8 @@ fun HomeReportFeedbackCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             actions.forEach { action ->
@@ -181,20 +209,19 @@ fun HomeReportFeedbackCard(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 64.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .clickable {
                             BansifyFeedback.click()
                             action.onClick()
                         }
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                        .testTag("ntp_community_${action.id}_tile"),
+                        .padding(horizontal = 2.dp, vertical = 3.dp)
+                        .testTag(action.testTagOverride ?: "ntp_community_${action.id}_tile"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(40.dp)
                             .then(if (isSimple) Modifier.clip(CircleShape).background(fill) else Modifier),
                         contentAlignment = Alignment.Center
                     ) {
@@ -213,19 +240,31 @@ fun HomeReportFeedbackCard(
                             imageVector = action.icon,
                             contentDescription = label,
                             tint = iconTint,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
+                        if (action.showRedDot) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 1.dp, end = 1.dp)
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFEF4444))
+                                    .border(1.5.dp, cardContainer, CircleShape)
+                                    .testTag(action.redDotTestTagOverride ?: "ntp_community_${action.id}_red_dot")
+                            )
+                        }
                     }
                     Spacer(Modifier.height(5.dp))
                     Text(
                         text = label,
                         color = labelColor,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
+                        lineHeight = 13.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.widthIn(max = 84.dp)
+                        textAlign = TextAlign.Center
                     )
                 }
             }

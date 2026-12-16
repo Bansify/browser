@@ -43,6 +43,12 @@ object EngineCookieSyncBridge {
     @Volatile
     private var adBlockAllowlist: Set<String> = emptySet()
 
+    @Volatile
+    private var pageZoomPercent: Int = 100
+
+    val isPortConnected: Boolean
+        get() = activePort != null
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recentSyncedSignatures = ConcurrentHashMap<String, Long>()
     private val pendingUrlQueue: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -235,13 +241,35 @@ object EngineCookieSyncBridge {
                         }
                     }
                 })
-                // Push AdBlocker config and existing WebView cookies into GeckoView upon initial port connection
+                // Push AdBlocker config, page zoom, and existing WebView cookies into GeckoView upon initial port connection
                 pushAdBlockConfigToPort(port)
+                pushPageZoomToPort(port)
                 pushAllWebViewCookiesToGecko(isInitialBootstrap = true)
                 flushPendingUrlQueue()
             }
         }
         extension.setMessageDelegate(messageDelegate, NATIVE_APP_NAME)
+    }
+
+    /**
+     * Pushes the user's page zoom percentage (50% - 200%) to the built-in GeckoView extension
+     * so all open and future GeckoView tabs scale smoothly in real time.
+     */
+    fun updatePageZoomPercent(zoomPercent: Int) {
+        val clamped = zoomPercent.coerceIn(50, 200)
+        pageZoomPercent = clamped
+        activePort?.let { pushPageZoomToPort(it) }
+    }
+
+    private fun pushPageZoomToPort(port: WebExtension.Port) {
+        runCatching {
+            port.postMessage(
+                JSONObject().apply {
+                    put("type", "update_zoom_percent")
+                    put("zoomPercent", pageZoomPercent)
+                }
+            )
+        }
     }
 
     /**

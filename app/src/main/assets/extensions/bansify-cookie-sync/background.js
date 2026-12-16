@@ -11,6 +11,7 @@
   let port = null;
   let importDepth = 0;
   let adBlockConfig = { enabled: true, allowlist: [] };
+  let pageZoomPercent = 100;
   const recentImportKeys = new Map();
   const IMPORT_ECHO_TTL_MS = 2500;
 
@@ -318,6 +319,26 @@
     } catch (_) {}
   }
 
+  async function broadcastPageZoom(percent) {
+    const numeric = Number(percent);
+    pageZoomPercent = Number.isFinite(numeric)
+      ? Math.max(50, Math.min(200, Math.round(numeric)))
+      : 100;
+    try {
+      const tabs = await browser.tabs.query({});
+      for (let i = 0; i < tabs.length; i++) {
+        const tab = tabs[i];
+        if (!tab || typeof tab.id !== "number") continue;
+        try {
+          await browser.tabs.sendMessage(tab.id, {
+            type: "apply_page_zoom",
+            zoomPercent: pageZoomPercent
+          });
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
   function connectNativePort() {
     try {
       port = browser.runtime.connectNative(NATIVE_APP);
@@ -334,6 +355,8 @@
             enabled: Boolean(msg.enabled),
             allowlist: Array.isArray(msg.allowlist) ? msg.allowlist.map((h) => String(h || "")) : []
           };
+        } else if (msg.type === "update_zoom_percent") {
+          broadcastPageZoom(msg.zoomPercent);
         }
       });
       port.onDisconnect.addListener(() => {
@@ -350,6 +373,9 @@
     if (!msg || typeof msg !== "object") return undefined;
     if (msg.type === "get_adblock_config") {
       return Promise.resolve(adBlockConfig);
+    }
+    if (msg.type === "get_zoom_percent") {
+      return Promise.resolve({ zoomPercent: pageZoomPercent });
     }
     if (!port) return undefined;
     if (!sender || !sender.tab || sender.tab.incognito) return undefined;
