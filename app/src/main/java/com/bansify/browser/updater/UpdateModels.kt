@@ -100,3 +100,30 @@ sealed interface UpdateState {
         val release: RemoteRelease? = null
     ) : UpdateState
 }
+
+/**
+ * Published release summary fetched from GitHub Releases for the in-app Updates & Alerts center.
+ */
+data class ReleaseAnnouncement(
+    val tag: String,
+    val title: String,
+    val body: String,
+    val publishedAt: String,
+    val htmlUrl: String,
+    val isPrerelease: Boolean = false
+) {
+    val cleanTag: String
+        get() = tag.removePrefix("v").trim()
+
+    val summaryText: String
+        get() {
+            val cleaned = body.lines()
+                .map { it.trim().removePrefix("-").removePrefix("*").removePrefix("#").trim() }
+                .filter { it.isNotBlank() && !it.startsWith("Full Changelog", ignoreCase = true) }
+            return if (cleaned.isEmpty()) {
+                "Stability improvements, engine refinements, and security updates."
+            } else {
+                cleaned.take(3).joinToString(" • ").take(240)
+            }
+        }
+}

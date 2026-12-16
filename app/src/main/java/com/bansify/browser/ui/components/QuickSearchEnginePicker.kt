@@ -319,15 +319,22 @@ fun FlowerSearchEnginePickerButton(
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
     isIncognito: Boolean = false,
+    useFlowerShape: Boolean = true,
     testTag: String = "ntp_search_engine_picker"
 ) {
     var expanded by remember { mutableStateOf(false) }
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = com.bansify.browser.ui.theme.LocalIsSimpleTheme.current
     val pastel = searchEnginePastel(currentEngine)
+    val useCircleStyle = !useFlowerShape || isSimple
 
     val fill = when {
         isIncognito -> Color(0xFF2D2B38)
+        !useFlowerShape -> if (isDark) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            pastel.container.copy(alpha = 0.45f)
+        }
         isSimple -> MaterialTheme.colorScheme.surfaceContainer
         isDark -> BansifyTokens.DarkContainerHighest
         else -> pastel.container.copy(alpha = 0.86f)
@@ -345,10 +352,16 @@ fun FlowerSearchEnginePickerButton(
                 .size(size)
                 .clip(CircleShape)
                 .then(
-                    if (isSimple) {
+                    if (useCircleStyle) {
                         Modifier
                             .background(fill, CircleShape)
-                            .border(1.dp, stroke, CircleShape)
+                            .then(
+                                if (useFlowerShape && isSimple) {
+                                    Modifier.border(1.dp, stroke, CircleShape)
+                                } else {
+                                    Modifier
+                                }
+                            )
                     } else {
                         Modifier
                     }
@@ -360,7 +373,7 @@ fun FlowerSearchEnginePickerButton(
                 .testTag(testTag),
             contentAlignment = Alignment.Center
         ) {
-            if (!isSimple) {
+            if (!useCircleStyle) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val flowerPath = buildScallop12Path(this.size)
                     drawPath(path = flowerPath, color = fill)

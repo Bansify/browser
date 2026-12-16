@@ -43,6 +43,7 @@ class UpdatePreferences(private val context: Context) {
         val PENDING_APK = stringPreferencesKey("pending_apk")
         val PENDING_VER = stringPreferencesKey("pending_version")
         val PENDING_RELEASE_JSON = stringPreferencesKey("pending_release_json")
+        val LAST_SEEN_RELEASE_TAG = stringPreferencesKey("last_seen_release_tag")
     }
 
     data class PersistedUpdateMeta(
@@ -85,12 +86,22 @@ class UpdatePreferences(private val context: Context) {
         .catch { emit(emptyPreferences()) }
         .map { it[Keys.SHOW_POPUP] ?: true }
 
+    val lastSeenReleaseTag: Flow<String> = context.updateDataStore.data
+        .catch { emit(emptyPreferences()) }
+        .map { it[Keys.LAST_SEEN_RELEASE_TAG].orEmpty() }
+
     suspend fun setAutoCheck(enabled: Boolean) {
         context.updateDataStore.edit { it[Keys.AUTO_CHECK] = enabled }
     }
 
     suspend fun setShowPopup(enabled: Boolean) {
         context.updateDataStore.edit { it[Keys.SHOW_POPUP] = enabled }
+    }
+
+    suspend fun markReleaseTagSeen(tag: String) {
+        val clean = tag.removePrefix("v").trim()
+        if (clean.isBlank()) return
+        context.updateDataStore.edit { it[Keys.LAST_SEEN_RELEASE_TAG] = clean }
     }
 
     suspend fun readMeta(): PersistedUpdateMeta {

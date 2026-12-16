@@ -7,6 +7,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,12 +30,16 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 /**
  * Authentic Chrome Android Incognito Hat & Glasses vector drawn crisp on Canvas.
@@ -144,9 +150,81 @@ fun ChromeTabCountBadge(
     }
 }
 
+private enum class FaviconVisualStyle {
+    DARK_ON_TRANSPARENT,
+    LIGHT_ON_TRANSPARENT,
+    COLORFUL_TRANSPARENT,
+    OPAQUE_DARK,
+    OPAQUE_LIGHT_OR_COLORFUL
+}
+
+private fun classifyFaviconBitmap(bitmap: Bitmap): FaviconVisualStyle {
+    if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+        return FaviconVisualStyle.OPAQUE_LIGHT_OR_COLORFUL
+    }
+    return runCatching {
+        val w = bitmap.width
+        val h = bitmap.height
+        val stepX = (w / 16).coerceAtLeast(1)
+        val stepY = (h / 16).coerceAtLeast(1)
+
+        var totalSamples = 0
+        var transparentSamples = 0
+        var opaqueSamples = 0
+        var luminanceSum = 0f
+
+        var y = 0
+        while (y < h) {
+            var x = 0
+            while (x < w) {
+                val pixel = bitmap.getPixel(x, y)
+                val alpha = (pixel ushr 24) and 0xFF
+                totalSamples++
+                if (alpha < 210) {
+                    transparentSamples++
+                }
+                if (alpha >= 110) {
+                    val r = ((pixel ushr 16) and 0xFF) / 255f
+                    val g = ((pixel ushr 8) and 0xFF) / 255f
+                    val b = (pixel and 0xFF) / 255f
+                    luminanceSum += (0.299f * r + 0.587f * g + 0.114f * b)
+                    opaqueSamples++
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+
+        if (totalSamples == 0 || opaqueSamples == 0) {
+            return@runCatching FaviconVisualStyle.COLORFUL_TRANSPARENT
+        }
+
+        val transparentRatio = transparentSamples.toFloat() / totalSamples.toFloat()
+        val avgLuminance = luminanceSum / opaqueSamples.toFloat()
+
+        if (transparentRatio > 0.08f) {
+            when {
+                avgLuminance < 0.36f -> FaviconVisualStyle.DARK_ON_TRANSPARENT
+                avgLuminance > 0.82f -> FaviconVisualStyle.LIGHT_ON_TRANSPARENT
+                else -> FaviconVisualStyle.COLORFUL_TRANSPARENT
+            }
+        } else {
+            if (avgLuminance < 0.32f) {
+                FaviconVisualStyle.OPAQUE_DARK
+            } else {
+                FaviconVisualStyle.OPAQUE_LIGHT_OR_COLORFUL
+            }
+        }
+    }.getOrDefault(FaviconVisualStyle.COLORFUL_TRANSPARENT)
+}
+
+private fun colorLuminance(color: Color): Float =
+    0.299f * color.red + 0.587f * color.green + 0.114f * color.blue
+
 /**
- * Renders a live WebView or cached website favicon bitmap if present, or a crisp Bansify
- * Expressive pastel monogram badge while loading / offline — always clipped to [CircleShape].
+ * Renders a live WebView or cached website favicon bitmap if present, or a crisp theme-adaptive
+ * monogram badge while loading / offline — always clipped to [CircleShape] with contrast-safe
+ * circular backing plates in both Light and Dark themes.
  */
 @Composable
 fun SiteAvatar(
@@ -157,6 +235,8 @@ fun SiteAvatar(
     size: Dp = 36.dp,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val isSimple = LocalIsSimpleTheme.current
     val cacheRevision by com.bansify.browser.browser.FaviconCache.revision.collectAsState()
     var cachedFavicon by remember(url, favicon, cacheRevision) {
         mutableStateOf(favicon ?: com.bansify.browser.browser.FaviconCache.get(url))
@@ -178,30 +258,152 @@ fun SiteAvatar(
         }
     }
 
-    val bitmap = remember(cachedFavicon) { cachedFavicon?.asImageBitmap() }
-    if (bitmap != null) {
-        Image(
-            bitmap = bitmap,
-            contentDescription = null,
-            modifier = modifier
-                .size(size)
-                .clip(CircleShape),
-            contentScale = ContentScale.Fit
-        )
+    val rawBitmap = cachedFavicon
+    val imageBitmap = remember(rawBitmap) { rawBitmap?.asImageBitmap() }
+    val visualStyle = remember(rawBitmap) {
+        if (rawBitmap != null) classifyFaviconBitmap(rawBitmap) else FaviconVisualStyle.OPAQUE_LIGHT_OR_COLORFUL
+    }
+
+    if (imageBitmap != null) {
+        when (visualStyle) {
+            FaviconVisualStyle.DARK_ON_TRANSPARENT -> {
+                // Dark monochrome/transparent logos (e.g. GitHub, Notion, ChatGPT, X, Wikipedia)
+                // sit inside a clean soft-white circular plate so they remain crisp in Dark & Light themes.
+                val plateBg = Color(0xFFF3F4F8)
+                val plateBorder = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.09f)
+                Box(
+                    modifier = modifier
+                        .size(size)
+                        .clip(CircleShape)
+                        .background(plateBg, CircleShape)
+                        .border(0.8.dp, plateBorder, CircleShape)
+                        .padding((size * 0.16f).coerceAtLeast(4.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        bitmap = imageBitmap,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+            }
+
+            FaviconVisualStyle.LIGHT_ON_TRANSPARENT -> {
+                // Pure-white transparent logos sit on a clean slate plate so they stay visible in Light & Dark themes.
+                val plateBg = Color(0xFF232633)
+                val plateBorder = if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.12f)
+                Box(
+                    modifier = modifier
+                        .size(size)
+                        .clip(CircleShape)
+                        .background(plateBg, CircleShape)
+                        .border(0.8.dp, plateBorder, CircleShape)
+                        .padding((size * 0.16f).coerceAtLeast(4.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        bitmap = imageBitmap,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+            }
+
+            FaviconVisualStyle.COLORFUL_TRANSPARENT -> {
+                val plateBg = when {
+                    isSimple && isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    isSimple -> MaterialTheme.colorScheme.surfaceContainerLowest
+                    isDark -> Color(0xFF272A37)
+                    else -> Color(0xFFF5F6FA)
+                }
+                val plateBorder = if (isDark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.08f)
+                Box(
+                    modifier = modifier
+                        .size(size)
+                        .clip(CircleShape)
+                        .background(plateBg, CircleShape)
+                        .border(0.8.dp, plateBorder, CircleShape)
+                        .padding((size * 0.15f).coerceAtLeast(4.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        bitmap = imageBitmap,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+            }
+
+            FaviconVisualStyle.OPAQUE_DARK,
+            FaviconVisualStyle.OPAQUE_LIGHT_OR_COLORFUL -> {
+                val rimBorder = when {
+                    isDark && visualStyle == FaviconVisualStyle.OPAQUE_DARK -> Color.White.copy(alpha = 0.24f)
+                    isDark -> Color.White.copy(alpha = 0.12f)
+                    else -> Color.Black.copy(alpha = 0.08f)
+                }
+                Image(
+                    bitmap = imageBitmap,
+                    contentDescription = null,
+                    modifier = modifier
+                        .size(size)
+                        .clip(CircleShape)
+                        .border(0.8.dp, rimBorder, CircleShape),
+                    contentScale = ContentScale.Crop
+                )
+            }
+        }
         return
     }
 
     val pastel = remember(url, title) {
         bansifyPastelPairForKey(url.ifBlank { title })
     }
-    val containerColor = remember(accentColor, pastel) {
+    val containerColor = remember(accentColor, pastel, isDark, isSimple) {
+        val accent = accentColor?.let { Color(it) }
         when {
-            accentColor != null -> Color(accentColor).copy(alpha = 0.24f)
+            accent != null && isDark -> {
+                if (colorLuminance(accent) < 0.38f) {
+                    BansifyTokens.DarkContainerHighest
+                } else {
+                    accent.copy(alpha = 0.22f)
+                }
+            }
+            accent != null -> accent.copy(alpha = 0.16f)
+            isDark && isSimple -> Color(0xFF2B2D39)
+            isDark -> pastel.container.copy(alpha = 0.20f)
             else -> pastel.container
         }
     }
-    val fgColor = remember(accentColor, pastel) {
-        if (accentColor != null) Color(accentColor) else pastel.onContainer
+    val fgColor = remember(accentColor, pastel, isDark) {
+        val accent = accentColor?.let { Color(it) }
+        when {
+            accent != null && isDark -> {
+                if (colorLuminance(accent) < 0.45f) {
+                    lerp(accent, Color.White, 0.74f)
+                } else {
+                    accent
+                }
+            }
+            accent != null -> {
+                if (colorLuminance(accent) > 0.72f) {
+                    lerp(accent, Color(0xFF1A1C22), 0.55f)
+                } else {
+                    accent
+                }
+            }
+            isDark -> pastel.container
+            else -> pastel.onContainer
+        }
+    }
+    val monogramBorder = remember(accentColor, pastel, isDark) {
+        if (isDark) {
+            Color.White.copy(alpha = 0.14f)
+        } else {
+            Color.Black.copy(alpha = 0.06f)
+        }
     }
     val letter = remember(title, url) {
         UrlUtils.extractFirstLetter(title, url)
@@ -211,7 +413,8 @@ fun SiteAvatar(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(containerColor),
+            .background(containerColor, CircleShape)
+            .border(0.8.dp, monogramBorder, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Text(

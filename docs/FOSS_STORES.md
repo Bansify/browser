@@ -53,7 +53,7 @@ committed copy, it is already correct.
 The claim lasts about two years. `zsp publish` never reads the keystore.
 
 **Requirements the catalogue relay checks on every release:**
-- an `arm64-v8a` APK (our universal build qualifies)
+- an `arm64-v8a` APK (our `arm64-v8a` per-ABI builds and our WebView-Only universal build qualify)
 - a `versionCode` higher than the last published one
 - the APK asset name matching `.*Release\.apk$` — that is what `match` in the manifest does
 

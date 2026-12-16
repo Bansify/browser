@@ -119,7 +119,7 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      # Compile both Dual-Engine and WebView-Only variants (including per-ABI splits, universal APK, AAB & R8).
+      # Compile both Dual-Engine (per-ABI verification) and WebView-Only variants (per-ABI + universal APK, AAB & R8).
       - name: Compile Dual-Engine Debug and Release (R8)
         run: ./gradlew :app:assembleDebug :app:assembleRelease :app:verifyReleaseApkSize -PwebviewOnly=false --no-daemon --stacktrace
 

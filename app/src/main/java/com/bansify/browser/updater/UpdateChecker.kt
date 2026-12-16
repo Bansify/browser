@@ -18,6 +18,8 @@ object UpdateChecker {
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/Bansify/browser/releases/latest"
+    private const val RELEASES_LIST_URL =
+        "https://api.github.com/repos/Bansify/browser/releases?per_page=10"
     private const val MAX_RELEASE_JSON_BYTES = 2 * 1024 * 1024
 
     internal fun isTrustedReleaseAssetUrl(rawUrl: String): Boolean {
@@ -102,6 +104,52 @@ object UpdateChecker {
                     isWebViewOnly = isWebViewOnly,
                     supportedAbis = supportedAbis
                 )
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+
+    suspend fun recentReleases(
+        currentVersion: String = BuildConfig.VERSION_NAME,
+        limit: Int = 8
+    ): Result<List<ReleaseAnnouncement>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = (URL(RELEASES_LIST_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "BansifyBrowser/$currentVersion")
+            }
+            try {
+                val code = conn.responseCode
+                if (code != HttpURLConnection.HTTP_OK) {
+                    error("GitHub answered HTTP $code")
+                }
+                val raw = readBoundedUtf8(conn.inputStream, MAX_RELEASE_JSON_BYTES)
+                val arr = JSONArray(raw)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        if (size >= limit) break
+                        val obj = arr.optJSONObject(i) ?: continue
+                        if (obj.optBoolean("draft", false)) continue
+                        val tag = obj.optString("tag_name", "").trim()
+                        if (tag.isEmpty()) continue
+                        val htmlUrl = obj.optString("html_url", "").trim()
+                        if (htmlUrl.isNotEmpty() && !isTrustedReleaseAssetUrl(htmlUrl)) continue
+                        add(
+                            ReleaseAnnouncement(
+                                tag = tag,
+                                title = obj.optString("name", "").trim().ifBlank { "Bansify Browser $tag" },
+                                body = obj.optString("body", "").trim(),
+                                publishedAt = obj.optString("published_at", "").trim(),
+                                htmlUrl = htmlUrl.ifBlank { "https://github.com/Bansify/browser/releases" },
+                                isPrerelease = obj.optBoolean("prerelease", false)
+                            )
+                        )
+                    }
+                }
             } finally {
                 conn.disconnect()
             }

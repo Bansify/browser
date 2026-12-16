@@ -380,6 +380,7 @@ fun BrowserViewModel.checkForUpdatesOnLaunch() {
         }
 
         // 4. Online: always check GitHub immediately on app open and show sheet if a new release exists
+        loadBrowserAnnouncements(forceRefresh = false)
         checkForUpdates(silent = true)
     }
 }
@@ -712,3 +713,36 @@ internal fun BrowserViewModel.installedVersionCode(): Long = runCatching {
         @Suppress("DEPRECATION") info.versionCode.toLong()
     }
 }.getOrDefault(BuildConfig.VERSION_CODE.toLong())
+
+fun BrowserViewModel.loadBrowserAnnouncements(forceRefresh: Boolean = false) {
+    if (_isLoadingAnnouncements.value) return
+    if (!forceRefresh && _browserAnnouncements.value.isNotEmpty()) return
+    viewModelScope.launch {
+        _isLoadingAnnouncements.value = true
+        _announcementsError.value = null
+        UpdateChecker.recentReleases(currentVersion = appVersionName(), limit = 8)
+            .onSuccess { list ->
+                _browserAnnouncements.value = list
+                _isLoadingAnnouncements.value = false
+            }
+            .onFailure { err ->
+                _isLoadingAnnouncements.value = false
+                if (_browserAnnouncements.value.isEmpty()) {
+                    _announcementsError.value = err.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not load release notes right now."
+                }
+            }
+    }
+}
+
+fun BrowserViewModel.markBrowserAlertsSeen() {
+    val targetTag = when (val s = _updateState.value) {
+        is UpdateState.Available -> s.release.versionName.removePrefix("v").trim()
+        is UpdateState.ReadyToInstall -> s.version.removePrefix("v").trim()
+        else -> _browserAnnouncements.value.firstOrNull()?.cleanTag
+            ?: appVersionName().removePrefix("v").trim()
+    }
+    viewModelScope.launch {
+        updatePrefs.markReleaseTagSeen(targetTag)
+    }
+}

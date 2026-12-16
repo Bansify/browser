@@ -88,6 +88,38 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             .catch { emit(true) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
+    internal val _browserAnnouncements = MutableStateFlow<List<com.bansify.browser.updater.ReleaseAnnouncement>>(emptyList())
+    val browserAnnouncements: StateFlow<List<com.bansify.browser.updater.ReleaseAnnouncement>> =
+        _browserAnnouncements.asStateFlow()
+
+    internal val _isLoadingAnnouncements = MutableStateFlow(false)
+    val isLoadingAnnouncements: StateFlow<Boolean> = _isLoadingAnnouncements.asStateFlow()
+
+    internal val _announcementsError = MutableStateFlow<String?>(null)
+    val announcementsError: StateFlow<String?> = _announcementsError.asStateFlow()
+
+    val lastSeenReleaseTag: StateFlow<String> =
+        updatePrefs.lastSeenReleaseTag
+            .catch { emit("") }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    val hasUnreadBrowserAlerts: StateFlow<Boolean> = combine(
+        _updateState,
+        _browserAnnouncements,
+        lastSeenReleaseTag
+    ) { updState, releases, seenTag ->
+        when (updState) {
+            is UpdateState.Available -> !updState.release.versionName.removePrefix("v").equals(seenTag, ignoreCase = true)
+            is UpdateState.ReadyToInstall -> !updState.version.removePrefix("v").equals(seenTag, ignoreCase = true)
+            else -> {
+                val topTag = releases.firstOrNull()?.cleanTag.orEmpty()
+                topTag.isNotBlank() &&
+                    !topTag.equals(com.bansify.browser.BuildConfig.VERSION_NAME.removePrefix("v"), ignoreCase = true) &&
+                    !topTag.equals(seenTag, ignoreCase = true)
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     /** Last preview of each tab, on disk, so the switcher survives a cold start. */
     internal val thumbnails by lazy { ThumbnailStore(getApplication()) }
 
@@ -441,9 +473,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         sitePermissionStore.decisions
             .catch { emit(emptyList()) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    /** Hard cap so a tab-hoarding session cannot exhaust memory; the WebView renderer dies first. */
-    internal val MAX_TABS = 25
 
     /** Hosts where the user turned ad blocking off. */
     val adBlockAllowlist: StateFlow<Set<String>> =

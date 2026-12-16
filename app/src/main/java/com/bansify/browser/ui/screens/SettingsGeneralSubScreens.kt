@@ -140,8 +140,8 @@ internal fun LazyListScope.settingsHomepageItems(
         ExpressiveSwitchCard(
             index = 0,
             totalCount = 2,
-            title = "Website shortcuts",
-            subtitle = "Show 3-row swipeable website shortcuts grid on the Home page",
+            title = "Website shortcuts & bookmarks",
+            subtitle = "Show quick shortcuts and bookmarks dock cards on the Home page",
             checked = settings.showNtpShortcuts,
             icon = Icons.Outlined.Language,
             pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
@@ -291,6 +291,7 @@ internal fun LazyListScope.settingsAccessibilityItems(
     val tokens = BansifyTokens
     item {
         ExpressiveGroupedCard(index = 0, totalCount = 3) {
+            val safeZoom = settings.textZoomPercent.coerceIn(50, 200)
             Column(modifier = Modifier.padding(20.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -298,18 +299,17 @@ internal fun LazyListScope.settingsAccessibilityItems(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = stringResource(R.string.accessibility_text_scaling_title),
+                        text = stringResource(R.string.accessibility_text_scaling_title, safeZoom),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${settings.textZoomPercent}%",
+                        text = "${safeZoom}%",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
-                val safeZoom = settings.textZoomPercent.coerceIn(50, 200)
                 Slider(
                     value = safeZoom.toFloat(),
                     onValueChange = { v ->

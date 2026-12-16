@@ -64,7 +64,7 @@ jobs:
           echo "Building Bansify Browser Dual-Engine + WebView-Only v${V_NAME} (versionCode=${V_CODE})"
 
   build_dual_engine_apks:
-    name: Build Dual-Engine Per-ABI & Universal Release APKs
+    name: Build Dual-Engine Per-ABI Release APKs
     needs: prepare
     runs-on: ubuntu-latest
 
@@ -91,7 +91,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
-      - name: Build Dual-Engine Per-ABI & Universal Release APKs
+      - name: Build Dual-Engine Per-ABI Release APKs
         run: |
           rm -rf app/build/outputs/apk
           ./gradlew assembleRelease verifyReleaseApkSize \
@@ -101,7 +101,7 @@ jobs:
             -PversionName=${{ needs.prepare.outputs.name }} \
             --no-daemon --stacktrace
 
-      - name: Sign Dual-Engine Per-ABI & Universal Release APKs
+      - name: Sign Dual-Engine Per-ABI Release APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -137,7 +137,7 @@ jobs:
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
           echo "Using Android build-tools: $BUILD_TOOLS_DIR"
 
-          for ABI in arm64-v8a armeabi-v7a universal; do
+          for ABI in arm64-v8a armeabi-v7a; do
             UNSIGNED_APK=$(find app/build/outputs/apk/release -maxdepth 2 -name "*-${ABI}-release*.apk" | head -n 1)
             if [ -z "$UNSIGNED_APK" ]; then
               echo "::error::Missing Dual-Engine Release APK for ABI: ${ABI}"
@@ -166,7 +166,7 @@ jobs:
           rm -f release.keystore output_apks/*.idsig
           ls -lh output_apks/
 
-      - name: Upload Dual-Engine Per-ABI & Universal Release APK Artifacts
+      - name: Upload Dual-Engine Per-ABI Release APK Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: BansifyBrowser-v${{ needs.prepare.outputs.name }}-DualEngine-Builds
@@ -208,8 +208,8 @@ jobs:
           DUAL_APKS=$(find release_assets -maxdepth 1 -name '*-DualEngine-*-Release.apk' | wc -l)
           WV_APKS=$(find release_assets -maxdepth 1 -name '*-WebView-*-Release.apk' | wc -l)
           echo "Dual-Engine: ${DUAL_APKS} Release APKs | WebView-Only: ${WV_APKS} Release APKs"
-          if [ "$DUAL_APKS" -lt 1 ] || [ "$WV_APKS" -lt 1 ]; then
-            echo "::error::Missing expected Dual-Engine or WebView-Only release APKs"
+          if [ "$DUAL_APKS" -ne 2 ] || [ "$WV_APKS" -ne 3 ]; then
+            echo "::error::Expected 2 Dual-Engine APKs (arm64-v8a, armeabi-v7a) and 3 WebView-Only APKs (arm64-v8a, armeabi-v7a, universal)"
             exit 1
           fi
 

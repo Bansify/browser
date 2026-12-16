@@ -87,6 +87,7 @@ internal fun BrowserAppMainScaffold(
     var dismissedSimplifiedUrl by remember { mutableStateOf<String?>(null) }
 
     val activeProfile by viewModel.activeProfile.collectAsState()
+    val hasUnreadBrowserAlerts by viewModel.hasUnreadBrowserAlerts.collectAsState()
     val geckoFullscreenTabId = if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
         com.bansify.browser.browser.gecko.GeckoContextMenuBridge.fullscreenTabId.collectAsState().value
     } else {
@@ -379,6 +380,7 @@ internal fun BrowserAppMainScaffold(
                         isIncognito = activeTab.isIncognito,
                         settings = settings,
                         shortcuts = shortcuts,
+                        bookmarks = bookmarks,
                         topHeaderBar = if (!isBottomAddressBar) {
                             { toolbarComposable(true) }
                         } else {
@@ -394,6 +396,7 @@ internal fun BrowserAppMainScaffold(
                             viewModel.toggleIncognitoBlockThirdPartyCookies(block)
                         },
                         onOpenDownloads = { viewModel.openOverlay(BrowserOverlay.Downloads) },
+                        onOpenBookmarks = { viewModel.openOverlay(BrowserOverlay.Bookmarks) },
                         onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) },
                         onSelectSearchEngine = { engine ->
                             viewModel.updateSettings { it.copy(searchEngine = engine) }
@@ -417,6 +420,10 @@ internal fun BrowserAppMainScaffold(
                                 )
                             )
                         },
+                        onOpenBrowserAlerts = {
+                            viewModel.openOverlay(BrowserOverlay.BrowserAlerts)
+                        },
+                        hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
                         onOpenHelpSupport = {
                             viewModel.openOverlay(
                                 BrowserOverlay.Settings(
@@ -424,6 +431,9 @@ internal fun BrowserAppMainScaffold(
                                     closeOnBack = true
                                 )
                             )
+                        },
+                        onOpenSettings = {
+                            viewModel.openOverlay(BrowserOverlay.Settings())
                         }
                     )
                 } else if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {

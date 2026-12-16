@@ -282,70 +282,125 @@ internal fun WebViewPool.injectViewportForMode(
     isDesktop: Boolean,
     forceZoom: Boolean
 ) {
+    val dm = webView.resources.displayMetrics
+    val density = dm.density.takeIf { it > 0f } ?: 1f
+    val rawWidthPx = webView.width.takeIf { it > 0 } ?: dm.widthPixels
+    val screenWidthDp = (rawWidthPx / density).coerceIn(280f, 1280f)
+    val desktopWidth = 1280
+    val scaleStr = String.format(
+        java.util.Locale.US,
+        "%.4f",
+        (screenWidthDp / desktopWidth.toFloat()).coerceIn(0.2f, 1.0f)
+    )
     val script = if (isDesktop) {
         """
         (function() {
-            var desktopWidth = 1280;
-            var sw = Math.min(window.screen ? window.screen.width : 390, window.outerWidth || 390);
-            if (!sw || sw <= 0 || sw > 960) sw = 390;
-            var scale = Math.max(0.2, Math.min(1.0, sw / desktopWidth)).toFixed(4);
-            var desiredContent = 'width=' + desktopWidth + ', initial-scale=' + scale + ', minimum-scale=0.1, maximum-scale=5.0, user-scalable=yes';
+            var desiredContent = 'width=$desktopWidth, initial-scale=$scaleStr, minimum-scale=0.1, maximum-scale=5.0, user-scalable=yes';
             var applyDesktopViewport = function() {
                 var head = document.head || document.getElementsByTagName('head')[0] || document.documentElement;
-                if (!head) return;
-                var metas = document.querySelectorAll('meta[name="viewport"]');
+                if (!head) return false;
+                var metas = document.querySelectorAll('meta[name="viewport" i]');
                 var meta = metas.length > 0 ? metas[0] : null;
+                var changed = false;
                 for (var i = 1; i < metas.length; i++) {
-                    try { metas[i].parentNode && metas[i].parentNode.removeChild(metas[i]); } catch (e) {}
+                    try {
+                        if (metas[i].parentNode) {
+                            metas[i].parentNode.removeChild(metas[i]);
+                            changed = true;
+                        }
+                    } catch (e) {}
                 }
                 if (!meta) {
                     meta = document.createElement('meta');
                     meta.setAttribute('name', 'viewport');
-                    head.appendChild(meta);
+                    head.insertBefore(meta, head.firstChild);
+                    changed = true;
                 }
                 if (!meta.hasAttribute('data-bansify-orig-vp')) {
                     meta.setAttribute('data-bansify-orig-vp', meta.getAttribute('content') || '');
                 }
                 if (meta.getAttribute('content') !== desiredContent) {
                     meta.setAttribute('content', desiredContent);
+                    changed = true;
                 }
+                return changed;
             };
-            applyDesktopViewport();
-            if (!window.__bansifyDesktopVpObserver && typeof MutationObserver !== 'undefined' && document.head) {
+            var didChange = applyDesktopViewport();
+            var observeRoot = document.documentElement || document.head;
+            if (typeof MutationObserver !== 'undefined' && observeRoot && window.__bansifyDesktopVpRoot !== observeRoot) {
+                if (window.__bansifyDesktopVpObserver) {
+                    try { window.__bansifyDesktopVpObserver.disconnect(); } catch (e) {}
+                }
                 try {
+                    window.__bansifyDesktopVpRoot = observeRoot;
                     window.__bansifyDesktopVpObserver = new MutationObserver(function() {
-                        applyDesktopViewport();
+                        if (applyDesktopViewport()) {
+                            try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+                        }
                     });
-                    window.__bansifyDesktopVpObserver.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
+                    window.__bansifyDesktopVpObserver.observe(observeRoot, {
+                        childList: true,
+                        subtree: true,
+                        attributes: true,
+                        attributeFilter: ['content', 'name']
+                    });
                 } catch (e) {}
             }
-            try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+            if (window.__bansifyDesktopVpTimers) {
+                for (var t = 0; t < window.__bansifyDesktopVpTimers.length; t++) {
+                    try { clearTimeout(window.__bansifyDesktopVpTimers[t]); } catch (e) {}
+                }
+            }
+            window.__bansifyDesktopVpTimers = [
+                setTimeout(applyDesktopViewport, 200),
+                setTimeout(applyDesktopViewport, 750)
+            ];
+            if (didChange) {
+                try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+            }
         })();
         """.trimIndent()
     } else if (forceZoom) {
         """
         (function() {
+            if (window.__bansifyDesktopVpTimers) {
+                for (var t = 0; t < window.__bansifyDesktopVpTimers.length; t++) {
+                    try { clearTimeout(window.__bansifyDesktopVpTimers[t]); } catch (e) {}
+                }
+                window.__bansifyDesktopVpTimers = null;
+            }
             if (window.__bansifyDesktopVpObserver) {
                 try { window.__bansifyDesktopVpObserver.disconnect(); } catch (e) {}
                 try { delete window.__bansifyDesktopVpObserver; } catch (e) { window.__bansifyDesktopVpObserver = null; }
+                window.__bansifyDesktopVpRoot = null;
             }
-            var meta = document.querySelector('meta[name="viewport"]');
+            var meta = document.querySelector('meta[name="viewport" i]');
             if (meta) {
                 var orig = meta.getAttribute('data-bansify-orig-vp');
                 if (orig !== null) meta.removeAttribute('data-bansify-orig-vp');
-                meta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes');
+                var nextContent = 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes';
+                if (meta.getAttribute('content') !== nextContent) {
+                    meta.setAttribute('content', nextContent);
+                    try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+                }
             }
-            try { window.dispatchEvent(new Event('resize')); } catch (e) {}
         })();
         """.trimIndent()
     } else {
         """
         (function() {
+            if (window.__bansifyDesktopVpTimers) {
+                for (var t = 0; t < window.__bansifyDesktopVpTimers.length; t++) {
+                    try { clearTimeout(window.__bansifyDesktopVpTimers[t]); } catch (e) {}
+                }
+                window.__bansifyDesktopVpTimers = null;
+            }
             if (window.__bansifyDesktopVpObserver) {
                 try { window.__bansifyDesktopVpObserver.disconnect(); } catch (e) {}
                 try { delete window.__bansifyDesktopVpObserver; } catch (e) { window.__bansifyDesktopVpObserver = null; }
+                window.__bansifyDesktopVpRoot = null;
             }
-            var meta = document.querySelector('meta[name="viewport"]');
+            var meta = document.querySelector('meta[name="viewport" i]');
             if (meta && meta.hasAttribute('data-bansify-orig-vp')) {
                 var orig = meta.getAttribute('data-bansify-orig-vp');
                 meta.removeAttribute('data-bansify-orig-vp');
@@ -354,8 +409,8 @@ internal fun WebViewPool.injectViewportForMode(
                 } else {
                     meta.setAttribute('content', 'width=device-width, initial-scale=1.0');
                 }
+                try { window.dispatchEvent(new Event('resize')); } catch (e) {}
             }
-            try { window.dispatchEvent(new Event('resize')); } catch (e) {}
         })();
         """.trimIndent()
     }
@@ -455,34 +510,83 @@ internal fun WebViewPool.applySettingsToWebView(
     settings: BrowserSettings
 ) {
     val ws = webView.settings
-    ws.javaScriptEnabled = settings.javascriptEnabled
-    ws.domStorageEnabled = true
-    ws.databaseEnabled = !tab.isIncognito
+    if (ws.javaScriptEnabled != settings.javascriptEnabled) {
+        ws.javaScriptEnabled = settings.javascriptEnabled
+    }
+    if (!ws.domStorageEnabled) {
+        ws.domStorageEnabled = true
+    }
+    val wantDb = !tab.isIncognito
+    if (ws.databaseEnabled != wantDb) {
+        ws.databaseEnabled = wantDb
+    }
     @Suppress("DEPRECATION")
-    ws.saveFormData = !tab.isIncognito && settings.saveFormDataEnabled
-    ws.loadsImagesAutomatically = settings.loadImagesEnabled
-    ws.blockNetworkImage = !settings.loadImagesEnabled
+    val wantSaveFormData = !tab.isIncognito && settings.saveFormDataEnabled
+    @Suppress("DEPRECATION")
+    if (ws.saveFormData != wantSaveFormData) {
+        ws.saveFormData = wantSaveFormData
+    }
+    if (ws.loadsImagesAutomatically != settings.loadImagesEnabled) {
+        ws.loadsImagesAutomatically = settings.loadImagesEnabled
+    }
+    val wantBlockNetworkImage = !settings.loadImagesEnabled
+    if (ws.blockNetworkImage != wantBlockNetworkImage) {
+        ws.blockNetworkImage = wantBlockNetworkImage
+    }
     // Keep true so async OAuth / Sign in with Google popups (e.g. GSI / Firebase signInWithPopup)
     // reach WebChromeClient.onCreateWindow, where settings.popupsAllowed and user gesture are enforced.
-    ws.javaScriptCanOpenWindowsAutomatically = true
-    ws.mediaPlaybackRequiresUserGesture = !settings.mediaAutoplayEnabled
-    ws.textZoom = settings.textZoomPercent.coerceIn(50, 200)
-    ws.builtInZoomControls = true
-    ws.displayZoomControls = false
-    ws.setSupportZoom(true)
-    ws.allowFileAccess = false
-    ws.allowContentAccess = false
-    ws.mixedContentMode = if (settings.httpsFirstEnabled || settings.geckoHttpsOnlyMode) {
+    if (!ws.javaScriptCanOpenWindowsAutomatically) {
+        ws.javaScriptCanOpenWindowsAutomatically = true
+    }
+    val wantMediaGesture = !settings.mediaAutoplayEnabled
+    if (ws.mediaPlaybackRequiresUserGesture != wantMediaGesture) {
+        ws.mediaPlaybackRequiresUserGesture = wantMediaGesture
+    }
+    val desiredTextZoom = settings.textZoomPercent.coerceIn(50, 200)
+    if (ws.textZoom != desiredTextZoom) {
+        ws.textZoom = desiredTextZoom
+    }
+    if (!ws.builtInZoomControls) {
+        ws.builtInZoomControls = true
+    }
+    if (ws.displayZoomControls) {
+        ws.displayZoomControls = false
+    }
+    if (!ws.supportZoom()) {
+        ws.setSupportZoom(true)
+    }
+    if (ws.allowFileAccess) {
+        ws.allowFileAccess = false
+    }
+    if (ws.allowContentAccess) {
+        ws.allowContentAccess = false
+    }
+    val desiredMixedContent = if (settings.httpsFirstEnabled || settings.geckoHttpsOnlyMode) {
         WebSettings.MIXED_CONTENT_NEVER_ALLOW
     } else {
         WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
     }
-    ws.cacheMode = if (tab.isIncognito) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
-    ws.setSupportMultipleWindows(true)
+    if (ws.mixedContentMode != desiredMixedContent) {
+        ws.mixedContentMode = desiredMixedContent
+    }
+    val desiredCacheMode = if (tab.isIncognito || desktopCacheBypassTabs.contains(tab.id)) {
+        WebSettings.LOAD_NO_CACHE
+    } else {
+        WebSettings.LOAD_DEFAULT
+    }
+    if (ws.cacheMode != desiredCacheMode) {
+        ws.cacheMode = desiredCacheMode
+    }
+    if (!ws.supportMultipleWindows()) {
+        ws.setSupportMultipleWindows(true)
+    }
     ws.setGeolocationEnabled(true)
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        ws.safeBrowsingEnabled = settings.safeBrowsingLevel != SafeBrowsingLevel.NONE
+        val wantSafeBrowsing = settings.safeBrowsingLevel != SafeBrowsingLevel.NONE
+        if (ws.safeBrowsingEnabled != wantSafeBrowsing) {
+            ws.safeBrowsingEnabled = wantSafeBrowsing
+        }
     }
 
     if (tab.engineOverride != null) {
@@ -490,6 +594,19 @@ internal fun WebViewPool.applySettingsToWebView(
     } else {
         tabEngineOverrides.remove(tab.id)
     }
+
+    // Protect an in-flight Desktop Site toggle against stale Compose recompositions emitted
+    // before ViewModel's combined activeTab StateFlow catches up.
+    val pendingDesktop = pendingDesktopOverrides[tab.id]
+    val effectiveIsDesktopSite = if (pendingDesktop != null) {
+        if (tab.isDesktopSite == pendingDesktop) {
+            pendingDesktopOverrides.remove(tab.id)
+        }
+        pendingDesktop
+    } else {
+        tab.isDesktopSite
+    }
+
     val deviceUa = defaultUserAgents[tab.id]
         ?: UserAgentUtils.normalize(ws.userAgentString)
     val wantDesktop: Boolean
@@ -504,7 +621,7 @@ internal fun WebViewPool.applySettingsToWebView(
             tab.userAgentPreset == UserAgentPreset.DESKTOP_FIREFOX ||
             (tab.userAgentPreset == UserAgentPreset.CUSTOM && !desiredUa.contains("Mobile", ignoreCase = true))
     } else {
-        wantDesktop = tab.isDesktopSite ||
+        wantDesktop = effectiveIsDesktopSite ||
             (isTvModeActive && settings.tvForceDesktopSite)
         // Keep the HTTP User-Agent aligned with the underlying Blink/WebKit engine and its
         // Sec-CH-UA client-hint headers (Rule 7) so Google Search, GitHub, and Cloudflare
@@ -519,9 +636,15 @@ internal fun WebViewPool.applySettingsToWebView(
     if (ws.userAgentString != desiredUa) {
         ws.userAgentString = desiredUa
     }
-    ws.useWideViewPort = true
-    ws.loadWithOverviewMode = true
-    ws.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
+    if (!ws.useWideViewPort) {
+        ws.useWideViewPort = true
+    }
+    if (!ws.loadWithOverviewMode) {
+        ws.loadWithOverviewMode = true
+    }
+    if (ws.layoutAlgorithm != WebSettings.LayoutAlgorithm.NORMAL) {
+        ws.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
+    }
 
     val cookieManager = CookieManager.getInstance()
     cookieManager.setAcceptCookie(settings.cookiesEnabled)

@@ -211,6 +211,9 @@ class WebViewPool(
     internal val hibernatedStates = java.util.concurrent.ConcurrentHashMap<String, Bundle>()
     internal val defaultUserAgents = mutableMapOf<String, String>()
     internal val desktopModeTabs = mutableMapOf<String, Boolean>()
+    internal val pendingDesktopOverrides = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    internal val desktopCacheBypassTabs: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    internal val desktopRedirectRewrites = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
     internal val tabEngineOverrides = java.util.concurrent.ConcurrentHashMap<String, com.bansify.browser.data.BrowserEngine>()
     internal val activePageHosts = java.util.concurrent.ConcurrentHashMap<String, String>()
     internal val passwordBridges = java.util.concurrent.ConcurrentHashMap<String, TabPasswordBridge>()
@@ -355,7 +358,12 @@ class WebViewPool(
         webViews[tabId]?.settings?.textZoom = clamped
     }
 
-    fun loadUrl(tabId: String, url: String, settings: BrowserSettings = currentSettings) {
+    fun loadUrl(
+        tabId: String,
+        url: String,
+        settings: BrowserSettings = currentSettings,
+        bypassCache: Boolean = false
+    ) {
         val webView = webViews[tabId] ?: return
         if (url == BrowserTab.NEW_TAB_URL || url.isBlank()) {
             webView.stopLoading()
@@ -379,6 +387,14 @@ class WebViewPool(
         }
         if (activeEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
             headers.putAll(GeckoEngineController.buildGeckoRequestHeaders(settings))
+        }
+        if (bypassCache) {
+            desktopCacheBypassTabs.add(tabId)
+            if (webView.settings.cacheMode != WebSettings.LOAD_NO_CACHE) {
+                webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            }
+            headers["Cache-Control"] = "no-cache"
+            headers["Pragma"] = "no-cache"
         }
         val langTag = when {
             settings.preferredLanguage.startsWith("Hindi") -> "hi-IN,hi;q=0.9,en;q=0.8"
@@ -430,7 +446,9 @@ class WebViewPool(
     }
 
     fun setDesktopSite(tab: BrowserTab, enabled: Boolean) {
+        pendingDesktopOverrides[tab.id] = enabled
         desktopModeTabs[tab.id] = enabled
+        desktopRedirectRewrites.remove(tab.id)
         val wv = webViews[tab.id] ?: return
         val updatedTab = tab.copy(
             isDesktopSite = enabled,
@@ -446,8 +464,12 @@ class WebViewPool(
                 currentUrl
             }
             if (targetUrl.isNotBlank() && targetUrl != BrowserTab.NEW_TAB_URL) {
-                loadUrl(tab.id, targetUrl, currentSettings)
+                loadUrl(tab.id, targetUrl, currentSettings, bypassCache = true)
             } else {
+                desktopCacheBypassTabs.add(tab.id)
+                if (wv.settings.cacheMode != WebSettings.LOAD_NO_CACHE) {
+                    wv.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                }
                 wv.reload()
             }
         }
@@ -599,6 +621,9 @@ class WebViewPool(
         }
         defaultUserAgents.remove(tabId)
         desktopModeTabs.remove(tabId)
+        pendingDesktopOverrides.remove(tabId)
+        desktopCacheBypassTabs.remove(tabId)
+        desktopRedirectRewrites.remove(tabId)
         tabEngineOverrides.remove(tabId)
         activePageHosts.remove(tabId)
         passwordBridges.remove(tabId)

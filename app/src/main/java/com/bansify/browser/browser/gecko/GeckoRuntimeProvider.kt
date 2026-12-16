@@ -120,6 +120,11 @@ object GeckoRuntimeProvider {
             _status.value = RuntimeStatus.INITIALIZING
             return try {
                 val appContext = context.applicationContext
+                val initialZoomFactor = if (settings != null && !settings.javascriptEnabled) {
+                    settings.textZoomPercent.coerceIn(50, 200) / 100f
+                } else {
+                    1.0f
+                }
                 val runtimeSettingsBuilder = GeckoRuntimeSettings.Builder()
                     .aboutConfigEnabled(
                         settings != null && settings.developerModeUnlocked && settings.developerOptionsEnabled
@@ -129,7 +134,8 @@ object GeckoRuntimeProvider {
                     .extensionsProcessEnabled(true)
                     .javaScriptEnabled(settings?.javascriptEnabled ?: true)
                     .webFontsEnabled(true)
-                    .automaticFontSizeAdjustment(true)
+                    .automaticFontSizeAdjustment(false)
+                    .fontSizeFactor(initialZoomFactor)
                     .forceUserScalableEnabled(settings?.forceEnableZoom ?: false)
                 if (settings != null) {
                     runtimeSettingsBuilder

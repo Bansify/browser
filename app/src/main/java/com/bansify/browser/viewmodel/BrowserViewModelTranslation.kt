@@ -442,7 +442,7 @@ fun BrowserViewModel.closeTabGroup(groupName: String, isIncognito: Boolean) {
     toClose.forEach { tab ->
         if (!tab.isIncognito && !tab.isNewTab) {
             _recentlyClosedTabs.update { list ->
-                (listOf(ClosedTab(title = tab.title, url = tab.url)) + list).take(25)
+                listOf(ClosedTab(title = tab.title, url = tab.url)) + list
             }
         }
         cleanupClosedTabState(tab.id, tab.isIncognito)
@@ -451,7 +451,10 @@ fun BrowserViewModel.closeTabGroup(groupName: String, isIncognito: Boolean) {
     }
     val remaining = _tabs.value.filterNot { closeIds.contains(it.id) }
     if (remaining.isEmpty()) {
-        val fresh = BrowserTab(isIncognito = false)
+        val fresh = BrowserTab(
+            isIncognito = false,
+            isDesktopSite = settings.value.defaultDesktopSite
+        )
         _tabs.value = listOf(fresh)
         _activeTabId.value = fresh.id
     } else {

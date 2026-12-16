@@ -12,6 +12,7 @@ val selfUpdateEnabled = (project.findProperty("selfUpdateEnabled") as? String)?.
 val webviewOnly = (project.findProperty("webviewOnly") as? String)?.toBooleanStrictOrNull() ?: false
 val splitAbis = (project.findProperty("splitAbis") as? String)?.toBooleanStrictOrNull() ?: false
 val allAbis = (project.findProperty("allAbis") as? String)?.toBooleanStrictOrNull() ?: false
+val universalApk = (project.findProperty("universalApk") as? String)?.toBooleanStrictOrNull() ?: webviewOnly
 
 android {
   namespace = "com.bansify.browser"
@@ -45,7 +46,7 @@ android {
         isEnable = true
         reset()
         include("arm64-v8a", "armeabi-v7a")
-        isUniversalApk = true
+        isUniversalApk = universalApk
       }
     }
   }
@@ -174,14 +175,21 @@ if (!selfUpdateEnabled) {
 
 tasks.register("verifyReleaseApkSize") {
   group = "verification"
-  description = "Verifies that built release APKs (per-ABI and universal) stay within their size budgets."
+  description = "Verifies that built release APKs (per-ABI and WebView-Only universal) stay within their size budgets."
   mustRunAfter("assembleRelease")
   val releaseDirProvider = layout.buildDirectory.dir("outputs/apk/release")
   val isWebViewOnlyBuild = webviewOnly
+  val expectSplitAbis = splitAbis
+  val allowUniversalApk = universalApk
   doLast {
     val releaseDir = releaseDirProvider.get().asFile
     val apks = releaseDir.walkTopDown().filter { it.isFile && it.extension == "apk" }.toList()
     check(apks.isNotEmpty()) { "No release APK found in ${releaseDir.absolutePath}. Run assembleRelease first." }
+    if (expectSplitAbis && !allowUniversalApk) {
+      check(apks.none { it.name.contains("universal", ignoreCase = true) }) {
+        "FAIL: Unexpected universal APK generated when universalApk=false."
+      }
+    }
     apks.forEach { apk ->
       val isUniversal = apk.name.contains("universal", ignoreCase = true)
       val limitMb = when {

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
+import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.SearchBarPosition
 import com.bansify.browser.data.SearchEngine
@@ -59,10 +60,12 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 /**
  * Bansify Home / New Tab Page:
  * 1. Top Header Bar (`HomeTopStatusBar`)
- * 2. Brand Card ("Bansify Browser" + "Made In India ❤️ Made For World")
- * 3. Search Bar (`SearchPill`) either directly below the Brand Card (`SearchBarPosition.TOP`, default)
+ * 2. Brand Header ("BANSIFY BROWSER" + "Made In India ❤️ Made For World")
+ * 3. Unified Search Pill (`SearchPill`) either below the Brand Header (`SearchBarPosition.TOP`, default)
  *    or pinned at the bottom (`SearchBarPosition.BOTTOM`), configurable in Settings -> Homepage
- * 4. Website Shortcuts Dock Card (controlled by `settings.showNtpShortcuts`)
+ * 4. Two-part Quick Shortcuts:
+ *    - Part 1: Website Shortcuts Dock Card (6 per row)
+ *    - Part 2: Bookmarks Dock Card (6 per row)
  * 5. Bansify Apps / Services Dock Card (controlled by `settings.showNtpBansifyServices`)
  * 6. Anonymous Bug Report & Feature Request Box (`HomeReportFeedbackCard`)
  */
@@ -72,6 +75,7 @@ fun ChromeHomeScreen(
     isIncognito: Boolean,
     settings: BrowserSettings,
     shortcuts: List<ShortcutEntity>,
+    bookmarks: List<BookmarkEntity> = emptyList(),
     topHeaderBar: (@Composable () -> Unit)? = null,
     onSearchClick: () -> Unit,
     onVoiceSearchClick: () -> Unit,
@@ -81,12 +85,16 @@ fun ChromeHomeScreen(
     onDeleteShortcut: (Long) -> Unit,
     onToggleIncognitoBlockThirdParty: (Boolean) -> Unit,
     onOpenDownloads: () -> Unit = {},
+    onOpenBookmarks: () -> Unit = {},
     onOpenService: (ServiceId) -> Unit = {},
     onSelectSearchEngine: (SearchEngine) -> Unit = {},
     onCustomizeHomeClick: () -> Unit = {},
     onOpenBugReport: () -> Unit = {},
     onOpenFeatureFeedback: () -> Unit = {},
-    onOpenHelpSupport: () -> Unit = {}
+    onOpenBrowserAlerts: () -> Unit = {},
+    hasUnreadBrowserAlerts: Boolean = false,
+    onOpenHelpSupport: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val dark = LocalIsDarkBrowserTheme.current
     val background = if (isIncognito) {
@@ -151,7 +159,7 @@ fun ChromeHomeScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 2.dp, bottom = 12.dp)
+                            .padding(top = 4.dp, bottom = 14.dp)
                             .testTag("ntp_top_search_bar_container")
                     ) {
                         SearchPill(
@@ -180,10 +188,17 @@ fun ChromeHomeScreen(
 
             item(key = "ntp_quick_actions_and_rows") {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(6.dp))
 
-                    // 1. Website Shortcuts (3-row swipeable pager)
+                    // Two-part Quick Shortcuts: Part 1 (Home Shortcuts) + Part 2 (Bookmarks)
                     if (settings.showNtpShortcuts) {
+                        HomeCardSectionHeader(
+                            title = stringResource(R.string.home_shortcuts_section),
+                            actionLabel = "+ ${stringResource(R.string.home_add_shortcut)}",
+                            onActionClick = { showAddShortcutDialog = true },
+                            headerTestTag = "ntp_shortcuts_section_header",
+                            actionTestTag = "ntp_shortcuts_header_add"
+                        )
                         MostVisitedSingleRow(
                             shortcuts = shortcuts,
                             onOpenUrl = onOpenUrl,
@@ -191,11 +206,28 @@ fun ChromeHomeScreen(
                             onAddClick = { showAddShortcutDialog = true },
                             onEditShortcut = { editingShortcut = it }
                         )
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(14.dp))
+
+                        HomeCardSectionHeader(
+                            title = stringResource(R.string.home_bookmarks_section),
+                            actionLabel = stringResource(R.string.see_all),
+                            onActionClick = onOpenBookmarks,
+                            headerTestTag = "ntp_bookmarks_section_header",
+                            actionTestTag = "ntp_bookmarks_see_all"
+                        )
+                        HomeBookmarksDockCard(
+                            bookmarks = bookmarks,
+                            onOpenUrl = onOpenUrl
+                        )
+                        Spacer(Modifier.height(14.dp))
                     }
 
-                    // 2. Bansify Apps / Services Dock Card (Mail, Drive, Accounts, Notes, Pay, Files)
+                    // Bansify Apps / Services Dock Card (Mail, Drive, Accounts, Notes, Pay, Files)
                     if (settings.showNtpBansifyServices) {
+                        HomeCardSectionHeader(
+                            title = stringResource(R.string.home_bansify_services_section),
+                            headerTestTag = "ntp_bansify_services_section_header"
+                        )
                         BansifyWorkspaceSuiteSection(
                             onOpenService = onOpenService,
                             onOpenFiles = onOpenDownloads
@@ -207,13 +239,20 @@ fun ChromeHomeScreen(
 
             if (!isIncognito) {
                 item(key = "ntp_community_report_box") {
+                    HomeCardSectionHeader(
+                        title = stringResource(R.string.home_quick_access_section),
+                        headerTestTag = "ntp_quick_access_section_header"
+                    )
                     HomeReportFeedbackCard(
                         onOpenBugReport = onOpenBugReport,
                         onOpenFeatureFeedback = onOpenFeatureFeedback,
                         onOpenPublicReports = onOpenUrl,
-                        onOpenHelpSupport = onOpenHelpSupport
+                        onOpenBrowserAlerts = onOpenBrowserAlerts,
+                        hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
+                        onOpenHelpSupport = onOpenHelpSupport,
+                        onOpenSettings = onOpenSettings
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
                 }
             }
         }
