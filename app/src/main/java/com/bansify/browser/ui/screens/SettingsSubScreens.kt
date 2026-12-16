@@ -216,17 +216,6 @@ fun SettingsSubScreenContent(
                 }
 
                 when (subScreen) {
-                    SettingsSubScreen.BROWSER_ENGINE -> {
-                        item(key = "browser_engine_content") {
-                            com.bansify.browser.ui.screens.settings.BrowserEngineSettingsSection(
-                                settings = settings,
-                                onUpdateSettings = onUpdateSettings,
-                                onOpenGeckoDiagnostics = onOpenGeckoDiagnostics,
-                                onOpenExtensions = { onNavigateSubScreen(SettingsSubScreen.EXTENSIONS) }
-                            )
-                        }
-                    }
-
                     SettingsSubScreen.DEVICE_DISPLAY -> {
                         item(key = "device_display_content") {
                             DeviceDisplaySettingsSection(

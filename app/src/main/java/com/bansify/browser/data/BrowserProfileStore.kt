@@ -228,9 +228,6 @@ class BrowserProfileStore(context: Context) {
             val cm = android.webkit.CookieManager.getInstance()
             val allCandidateUrls = LinkedHashSet<String>(urls.size + 64).apply {
                 addAll(urls)
-                if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                    addAll(com.bansify.browser.browser.gecko.EngineCookieSyncBridge.getTrackedUrlsSnapshot())
-                }
             }
             val origins = allCandidateUrls.mapNotNull { raw ->
                 val uri = runCatching { android.net.Uri.parse(raw) }.getOrNull() ?: return@mapNotNull null
@@ -243,7 +240,6 @@ class BrowserProfileStore(context: Context) {
             origins.forEach { origin ->
                 val cookieHeader = cm.getCookie(origin)
                 if (cookieHeader.isNullOrBlank()) return@forEach
-                val host = runCatching { android.net.Uri.parse(origin).host?.lowercase() }.getOrNull().orEmpty()
                 val isHttps = origin.startsWith("https://", ignoreCase = true)
                 val cookiesArr = JSONArray()
                 cookieHeader.split(';').forEach { pair ->
@@ -253,23 +249,15 @@ class BrowserProfileStore(context: Context) {
                     val name = trimmed.substring(0, eqIdx).trim()
                     val value = trimmed.substring(eqIdx + 1).trim()
                     if (name.isEmpty()) return@forEach
-                    val meta = if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.getCookieMeta(host, name)
-                    } else {
-                        null
-                    }
                     cookiesArr.put(
                         JSONObject().apply {
                             put("name", name)
                             put("value", value)
-                            put("path", meta?.path ?: "/")
-                            put("secure", meta?.secure ?: (isHttps || name.startsWith("__Secure-") || name.startsWith("__Host-")))
-                            put("httpOnly", meta?.httpOnly ?: false)
-                            put("sameSite", meta?.sameSite ?: inferDefaultSameSite(name, isHttps))
-                            put("hostOnly", meta?.hostOnly ?: name.startsWith("__Host-"))
-                            if (meta != null && !meta.hostOnly && meta.domain.startsWith(".") && !name.startsWith("__Host-")) {
-                                put("domain", meta.domain)
-                            }
+                            put("path", "/")
+                            put("secure", isHttps || name.startsWith("__Secure-") || name.startsWith("__Host-"))
+                            put("httpOnly", false)
+                            put("sameSite", inferDefaultSameSite(name, isHttps))
+                            put("hostOnly", name.startsWith("__Host-"))
                         }
                     )
                 }
@@ -330,30 +318,19 @@ class BrowserProfileStore(context: Context) {
         knownUrls: Collection<String>
     ) {
         if (!outgoingProfileId.isNullOrBlank()) {
-            // Pull any GeckoView-only cookies into WebView before snapshotting outgoing profile.
-            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                runCatching {
-                    com.bansify.browser.browser.gecko.EngineCookieSyncBridge.exportGeckoCookiesAndAwait(1_200L)
-                }
-            }
             saveCookiesForProfile(outgoingProfileId, knownUrls)
-        }
-        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.resetForProfileSwitch()
         }
         runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
 
         // Await GeckoView cookie + site storage wipe with a safety timeout.
-        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-            kotlinx.coroutines.withTimeoutOrNull(2_000L) {
-                kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
-                    com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
-                        clearCookies = true,
-                        clearCache = false,
-                        clearSiteData = true
-                    ) {
-                        if (cont.isActive) cont.resumeWith(Result.success(Unit))
-                    }
+        kotlinx.coroutines.withTimeoutOrNull(2_000L) {
+            kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+                    clearCookies = true,
+                    clearCache = false,
+                    clearSiteData = true
+                ) {
+                    if (cont.isActive) cont.resumeWith(Result.success(Unit))
                 }
             }
         }
@@ -456,12 +433,6 @@ class BrowserProfileStore(context: Context) {
             }
 
             cm.flush()
-            if (restoredUrls.isNotEmpty() && com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.registerKnownUrls(restoredUrls)
-                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.pushAllWebViewCookiesToGecko(
-                    isInitialBootstrap = false
-                )
-            }
         }
     }
 
@@ -479,7 +450,6 @@ class BrowserProfileStore(context: Context) {
                         put("lastAccessedAt", t.lastAccessedAt)
                         put("groupName", t.groupName ?: "")
                         if (t.groupColor != null) put("groupColor", t.groupColor)
-                        if (t.engineOverride != null) put("engineOverride", t.engineOverride.name)
                     }
                 )
             }
@@ -497,10 +467,6 @@ class BrowserProfileStore(context: Context) {
                     val url = obj.optString("url", BrowserTab.NEW_TAB_URL)
                     val groupName = obj.optString("groupName", "").takeIf { it.isNotBlank() }
                     val groupColor = if (obj.has("groupColor")) obj.optLong("groupColor") else null
-                    val engineOverrideRaw = obj.optString("engineOverride", "")
-                    val engineOverride = engineOverrideRaw.takeIf { it.isNotBlank() }?.let { rawName ->
-                        runCatching { BrowserEngine.valueOf(rawName) }.getOrNull()
-                    }
                     add(
                         BrowserTab(
                             id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
@@ -510,7 +476,6 @@ class BrowserProfileStore(context: Context) {
                             isSecure = url.startsWith("https://", ignoreCase = true),
                             groupName = groupName,
                             groupColor = groupColor,
-                            engineOverride = engineOverride,
                             lastAccessedAt = obj.optLong("lastAccessedAt", System.currentTimeMillis())
                         )
                     )

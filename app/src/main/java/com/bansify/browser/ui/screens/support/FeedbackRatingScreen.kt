@@ -112,10 +112,7 @@ fun FeedbackRatingScreen(
     }
 
     val availableCategories = remember {
-        CommunityReportCategory.entries.filter { cat ->
-            BuildConfig.HAS_GECKOVIEW ||
-                (cat != CommunityReportCategory.GECKOVIEW && cat != CommunityReportCategory.EXTENSIONS)
-        }
+        CommunityReportCategory.entries.filter { it != CommunityReportCategory.WEBVIEW }
     }
 
     var selectedStars by rememberSaveable { mutableIntStateOf(5) }
@@ -483,8 +480,7 @@ fun FeedbackRatingScreen(
                                     kind = CommunityReportKind.FEATURE,
                                     category = selectedCategory,
                                     title = finalTitle,
-                                    description = composedDescription,
-                                    activeEngine = settings.browserEngine
+                                    description = composedDescription
                                 )
                                 isSubmitting = false
                                 result.onSuccess { reportId ->

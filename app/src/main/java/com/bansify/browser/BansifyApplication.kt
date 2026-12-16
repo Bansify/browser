@@ -18,7 +18,7 @@ class BansifyApplication : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (BuildConfig.HAS_GECKOVIEW && GeckoRuntimeProvider.isInitialized) {
+        if (GeckoRuntimeProvider.isInitialized) {
             GeckoSessionRegistry.onTrimMemory(level)
         }
     }

@@ -9,7 +9,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.bansify.browser.browser.BansifyCrashGuardian
-import com.bansify.browser.browser.WebViewPool
 import com.bansify.browser.data.BansifyOAuth
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.BansifySounds
@@ -60,10 +59,8 @@ class MainActivity : ComponentActivity() {
             )
         }
         runCatching { BansifyFeedback.init(applicationContext) }
-        if (BuildConfig.HAS_GECKOVIEW) {
-            runCatching {
-                com.bansify.browser.browser.gecko.ExtensionManager.initCachedCount(applicationContext)
-            }
+        runCatching {
+            com.bansify.browser.browser.gecko.ExtensionManager.initCachedCount(applicationContext)
         }
         val exitRecovery = runCatching {
             com.bansify.browser.browser.ExitDataCleaner.runActivityLaunchCleanupIfNeeded(
@@ -72,17 +69,14 @@ class MainActivity : ComponentActivity() {
             )
         }.getOrDefault(com.bansify.browser.browser.ExitDataCleaner.ExitCleanupResult())
 
-        // Hand the saved WebView and GeckoView states before the first tab is composed, so a
+        // Hand the saved GeckoView states before the first tab is composed, so a
         // rotation or a process restore keeps scroll position, form input and history.
         // Skip restoring stale page state if Clear Data on Exit wiped tabs during startup recovery.
         runCatching {
             if (!BansifyCrashGuardian.isSafeRecoveryBoot && !exitRecovery.clearedTabs) {
-                WebViewPool.pendingState = savedInstanceState?.getBundle("webview_pool_state")
-                if (BuildConfig.HAS_GECKOVIEW) {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.restorePendingStatesFrom(
-                        savedInstanceState?.getBundle("gecko_session_state")
-                    )
-                }
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.restorePendingStatesFrom(
+                    savedInstanceState?.getBundle("gecko_session_state")
+                )
             }
         }
         runCatching { enableEdgeToEdge() }
@@ -112,11 +106,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         BansifySounds.isAppInForeground = true
         val activeId = viewModel.activeTabId.value
-        runCatching { WebViewPool.active?.onActivityResumed(activeId) }
-        if (BuildConfig.HAS_GECKOVIEW) {
-            runCatching {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.onActivityResumed(activeId)
-            }
+        runCatching {
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.onActivityResumed(activeId)
         }
         runCatching { viewModel.onActivityResumed() }
     }
@@ -145,25 +136,15 @@ class MainActivity : ComponentActivity() {
         // card after the process is killed in the background.
         runCatching {
             if (!currentTab.isNewTab && !com.bansify.browser.browser.ExitDataCleaner.isExiting) {
-                if (BuildConfig.HAS_GECKOVIEW &&
-                    currentTab.effectiveEngine(currentSettings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
-                ) {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(currentTab.id) { bmp ->
-                        viewModel.onThumbnailCaptured(currentTab.id, bmp)
-                    }
-                } else {
-                    WebViewPool.active?.captureThumbnail(currentTab.id)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(currentTab.id) { bmp ->
+                    viewModel.onThumbnailCaptured(currentTab.id, bmp)
                 }
             }
         }
         val allowBgMedia = currentSettings.backgroundMediaPlaybackEnabled
-        runCatching { WebViewPool.active?.onActivityPaused(currentTab.id, allowBgMedia) }
-        if (BuildConfig.HAS_GECKOVIEW) {
-            runCatching {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.onActivityPaused(currentTab.id, allowBgMedia)
-            }
+        runCatching {
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.onActivityPaused(currentTab.id, allowBgMedia)
         }
-        runCatching { android.webkit.CookieManager.getInstance().flush() }
         super.onPause()
     }
 
@@ -195,22 +176,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         runCatching {
-            val poolState = Bundle()
-            WebViewPool.active?.saveStateTo(poolState, activeTabId = viewModel.activeTabId.value)
-            if (!poolState.isEmpty) {
-                outState.putBundle("webview_pool_state", poolState)
-            }
-        }
-        if (BuildConfig.HAS_GECKOVIEW) {
-            runCatching {
-                val geckoState = Bundle()
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.saveStateTo(
-                    outState = geckoState,
-                    activeTabId = viewModel.activeTabId.value
-                )
-                if (!geckoState.isEmpty) {
-                    outState.putBundle("gecko_session_state", geckoState)
-                }
+            val geckoState = Bundle()
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.saveStateTo(
+                outState = geckoState,
+                activeTabId = viewModel.activeTabId.value
+            )
+            if (!geckoState.isEmpty) {
+                outState.putBundle("gecko_session_state", geckoState)
             }
         }
         super.onSaveInstanceState(outState)

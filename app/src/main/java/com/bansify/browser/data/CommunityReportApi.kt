@@ -49,8 +49,7 @@ object CommunityReportApi {
         kind: CommunityReportKind,
         category: CommunityReportCategory,
         title: String,
-        description: String,
-        activeEngine: BrowserEngine
+        description: String
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
             val cleanTitle = title.trim()
@@ -67,7 +66,7 @@ object CommunityReportApi {
                 put("source", "android")
                 put("appVersion", BuildConfig.VERSION_NAME)
                 put("engineVariant", BuildConfig.ENGINE_VARIANT)
-                put("activeEngine", activeEngine.name)
+                put("activeEngine", "GECKOVIEW")
                 put("androidVersion", "Android $releaseLabel (API ${Build.VERSION.SDK_INT})")
             }
 

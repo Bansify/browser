@@ -11,7 +11,7 @@ import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import com.bansify.browser.browser.GeckoEngineController
-import com.bansify.browser.browser.WebViewPool
+import com.bansify.browser.browser.UrlUtils
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -86,7 +86,7 @@ object GeckoDownloadHelper {
             ?.toLongOrNull()
             ?.coerceAtLeast(0L)
             ?: 0L
-        val suggestedName = WebViewPool.sanitizeDownloadFileName(
+        val suggestedName = UrlUtils.sanitizeDownloadFileName(
             URLUtil.guessFileName(
                 url.ifBlank { "download.bin" },
                 contentDisposition,
@@ -96,7 +96,7 @@ object GeckoDownloadHelper {
 
         val bodyStream = response.body
         val executeDownload: (String) -> Unit = { chosenFileName ->
-            val safeName = WebViewPool.sanitizeDownloadFileName(chosenFileName)
+            val safeName = UrlUtils.sanitizeDownloadFileName(chosenFileName)
             if (bodyStream != null) {
                 streamBodyToDownloads(
                     context = context.applicationContext,

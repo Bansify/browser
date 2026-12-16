@@ -530,9 +530,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 .getOrDefault(emptyList())
 
             val restoredFromRoom = saved.map {
-                val parsedEngine = it.engineOverride?.takeIf { raw -> raw.isNotBlank() }?.let { raw ->
-                    runCatching { com.bansify.browser.data.BrowserEngine.valueOf(raw) }.getOrNull()
-                }
                 BrowserTab(
                     id = it.tabId,
                     url = it.url,
@@ -541,7 +538,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     isDesktopSite = it.isDesktopSite,
                     groupName = it.groupName,
                     groupColor = it.groupColor,
-                    engineOverride = parsedEngine,
                     isSecure = it.url.startsWith("https://", ignoreCase = true),
                     lastAccessedAt = it.lastAccessedAt
                 )

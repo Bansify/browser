@@ -111,28 +111,15 @@ fun SettingsScreen(
 
     when (subScreen) {
         SettingsSubScreen.EXTENSIONS -> {
-            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                ExtensionsScreen(
-                    settings = settings,
-                    onBack = onBack,
-                    onUpdateSettings = onUpdateSettings,
-                    onBrowseAmoInGeckoTab = onBrowseAmoInGeckoTab,
-                    onOpenExtensionPage = onOpenExtensionPage,
-                    onOpenExtensionPopup = { ext -> onOpenExtensionPopupById(ext.id) },
-                    onShowSnackbar = onShowSnackbar
-                )
-            } else {
-                BansifySettingsHome(
-                    settings = settings,
-                    appVersion = com.bansify.browser.BuildConfig.VERSION_NAME,
-                    preferenceCount = 19,
-                    onBack = onBack,
-                    onNavigate = onNavigateSubScreen,
-                    onReplayOnboarding = {
-                        onUpdateSettings { it.copy(onboardingCompleted = false) }
-                    }
-                )
-            }
+            ExtensionsScreen(
+                settings = settings,
+                onBack = onBack,
+                onUpdateSettings = onUpdateSettings,
+                onBrowseAmoInGeckoTab = onBrowseAmoInGeckoTab,
+                onOpenExtensionPage = onOpenExtensionPage,
+                onOpenExtensionPopup = { ext -> onOpenExtensionPopupById(ext.id) },
+                onShowSnackbar = onShowSnackbar
+            )
         }
 
         SettingsSubScreen.BANSIFY_ACCOUNT -> {

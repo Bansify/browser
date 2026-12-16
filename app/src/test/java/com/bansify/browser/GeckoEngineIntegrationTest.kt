@@ -3,9 +3,7 @@ package com.bansify.browser
 import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.browser.gecko.ExtensionManager
 import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
-import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserSettings
-import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.GeckoEtpLevel
 import com.bansify.browser.data.SafeBrowsingLevel
 import com.bansify.browser.data.ThirdPartyCookiePolicy
@@ -115,22 +113,6 @@ class GeckoEngineIntegrationTest {
             ContentBlocking.SafeBrowsing.NONE,
             GeckoSessionSettingsMapper.resolveSafeBrowsingFlags(SafeBrowsingLevel.NONE)
         )
-    }
-
-    @Test
-    fun `BrowserTab effectiveEngine respects per-tab override and default settings`() {
-        val defaultWebViewSettings = BrowserSettings(browserEngine = BrowserEngine.WEBVIEW)
-        val defaultGeckoSettings = BrowserSettings(browserEngine = BrowserEngine.GECKOVIEW)
-
-        val inheritedTab = BrowserTab(id = "t1", title = "Tab", url = "https://example.com", engineOverride = null)
-        assertEquals(BrowserEngine.WEBVIEW, inheritedTab.effectiveEngine(defaultWebViewSettings))
-        assertEquals(BrowserEngine.GECKOVIEW, inheritedTab.effectiveEngine(defaultGeckoSettings))
-
-        val forcedGeckoTab = inheritedTab.copy(engineOverride = BrowserEngine.GECKOVIEW)
-        assertEquals(BrowserEngine.GECKOVIEW, forcedGeckoTab.effectiveEngine(defaultWebViewSettings))
-
-        val forcedWebViewTab = inheritedTab.copy(engineOverride = BrowserEngine.WEBVIEW)
-        assertEquals(BrowserEngine.WEBVIEW, forcedWebViewTab.effectiveEngine(defaultGeckoSettings))
     }
 
     @Test

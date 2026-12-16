@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,7 +57,6 @@ import com.bansify.browser.ui.components.buildScallop12Path
 
 internal enum class OnboardingStep {
     WELCOME,
-    ENGINE,
     CUSTOMIZE,
     PRIVACY,
     DEFAULT_BROWSER,
@@ -81,11 +79,6 @@ internal fun onboardingVisualSpec(
             scallopFill = if (isDark) Color(0xFF1D243B) else MaterialTheme.colorScheme.primaryContainer,
             accentTint = if (isDark) Color(0xFF9FB4FF) else MaterialTheme.colorScheme.primary,
             icon = null
-        )
-        OnboardingStep.ENGINE -> OnboardingVisualSpec(
-            scallopFill = if (isDark) Color(0xFF1A2542) else Color(0xFFDFE7FF),
-            accentTint = if (isDark) Color(0xFF8FB3FF) else Color(0xFF2855C7),
-            icon = Icons.Outlined.Public
         )
         OnboardingStep.CUSTOMIZE -> OnboardingVisualSpec(
             scallopFill = if (isDark) Color(0xFF291F3D) else Color(0xFFEDE2FF),

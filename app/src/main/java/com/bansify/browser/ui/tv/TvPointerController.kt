@@ -23,7 +23,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.bansify.browser.browser.WebViewPool
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.SettingsSubScreen
@@ -37,7 +36,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Activity-level Android TV remote & virtual pointer dispatcher.
- * Hooked inside [com.bansify.browser.MainActivity.dispatchKeyEvent] before WebView consumes keys.
+ * Hooked inside [com.bansify.browser.MainActivity.dispatchKeyEvent] before browser views consume keys.
  */
 object TvRemoteInputDispatcher {
     @Volatile
@@ -177,20 +176,9 @@ class TvPointerController(
 
     fun dispatchScroll(
         activity: Activity?,
-        webViewPool: WebViewPool,
-        viewModel: BrowserViewModel,
         dxPx: Float,
         dyPx: Float
     ) {
-        val activeTab = viewModel.activeTab.value
-        val overlay = viewModel.overlay.value
-        if (overlay == BrowserOverlay.None && !activeTab.isNewTab) {
-            val wv = webViewPool.getWebViewIfExists(activeTab.id)
-            if (wv != null) {
-                wv.scrollBy(dxPx.toInt(), dyPx.toInt())
-                return
-            }
-        }
         val decorView = activity?.window?.decorView ?: return
         val x = windowOffsetX + cursorX
         val y = windowOffsetY + cursorY
@@ -245,7 +233,6 @@ internal fun rememberTvPointerController(
     isTvMode: Boolean,
     settings: BrowserSettings,
     viewModel: BrowserViewModel,
-    webViewPool: WebViewPool,
     overflowMenuExpanded: Boolean,
     onOverflowMenuChange: (Boolean) -> Unit,
     onNavigateBackInCurrentTab: () -> Unit
@@ -317,7 +304,7 @@ internal fun rememberTvPointerController(
                             else -> TvEdgeScrollDirection.NONE
                         }
                         if (edgeDx != 0f || edgeDy != 0f) {
-                            controller.dispatchScroll(activity, webViewPool, viewModel, edgeDx, edgeDy)
+                            controller.dispatchScroll(activity, edgeDx, edgeDy)
                         }
                     }
                 } else {
@@ -342,7 +329,6 @@ internal fun rememberTvPointerController(
                     activity = activity,
                     settings = settings,
                     viewModel = viewModel,
-                    webViewPool = webViewPool,
                     overflowMenuExpanded = overflowMenuExpanded,
                     onOverflowMenuChange = onOverflowMenuChange,
                     onNavigateBackInCurrentTab = onNavigateBackInCurrentTab,
@@ -369,7 +355,6 @@ private fun handleTvRemoteKeyEvent(
     activity: Activity?,
     settings: BrowserSettings,
     viewModel: BrowserViewModel,
-    webViewPool: WebViewPool,
     overflowMenuExpanded: Boolean,
     onOverflowMenuChange: (Boolean) -> Unit,
     onNavigateBackInCurrentTab: () -> Unit,
@@ -398,11 +383,11 @@ private fun handleTvRemoteKeyEvent(
                 return true
             }
             KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> {
-                controller.dispatchScroll(activity, webViewPool, viewModel, 0f, -channelScrollPx)
+                controller.dispatchScroll(activity, 0f, -channelScrollPx)
                 return true
             }
             KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> {
-                controller.dispatchScroll(activity, webViewPool, viewModel, 0f, channelScrollPx)
+                controller.dispatchScroll(activity, 0f, channelScrollPx)
                 return true
             }
             KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_NAVIGATE_PREVIOUS, KeyEvent.KEYCODE_BUTTON_B -> {
@@ -415,7 +400,7 @@ private fun handleTvRemoteKeyEvent(
                 return true
             }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_NAVIGATE_NEXT -> {
-                webViewPool.goForward(viewModel.activeTab.value.id)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.goForward(viewModel.activeTab.value.id)
                 return true
             }
             KeyEvent.KEYCODE_SEARCH, KeyEvent.KEYCODE_VOICE_ASSIST -> {

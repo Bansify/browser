@@ -12,8 +12,6 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
-import com.bansify.browser.browser.WebViewPool
-import com.bansify.browser.browser.saveCurrentPageArchive
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserSettings
@@ -239,9 +237,7 @@ internal fun BrowserViewModel.watchDownloads() {
 
 fun BrowserViewModel.cancelDownload(id: Long) {
     viewModelScope.launch {
-        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-            com.bansify.browser.browser.gecko.GeckoDownloadHelper.cancelStreamDownload(id)
-        }
+        com.bansify.browser.browser.gecko.GeckoDownloadHelper.cancelStreamDownload(id)
         val row = repository.getDownloadById(id) ?: return@launch
         if (row.managerId >= 0) runCatching { downloadManager?.remove(row.managerId) }
         repository.deleteDownload(id)
@@ -260,7 +256,7 @@ fun BrowserViewModel.retryDownload(id: Long) {
             return@launch
         }
         val dm = downloadManager ?: return@launch
-        val safeFileName = WebViewPool.sanitizeDownloadFileName(row.fileName)
+        val safeFileName = UrlUtils.sanitizeDownloadFileName(row.fileName)
         val notifyVisibility = if (settings.value.downloadNotificationsEnabled) {
             DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
         } else {
@@ -301,7 +297,7 @@ fun BrowserViewModel.enqueueDirectDownload(
     }
     val currentSettings = settings.value
     val startDownload: (String) -> Unit = { chosenName ->
-        val safeFileName = WebViewPool.sanitizeDownloadFileName(chosenName)
+        val safeFileName = UrlUtils.sanitizeDownloadFileName(chosenName)
         val dm = downloadManager
         val notifyVisibility = if (currentSettings.downloadNotificationsEnabled) {
             DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
@@ -341,7 +337,7 @@ fun BrowserViewModel.enqueueDirectDownload(
     if (currentSettings.askWhereToSaveDownloads) {
         requestDownloadConfirmation(
             PendingDownloadConfirmRequest(
-                suggestedFileName = WebViewPool.sanitizeDownloadFileName(suggestedFileName),
+                suggestedFileName = UrlUtils.sanitizeDownloadFileName(suggestedFileName),
                 url = url,
                 mimeType = mimeType,
                 sizeBytes = 0L,
@@ -421,19 +417,11 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
     }
 }
 
-fun BrowserViewModel.saveOfflinePageForActiveTab(webViewPool: WebViewPool) {
+fun BrowserViewModel.saveOfflinePageForActiveTab() {
     val tab = activeTab.value
     if (tab.isNewTab) return
     val currentSettings = settings.value
-    if (tab.effectiveEngine(currentSettings) != com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-        webViewPool.saveCurrentPageArchive(
-            tabId = tab.id,
-            title = tab.title,
-            url = tab.url
-        )
-        return
-    }
-    // GeckoView offline HTML snapshot fallback
+    // GeckoView offline HTML snapshot
     val targetUrl = tab.url.trim()
     if (!targetUrl.startsWith("http://", ignoreCase = true) &&
         !targetUrl.startsWith("https://", ignoreCase = true)
@@ -555,12 +543,8 @@ fun BrowserViewModel.openOverlay(overlay: BrowserOverlay) {
         val currentId = _activeTabId.value
         val currentTab = _tabs.value.firstOrNull { it.id == currentId }
         if (currentTab != null && !currentTab.isNewTab) {
-            if (currentTab.effectiveEngine(settings.value) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(currentId) { bmp ->
-                    onThumbnailCaptured(currentId, bmp)
-                }
-            } else {
-                WebViewPool.active?.captureThumbnail(currentId)
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(currentId) { bmp ->
+                onThumbnailCaptured(currentId, bmp)
             }
         }
     }
@@ -734,9 +718,7 @@ fun BrowserViewModel.deleteHistoryItem(id: Long) {
 
 fun BrowserViewModel.deleteDownload(id: Long) {
     viewModelScope.launch {
-        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-            com.bansify.browser.browser.gecko.GeckoDownloadHelper.cancelStreamDownload(id)
-        }
+        com.bansify.browser.browser.gecko.GeckoDownloadHelper.cancelStreamDownload(id)
         val row = repository.getDownloadById(id)
         if (row != null && row.status == "Downloading" && row.managerId >= 0) {
             runCatching { downloadManager?.remove(row.managerId) }
@@ -789,9 +771,6 @@ fun BrowserViewModel.deleteShortcut(id: Long) {
 fun BrowserViewModel.updateSettings(transform: (BrowserSettings) -> BrowserSettings) {
     val previous = settings.value
     val preview = transform(previous)
-    if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW && preview.browserEngine != previous.browserEngine) {
-        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.armEngineSwitchGate(preview.browserEngine)
-    }
     if (preview.onboardingCompleted != previous.onboardingCompleted) {
         _onboardingOverride.value = preview.onboardingCompleted
     }
@@ -949,10 +928,9 @@ fun BrowserViewModel.clearBrowsingData(
             }
             if (clearCache) {
                 onClearWebViewCache()
-                WebViewPool.active?.clearAllCaches()
             }
             if (clearSiteData) WebStorage.getInstance().deleteAllData()
-            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW && (clearCookies || clearCache || clearSiteData)) {
+            if (clearCookies || clearCache || clearSiteData) {
                 com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
                     clearCookies = clearCookies,
                     clearCache = clearCache,
@@ -977,21 +955,18 @@ fun BrowserViewModel.clearBrowsingData(
                     runCatching { WebStorage.getInstance().deleteOrigin(origin) }
                 }
             }
-            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW && (clearCookies || clearSiteData) && hosts.isNotEmpty()) {
+            if ((clearCookies || clearSiteData) && hosts.isNotEmpty()) {
                 hosts.forEach { host ->
                     com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
                 }
             }
             if (clearCache) {
                 onClearWebViewCache()
-                WebViewPool.active?.clearAllCaches()
-                if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                    com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
-                        clearCookies = false,
-                        clearCache = true,
-                        clearSiteData = false
-                    )
-                }
+                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+                    clearCookies = false,
+                    clearCache = true,
+                    clearSiteData = false
+                )
             }
         }
 
@@ -1031,9 +1006,7 @@ fun BrowserViewModel.clearSiteDataForActiveSite(onAfterClear: () -> Unit) {
                     extraPathsByHost = mapOf(host to boundedPaths)
                 )
             }
-            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
-            }
+            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
         }
         if (origin.isNotBlank()) runCatching { WebStorage.getInstance().deleteOrigin(origin) }
         onAfterClear()

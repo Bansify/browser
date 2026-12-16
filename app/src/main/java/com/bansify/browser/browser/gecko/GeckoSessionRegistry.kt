@@ -8,7 +8,6 @@ import android.util.Log
 import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.browser.handleExternalBrowserScheme
 import com.bansify.browser.data.BansifyOAuth
-import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.PasswordCrypto
@@ -77,8 +76,6 @@ object GeckoSessionRegistry {
         fun onSitePermissionRequest(tabId: String, origin: String, permission: SitePermission, onResult: (Boolean) -> Unit) {
             onResult(false)
         }
-        /** Returns true if a per-site engine rule hands this navigation off to WebView. */
-        fun onShouldHandoffToWebView(tabId: String, url: String): Boolean = false
         fun onPasswordFieldDetected(tabId: String, origin: String, hasPasswordField: Boolean) {}
         fun onPasswordCaptureSubmitted(tabId: String, origin: String, username: String, plainPassword: String) {}
     }
@@ -616,15 +613,6 @@ object GeckoSessionRegistry {
                         return GeckoResult.fromValue(AllowOrDeny.DENY)
                     }
                 }
-                if (!managed.isIncognito &&
-                    !request.isRedirect &&
-                    request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT &&
-                    (targetUri.startsWith("http://", ignoreCase = true) ||
-                        targetUri.startsWith("https://", ignoreCase = true)) &&
-                    callbacks?.onShouldHandoffToWebView(tabId, targetUri) == true
-                ) {
-                    return GeckoResult.fromValue(AllowOrDeny.DENY)
-                }
                 return GeckoResult.fromValue(AllowOrDeny.ALLOW)
             }
 
@@ -1096,8 +1084,7 @@ object GeckoSessionRegistry {
                 managed._title.value = "about:gecko"
                 managed._isSecure.value = true
                 val html = GeckoEngineController.buildAboutGeckoHtml(
-                    activeEngine = BrowserEngine.GECKOVIEW,
-                    settings = settings ?: BrowserSettings(browserEngine = BrowserEngine.GECKOVIEW)
+                    settings = settings ?: BrowserSettings()
                 )
                 val encoded = android.util.Base64.encodeToString(
                     html.toByteArray(Charsets.UTF_8),
@@ -1130,9 +1117,7 @@ object GeckoSessionRegistry {
             managed._url.value = url
             managed._isLoading.value = true
             GeckoRuntimeProvider.whenClearComplete {
-                EngineCookieSyncBridge.whenEngineReady(BrowserEngine.GECKOVIEW) {
-                    runCatching { managed.session.loadUri(url) }
-                }
+                runCatching { managed.session.loadUri(url) }
             }
         }.onFailure { t ->
             Log.e(TAG, "loadUrl failed for tab=$tabId url=$url", t)

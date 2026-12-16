@@ -5,11 +5,9 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.speech.RecognizerIntent
-import android.view.View
 import android.view.WindowManager
 import android.webkit.MimeTypeMap
 import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -121,8 +119,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val devErrorEntries by viewModel.devErrorEntries.collectAsStateWithLifecycle()
 
     var overflowMenuExpanded by remember { mutableStateOf(false) }
-    var customFullscreenView by remember { mutableStateOf<View?>(null) }
-    var customFullscreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var pendingFileChooserCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
 
     val fileChooserLauncher = rememberLauncherForActivityResult(
@@ -241,34 +237,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         }
     }
 
-    val webViewPool = rememberBrowserWebViewPool(
-        context = context,
-        viewModel = viewModel,
-        onShowCustomView = { view, callback ->
-            customFullscreenView = view
-            customFullscreenCallback = callback
-        },
-        onHideCustomView = {
-            customFullscreenView = null
-            customFullscreenCallback?.onCustomViewHidden()
-            customFullscreenCallback = null
-        },
-        onFileChooserRequested = ::handleFileChooser
-    )
-
-    val engineRouter = remember(webViewPool) {
-        com.bansify.browser.browser.engine.EngineRouter(
-            context = context,
-            webViewPool = webViewPool,
-            tabLookup = { id -> viewModel.tabs.value.firstOrNull { it.id == id } },
-            settingsLookup = { viewModel.settings.value }
-        )
-    }
-
     DisposableEffect(viewModel) {
-        val geckoCallbacks: com.bansify.browser.browser.gecko.GeckoSessionRegistry.SessionCallbacks? =
-            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                object : com.bansify.browser.browser.gecko.GeckoSessionRegistry.SessionCallbacks {
+        val geckoCallbacks = object : com.bansify.browser.browser.gecko.GeckoSessionRegistry.SessionCallbacks {
             override fun onPageStarted(tabId: String, url: String) {
                 viewModel.onWebPageStarted(tabId, url)
             }
@@ -328,8 +298,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     tabId = tabId,
                     isIncognito = isIncognito,
                     initialUrl = url,
-                    openerTabId = openerTabId,
-                    engineOverride = com.bansify.browser.data.BrowserEngine.GECKOVIEW
+                    openerTabId = openerTabId
                 )
             }
 
@@ -415,14 +384,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 viewModel.onSitePermissionRequest(tabId, origin, permission, onResult)
             }
 
-            override fun onShouldHandoffToWebView(tabId: String, url: String): Boolean {
-                return viewModel.handoffTabEngineIfRuleMatches(
-                    tabId = tabId,
-                    url = url,
-                    currentEngine = com.bansify.browser.data.BrowserEngine.GECKOVIEW
-                )
-            }
-
             override fun onPasswordFieldDetected(
                 tabId: String,
                 origin: String,
@@ -443,173 +404,75 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     viewModel.onPasswordCaptureSubmitted(tabId, origin, username, plainPassword)
                 }
             }
+        }
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks = geckoCallbacks
+        val extensionTabBridge = object : com.bansify.browser.browser.gecko.ExtensionActionController.TabBridge {
+            override fun onOpenExtensionTab(
+                url: String,
+                title: String?,
+                selectTab: Boolean,
+                isIncognito: Boolean,
+                openerTabId: String?
+            ): org.mozilla.geckoview.GeckoSession? {
+                val created = com.bansify.browser.browser.gecko.GeckoSessionRegistry.createSessionForExtensionTab(
+                    context = context,
+                    initialUrl = url,
+                    isIncognito = isIncognito,
+                    settings = viewModel.settings.value
+                ) ?: return null
+                val (newTabId, newSession) = created
+                viewModel.adoptPopupTab(
+                    tabId = newTabId,
+                    isIncognito = isIncognito,
+                    initialUrl = url,
+                    openerTabId = openerTabId,
+                    initialTitle = title,
+                    selectTab = selectTab
+                )
+                return newSession
             }
-        } else {
-            null
-        }
-        if (geckoCallbacks != null) {
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks = geckoCallbacks
-        }
-        val extensionTabBridge: com.bansify.browser.browser.gecko.ExtensionActionController.TabBridge? =
-            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                object : com.bansify.browser.browser.gecko.ExtensionActionController.TabBridge {
-                    override fun onOpenExtensionTab(
-                        url: String,
-                        title: String?,
-                        selectTab: Boolean,
-                        isIncognito: Boolean,
-                        openerTabId: String?
-                    ): org.mozilla.geckoview.GeckoSession? {
-                        val created = com.bansify.browser.browser.gecko.GeckoSessionRegistry.createSessionForExtensionTab(
-                            context = context,
-                            initialUrl = url,
-                            isIncognito = isIncognito,
-                            settings = viewModel.settings.value
-                        ) ?: return null
-                        val (newTabId, newSession) = created
-                        viewModel.adoptPopupTab(
-                            tabId = newTabId,
-                            isIncognito = isIncognito,
-                            initialUrl = url,
-                            openerTabId = openerTabId,
-                            engineOverride = com.bansify.browser.data.BrowserEngine.GECKOVIEW,
-                            initialTitle = title,
-                            selectTab = selectTab
-                        )
-                        return newSession
-                    }
 
-                    override fun onOpenOptionsPage(url: String, title: String?) {
-                        viewModel.createGeckoTab(
-                            url = url,
-                            isIncognito = false,
-                            initialTitle = title,
-                            showEngineNotice = false,
-                            openerTabId = viewModel.activeTab.value.id
-                        )
-                    }
-
-                    override fun onSelectTab(tabId: String) {
-                        viewModel.selectTab(tabId)
-                    }
-
-                    override fun onCloseTab(tabId: String) {
-                        viewModel.closePopupTab(tabId)
-                    }
-
-                    override fun isActiveTabIncognito(): Boolean = viewModel.activeTab.value.isIncognito
-
-                    override fun activeTabId(): String = viewModel.activeTab.value.id
-                }
-            } else {
-                null
+            override fun onOpenOptionsPage(url: String, title: String?) {
+                viewModel.createNewTab(
+                    url = url,
+                    isIncognito = false,
+                    initialTitle = title,
+                    openerTabId = viewModel.activeTab.value.id
+                )
             }
-        if (extensionTabBridge != null) {
-            com.bansify.browser.browser.gecko.ExtensionActionController.tabBridge = extensionTabBridge
+
+            override fun onSelectTab(tabId: String) {
+                viewModel.selectTab(tabId)
+            }
+
+            override fun onCloseTab(tabId: String) {
+                viewModel.closePopupTab(tabId)
+            }
+
+            override fun isActiveTabIncognito(): Boolean = viewModel.activeTab.value.isIncognito
+
+            override fun activeTabId(): String = viewModel.activeTab.value.id
         }
+        com.bansify.browser.browser.gecko.ExtensionActionController.tabBridge = extensionTabBridge
         onDispose {
-            if (geckoCallbacks != null &&
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks === geckoCallbacks
-            ) {
+            if (com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks === geckoCallbacks) {
                 com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks = null
             }
-            if (extensionTabBridge != null &&
-                com.bansify.browser.browser.gecko.ExtensionActionController.tabBridge === extensionTabBridge
-            ) {
+            if (com.bansify.browser.browser.gecko.ExtensionActionController.tabBridge === extensionTabBridge) {
                 com.bansify.browser.browser.gecko.ExtensionActionController.tabBridge = null
                 com.bansify.browser.browser.gecko.ExtensionActionController.dismissPopup()
             }
-            engineRouter.destroyAll()
-            webViewPool.destroyAll()
         }
     }
 
-    var lastAppliedEngine by remember { mutableStateOf(settings.browserEngine) }
     LaunchedEffect(settings) {
-        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(tabs, settings)
-            if (lastAppliedEngine != settings.browserEngine) {
-                val targetEngine = settings.browserEngine
-                lastAppliedEngine = targetEngine
-                try {
-                    if (targetEngine == com.bansify.browser.data.BrowserEngine.WEBVIEW) {
-                        // Switching GeckoView -> WebView: export ALL unpartitioned GeckoView cookies
-                        // first (without pushing stale WebView cookies back into Gecko).
-                        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncGeckoToWebViewAndAwait(
-                            timeoutMs = 1_600L
-                        )
-                    } else {
-                        // Switching WebView -> GeckoView: ensure GeckoRuntime + extension port is up,
-                        // then await full WebView -> Gecko cookie transfer before destroying WebViews.
-                        val nonIncogUrls = tabs
-                            .filter { !it.isIncognito && !it.isNewTab }
-                            .map { it.url }
-                        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.get(context, settings)
-                        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewToGeckoAndAwait(
-                            extraUrls = nonIncogUrls,
-                            timeoutMs = 1_600L
-                        )
-                    }
-                    tabs.forEach { tab ->
-                        if (tab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                            webViewPool.destroyTab(tab.id)
-                        } else {
-                            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(tab.id)
-                        }
-                    }
-                    val existingWebViewHasPage = !webViewPool.getWebViewIfExists(activeTab.id)?.url.isNullOrBlank()
-                    webViewPool.applyEngineChange(
-                        tabs,
-                        settings,
-                        reloadTabId = if (existingWebViewHasPage) activeTab.id else null
-                    )
-                } finally {
-                    com.bansify.browser.browser.gecko.EngineCookieSyncBridge.releaseEngineSwitchGate(targetEngine)
-                }
-                if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW && !activeTab.isNewTab) {
-                    val managed = com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
-                        context = context,
-                        tab = activeTab,
-                        settings = settings,
-                        autoLoadInitialUrl = false
-                    )
-                    if (managed != null && !managed.isLoading.value) {
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(activeTab.id, activeTab.url, settings)
-                    }
-                } else if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.WEBVIEW && !activeTab.isNewTab) {
-                    val wv = webViewPool.getWebViewIfExists(activeTab.id)
-                    if (wv == null) {
-                        webViewPool.getOrCreateWebView(activeTab, settings)
-                    } else if (wv.url.isNullOrBlank() || wv.url == "about:blank") {
-                        webViewPool.loadUrl(activeTab.id, activeTab.url, settings)
-                    }
-                }
-            } else {
-                webViewPool.updateSettingsForAll(tabs, settings)
-            }
-        } else {
-            webViewPool.updateSettingsForAll(tabs, settings)
-        }
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(tabs, settings)
     }
-    LaunchedEffect(tabs, bookmarks, shortcuts, history) {
-        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-            val knownUrls = buildList {
-                tabs.filter { !it.isIncognito && !it.isNewTab }.forEach { add(it.url) }
-                bookmarks.forEach { add(it.url) }
-                shortcuts.forEach { add(it.url) }
-                history.take(40).forEach { add(it.url) }
-            }
-            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.registerKnownUrls(knownUrls)
-        }
-    }
-    LaunchedEffect(activeTab.id) { webViewPool.updateRendererPriorities(activeTab.id) }
     LaunchedEffect(activeTab.id, activeTab.isIncognito, settings.cookiesEnabled, settings.thirdPartyCookiePolicy, settings.geckoTotalCookieProtection) {
-        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(
-                settings = settings,
-                isIncognitoTab = activeTab.isIncognito
-            )
-        }
+        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(
+            settings = settings,
+            isIncognitoTab = activeTab.isIncognito
+        )
     }
 
     val isIncognitoLocked by viewModel.isIncognitoLocked.collectAsStateWithLifecycle()
@@ -627,21 +490,14 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             viewModel.unlockIncognitoTabs()
         }
         if (hadIncognitoTab && !hasIncognitoTab) {
-            val activeNormalHosts = tabs
-                .filter { !it.isIncognito && !it.isNewTab }
-                .mapNotNull { runCatching { Uri.parse(it.url).host?.lowercase() }.getOrNull() }
-                .toSet()
-            webViewPool.clearIncognitoData(activeNormalHosts)
-            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroyIncognitoSessions()
-            }
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroyIncognitoSessions()
         }
         hadIncognitoTab = hasIncognitoTab
     }
     LaunchedEffect(Unit) { viewModel.checkForUpdatesOnLaunch() }
     LaunchedEffect(Unit) {
         viewModel.destroyedTabIds.collect { tabId ->
-            engineRouter.destroySession(tabId)
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(tabId)
         }
     }
     LaunchedEffect(Unit) {
@@ -649,27 +505,13 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             val tab = viewModel.tabs.value.firstOrNull { it.id == tabId }
             if (tab != null) {
                 val currentSettings = viewModel.settings.value
-                if (tab.effectiveEngine(currentSettings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                    val managed = com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
-                        context = context,
-                        tab = tab,
-                        settings = currentSettings,
-                        autoLoadInitialUrl = false
-                    )
-                    if (managed != null) {
-                        webViewPool.destroyTab(tabId)
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(tabId, url, currentSettings)
-                    } else {
-                        webViewPool.getOrCreateWebView(tab, currentSettings)
-                        webViewPool.loadUrl(tabId, url, currentSettings)
-                    }
-                } else {
-                    if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(tabId)
-                    }
-                    webViewPool.getOrCreateWebView(tab, currentSettings)
-                    webViewPool.loadUrl(tabId, url, currentSettings)
-                }
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
+                    context = context,
+                    tab = tab,
+                    settings = currentSettings,
+                    autoLoadInitialUrl = false
+                )
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(tabId, url, currentSettings)
             }
         }
     }
@@ -718,36 +560,20 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     fun pinCurrentPageToHomeScreen() {
         if (activeTab.isNewTab) return
-        if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-            com.bansify.browser.browser.gecko.GeckoPageHelper.inspectWebAppManifest(activeTab) { manifestInfo ->
-                viewModel.showAddToHomeScreenSheet(manifestInfo)
-            }
-        } else {
-            webViewPool.inspectWebAppManifest(activeTab) { manifestInfo ->
-                viewModel.showAddToHomeScreenSheet(manifestInfo)
-            }
+        com.bansify.browser.browser.gecko.GeckoPageHelper.inspectWebAppManifest(activeTab) { manifestInfo ->
+            viewModel.showAddToHomeScreenSheet(manifestInfo)
         }
     }
 
     fun addCurrentPageToReadingList() {
         if (activeTab.isNewTab) return
-        if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-            com.bansify.browser.browser.gecko.GeckoPageHelper.extractReadableArticle(activeTab) { extractedTitle, paragraphs ->
-                viewModel.addActiveTabToReadingList(extractedTitle, paragraphs)
-            }
-        } else {
-            webViewPool.extractReadableArticle(activeTab.id) { extractedTitle, paragraphs ->
-                viewModel.addActiveTabToReadingList(extractedTitle, paragraphs)
-            }
+        com.bansify.browser.browser.gecko.GeckoPageHelper.extractReadableArticle(activeTab) { extractedTitle, paragraphs ->
+            viewModel.addActiveTabToReadingList(extractedTitle, paragraphs)
         }
     }
 
     fun navigateBackInCurrentTab() {
-        val wentBack = if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.goBack(activeTab.id)
-        } else {
-            webViewPool.goBack(activeTab.id)
-        }
+        val wentBack = com.bansify.browser.browser.gecko.GeckoSessionRegistry.goBack(activeTab.id)
         if (!wentBack) {
             val openerId = activeTab.openerTabId
             val hasLivingOpener = openerId != null && tabs.any { it.id == openerId }
@@ -761,7 +587,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     fun openReadingModeForCurrentTab() {
         if (activeTab.isNewTab) return
-        val showArticle: (String, List<String>) -> Unit = { title, paragraphs ->
+        com.bansify.browser.browser.gecko.GeckoPageHelper.extractReadableArticle(activeTab) { title, paragraphs ->
             viewModel.showReadingMode(
                 ReadingModeContent(
                     title = title.ifBlank { activeTab.title },
@@ -771,35 +597,19 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 )
             )
         }
-        if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-            com.bansify.browser.browser.gecko.GeckoPageHelper.extractReadableArticle(activeTab, showArticle)
-        } else {
-            webViewPool.extractReadableArticle(activeTab.id, showArticle)
-        }
     }
 
-    BackHandler(enabled = customFullscreenView != null) {
-        customFullscreenCallback?.onCustomViewHidden()
-        customFullscreenView = null
-        customFullscreenCallback = null
-    }
-
-    BackHandler(enabled = customFullscreenView == null && readingMode == null && findInPage.isActive && overlay == BrowserOverlay.None) {
-        if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearFindMatches(activeTab.id)
-        } else {
-            webViewPool.clearFindMatches(activeTab.id)
-        }
+    BackHandler(enabled = readingMode == null && findInPage.isActive && overlay == BrowserOverlay.None) {
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearFindMatches(activeTab.id)
         viewModel.setFindInPageActive(false)
     }
 
-    BackHandler(enabled = customFullscreenView == null && readingMode == null && !findInPage.isActive && overlay == BrowserOverlay.None && !activeTab.isNewTab) {
+    BackHandler(enabled = readingMode == null && !findInPage.isActive && overlay == BrowserOverlay.None && !activeTab.isNewTab) {
         navigateBackInCurrentTab()
     }
 
     BackHandler(
         enabled = settings.clearDataOnExitEnabled &&
-            customFullscreenView == null &&
             readingMode == null &&
             !findInPage.isActive &&
             overlay == BrowserOverlay.None &&
@@ -823,7 +633,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     val isTvMode = resolvedFormFactor == DeviceFormFactor.ANDROID_TV
-    webViewPool.isTvModeActive = isTvMode
 
     val useIncognitoTheme = activeTab.isIncognito &&
         (overlay == BrowserOverlay.None || overlay is BrowserOverlay.Omnibox)
@@ -844,7 +653,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     BindBrowserKeyboardShortcuts(
         viewModel = viewModel,
-        webViewPool = webViewPool,
         overflowMenuExpanded = overflowMenuExpanded,
         onOverflowMenuChange = { overflowMenuExpanded = it },
         onNavigateBackInCurrentTab = { navigateBackInCurrentTab() }
@@ -876,7 +684,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         ) {
             BrowserAppMainScaffold(
                 viewModel = viewModel,
-                webViewPool = webViewPool,
                 snackbarHostState = snackbarHostState,
                 tabs = tabs,
                 activeTab = activeTab,
@@ -908,7 +715,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 isBookmarked = isBookmarked,
                 isBottomAddressBar = isBottomAddressBar,
                 settings = settings,
-                webViewPool = webViewPool,
                 viewModel = viewModel,
                 onNavigateBackInCurrentTab = { navigateBackInCurrentTab() },
                 onOpenReadingModeForCurrentTab = { openReadingModeForCurrentTab() },
@@ -919,7 +725,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             BrowserAppOverlaysHost(
                 overlay = overlay,
                 viewModel = viewModel,
-                webViewPool = webViewPool,
                 activeTab = activeTab,
                 tabs = tabs,
                 bookmarks = bookmarks,
@@ -947,7 +752,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
             BrowserAppDialogsAndSheetsHost(
                 viewModel = viewModel,
-                webViewPool = webViewPool,
                 activeTab = activeTab,
                 settings = settings,
                 isDarkNow = isDarkNow,
@@ -959,12 +763,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 safeBrowsingWarning = safeBrowsingWarning,
                 signInError = signInError,
                 readingMode = readingMode,
-                customFullscreenView = customFullscreenView,
-                onCloseCustomFullscreen = {
-                    customFullscreenCallback?.onCustomViewHidden()
-                    customFullscreenView = null
-                    customFullscreenCallback = null
-                },
+                customFullscreenView = null,
+                onCloseCustomFullscreen = {},
                 showPageInfo = showPageInfo,
                 showQrScanner = showQrScanner,
                 editingBookmark = editingBookmark,
@@ -977,7 +777,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 isTvMode = isTvMode,
                 settings = settings,
                 viewModel = viewModel,
-                webViewPool = webViewPool,
                 overflowMenuExpanded = overflowMenuExpanded,
                 onOverflowMenuChange = { overflowMenuExpanded = it },
                 onNavigateBackInCurrentTab = { navigateBackInCurrentTab() }

@@ -365,11 +365,7 @@ fun ChromeToolbar(
 
                     val displayUrl = remember(activeTab.url, activeTab.title) {
                         if (com.bansify.browser.browser.UrlUtils.isExtensionUrl(activeTab.url)) {
-                            val extName = if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                                com.bansify.browser.browser.gecko.ExtensionActionController.resolveDisplayNameForUrl(activeTab.url)
-                            } else {
-                                null
-                            }
+                            val extName = com.bansify.browser.browser.gecko.ExtensionActionController.resolveDisplayNameForUrl(activeTab.url)
                             extName
                                 ?: activeTab.title.takeIf { it.isNotBlank() && it != "Extension" }
                                 ?: "Extension"
@@ -446,25 +442,18 @@ fun ChromeToolbar(
                         ToolbarDownloadChip(state = downloadChipState, onClick = onDownloadChipClick)
                     }
 
-                    if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                        val installedExtensions by com.bansify.browser.browser.gecko.ExtensionManager.extensions.collectAsState()
-                        val cachedExtCount by com.bansify.browser.browser.gecko.ExtensionManager.cachedExtensionCount.collectAsState()
-                        val isGeckoTab = activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
-                        if (isGeckoTab || installedExtensions.isNotEmpty() || cachedExtCount > 0) {
-                            HomeFlowerToolbarButton(
-                                pastel = BansifyPastelPalette.Purple,
-                                onClick = onExtensionsClick,
-                                testTag = "toolbar_extensions_button",
-                                size = 38.dp
-                            ) { tint ->
-                                Icon(
-                                    imageVector = androidx.compose.material.icons.Icons.Outlined.Extension,
-                                    contentDescription = "Extensions",
-                                    tint = tint,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
+                    HomeFlowerToolbarButton(
+                        pastel = BansifyPastelPalette.Purple,
+                        onClick = onExtensionsClick,
+                        testTag = "toolbar_extensions_button",
+                        size = 38.dp
+                    ) { tint ->
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Outlined.Extension,
+                            contentDescription = "Extensions",
+                            tint = tint,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
 
                     if (settings.toolbarShortcut != ToolbarShortcut.NONE) {

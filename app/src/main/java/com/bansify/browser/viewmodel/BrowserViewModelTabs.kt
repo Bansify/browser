@@ -8,7 +8,6 @@ import androidx.annotation.RequiresApi
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
-import com.bansify.browser.browser.WebViewPool
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.ClosedTab
@@ -60,8 +59,6 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
             customTemplate = currentSettings.customSearchTemplate
         )
     }
-    val forceGeckoForExtension = com.bansify.browser.BuildConfig.HAS_GECKOVIEW &&
-        UrlUtils.isExtensionUrl(resolved)
     updateTab(tab.id) {
         it.copy(
             url = resolved,
@@ -69,11 +66,6 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
                 resolved == BrowserTab.NEW_TAB_URL -> getString(R.string.new_tab)
                 com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(resolved) -> "about:gecko"
                 else -> UrlUtils.extractDisplayHost(resolved)
-            },
-            engineOverride = if (forceGeckoForExtension) {
-                com.bansify.browser.data.BrowserEngine.GECKOVIEW
-            } else {
-                it.engineOverride
             },
             isSecure = isSecureBrowserUrl(resolved),
             isLoading = resolved != BrowserTab.NEW_TAB_URL,
@@ -91,72 +83,6 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
         _loadUrlCommands.tryEmit(tab.id to resolved)
     }
     persistNormalTabs()
-}
-
-fun BrowserViewModel.setEngineOverrideForActiveTab(
-    overrideEngine: com.bansify.browser.data.BrowserEngine?
-): BrowserTab {
-    val tab = activeTab.value
-    val updated = tab.copy(engineOverride = overrideEngine)
-    updateTab(tab.id) { updated }
-    persistNormalTabs()
-    return updated
-}
-
-/**
- * Seamlessly switches a tab between Android WebView and Mozilla GeckoView mid-navigation when a
- * clicked link or redirect matches a configured per-site engine rule (and the tab is not pinned
- * via [BrowserTab.engineOverride]).
- */
-fun BrowserViewModel.handoffTabEngineIfRuleMatches(
-    tabId: String,
-    url: String,
-    currentEngine: com.bansify.browser.data.BrowserEngine
-): Boolean {
-    if (!com.bansify.browser.BuildConfig.HAS_GECKOVIEW) return false
-    val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return false
-    if (tab.isIncognito || tab.engineOverride != null) return false
-    val currentSettings = settings.value
-    if (currentSettings.siteEngineRules.isEmpty()) return false
-    val desiredEngine = currentSettings.resolveEngineForUrl(url)
-    if (desiredEngine == currentEngine) return false
-    if (desiredEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW &&
-        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.status.value ==
-        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.RuntimeStatus.FAILED
-    ) {
-        return false
-    }
-    com.bansify.browser.browser.gecko.EngineCookieSyncBridge.armEngineSwitchGate(desiredEngine)
-    updateTab(tabId) {
-        it.copy(
-            url = url,
-            title = UrlUtils.extractDisplayHost(url),
-            isSecure = url.startsWith("https://", ignoreCase = true),
-            isLoading = true,
-            progress = 15,
-            lastAccessedAt = System.currentTimeMillis()
-        )
-    }
-    persistNormalTabs()
-    viewModelScope.launch {
-        try {
-            if (desiredEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.get(getApplication(), currentSettings)
-                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewToGeckoAndAwait(
-                    extraUrls = listOf(url),
-                    timeoutMs = 1_400L
-                )
-            } else {
-                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncGeckoToWebViewAndAwait(
-                    timeoutMs = 1_400L
-                )
-            }
-        } finally {
-            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.releaseEngineSwitchGate(desiredEngine)
-        }
-        _loadUrlCommands.tryEmit(tabId to url)
-    }
-    return true
 }
 
 fun BrowserViewModel.navigateHome() {
@@ -305,7 +231,6 @@ fun BrowserViewModel.adoptPopupTab(
     isIncognito: Boolean,
     initialUrl: String = "about:blank",
     openerTabId: String? = null,
-    engineOverride: com.bansify.browser.data.BrowserEngine? = null,
     initialTitle: String? = null,
     selectTab: Boolean = true
 ) {
@@ -327,7 +252,6 @@ fun BrowserViewModel.adoptPopupTab(
         },
         isIncognito = isIncognito,
         isDesktopSite = settings.value.defaultDesktopSite,
-        engineOverride = engineOverride,
         openerTabId = openerTabId,
         isSecure = isSecureBrowserUrl(resolvedUrl) || resolvedUrl == "about:blank",
         isLoading = true,
@@ -391,7 +315,6 @@ fun BrowserViewModel.onRendererGone(tabId: String, didCrash: Boolean) {
 fun BrowserViewModel.createNewTab(
     url: String = BrowserTab.NEW_TAB_URL,
     isIncognito: Boolean = false,
-    engineOverride: com.bansify.browser.data.BrowserEngine? = null,
     initialTitle: String? = null,
     selectTab: Boolean = true,
     openerTabId: String? = null
@@ -408,12 +331,6 @@ fun BrowserViewModel.createNewTab(
             currentSettings.customSearchTemplate
         )
     }
-    val effectiveEngineOverride = when {
-        engineOverride != null -> engineOverride
-        com.bansify.browser.BuildConfig.HAS_GECKOVIEW && UrlUtils.isExtensionUrl(resolved) ->
-            com.bansify.browser.data.BrowserEngine.GECKOVIEW
-        else -> null
-    }
     val newTab = BrowserTab(
         url = resolved,
         title = when {
@@ -425,7 +342,6 @@ fun BrowserViewModel.createNewTab(
         },
         isIncognito = isIncognito,
         isDesktopSite = currentSettings.defaultDesktopSite,
-        engineOverride = effectiveEngineOverride,
         openerTabId = openerTabId,
         isSecure = isSecureBrowserUrl(resolved),
         isLoading = resolved != BrowserTab.NEW_TAB_URL,
@@ -443,36 +359,6 @@ fun BrowserViewModel.createNewTab(
         _loadUrlCommands.tryEmit(newTab.id to resolved)
     }
     persistNormalTabs()
-}
-
-fun BrowserViewModel.createGeckoTab(
-    url: String = BrowserTab.NEW_TAB_URL,
-    isIncognito: Boolean = false,
-    initialTitle: String? = null,
-    showEngineNotice: Boolean = false,
-    openerTabId: String? = null
-) {
-    if (!com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-        createNewTab(
-            url = url,
-            isIncognito = isIncognito,
-            initialTitle = initialTitle,
-            openerTabId = openerTabId
-        )
-        return
-    }
-    val alreadyUsingGecko = settings.value.browserEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW ||
-        activeTab.value.effectiveEngine(settings.value) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
-    createNewTab(
-        url = url,
-        isIncognito = isIncognito,
-        engineOverride = com.bansify.browser.data.BrowserEngine.GECKOVIEW,
-        initialTitle = initialTitle,
-        openerTabId = openerTabId
-    )
-    if (showEngineNotice && !alreadyUsingGecko && !UrlUtils.isExtensionUrl(url)) {
-        showSnackbar("Firefox (GeckoView) engine active for this tab")
-    }
 }
 
 fun BrowserViewModel.reorderTab(fromTabId: String, toTabId: String) {
@@ -498,12 +384,8 @@ fun BrowserViewModel.selectTab(tabId: String) {
         if (leaving != tabId) {
             val leavingTab = _tabs.value.firstOrNull { it.id == leaving }
             if (leavingTab != null && !leavingTab.isNewTab) {
-                if (leavingTab.effectiveEngine(settings.value) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(leaving) { bmp ->
-                        onThumbnailCaptured(leaving, bmp)
-                    }
-                } else {
-                    WebViewPool.active?.captureThumbnail(leaving)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(leaving) { bmp ->
+                    onThumbnailCaptured(leaving, bmp)
                 }
             }
         }

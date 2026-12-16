@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
-import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.CommunityReportApi
 import com.bansify.browser.data.CommunityReportCategory
@@ -109,23 +108,13 @@ fun BugReportContributionScreen(
     }
 
     val availableCategories = remember {
-        CommunityReportCategory.entries.filter { cat ->
-            BuildConfig.HAS_GECKOVIEW ||
-                (cat != CommunityReportCategory.GECKOVIEW && cat != CommunityReportCategory.EXTENSIONS)
-        }
+        CommunityReportCategory.entries.filter { it != CommunityReportCategory.WEBVIEW }
     }
-    val defaultCategorySlug = remember(settings.browserEngine) {
-        val preferred = if (BuildConfig.HAS_GECKOVIEW && settings.browserEngine == BrowserEngine.GECKOVIEW) {
-            CommunityReportCategory.GECKOVIEW
-        } else {
-            CommunityReportCategory.WEBVIEW
-        }
-        preferred.slug
-    }
+    val defaultCategorySlug = CommunityReportCategory.GECKOVIEW.slug
 
     var selectedCategorySlug by rememberSaveable { mutableStateOf(defaultCategorySlug) }
     val selectedCategory = remember(selectedCategorySlug, availableCategories) {
-        availableCategories.firstOrNull { it.slug == selectedCategorySlug } ?: CommunityReportCategory.WEBVIEW
+        availableCategories.firstOrNull { it.slug == selectedCategorySlug } ?: CommunityReportCategory.GECKOVIEW
     }
     var contributionType by rememberSaveable { mutableStateOf("Bug / Issue Report") }
     var severity by rememberSaveable { mutableStateOf("Medium") }
@@ -468,8 +457,7 @@ fun BugReportContributionScreen(
                                     kind = CommunityReportKind.BUG,
                                     category = selectedCategory,
                                     title = cleanTitle,
-                                    description = composedDescription,
-                                    activeEngine = settings.browserEngine
+                                    description = composedDescription
                                 )
                                 isSubmitting = false
                                 result.onSuccess { reportId ->

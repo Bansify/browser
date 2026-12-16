@@ -40,7 +40,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
@@ -65,10 +64,10 @@ fun isAlreadyDefaultBrowser(context: Context): Boolean {
 }
 
 /**
- * Clean, calm, customizable first-run onboarding flow (up to 6 steps: Welcome, Default Engine,
+ * Clean, calm, customizable first-run onboarding flow (up to 5 steps: Welcome,
  * Search & Appearance, Privacy Shields, Default Browser, Ready/Account).
  *
- * Pure Compose: never allocates a WebView.
+ * Pure Compose.
  */
 @Composable
 fun OnboardingFlow(
@@ -86,9 +85,6 @@ fun OnboardingFlow(
     val visibleSteps = remember(initiallyDefaultBrowser) {
         buildList {
             add(OnboardingStep.WELCOME)
-            if (BuildConfig.HAS_GECKOVIEW) {
-                add(OnboardingStep.ENGINE)
-            }
             add(OnboardingStep.CUSTOMIZE)
             add(OnboardingStep.PRIVACY)
             if (!initiallyDefaultBrowser) {
@@ -200,7 +196,6 @@ fun OnboardingFlow(
 
         val primaryLabel = when (currentStep) {
             OnboardingStep.WELCOME -> stringResource(R.string.onboarding_get_started)
-            OnboardingStep.ENGINE,
             OnboardingStep.CUSTOMIZE,
             OnboardingStep.PRIVACY -> stringResource(R.string.onboarding_continue)
             OnboardingStep.DEFAULT_BROWSER -> stringResource(R.string.onboarding_set_default)

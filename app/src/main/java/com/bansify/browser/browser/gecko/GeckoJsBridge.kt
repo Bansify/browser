@@ -1,7 +1,6 @@
 package com.bansify.browser.browser.gecko
 
 import com.bansify.browser.browser.GeckoEngineController
-import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.PasswordCrypto
 
@@ -58,7 +57,6 @@ object GeckoJsBridge {
         val session = GeckoSessionRegistry.getSession(tabId) ?: return
         runCatching {
             val script = GeckoEngineController.buildEngineDomBridgeJs(
-                engine = BrowserEngine.GECKOVIEW,
                 isDesktop = isDesktop,
                 resistFingerprinting = settings.geckoResistFingerprinting
             ).trim()

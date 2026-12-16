@@ -11,7 +11,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BookmarkEntity
-import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserRepository
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.PasswordCrypto
@@ -773,10 +772,7 @@ class SyncEngine(
                             showNtpShortcuts = obj.optBoolean("showNtpShortcuts", cur.showNtpShortcuts),
                             showNtpBookmarks = obj.optBoolean("showNtpBookmarks", cur.showNtpBookmarks),
                             showNtpBansifyServices = obj.optBoolean("showNtpBansifyServices", cur.showNtpBansifyServices),
-                            showNtpDiscover = obj.optBoolean("showNtpDiscover", cur.showNtpDiscover),
-                            browserEngine = runCatching {
-                                BrowserEngine.valueOf(obj.optString("browserEngine", cur.browserEngine.name))
-                            }.getOrDefault(cur.browserEngine)
+                            showNtpDiscover = obj.optBoolean("showNtpDiscover", cur.showNtpDiscover)
                         )
                     }
                 }
@@ -800,7 +796,6 @@ class SyncEngine(
             put("showNtpBookmarks", current.showNtpBookmarks)
             put("showNtpBansifyServices", current.showNtpBansifyServices)
             put("showNtpDiscover", current.showNtpDiscover)
-            put("browserEngine", current.browserEngine.name)
         }
         val payloadStr = payload.toString()
         if (remoteBackup != null && remoteDecryptedJson == payloadStr) {

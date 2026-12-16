@@ -110,29 +110,6 @@ enum class UserAgentPreset {
     CUSTOM
 }
 
-enum class BrowserEngine(
-    val displayName: String,
-    val shortLabel: String,
-    val badgeLabel: String,
-    val engineFamily: String,
-    val subtitle: String
-) {
-    WEBVIEW(
-        displayName = "Android WebView (Blink / V8)",
-        shortLabel = "WebView (Blink)",
-        badgeLabel = "BLINK",
-        engineFamily = "Chromium Blink + V8",
-        subtitle = "System Chromium engine with low memory footprint & instant cold-start"
-    ),
-    GECKOVIEW(
-        displayName = "Mozilla GeckoView (Quantum / SpiderMonkey)",
-        shortLabel = "GeckoView (Quantum)",
-        badgeLabel = "GECKO",
-        engineFamily = "Mozilla Gecko 133 + SpiderMonkey",
-        subtitle = "Firefox Quantum rendering profile with Enhanced Tracking Protection (ETP) & Total Cookie Protection"
-    )
-}
-
 enum class GeckoEtpLevel(
     val label: String,
     val summary: String
@@ -152,7 +129,6 @@ enum class GeckoEtpLevel(
 }
 
 data class BrowserSettings(
-    val browserEngine: BrowserEngine = BrowserEngine.WEBVIEW,
     val geckoEtpLevel: GeckoEtpLevel = GeckoEtpLevel.STANDARD,
     val geckoTotalCookieProtection: Boolean = true,
     val geckoHttpsOnlyMode: Boolean = true,
@@ -208,8 +184,6 @@ data class BrowserSettings(
     val showNtpBookmarks: Boolean = false,
     val showNtpBansifyServices: Boolean = true,
     val showNtpDiscover: Boolean = false,
-    /** Domain -> BrowserEngine automatic routing rules (e.g. "addons.mozilla.org" -> GECKOVIEW). */
-    val siteEngineRules: Map<String, BrowserEngine> = emptyMap(),
     /** Background audio playback & Picture-in-Picture (PiP) media controls. */
     val backgroundMediaPlaybackEnabled: Boolean = true,
     val pipVideoEnabled: Boolean = true,
@@ -269,48 +243,6 @@ data class BrowserSettings(
 
     val isRemoteDebuggingActive: Boolean
         get() = developerModeUnlocked && developerOptionsEnabled && remoteDebuggingEnabled
-
-    /**
-     * Resolves the per-site engine rule for [url] if one matches the host or parent domain,
-     * falling back to the global [browserEngine].
-     */
-    fun resolveEngineForUrl(url: String): BrowserEngine {
-        if (!com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-            return BrowserEngine.WEBVIEW
-        }
-        if (siteEngineRules.isEmpty() || url.isBlank() || url == BrowserTab.NEW_TAB_URL) {
-            return browserEngine
-        }
-        val host = normalizeRuleHost(url)
-        if (host.isBlank()) return browserEngine
-        siteEngineRules[host]?.let { return it }
-        // Match subdomains against registered parent domain rules
-        for ((ruleHost, engine) in siteEngineRules) {
-            if (host == ruleHost || host.endsWith(".$ruleHost")) {
-                return engine
-            }
-        }
-        return browserEngine
-    }
-
-    fun siteEngineRuleForHost(rawHostOrUrl: String): BrowserEngine? {
-        val host = normalizeRuleHost(rawHostOrUrl)
-        if (host.isBlank()) return null
-        return siteEngineRules[host] ?: siteEngineRules.entries.firstOrNull { (ruleHost, _) ->
-            host == ruleHost || host.endsWith(".$ruleHost")
-        }?.value
-    }
-
-    companion object {
-        fun normalizeRuleHost(rawHostOrUrl: String): String {
-            val trimmed = rawHostOrUrl.trim().lowercase()
-            if (trimmed.isBlank()) return ""
-            val withScheme = if (trimmed.contains("://")) trimmed else "https://$trimmed"
-            val parsedHost = runCatching { java.net.URI(withScheme).host }.getOrNull()
-                ?: trimmed.substringAfter("://").substringBefore('/').substringBefore(':')
-            return parsedHost.trim().lowercase().removePrefix("www.").trim('.')
-        }
-    }
 }
 
 data class BrowserTab(
@@ -319,7 +251,6 @@ data class BrowserTab(
     val title: String = "New tab",
     val isIncognito: Boolean = false,
     val isDesktopSite: Boolean = false,
-    val engineOverride: BrowserEngine? = null,
     val openerTabId: String? = null,
     val userAgentPreset: UserAgentPreset = UserAgentPreset.DEFAULT,
     val customUserAgent: String = "",
@@ -337,22 +268,6 @@ data class BrowserTab(
 ) {
     val isNewTab: Boolean
         get() = url.isBlank() || url == NEW_TAB_URL
-
-    fun effectiveEngine(settings: BrowserSettings): BrowserEngine {
-        if (!com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-            return BrowserEngine.WEBVIEW
-        }
-        if (engineOverride != null) return engineOverride
-        // Route Incognito tabs to Mozilla GeckoView private mode (ephemeral isolated cookies/storage)
-        // whenever GeckoView is available, preventing Android WebView's global CookieManager leak.
-        if (isIncognito &&
-            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.status.value !=
-            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.RuntimeStatus.FAILED
-        ) {
-            return BrowserEngine.GECKOVIEW
-        }
-        return settings.resolveEngineForUrl(url)
-    }
 
     companion object {
         const val NEW_TAB_URL = "bansify://newtab"
@@ -415,7 +330,6 @@ enum class SettingsSubScreen(val title: String) {
     MAIN("Settings"),
     BANSIFY_ACCOUNT("Bansify Account & sync"),
     BANSIFY_SERVICES("Bansify services"),
-    BROWSER_ENGINE("Browser engine"),
     EXTENSIONS("Extensions"),
     DEVICE_DISPLAY("Device & display"),
     TV_SETTINGS("Android TV & remote"),

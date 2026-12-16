@@ -1,5 +1,8 @@
 package com.bansify.browser.browser
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.util.Patterns
 import com.bansify.browser.data.BrowserTab
@@ -314,5 +317,102 @@ object UrlUtils {
             normalized == sso || normalized.endsWith(".$sso")
         }
     }
+
+    fun sanitizeDownloadFileName(raw: String): String {
+        val cleaned = raw
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_")
+            .trim()
+            .trim('.')
+        return cleaned.ifBlank { "download_${System.currentTimeMillis()}.bin" }
+    }
 }
+
+internal fun rewriteMobileHostToDesktop(rawUrl: String): String {
+    val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return rawUrl
+    val host = uri.host ?: return rawUrl
+    val lower = host.lowercase(Locale.US)
+    val rewrittenHost = when {
+        lower == "m.youtube.com" -> "www.youtube.com"
+        lower == "m.facebook.com" -> "www.facebook.com"
+        lower.contains(".m.") -> lower.replaceFirst(".m.", ".")
+        lower.startsWith("m.") && lower.count { it == '.' } >= 2 -> lower.removePrefix("m.")
+        lower.startsWith("mobile.") && lower.count { it == '.' } >= 2 -> lower.removePrefix("mobile.")
+        else -> return rawUrl
+    }
+    return uri.buildUpon().encodedAuthority(
+        if (uri.port != -1) "$rewrittenHost:${uri.port}" else rewrittenHost
+    ).build().toString()
+}
+
+internal fun handleExternalBrowserScheme(
+    context: Context,
+    uri: Uri,
+    onFallbackUrl: (String) -> Unit,
+    onError: (String) -> Unit
+): Boolean {
+    val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
+    if (scheme.isBlank() || scheme == "http" || scheme == "https") return false
+
+    if (scheme == "intent") {
+        val intent = runCatching {
+            Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                component = null
+                selector = null
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+        }.getOrNull()
+
+        if (intent != null) {
+            val launched = runCatching {
+                if (intent.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(intent)
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+            if (launched) return true
+
+            val fallback = intent.getStringExtra("browser_fallback_url")?.trim().orEmpty()
+            if (fallback.startsWith("http://", ignoreCase = true) || fallback.startsWith("https://", ignoreCase = true)) {
+                onFallbackUrl(fallback)
+                return true
+            }
+            val pkg = intent.`package`?.trim().orEmpty()
+            if (pkg.isNotBlank()) {
+                val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (runCatching { context.startActivity(marketIntent); true }.getOrDefault(false)) {
+                    return true
+                }
+            }
+        }
+        onError("No installed app can open this link")
+        return true
+    }
+
+    return try {
+        val viewIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            if (context !is android.app.Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        context.startActivity(viewIntent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        onError("No app installed to handle $scheme links")
+        true
+    } catch (_: Exception) {
+        onError("Unable to open $scheme link")
+        true
+    }
+}
+
 
