@@ -73,10 +73,10 @@ internal data class SubScreenHeroSpec(
     val title: String,
     val subtitle: String,
     val icon: ImageVector,
-    val pastel: BansifyPastelPair,
-    val badgeText: String? = null
+    val pastel: BansifyPastelPair
 )
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun resolveSubScreenHeroSpec(
     subScreen: SettingsSubScreen,
@@ -94,165 +94,136 @@ internal fun resolveSubScreenHeroSpec(
             title = "Browser engine",
             subtitle = "Switch between Android WebView (Blink) & Mozilla GeckoView (Quantum) at runtime",
             icon = Icons.Outlined.Language,
-            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
-            badgeText = settings.browserEngine.shortLabel
+            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach)
         )
         SettingsSubScreen.DEVICE_DISPLAY -> SubScreenHeroSpec(
             title = "Device & display",
             subtitle = "Choose device type and manage display DPI scaling",
             icon = Icons.Outlined.Devices,
-            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
-            badgeText = if (settings.deviceFormFactor == DeviceFormFactor.AUTO) {
-                "Auto • ${resolvedFormFactor.displayName}"
-            } else {
-                settings.deviceFormFactor.displayName
-            }
+            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan)
         )
         SettingsSubScreen.TV_SETTINGS -> SubScreenHeroSpec(
-            title = "Android TV & remote",
+            title = "Android TV",
             subtitle = "Virtual pointer, speed, appearance & TV screen overscan",
             icon = Icons.Outlined.Tv,
-            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
-            badgeText = if (settings.tvPointerEnabled) {
-                "Pointer ON • ${(settings.tvPointerSpeed * 100).toInt()}%"
-            } else {
-                "D-Pad Focus"
-            }
+            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach)
         )
         SettingsSubScreen.SITE_SETTINGS -> SubScreenHeroSpec(
-            title = stringResource(R.string.site_settings_title),
+            title = "Site settings",
             subtitle = "Permissions, scripts, cookies & media",
             icon = Icons.Outlined.Tune,
-            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
-            badgeText = "$siteSettingsAllowedCount allowed • $siteSettingsBlockedCount blocked"
+            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach)
         )
         SettingsSubScreen.APPEARANCE -> SubScreenHeroSpec(
-            title = stringResource(R.string.appearance_title),
+            title = "Appearance",
             subtitle = "Theme style, Expressive colors, font & toolbar",
             icon = Icons.Outlined.Palette,
-            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
-            badgeText = if (settings.themeStyle == com.bansify.browser.data.BrowserThemeStyle.SIMPLE) {
-                "${themeModeShortLabel(settings.themeMode)} • Bansify Simple"
-            } else {
-                "${themeModeShortLabel(settings.themeMode)} • Expressive (${settings.accentPalette.displayName})"
-            }
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple)
         )
         SettingsSubScreen.SOUND_VIBRATION -> SubScreenHeroSpec(
-            title = "Sound & vibration",
+            title = "Sound & haptics",
             subtitle = "Tactile audio cues, scroll ticks & waveform haptics",
             icon = Icons.Outlined.VolumeUp,
-            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
-            badgeText = "${if (settings.soundEnabled) "${(settings.soundVolume * 100).roundToInt()}% sound" else "Muted"} • ${if (settings.hapticEnabled) "${(settings.hapticIntensity * 100).roundToInt()}% haptics" else "No haptics"}"
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple)
         )
         SettingsSubScreen.THEME -> SubScreenHeroSpec(
-            title = stringResource(R.string.theme_title),
+            title = "Theme",
             subtitle = "Choose light, dark, or system default appearance",
             icon = Icons.Outlined.Palette,
-            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
-            badgeText = themeModeLabel(settings.themeMode)
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple)
         )
         SettingsSubScreen.TOOLBAR_SHORTCUT -> SubScreenHeroSpec(
-            title = stringResource(R.string.toolbar_shortcut_title),
+            title = "Toolbar shortcut",
             subtitle = "Quick action button shown next to the address bar",
             icon = Icons.Outlined.ViewDay,
-            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
-            badgeText = toolbarShortcutLabel(settings.toolbarShortcut)
+            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan)
         )
         SettingsSubScreen.SEARCH_ENGINE -> SubScreenHeroSpec(
-            title = stringResource(R.string.search_engine_title),
+            title = "Search engine",
             subtitle = "Choose your default address bar search provider",
             icon = Icons.Outlined.Search,
-            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
-            badgeText = settings.searchEngine.displayName
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple)
         )
         SettingsSubScreen.ADDRESS_BAR -> SubScreenHeroSpec(
-            title = stringResource(R.string.address_bar_title),
+            title = "Address bar",
             subtitle = "Place the toolbar at the top or bottom of your screen",
             icon = Icons.Outlined.ViewDay,
-            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
-            badgeText = if (settings.addressBarPosition == AddressBarPosition.BOTTOM) "Bottom" else "Top"
+            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint)
         )
         SettingsSubScreen.PRIVACY_SECURITY -> SubScreenHeroSpec(
-            title = stringResource(R.string.privacy_security_title),
+            title = "Privacy & safety",
             subtitle = "Cookies, HTTPS-First, and safe browsing protection",
             icon = Icons.Outlined.Shield,
-            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
-            badgeText = safeBrowsingLevelLabel(settings.safeBrowsingLevel)
+            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue)
         )
         SettingsSubScreen.SAFE_BROWSING -> SubScreenHeroSpec(
-            title = stringResource(R.string.safe_browsing_title),
+            title = "Safe Browsing",
             subtitle = "Protection against dangerous sites and downloads",
             icon = Icons.Outlined.Shield,
             pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue)
         )
         SettingsSubScreen.THIRD_PARTY_COOKIES -> SubScreenHeroSpec(
-            title = stringResource(R.string.third_party_cookies_title),
+            title = "Site cookies",
             subtitle = "Control cross-site tracking cookies while browsing",
             icon = Icons.Outlined.Cookie,
             pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach)
         )
         SettingsSubScreen.BLOCKING_PERMISSIONS -> SubScreenHeroSpec(
-            title = stringResource(R.string.blocking_permissions_title),
+            title = "Ads & blocking",
             subtitle = "Ad & tracker shield and per-site hardware access",
             icon = Icons.Outlined.Block,
-            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
-            badgeText = "$adBlockedCount blocked"
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple)
         )
         SettingsSubScreen.SAFETY_CHECK -> SubScreenHeroSpec(
-            title = stringResource(R.string.safety_check_title),
+            title = "Safety check",
             subtitle = "Verify your browser security and privacy configuration",
             icon = Icons.Outlined.CheckCircle,
-            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
-            badgeText = "Protected"
+            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint)
         )
         SettingsSubScreen.DEFAULT_BROWSER -> SubScreenHeroSpec(
-            title = stringResource(R.string.default_browser_title),
+            title = "Default browser",
             subtitle = "Open web links from all your apps in Bansify",
             icon = Icons.Outlined.Home,
             pastel = BansifyPastelPair(tokens.CardRose, tokens.OnCardRose)
         )
         SettingsSubScreen.AUTOFILL -> SubScreenHeroSpec(
-            title = stringResource(R.string.autofill_passwords_title),
+            title = "Saved passwords",
             subtitle = "Encrypted password manager, forms, and addresses",
             icon = Icons.Outlined.Key,
-            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
-            badgeText = "$credentialsCount saved"
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple)
         )
         SettingsSubScreen.HOMEPAGE -> SubScreenHeroSpec(
-            title = stringResource(R.string.homepage_title),
+            title = "Homepage",
             subtitle = "Configure your Home button and New Tab feed cards",
             icon = Icons.Outlined.Home,
-            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
-            badgeText = stringResource(if (settings.homepageEnabled) R.string.state_on else R.string.state_off)
+            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach)
         )
         SettingsSubScreen.TABS -> SubScreenHeroSpec(
-            title = stringResource(R.string.tabs_and_groups_title),
+            title = "Tabs & groups",
             subtitle = "External link handling and inactive tab auto-close",
             icon = Icons.Outlined.Tab,
             pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue)
         )
         SettingsSubScreen.NOTIFICATIONS -> SubScreenHeroSpec(
-            title = stringResource(R.string.notifications_title),
+            title = "Notifications",
             subtitle = "Control site alerts and download completion banners",
             icon = Icons.Outlined.Notifications,
             pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach)
         )
         SettingsSubScreen.LANGUAGES -> SubScreenHeroSpec(
-            title = stringResource(R.string.languages_title),
+            title = "Languages",
             subtitle = "Preferred web content language and page translation",
             icon = Icons.Outlined.Language,
-            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
-            badgeText = settings.preferredLanguage.substringBefore(" ")
+            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue)
         )
         SettingsSubScreen.ACCESSIBILITY -> SubScreenHeroSpec(
-            title = stringResource(R.string.accessibility_title),
+            title = "Accessibility",
             subtitle = "Text scaling, pinch-to-zoom, and simplified reader view",
             icon = Icons.Outlined.Accessibility,
-            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
-            badgeText = "${settings.textZoomPercent}%"
+            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint)
         )
         SettingsSubScreen.DOWNLOADS_SETTINGS -> SubScreenHeroSpec(
-            title = stringResource(R.string.downloads),
+            title = "Downloads",
             subtitle = "Download folder location and save prompts",
             icon = Icons.Outlined.Download,
             pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan)

@@ -151,12 +151,11 @@ fun DeleteBrowsingDataScreen(
                 item(key = "delete_header") {
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         ExpressivePastelHeroHeader(
-                            title = stringResource(R.string.delete_browsing_data),
+                            title = "Delete data",
                             subtitle = stringResource(R.string.delete_data_cookies_summary),
                             icon = Icons.Outlined.DeleteOutline,
                             pastel = BansifyPastelPalette.Rose,
                             onBack = onBack,
-                            badgeText = timeRangeLabel(timeRange),
                             inScrollableList = true
                         )
                     }

@@ -161,7 +161,7 @@ internal fun SettingsHomeHeaderRow(
                                     style = Stroke(width = 1.dp.toPx())
                                 )
                             }
-                            .padding(horizontal = 22.dp)
+                            .padding(start = 20.dp, end = 42.dp)
                     }
                 ),
             contentAlignment = Alignment.CenterStart

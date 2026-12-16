@@ -112,7 +112,6 @@ fun DeveloperOptionsScreenContent(
             DevRemoteDebuggingScreen(
                 settings = settings,
                 onBack = onBack,
-                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) },
                 onSetRemoteDebuggingEnabled = onSetRemoteDebuggingEnabled
             )
         }
@@ -147,7 +146,6 @@ fun DeveloperOptionsScreenContent(
                 deviceDefaultUserAgent = deviceDefaultUserAgent,
                 effectiveUserAgent = effectiveUserAgent,
                 onBack = onBack,
-                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) },
                 onApplyUserAgent = onApplyUserAgent,
                 onShowSnackbar = onShowSnackbar
             )
@@ -280,14 +278,12 @@ private fun DeveloperOptionsMainScreen(
         ) {
             item(key = "dev_header") {
                 ExpressivePastelHeroHeader(
-                    title = stringResource(R.string.dev_options_title),
+                    title = "Developer tools",
                     subtitle = "Website inspection, JS console, DOM source, cookies & remote debugging",
                     icon = Icons.Outlined.Code,
                     pastel = BansifyPastelPalette.Cyan,
-                    badgeText = stringResource(if (settings.developerOptionsEnabled) R.string.state_on else R.string.state_off),
                     onBack = onBack,
                     backButtonTestTag = "dev_options_back",
-                    onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) },
                     inScrollableList = true
                 )
             }

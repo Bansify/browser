@@ -175,7 +175,6 @@ fun ExtensionsScreen(
                     subtitle = "Firefox WebExtensions (AMO store & .xpi packages) powered by Mozilla GeckoView",
                     icon = Icons.Outlined.Extension,
                     pastel = BansifyPastelPalette.Peach,
-                    badgeText = "${extensions.size} INSTALLED",
                     onBack = onBack,
                     backButtonTestTag = "extensions_back_btn",
                     inScrollableList = true

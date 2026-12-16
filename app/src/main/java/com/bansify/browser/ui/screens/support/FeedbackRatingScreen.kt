@@ -160,11 +160,10 @@ fun FeedbackRatingScreen(
         ) {
             item(key = "feedback_header") {
                 ExpressivePastelHeroHeader(
-                    title = "Feature ideas & feedback",
+                    title = "Send feedback",
                     subtitle = "Rate Bansify Browser or request new features anonymously. Published directly to browser.bansify.com/reports.",
                     icon = Icons.Outlined.RateReview,
                     pastel = activePastel,
-                    badgeText = "$selectedStars / 5 ★",
                     onBack = onBack,
                     inScrollableList = true
                 )

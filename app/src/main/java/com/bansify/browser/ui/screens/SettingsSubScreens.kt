@@ -168,8 +168,7 @@ fun SettingsSubScreenContent(
                         val copyStroke = if (isDarkTokens) tokens.CardBlue.copy(alpha = 0.28f) else tokens.OnCardBlue.copy(alpha = 0.14f)
                         val copyTint = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else if (isDarkTokens) tokens.CardBlue else tokens.OnCardBlue
                         ExpressiveTopHeader(
-                            title = stringResource(R.string.about_bansify_title),
-                            badgeText = "v${BuildConfig.VERSION_NAME}",
+                            title = "About Bansify",
                             onBack = onBack,
                             inScrollableList = true,
                             actions = {
@@ -213,9 +212,7 @@ fun SettingsSubScreenContent(
                             subtitle = heroSpec.subtitle,
                             icon = heroSpec.icon,
                             pastel = heroSpec.pastel,
-                            badgeText = heroSpec.badgeText,
                             onBack = onBack,
-                            onHelpClick = { onNavigateSubScreen(SettingsSubScreen.HELP_SUPPORT) },
                             inScrollableList = true
                         )
                     }

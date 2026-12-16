@@ -106,7 +106,7 @@ internal fun DevJsConsoleScreen(
         containerColor = canvasBg,
         topBar = {
             ExpressiveTopHeader(
-                title = stringResource(R.string.dev_row_js_console_title),
+                title = "JS console",
                 onBack = onBack,
                 actions = {
                     com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(

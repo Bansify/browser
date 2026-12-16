@@ -107,7 +107,7 @@ internal fun DevErrorLogScreen(
         containerColor = canvasBg,
         topBar = {
             ExpressiveTopHeader(
-                title = "Website network & SSL log",
+                title = "Network log",
                 onBack = onBack,
                 actions = {
                     com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
@@ -271,7 +271,7 @@ internal fun AppCrashLogScreen(
         containerColor = canvasBg,
         topBar = {
             ExpressiveTopHeader(
-                title = "Crash logs & diagnostics",
+                title = "Crash logs",
                 onBack = onBack,
                 actions = {
                     com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
@@ -617,7 +617,6 @@ private fun CrashReportItemCard(
 internal fun DevRemoteDebuggingScreen(
     settings: BrowserSettings,
     onBack: () -> Unit,
-    onHelpClick: () -> Unit,
     onSetRemoteDebuggingEnabled: (Boolean) -> Unit
 ) {
     val isDarkRemoteDebug = LocalIsDarkBrowserTheme.current
@@ -645,13 +644,11 @@ internal fun DevRemoteDebuggingScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             ExpressivePastelHeroHeader(
-                title = stringResource(R.string.dev_row_remote_debugging_title),
+                title = "Remote debug",
                 subtitle = stringResource(R.string.dev_row_remote_debugging_desc),
                 icon = Icons.Outlined.BugReport,
                 pastel = BansifyPastelPalette.Purple,
-                badgeText = stringResource(if (settings.remoteDebuggingEnabled) R.string.state_on else R.string.state_off),
                 onBack = onBack,
-                onHelpClick = onHelpClick,
                 inScrollableList = true
             )
             ExpressiveGroupedCard(index = 0, totalCount = 1) {
