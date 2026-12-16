@@ -47,6 +47,7 @@ class BrowserRepository(
     }
 
     suspend fun ensureDefaultShortcuts(profileId: String = activeProfileId()) {
+        preferences.ensureHomeDefaultsMigrated()
         val isDefaultProfile = profileId == BrowserProfileStore.DEFAULT_PROFILE_ID
         val alreadySeeded = if (isDefaultProfile) preferences.shortcutsSeededFlow.first() else false
         val current = dao.getAllShortcuts(profileId).first()

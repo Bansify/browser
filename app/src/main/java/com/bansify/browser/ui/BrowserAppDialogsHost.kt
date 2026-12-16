@@ -15,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,6 +51,7 @@ import com.bansify.browser.ui.components.SitePermissionDialog
 import com.bansify.browser.ui.components.TranslatePageBottomSheet
 import com.bansify.browser.ui.components.WebViewJsDialog
 import com.bansify.browser.viewmodel.*
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun BrowserAppDialogsAndSheetsHost(
@@ -75,6 +77,70 @@ internal fun BrowserAppDialogsAndSheetsHost(
     pendingHomeScreenShortcut: WebAppManifestInfo?
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    fun switchTabEngineWithCookieSync(
+        tabSnapshot: BrowserTab,
+        targetEngine: com.bansify.browser.data.BrowserEngine
+    ) {
+        if (BuildConfig.HAS_GECKOVIEW) {
+            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.armEngineSwitchGate(targetEngine)
+        }
+        coroutineScope.launch {
+            try {
+                if (BuildConfig.HAS_GECKOVIEW && !tabSnapshot.isIncognito) {
+                    if (targetEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                        val extra = if (!tabSnapshot.isNewTab) listOf(tabSnapshot.url) else emptyList()
+                        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.get(context, viewModel.settings.value)
+                        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewToGeckoAndAwait(
+                            extraUrls = extra,
+                            timeoutMs = 1_600L
+                        )
+                    } else {
+                        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncGeckoToWebViewAndAwait(
+                            timeoutMs = 1_600L
+                        )
+                    }
+                }
+            } finally {
+                if (BuildConfig.HAS_GECKOVIEW) {
+                    com.bansify.browser.browser.gecko.EngineCookieSyncBridge.releaseEngineSwitchGate(targetEngine)
+                }
+            }
+            val latestSettings = viewModel.settings.value
+            val latestTab = viewModel.tabs.value.firstOrNull { it.id == tabSnapshot.id } ?: tabSnapshot
+            if (BuildConfig.HAS_GECKOVIEW && targetEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                webViewPool.destroyTab(latestTab.id)
+                val managed = com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
+                    context = context,
+                    tab = latestTab,
+                    settings = latestSettings,
+                    autoLoadInitialUrl = false
+                )
+                if (managed != null && !latestTab.isNewTab) {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(
+                        latestTab.id,
+                        latestTab.url,
+                        latestSettings
+                    )
+                }
+            } else {
+                if (BuildConfig.HAS_GECKOVIEW) {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(latestTab.id)
+                }
+                val wv = webViewPool.getOrCreateWebView(latestTab, latestSettings)
+                val alreadyLoaded = !wv.url.isNullOrBlank() && wv.url != "about:blank"
+                webViewPool.applyEngineChange(
+                    viewModel.tabs.value,
+                    latestSettings,
+                    reloadTabId = if (alreadyLoaded) latestTab.id else null
+                )
+                if (!alreadyLoaded && !latestTab.isNewTab) {
+                    webViewPool.loadUrl(latestTab.id, latestTab.url, latestSettings)
+                }
+            }
+        }
+    }
 
     pendingPermission?.let { pending ->
         SitePermissionDialog(
@@ -163,24 +229,13 @@ internal fun BrowserAppDialogsAndSheetsHost(
             globalEngine = settings.browserEngine,
             siteEngineRule = currentHostRule,
             onSelectTabEngineOverride = { overrideEngine ->
+                val targetEngine = overrideEngine ?: settings.browserEngine
+                if (BuildConfig.HAS_GECKOVIEW) {
+                    com.bansify.browser.browser.gecko.EngineCookieSyncBridge.armEngineSwitchGate(targetEngine)
+                }
                 val updated = viewModel.setEngineOverrideForActiveTab(overrideEngine)
                 val effective = updated.effectiveEngine(settings)
-                if (effective == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                    webViewPool.destroyTab(updated.id)
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
-                        context = context,
-                        tab = updated,
-                        settings = settings,
-                        autoLoadInitialUrl = false
-                    )
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(updated.id, updated.url, settings)
-                } else {
-                    if (BuildConfig.HAS_GECKOVIEW) {
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(updated.id)
-                    }
-                    webViewPool.getOrCreateWebView(updated, settings)
-                    webViewPool.applyEngineChange(viewModel.tabs.value, settings, reloadTabId = updated.id)
-                }
+                switchTabEngineWithCookieSync(updated, effective)
                 viewModel.showSnackbar(
                     if (overrideEngine == null) {
                         "Tab engine reset to default (${effective.shortLabel})"
@@ -192,6 +247,10 @@ internal fun BrowserAppDialogsAndSheetsHost(
             onSelectSiteEngineRule = { ruleEngine ->
                 val ruleHost = BrowserSettings.normalizeRuleHost(activeTab.url)
                 if (ruleHost.isNotBlank()) {
+                    val targetEngine = ruleEngine ?: settings.browserEngine
+                    if (BuildConfig.HAS_GECKOVIEW) {
+                        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.armEngineSwitchGate(targetEngine)
+                    }
                     val updatedTab = viewModel.setEngineOverrideForActiveTab(null)
                     viewModel.updateSettings { current ->
                         val nextRules = if (ruleEngine == null) {
@@ -201,23 +260,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
                         }
                         current.copy(siteEngineRules = nextRules)
                     }
-                    val targetEngine = ruleEngine ?: settings.browserEngine
-                    if (BuildConfig.HAS_GECKOVIEW && targetEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                        webViewPool.destroyTab(updatedTab.id)
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
-                            context = context,
-                            tab = updatedTab,
-                            settings = settings,
-                            autoLoadInitialUrl = false
-                        )
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(updatedTab.id, updatedTab.url, settings)
-                    } else {
-                        if (BuildConfig.HAS_GECKOVIEW) {
-                            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(updatedTab.id)
-                        }
-                        webViewPool.getOrCreateWebView(updatedTab, settings)
-                        webViewPool.applyEngineChange(viewModel.tabs.value, settings, reloadTabId = updatedTab.id)
-                    }
+                    switchTabEngineWithCookieSync(updatedTab, targetEngine)
                     viewModel.showSnackbar(
                         if (ruleEngine == null) {
                             "Removed custom engine rule for $ruleHost"
@@ -265,15 +308,11 @@ internal fun BrowserAppDialogsAndSheetsHost(
             effectiveEngine = activeTab.effectiveEngine(settings),
             onDismiss = { viewModel.setExtensionsToolbarSheetVisible(false) },
             onSwitchTabToGecko = {
-                val updated = viewModel.setEngineOverrideForActiveTab(com.bansify.browser.data.BrowserEngine.GECKOVIEW)
-                webViewPool.destroyTab(updated.id)
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
-                    context = context,
-                    tab = updated,
-                    settings = settings,
-                    autoLoadInitialUrl = false
+                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.armEngineSwitchGate(
+                    com.bansify.browser.data.BrowserEngine.GECKOVIEW
                 )
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(updated.id, updated.url, settings)
+                val updated = viewModel.setEngineOverrideForActiveTab(com.bansify.browser.data.BrowserEngine.GECKOVIEW)
+                switchTabEngineWithCookieSync(updated, com.bansify.browser.data.BrowserEngine.GECKOVIEW)
                 viewModel.showSnackbar("Switched tab to GeckoView for Firefox extensions")
             },
             onReloadActiveTab = {

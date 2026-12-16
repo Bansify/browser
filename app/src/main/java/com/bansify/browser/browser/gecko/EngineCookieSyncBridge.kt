@@ -5,8 +5,12 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.webkit.CookieManager
+import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.PasswordCrypto
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoRuntime
@@ -56,29 +60,104 @@ object EngineCookieSyncBridge {
     @Volatile
     private var lastGeckoPasswordSubmitMs: Long = 0L
 
+    @Volatile
+    private var preferWebViewOverInitialGeckoDump: Boolean = false
+
+    @Volatile
+    private var portConnectedDeferred: CompletableDeferred<WebExtension.Port>? = null
+
+    private val syncRequestSeq = AtomicInteger(0)
+    private val pendingBulkExportRequests = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+    private val pendingImportRequests = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+
+    private val switchGateLock = Any()
+
+    @Volatile
+    private var activeSwitchGateEngine: BrowserEngine? = null
+    private val switchGateWaiters = mutableListOf<Pair<BrowserEngine, () -> Unit>>()
+    private var switchGateFailsafeRunnable: Runnable? = null
+
     /**
-     * Transient single-flow OAuth / CSRF / Google login handshake cookies that belong exclusively
-     * to the engine currently executing the redirect/popup handshake. Copying these across engines
-     * (or onto `.google.com`) triggers Google's "Cookies are disabled" error page.
+     * Blocks initial page loads targeting [targetEngine] while a bidirectional cookie transfer
+     * is in flight during an engine switch, bounded by a 2.0s safety timeout so navigation
+     * can never hang.
+     */
+    fun armEngineSwitchGate(targetEngine: BrowserEngine) {
+        if (targetEngine == BrowserEngine.GECKOVIEW) {
+            preferWebViewOverInitialGeckoDump = true
+        }
+        val toRunNow = mutableListOf<() -> Unit>()
+        synchronized(switchGateLock) {
+            val prev = activeSwitchGateEngine
+            if (prev != null && prev != targetEngine) {
+                val iter = switchGateWaiters.iterator()
+                while (iter.hasNext()) {
+                    val entry = iter.next()
+                    if (entry.first == prev) {
+                        toRunNow.add(entry.second)
+                        iter.remove()
+                    }
+                }
+            }
+            activeSwitchGateEngine = targetEngine
+            switchGateFailsafeRunnable?.let { mainHandler.removeCallbacks(it) }
+            val timeoutRunnable = Runnable { releaseEngineSwitchGate(targetEngine) }
+            switchGateFailsafeRunnable = timeoutRunnable
+            mainHandler.postDelayed(timeoutRunnable, 2_000L)
+        }
+        if (toRunNow.isNotEmpty()) {
+            mainHandler.post { toRunNow.forEach { runCatching { it() } } }
+        }
+    }
+
+    fun releaseEngineSwitchGate(targetEngine: BrowserEngine? = null) {
+        val waitersToRun: List<() -> Unit>
+        synchronized(switchGateLock) {
+            val current = activeSwitchGateEngine ?: return
+            if (targetEngine != null && current != targetEngine) return
+            activeSwitchGateEngine = null
+            switchGateFailsafeRunnable?.let { mainHandler.removeCallbacks(it) }
+            switchGateFailsafeRunnable = null
+            waitersToRun = switchGateWaiters.map { it.second }
+            switchGateWaiters.clear()
+        }
+        if (waitersToRun.isNotEmpty()) {
+            mainHandler.post { waitersToRun.forEach { runCatching { it() } } }
+        }
+    }
+
+    fun whenEngineReady(targetEngine: BrowserEngine, action: () -> Unit) {
+        val runNow = synchronized(switchGateLock) {
+            if (activeSwitchGateEngine != targetEngine) {
+                true
+            } else {
+                switchGateWaiters.add(targetEngine to action)
+                false
+            }
+        }
+        if (runNow) {
+            action()
+        }
+    }
+
+    /**
+     * Transient single-request CSRF / PKCE / nonce / pre-login handshake cookies bound exclusively
+     * to the engine currently executing an in-flight challenge redirect.
+     * Note: Persistent & session Google account cookies (`LSID`, `__Host-1PLSID`, `__Host-3PLSID`,
+     * `OSID`, `__Secure-OSID`, `OTZ`, `LSOLH`, `ACCOUNT_CHOOSER`) MUST be synchronized across
+     * engines so Google sign-in and "Sign in with Google" survive engine switches.
      */
     private val transientAuthCookieExactNames = setOf(
         "GAPS",
         "__Host-GAPS",
-        "SMSV",
-        "ACCOUNT_CHOOSER",
-        "LSID",
-        "__Host-1PLSID",
-        "__Host-3PLSID",
-        "OSID",
-        "__Secure-OSID",
-        "OTZ",
-        "LSOLH"
+        "SMSV"
     )
 
     private fun isTransientAuthCookie(name: String): Boolean {
         if (name in transientAuthCookieExactNames) return true
         val lower = name.lowercase()
-        return lower.startsWith("csrf") ||
+        return lower.startsWith("checkconnectiontempcookie") ||
+            lower.startsWith("csrf") ||
             lower.startsWith("xsrf") ||
             lower.startsWith("_csrf") ||
             lower.startsWith("__host-csrf") ||
@@ -95,6 +174,34 @@ object EngineCookieSyncBridge {
             lower.endsWith("pkce")
     }
 
+    private fun isCrossSiteSsoCookie(name: String, targetUrl: String): Boolean {
+        if (name.startsWith("__Secure-3P") ||
+            name.startsWith("__Secure-1P") ||
+            name.startsWith("__Host-1P") ||
+            name.startsWith("__Host-3P") ||
+            name.startsWith("__Secure-")
+        ) {
+            return true
+        }
+        if (name in crossSiteSsoCookieNames) return true
+        val u = targetUrl.lowercase()
+        return u.contains("accounts.google.") ||
+            u.contains("accounts.youtube.com") ||
+            u.contains("ogs.google.com") ||
+            u.contains("apis.google.com") ||
+            u.contains("accounts.bansify.com") ||
+            u.contains("login.microsoftonline.com") ||
+            u.contains("login.live.com") ||
+            u.contains("appleid.apple.com")
+    }
+
+    private val crossSiteSsoCookieNames = setOf(
+        "SAPISID", "APISID", "HSID", "SSID", "SID", "SIDCC",
+        "LSID", "OSID", "OTZ", "LSOLH", "ACCOUNT_CHOOSER",
+        "NID", "AEC", "SOCS", "LOGIN_INFO",
+        "ESTSAUTH", "ESTSAUTHPERSISTENT"
+    )
+
     data class CookieMeta(
         val domain: String,
         val hostOnly: Boolean,
@@ -109,9 +216,6 @@ object EngineCookieSyncBridge {
 
     private val cookieMetaCache = ConcurrentHashMap<String, CookieMeta>()
 
-    @Volatile
-    private var pendingBulkExportDeferred: kotlinx.coroutines.CompletableDeferred<Unit>? = null
-
     private val defaultCoreTrackedUrls: List<String> = listOf(
         "https://bansify.com",
         "https://accounts.bansify.com",
@@ -121,11 +225,20 @@ object EngineCookieSyncBridge {
         "https://pay.bansify.com",
         "https://google.com",
         "https://www.google.com",
+        "https://google.co.uk",
+        "https://www.google.co.uk",
+        "https://google.co.in",
+        "https://www.google.co.in",
         "https://accounts.google.com",
         "https://myaccount.google.com",
+        "https://ogs.google.com",
+        "https://apis.google.com",
+        "https://mail.google.com",
+        "https://drive.google.com",
         "https://youtube.com",
         "https://www.youtube.com",
         "https://m.youtube.com",
+        "https://accounts.youtube.com",
         "https://github.com",
         "https://api.github.com",
         "https://gist.github.com",
@@ -143,6 +256,7 @@ object EngineCookieSyncBridge {
         "https://microsoft.com",
         "https://login.live.com",
         "https://login.microsoftonline.com",
+        "https://appleid.apple.com",
         "https://amazon.in",
         "https://www.amazon.in",
         "https://amazon.com",
@@ -238,13 +352,22 @@ object EngineCookieSyncBridge {
                     override fun onDisconnect(port: WebExtension.Port) {
                         if (activePort === port) {
                             activePort = null
+                            portConnectedDeferred = null
                         }
                     }
                 })
-                // Push AdBlocker config, page zoom, and existing WebView cookies into GeckoView upon initial port connection
+                portConnectedDeferred?.complete(port)
+                // Push AdBlocker config, page zoom, and existing WebView cookies into GeckoView upon initial port connection.
+                // Skip exporting stale Gecko cookies before import finishes if switching WebView -> GeckoView.
+                val exportAfter = !preferWebViewOverInitialGeckoDump
+                preferWebViewOverInitialGeckoDump = false
                 pushAdBlockConfigToPort(port)
                 pushPageZoomToPort(port)
-                pushAllWebViewCookiesToGecko(isInitialBootstrap = true)
+                pushAllWebViewCookiesToGecko(
+                    isInitialBootstrap = true,
+                    exportAfterImport = exportAfter,
+                    bypassDedup = !exportAfter
+                )
                 flushPendingUrlQueue()
             }
         }
@@ -371,33 +494,94 @@ object EngineCookieSyncBridge {
     }
 
     /**
-     * Requests a full GeckoView cookie export into WebView and suspends until the bulk export
-     * completes (or [timeoutMs] elapses), so profile switches capture GeckoView-only logins.
+     * Requests a full unpartitioned GeckoView cookie export into WebView and suspends until
+     * WebView's [CookieManager] has applied and flushed every cookie (or [timeoutMs] elapses).
      */
-    suspend fun exportGeckoCookiesAndAwait(timeoutMs: Long = 1_500L) {
+    suspend fun exportGeckoCookiesAndAwait(
+        timeoutMs: Long = 1_500L,
+        reason: String = "profile_snapshot"
+    ) {
         if (!cookiesEnabled) return
         val port = activePort ?: return
-        val deferred = kotlinx.coroutines.CompletableDeferred<Unit>()
-        pendingBulkExportDeferred = deferred
+        val reqId = "exp_${syncRequestSeq.incrementAndGet()}"
+        val deferred = CompletableDeferred<Unit>()
+        pendingBulkExportRequests[reqId] = deferred
         val sent = runCatching {
             port.postMessage(
                 JSONObject().apply {
                     put("type", "export_gecko_cookies")
-                    put("reason", "profile_snapshot")
+                    put("reason", reason)
+                    put("requestId", reqId)
                 }
             )
             true
         }.getOrDefault(false)
         if (!sent) {
-            pendingBulkExportDeferred = null
+            pendingBulkExportRequests.remove(reqId)
             return
         }
-        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+        withTimeoutOrNull(timeoutMs) {
             deferred.await()
         }
-        if (pendingBulkExportDeferred === deferred) {
-            pendingBulkExportDeferred = null
+        pendingBulkExportRequests.remove(reqId)
+    }
+
+    /**
+     * Convenience wrapper for engine switches to WebView: exports ALL unpartitioned GeckoView
+     * cookies (never filtering to a single domain, so `accounts.google.com`, `.google.com`,
+     * regional `google.*`, and 3P SSO cookies all transfer) and flushes [CookieManager].
+     */
+    suspend fun syncGeckoToWebViewAndAwait(timeoutMs: Long = 1_600L) {
+        if (!cookiesEnabled) return
+        exportGeckoCookiesAndAwait(timeoutMs = timeoutMs, reason = "engine_switch")
+        runCatching { CookieManager.getInstance().flush() }
+    }
+
+    /**
+     * Awaits GeckoView extension port readiness (when GeckoRuntime is initializing) and pushes
+     * all WebView cookies across tracked + [extraUrls] into GeckoView before returning.
+     */
+    suspend fun syncWebViewToGeckoAndAwait(
+        extraUrls: Collection<String> = emptyList(),
+        timeoutMs: Long = 1_600L
+    ) {
+        if (!cookiesEnabled) return
+        preferWebViewOverInitialGeckoDump = true
+        extraUrls.forEach { raw ->
+            expandRelatedCookieUrls(raw).forEach { trackUrl(it) }
         }
+        var port = activePort
+        if (port == null) {
+            val waiter = portConnectedDeferred ?: CompletableDeferred<WebExtension.Port>().also {
+                portConnectedDeferred = it
+            }
+            port = activePort ?: withTimeoutOrNull((timeoutMs * 2L) / 3L) {
+                waiter.await()
+            }
+        }
+        if (port == null) {
+            pendingUrlQueue.addAll(getTrackedUrlsSnapshot())
+            return
+        }
+        val reqId = "imp_${syncRequestSeq.incrementAndGet()}"
+        val deferred = CompletableDeferred<Unit>()
+        pendingImportRequests[reqId] = deferred
+        val sent = pushWebViewCookiesForUrls(
+            port = port,
+            urls = getTrackedUrlsSnapshot(),
+            isInitialBootstrap = false,
+            requestId = reqId,
+            exportAfterImport = false,
+            bypassDedup = true
+        )
+        if (!sent) {
+            pendingImportRequests.remove(reqId)
+            return
+        }
+        withTimeoutOrNull(timeoutMs / 2L + 250L) {
+            deferred.await()
+        }
+        pendingImportRequests.remove(reqId)
     }
 
     /**
@@ -427,11 +611,21 @@ object EngineCookieSyncBridge {
     /**
      * Pushes all known WebView cookies across all tracked URLs and SSO domains into GeckoView.
      */
-    fun pushAllWebViewCookiesToGecko(isInitialBootstrap: Boolean = false) {
+    fun pushAllWebViewCookiesToGecko(
+        isInitialBootstrap: Boolean = false,
+        exportAfterImport: Boolean = false,
+        bypassDedup: Boolean = false
+    ) {
         if (!cookiesEnabled) return
         val port = activePort ?: return
         val snapshot = getTrackedUrlsSnapshot()
-        pushWebViewCookiesForUrls(port, snapshot, isInitialBootstrap = isInitialBootstrap)
+        pushWebViewCookiesForUrls(
+            port = port,
+            urls = snapshot,
+            isInitialBootstrap = isInitialBootstrap,
+            exportAfterImport = exportAfterImport,
+            bypassDedup = bypassDedup
+        )
     }
 
     /**
@@ -461,7 +655,7 @@ object EngineCookieSyncBridge {
         if (pendingUrlQueue.isEmpty()) return
         val batch = pendingUrlQueue.toSet()
         pendingUrlQueue.removeAll(batch)
-        pushWebViewCookiesForUrls(port, batch, isInitialBootstrap = false)
+        pushWebViewCookiesForUrls(port, batch, isInitialBootstrap = false, bypassDedup = true)
     }
 
     private fun parseCookieHeader(cookieHeader: String?): List<Pair<String, String>> {
@@ -488,18 +682,21 @@ object EngineCookieSyncBridge {
     private fun pushWebViewCookiesForUrls(
         port: WebExtension.Port,
         urls: Collection<String>,
-        isInitialBootstrap: Boolean
-    ) {
-        if (!cookiesEnabled || urls.isEmpty()) return
-        runCatching {
+        isInitialBootstrap: Boolean,
+        requestId: String? = null,
+        exportAfterImport: Boolean = false,
+        bypassDedup: Boolean = false
+    ): Boolean {
+        if (!cookiesEnabled) return false
+        return runCatching {
             val cookieManager = CookieManager.getInstance()
             val entriesArray = JSONArray()
             val now = System.currentTimeMillis()
             pruneExpiredSignatures(now)
 
-            // Cache base-domain cookie pairs so subdomains can distinguish inherited `.baseDomain`
-            // cookies from true host-only cookies.
+            // Cache base-domain cookie pairs and track ONLY domain-scoped pairs emitted for `.$baseDomain`
             val baseDomainCookiesCache = HashMap<String, Set<Pair<String, String>>>()
+            val emittedDomainScopedByBase = HashMap<String, MutableSet<Pair<String, String>>>()
             val emittedBaseDomains = HashSet<String>()
 
             for (rawUrl in urls) {
@@ -515,6 +712,7 @@ object EngineCookieSyncBridge {
                     parseCookieHeader(runCatching { cookieManager.getCookie(baseOriginUrl) }.getOrNull())
                         .toSet()
                 }
+                val emittedDomainPairs = emittedDomainScopedByBase.getOrPut(baseOriginUrl) { HashSet() }
 
                 // 1. Emit base-domain cookies once with `.$baseDomain` scope (excluding `__Host-*` and transient auth cookies)
                 if (baseDomain.contains('.') && emittedBaseDomains.add(baseOriginUrl) && basePairs.isNotEmpty()) {
@@ -523,18 +721,20 @@ object EngineCookieSyncBridge {
                     for ((name, value) in basePairs) {
                         if (isTransientAuthCookie(name)) continue
                         val isHostPrefix = name.startsWith("__Host-")
-                        val scopeKey = if (isHostPrefix) baseDomain else ".$baseDomain"
+                        val meta = cookieMetaCache["$baseDomain|$name"]
+                        val isHostOnly = isHostPrefix || (meta?.hostOnly == true)
+                        val scopeKey = if (isHostOnly) baseDomain else ".$baseDomain"
                         val sig = "$scopeKey|$name|$value"
                         val lastSynced = recentSyncedSignatures[sig]
-                        if (!isInitialBootstrap && lastSynced != null && (now - lastSynced) < DEDUP_WINDOW_MS) {
+                        if (!isInitialBootstrap && !bypassDedup && lastSynced != null && (now - lastSynced) < DEDUP_WINDOW_MS) {
+                            if (!isHostOnly) emittedDomainPairs.add(name to value)
                             continue
                         }
                         recentSyncedSignatures[sig] = now
-                        val meta = cookieMetaCache["$baseDomain|$name"]
                         val obj = JSONObject().apply {
                             put("name", name)
                             put("value", value)
-                            put("hostOnly", isHostPrefix || (meta?.hostOnly == true))
+                            put("hostOnly", isHostOnly)
                             if (meta != null) {
                                 put("secure", meta.secure)
                                 put("httpOnly", meta.httpOnly)
@@ -542,9 +742,10 @@ object EngineCookieSyncBridge {
                                 put("path", meta.path)
                             }
                         }
-                        if (isHostPrefix || meta?.hostOnly == true) {
+                        if (isHostOnly) {
                             baseHostOnlyJson.put(obj)
                         } else {
+                            emittedDomainPairs.add(name to value)
                             domainCookiesJson.put(obj)
                         }
                     }
@@ -567,17 +768,17 @@ object EngineCookieSyncBridge {
                     }
                 }
 
-                // 2. For subdomains (e.g. accounts.google.com, mail.bansify.com), ONLY emit cookies
-                // that are NOT already present on baseDomain — and mark them strictly `hostOnly = true`!
+                // 2. For subdomains (e.g. accounts.google.com, www.google.co.uk), emit cookies NOT already
+                // emitted as `.$baseDomain` domain-scoped cookies — marked strictly `hostOnly = true`.
                 if (host != baseDomain) {
                     val hostPairs = parseCookieHeader(runCatching { cookieManager.getCookie(cleanUrl) }.getOrNull())
                     val hostOnlyJson = JSONArray()
                     for ((name, value) in hostPairs) {
                         if (isTransientAuthCookie(name)) continue
-                        if ((name to value) in basePairs) continue
+                        if ((name to value) in emittedDomainPairs) continue
                         val sig = "$host|$name|$value"
                         val lastSynced = recentSyncedSignatures[sig]
-                        if (!isInitialBootstrap && lastSynced != null && (now - lastSynced) < DEDUP_WINDOW_MS) {
+                        if (!isInitialBootstrap && !bypassDedup && lastSynced != null && (now - lastSynced) < DEDUP_WINDOW_MS) {
                             continue
                         }
                         recentSyncedSignatures[sig] = now
@@ -607,17 +808,24 @@ object EngineCookieSyncBridge {
                 }
             }
 
-            if (entriesArray.length() > 0) {
+            if (entriesArray.length() > 0 || !requestId.isNullOrBlank() || exportAfterImport) {
                 val payload = JSONObject().apply {
                     put("type", "import_webview_cookies")
                     put("isInitialBootstrap", isInitialBootstrap)
+                    put("exportAfterImport", exportAfterImport)
+                    if (!requestId.isNullOrBlank()) {
+                        put("requestId", requestId)
+                    }
                     put("entries", entriesArray)
                 }
                 port.postMessage(payload)
+                true
+            } else {
+                false
             }
         }.onFailure { t ->
             Log.w(TAG, "Failed to push WebView cookies to GeckoView", t)
-        }
+        }.getOrDefault(false)
     }
 
     private fun handleExtensionMessage(message: Any) {
@@ -673,11 +881,19 @@ object EngineCookieSyncBridge {
             }
             "gecko_cookies_bulk" -> {
                 val arr = json.optJSONArray("cookies")
+                val reason = json.optString("reason")
+                val bypassDedup = reason == "engine_switch" || reason == "profile_snapshot" || reason == "initial_connect"
                 var count = 0
                 if (arr != null) {
                     for (i in 0 until arr.length()) {
                         val cookieObj = arr.optJSONObject(i) ?: continue
-                        if (applyGeckoCookieToWebView(cookieObj, removed = false, flushImmediately = false)) {
+                        if (applyGeckoCookieToWebView(
+                                cookieObj = cookieObj,
+                                removed = false,
+                                flushImmediately = false,
+                                bypassDedup = bypassDedup
+                            )
+                        ) {
                             count++
                         }
                     }
@@ -685,11 +901,19 @@ object EngineCookieSyncBridge {
                 if (count > 0) {
                     runCatching { CookieManager.getInstance().flush() }
                 }
-                if (json.optString("reason") == "profile_snapshot") {
-                    pendingBulkExportDeferred?.complete(Unit)
+                val reqId = json.optString("requestId")
+                if (reqId.isNotBlank()) {
+                    pendingBulkExportRequests.remove(reqId)?.complete(Unit)
+                } else if (reason == "profile_snapshot" || reason == "engine_switch") {
+                    pendingBulkExportRequests.values.forEach { it.complete(Unit) }
+                    pendingBulkExportRequests.clear()
                 }
             }
             "webview_cookies_imported" -> {
+                val reqId = json.optString("requestId")
+                if (reqId.isNotBlank()) {
+                    pendingImportRequests.remove(reqId)?.complete(Unit)
+                }
                 // Intentionally do NOT force-reload active Gecko sessions here; reloading mid-login
                 // breaks OAuth handshakes and active sign-in flows.
             }
@@ -699,7 +923,8 @@ object EngineCookieSyncBridge {
     private fun applyGeckoCookieToWebView(
         cookieObj: JSONObject,
         removed: Boolean,
-        flushImmediately: Boolean
+        flushImmediately: Boolean,
+        bypassDedup: Boolean = false
     ): Boolean {
         return runCatching {
             val name = cookieObj.optString("name").trim()
@@ -709,27 +934,39 @@ object EngineCookieSyncBridge {
             if (rawDomain.isEmpty()) return false
             val cleanHost = rawDomain.removePrefix(".")
             if (cleanHost.isEmpty()) return false
-            val hostOnly = cookieObj.optBoolean("hostOnly", !rawDomain.startsWith("."))
-            val path = cookieObj.optString("path", "/").ifBlank { "/" }
+            val isHostPrefix = name.startsWith("__Host-")
+            val hostOnly = isHostPrefix || cookieObj.optBoolean("hostOnly", !rawDomain.startsWith("."))
+            val path = if (isHostPrefix) "/" else cookieObj.optString("path", "/").ifBlank { "/" }
             val sameSite = cookieObj.optString("sameSite", "unspecified").lowercase()
             val isSameSiteNone = sameSite == "no_restriction"
-            val secure = cookieObj.optBoolean("secure", true) || isSameSiteNone
+            val isSecurePrefix = name.startsWith("__Secure-") || isHostPrefix
             val httpOnly = cookieObj.optBoolean("httpOnly", false)
             val isSession = cookieObj.optBoolean("session", false)
-            val expirationDate = cookieObj.optLong("expirationDate", 0L)
+            val expirationDate = cookieObj.optDouble("expirationDate", 0.0).toLong()
+            val now = System.currentTimeMillis()
+            val nowSec = now / 1000L
+
+            if (!removed && !isSession && expirationDate > 0L && expirationDate <= nowSec) {
+                return false
+            }
+
+            val schemeHint = if (cookieObj.optBoolean("secure", true) || isSameSiteNone || isSecurePrefix) "https" else "http"
+            val targetUrl = "$schemeHint://$cleanHost$path"
+            val inferNone = sameSite == "unspecified" &&
+                (schemeHint == "https") &&
+                isCrossSiteSsoCookie(name, targetUrl)
+            val effectiveSameSite = if (inferNone) "no_restriction" else sameSite
+            val secure = cookieObj.optBoolean("secure", true) || isSameSiteNone || inferNone || isSecurePrefix
 
             val scopeKey = if (hostOnly) cleanHost else ".$cleanHost"
             val sig = "$scopeKey|$name|$value"
-            val now = System.currentTimeMillis()
             val lastSynced = recentSyncedSignatures[sig]
-            if (!removed && lastSynced != null && (now - lastSynced) < DEDUP_WINDOW_MS) {
+            if (!removed && !bypassDedup && lastSynced != null && (now - lastSynced) < DEDUP_WINDOW_MS) {
                 return false
             }
             recentSyncedSignatures[sig] = now
 
-            val scheme = if (secure) "https" else "http"
-            val targetUrl = "$scheme://$cleanHost$path"
-            trackUrl("$scheme://$cleanHost")
+            trackUrl("$schemeHint://$cleanHost")
             if (removed) {
                 cookieMetaCache.remove("${cleanHost.lowercase()}|$name")
             } else {
@@ -742,7 +979,7 @@ object EngineCookieSyncBridge {
                     path = path,
                     secure = secure,
                     httpOnly = httpOnly,
-                    sameSite = sameSite
+                    sameSite = effectiveSameSite
                 )
             }
 
@@ -751,15 +988,15 @@ object EngineCookieSyncBridge {
                     append("$name=; Path=$path; Max-Age=0")
                 } else {
                     append("$name=$value; Path=$path")
-                    if (!isSession && expirationDate > 0L) {
-                        val maxAgeSec = (expirationDate - (now / 1000L)).coerceAtLeast(60L)
+                    if (!isSession && expirationDate > nowSec) {
+                        val maxAgeSec = (expirationDate - nowSec).coerceAtLeast(1L)
                         append("; Max-Age=$maxAgeSec")
                     }
                 }
-                if (!hostOnly && rawDomain.startsWith(".") && !name.startsWith("__Host-")) {
+                if (!hostOnly && rawDomain.startsWith(".") && !isHostPrefix) {
                     append("; Domain=$rawDomain")
                 }
-                when (sameSite) {
+                when (effectiveSameSite) {
                     "no_restriction" -> append("; SameSite=None")
                     "lax" -> append("; SameSite=Lax")
                     "strict" -> append("; SameSite=Strict")
@@ -773,6 +1010,7 @@ object EngineCookieSyncBridge {
             }
 
             val cm = CookieManager.getInstance()
+            cm.setAcceptCookie(true)
             cm.setCookie(targetUrl, header)
             if (flushImmediately) {
                 cm.flush()
@@ -793,15 +1031,27 @@ object EngineCookieSyncBridge {
             if (baseDomain.isNotBlank() && baseDomain != host) {
                 add("https://$baseDomain")
                 add("https://www.$baseDomain")
+            } else if (baseDomain.isNotBlank()) {
+                add("https://www.$baseDomain")
             }
-            // Google / YouTube SSO cross-domain cookie sharing
+            // Google / YouTube SSO cross-domain cookie sharing (including regional google.* TLDs)
             if (baseDomain == "youtube.com" || baseDomain.startsWith("google.")) {
                 add("https://google.com")
                 add("https://www.google.com")
+                add("https://google.co.uk")
+                add("https://www.google.co.uk")
+                add("https://google.co.in")
+                add("https://www.google.co.in")
                 add("https://accounts.google.com")
+                add("https://myaccount.google.com")
+                add("https://ogs.google.com")
+                add("https://apis.google.com")
+                add("https://mail.google.com")
+                add("https://drive.google.com")
                 add("https://youtube.com")
                 add("https://www.youtube.com")
                 add("https://m.youtube.com")
+                add("https://accounts.youtube.com")
             }
             // Bansify ecosystem SSO cross-domain cookie sharing
             if (baseDomain == "bansify.com") {

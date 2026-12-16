@@ -305,7 +305,14 @@ class BrowserProfileStore(context: Context) {
         if (!isHttps) return "lax"
         if (cookieName.startsWith("__Secure-3P") ||
             cookieName.startsWith("__Secure-1P") ||
-            cookieName in setOf("SID", "HSID", "SSID", "APISID", "SAPISID", "SIDCC", "NID", "AEC", "SOCS", "LOGIN_INFO")
+            cookieName.startsWith("__Host-1P") ||
+            cookieName.startsWith("__Host-3P") ||
+            cookieName.startsWith("__Secure-") ||
+            cookieName in setOf(
+                "SID", "HSID", "SSID", "APISID", "SAPISID", "SIDCC",
+                "LSID", "OSID", "OTZ", "LSOLH", "ACCOUNT_CHOOSER",
+                "NID", "AEC", "SOCS", "LOGIN_INFO"
+            )
         ) {
             return "no_restriction"
         }

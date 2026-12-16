@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FormatSize
@@ -140,9 +141,9 @@ internal fun LazyListScope.settingsHomepageItems(
         ExpressiveSettingsSectionTitle("Home page cards")
         ExpressiveSwitchCard(
             index = 0,
-            totalCount = 3,
-            title = "Website shortcuts & bookmarks",
-            subtitle = "Show quick shortcuts and bookmarks dock cards on the Home page",
+            totalCount = 4,
+            title = stringResource(R.string.settings_ntp_shortcuts_title),
+            subtitle = stringResource(R.string.settings_ntp_shortcuts_subtitle),
             checked = settings.showNtpShortcuts,
             icon = Icons.Outlined.Language,
             pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
@@ -154,9 +155,23 @@ internal fun LazyListScope.settingsHomepageItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 1,
-            totalCount = 3,
-            title = "Bansify Apps & Services",
-            subtitle = "Show quick access to Mail, Drive, Accounts, Notes, Pay, and Files",
+            totalCount = 4,
+            title = stringResource(R.string.settings_ntp_bookmarks_title),
+            subtitle = stringResource(R.string.settings_ntp_bookmarks_subtitle),
+            checked = settings.showNtpBookmarks,
+            icon = Icons.Outlined.BookmarkBorder,
+            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
+            testTag = "settings_ntp_bookmarks_switch",
+            onCheckedChange = { v ->
+                onUpdateSettings { it.copy(showNtpBookmarks = v) }
+            }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSwitchCard(
+            index = 2,
+            totalCount = 4,
+            title = stringResource(R.string.settings_ntp_services_title),
+            subtitle = stringResource(R.string.settings_ntp_services_subtitle),
             checked = settings.showNtpBansifyServices,
             icon = Icons.Outlined.Home,
             pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
@@ -167,8 +182,8 @@ internal fun LazyListScope.settingsHomepageItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
-            index = 2,
-            totalCount = 3,
+            index = 3,
+            totalCount = 4,
             title = stringResource(R.string.settings_ntp_discover_title),
             subtitle = stringResource(R.string.settings_ntp_discover_subtitle),
             checked = settings.showNtpDiscover,

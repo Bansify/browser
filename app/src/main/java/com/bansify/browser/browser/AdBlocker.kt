@@ -290,6 +290,32 @@ class AdBlocker(private val context: Context) {
                 }
             })();
         """.trimIndent()
+        private val PROTECTED_SSO_EXACT_HOSTS = setOf(
+            "accounts.youtube.com",
+            "ogs.google.com",
+            "apis.google.com",
+            "myaccount.google.com",
+            "gstatic.com",
+            "googleusercontent.com",
+            "accounts.bansify.com",
+            "login.live.com",
+            "login.microsoftonline.com",
+            "appleid.apple.com"
+        )
+
+        /**
+         * Returns true for Google / SSO / Identity origins and asset hosts that must never have
+         * subresource scripts, cookies, or iframes blocked so Sign in with Google and OAuth never
+         * trip "Cookie settings" / CookieMismatch checks.
+         */
+        fun isProtectedSsoHost(host: String?): Boolean {
+            if (host.isNullOrBlank()) return false
+            val normalized = host.lowercase(Locale.US).trim().trimEnd('.')
+            if (normalized.startsWith("accounts.google.")) return true
+            return PROTECTED_SSO_EXACT_HOSTS.any { sso ->
+                normalized == sso || normalized.endsWith(".$sso")
+            }
+        }
     }
 
     private fun ensureLoaded(): Set<String> {
@@ -324,6 +350,9 @@ class AdBlocker(private val context: Context) {
         // Rule 8: The ad blocker never blocks the main frame.
         if (isForMainFrame) return false
         val host = runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: return false
+        if (isProtectedSsoHost(host) || isProtectedSsoHost(pageHost)) {
+            return false
+        }
         if (allowlistedHosts.isNotEmpty()) {
             if (!pageHost.isNullOrBlank() && isHostInAllowlist(pageHost, allowlistedHosts)) {
                 return false

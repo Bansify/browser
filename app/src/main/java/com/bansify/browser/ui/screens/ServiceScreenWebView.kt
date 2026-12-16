@@ -228,7 +228,7 @@ internal class ServicePullRefreshWebView(context: Context) : WebView(context) {
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 internal fun configureServiceWebView(
     webView: ServicePullRefreshWebView,
     context: Context,
@@ -250,13 +250,23 @@ internal fun configureServiceWebView(
     webView.isFocusableInTouchMode = true
     webView.setBackgroundColor(canvasBgArgb)
 
+    var lastTouchMs = 0L
+    webView.setOnTouchListener { _, event ->
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN ||
+            event.actionMasked == android.view.MotionEvent.ACTION_UP
+        ) {
+            lastTouchMs = System.currentTimeMillis()
+        }
+        false
+    }
+
     val ws = webView.settings
     ws.javaScriptEnabled = settings.javascriptEnabled
     ws.domStorageEnabled = true
     ws.databaseEnabled = true
     ws.loadsImagesAutomatically = settings.loadImagesEnabled
     ws.blockNetworkImage = !settings.loadImagesEnabled
-    ws.javaScriptCanOpenWindowsAutomatically = settings.popupsAllowed
+    ws.javaScriptCanOpenWindowsAutomatically = true
     ws.mediaPlaybackRequiresUserGesture = !settings.mediaAutoplayEnabled
     ws.textZoom = settings.textZoomPercent.coerceIn(50, 200)
     ws.builtInZoomControls = true
@@ -316,7 +326,11 @@ internal fun configureServiceWebView(
                 return serviceAdBlocker.emptyResponse()
             }
             if (!settings.adBlockEnabled) return null
-            if (host.isNotBlank() && isBansifyServiceHost(host)) return null
+            if (host.isNotBlank() &&
+                (isBansifyServiceHost(host) || com.bansify.browser.browser.AdBlocker.isProtectedSsoHost(host))
+            ) {
+                return null
+            }
             val allowedHosts = webView.adBlockAllowlist
             if (allowedHosts.isNotEmpty() &&
                 ((host.isNotBlank() && com.bansify.browser.browser.AdBlocker.matchHost(host, allowedHosts)) ||
@@ -406,6 +420,13 @@ internal fun configureServiceWebView(
             resultMsg: Message?
         ): Boolean {
             if (resultMsg == null) return false
+            val recentTouch = (System.currentTimeMillis() - lastTouchMs) in 0L..3_500L
+            if (!isUserGesture && !isDialog && !settings.popupsAllowed && !recentTouch) {
+                return false
+            }
+            if (!isUserGesture && recentTouch) {
+                lastTouchMs = 0L
+            }
             val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
             val popupProbe = WebView(context)
             var dispatched = false

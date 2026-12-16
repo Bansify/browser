@@ -772,6 +772,7 @@ class SyncEngine(
                             geckoHttpsOnlyMode = obj.optBoolean("geckoHttpsOnlyMode", cur.geckoHttpsOnlyMode),
                             textZoomPercent = obj.optInt("textZoomPercent", cur.textZoomPercent).coerceIn(50, 200),
                             showNtpShortcuts = obj.optBoolean("showNtpShortcuts", cur.showNtpShortcuts),
+                            showNtpBookmarks = obj.optBoolean("showNtpBookmarks", cur.showNtpBookmarks),
                             showNtpBansifyServices = obj.optBoolean("showNtpBansifyServices", cur.showNtpBansifyServices),
                             showNtpDiscover = obj.optBoolean("showNtpDiscover", cur.showNtpDiscover),
                             browserEngine = runCatching {
@@ -798,6 +799,7 @@ class SyncEngine(
             put("geckoHttpsOnlyMode", current.geckoHttpsOnlyMode)
             put("textZoomPercent", current.textZoomPercent)
             put("showNtpShortcuts", current.showNtpShortcuts)
+            put("showNtpBookmarks", current.showNtpBookmarks)
             put("showNtpBansifyServices", current.showNtpBansifyServices)
             put("showNtpDiscover", current.showNtpDiscover)
             put("browserEngine", current.browserEngine.name)

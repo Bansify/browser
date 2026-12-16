@@ -66,7 +66,7 @@ internal fun WebViewPool.createPopupWebView(
     return webView
 }
 
-@SuppressLint("SetJavaScriptEnabled")
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 internal fun WebViewPool.createWebView(tab: BrowserTab, settings: BrowserSettings): WebView {
     val webView = PullAwareWebView(context).apply {
         layoutParams = ViewGroup.LayoutParams(
@@ -80,6 +80,14 @@ internal fun WebViewPool.createWebView(tab: BrowserTab, settings: BrowserSetting
     defaultUserAgents[tab.id] = UserAgentUtils.normalize(webView.settings.userAgentString)
     applySettingsToWebView(webView, tab, settings)
     webView.attachWebViewStepScrollSound()
+    webView.setOnTouchListener { _, event ->
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN ||
+            event.actionMasked == android.view.MotionEvent.ACTION_UP
+        ) {
+            lastUserTouchMs[tab.id] = System.currentTimeMillis()
+        }
+        false
+    }
 
     attachPasswordBridge(webView, tab)
     attachVideoBridge(webView, tab)
@@ -201,6 +209,11 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             ) {
                 return adBlocker.emptyResponse()
             }
+            if ((lowerHost.isNotBlank() && AdBlocker.isProtectedSsoHost(lowerHost)) ||
+                (pageHost.isNotBlank() && AdBlocker.isProtectedSsoHost(pageHost))
+            ) {
+                return null
+            }
             if ((lowerHost.isNotBlank() && adsAllowedFor(lowerHost)) ||
                 (pageHost.isNotBlank() && adsAllowedFor(pageHost))
             ) {
@@ -301,7 +314,11 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             }
             val parsedHost = runCatching { Uri.parse(actualUrl).host }.getOrNull()?.takeIf { it.isNotBlank() }
             if (parsedHost != null) {
-                activePageHosts[tabId] = parsedHost.lowercase()
+                val lowerParsed = parsedHost.lowercase()
+                activePageHosts[tabId] = lowerParsed
+                if (!isIncognito && AdBlocker.isProtectedSsoHost(lowerParsed)) {
+                    runCatching { CookieManager.getInstance().flush() }
+                }
             }
             if (isIncognito) {
                 recordIncognitoNavigation(actualUrl)
@@ -735,11 +752,20 @@ private fun WebViewPool.buildBansifyWebChromeClient(tab: BrowserTab): WebChromeC
                 openerUrl.contains("sign-in") ||
                 openerUrl.contains("auth") ||
                 openerUrl.contains("oauth") ||
-                openerUrl.contains("accounts.google.com") ||
+                openerUrl.contains("accounts.google.") ||
+                openerUrl.contains("accounts.youtube.com") ||
                 openerUrl.contains("accounts.bansify.com") ||
+                openerUrl.contains("login.microsoftonline.com") ||
+                openerUrl.contains("login.live.com") ||
+                openerUrl.contains("appleid.apple.com") ||
                 openerUrl.contains("firebaseapp.com")
-            if (!isUserGesture && !isDialog && !currentSettings.popupsAllowed && !isLikelyAuthOpener) {
+            val nowMs = System.currentTimeMillis()
+            val recentTouch = lastUserTouchMs[tabId]?.let { (nowMs - it) in 0L..3_500L } == true
+            if (!isUserGesture && !isDialog && !currentSettings.popupsAllowed && !isLikelyAuthOpener && !recentTouch) {
                 return false
+            }
+            if (!isUserGesture && recentTouch) {
+                lastUserTouchMs.remove(tabId)
             }
             val popupId = "popup_${System.currentTimeMillis()}_${popupCounter++}"
             val liveParentSnapshot = tab.copy(
@@ -755,6 +781,28 @@ private fun WebViewPool.buildBansifyWebChromeClient(tab: BrowserTab): WebChromeC
         }
 
         override fun onCloseWindow(window: WebView?) {
+            if (!isIncognito) {
+                runCatching { CookieManager.getInstance().flush() }
+                if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW &&
+                    com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized
+                ) {
+                    val closedUrl = window?.url?.takeIf { it.isNotBlank() && it != "about:blank" }
+                        ?: activePageHosts[tabId]?.let { "https://$it" }
+                        ?: tab.url
+                    com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
+                        url = closedUrl,
+                        isIncognito = false
+                    )
+                    tab.openerTabId?.let { openerId ->
+                        activePageHosts[openerId]?.takeIf { it.isNotBlank() }?.let { openerHost ->
+                            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
+                                url = "https://$openerHost",
+                                isIncognito = false
+                            )
+                        }
+                    }
+                }
+            }
             callbacks.onCloseWindowRequest(tab.id)
         }
     }

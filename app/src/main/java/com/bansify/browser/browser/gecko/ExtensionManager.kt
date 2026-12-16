@@ -77,6 +77,7 @@ object ExtensionManager {
     fun initCachedCount(context: Context) {
         val appCtx = context.applicationContext
         appContextRef = appCtx
+        ExtensionActionController.registerAppContext(appCtx)
         runCatching {
             val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             _cachedExtensionCount.value = prefs.getInt(KEY_INSTALLED_EXT_COUNT, 0).coerceAtLeast(0)
@@ -238,7 +239,9 @@ object ExtensionManager {
 
     /** Ensures [GeckoRuntime] is initialized and bound before running an extension action. */
     fun ensureBound(context: Context): GeckoRuntime? {
-        appContextRef = context.applicationContext
+        val appCtx = context.applicationContext
+        appContextRef = appCtx
+        ExtensionActionController.registerAppContext(appCtx)
         pruneStaleCachedXpis(context)
         boundRuntime?.let { return it }
         val rt = GeckoRuntimeProvider.get(context) ?: return null
