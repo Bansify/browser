@@ -73,8 +73,19 @@ import com.bansify.browser.data.InAppDocumentItem
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private fun resolveLocalDocumentFile(localPath: String): File {
+    val cleanPath = if (localPath.startsWith("file://", ignoreCase = true)) {
+        Uri.parse(localPath).path ?: localPath.removePrefix("file://")
+    } else {
+        localPath
+    }
+    return File(cleanPath)
+}
 
 /**
  * Built-in Bansify PDF Viewer & Offline Page Archive Viewer (`.pdf`, `.mht`, `.mhtml`, `.html`).
@@ -98,7 +109,7 @@ fun InAppDocumentViewerOverlay(
             val uri = if (document.localPath.startsWith("content://")) {
                 Uri.parse(document.localPath)
             } else {
-                val file = File(document.localPath)
+                val file = resolveLocalDocumentFile(document.localPath)
                 FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             }
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -117,11 +128,16 @@ fun InAppDocumentViewerOverlay(
             val uri = if (document.localPath.startsWith("content://")) {
                 Uri.parse(document.localPath)
             } else {
-                val file = File(document.localPath)
+                val file = resolveLocalDocumentFile(document.localPath)
                 FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             }
+            val resolvedMime = if (document.isPdf) {
+                "application/pdf"
+            } else {
+                document.mimeType.ifBlank { "*/*" }
+            }
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, if (document.isPdf) "application/pdf" else document.mimeType)
+                setDataAndType(uri, resolvedMime)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
@@ -259,12 +275,17 @@ private fun InAppPdfRendererView(
 
     LaunchedEffect(localPath) {
         errorMessage = null
+        val previousHolder = rendererHolder
+        rendererHolder = null
+        if (previousHolder != null) {
+            withContext(Dispatchers.IO) { previousHolder.closeSafely() }
+        }
         val opened = withContext(Dispatchers.IO) {
             runCatching {
                 val pfd = if (localPath.startsWith("content://")) {
                     context.contentResolver.openFileDescriptor(Uri.parse(localPath), "r")
                 } else {
-                    ParcelFileDescriptor.open(File(localPath), ParcelFileDescriptor.MODE_READ_ONLY)
+                    ParcelFileDescriptor.open(resolveLocalDocumentFile(localPath), ParcelFileDescriptor.MODE_READ_ONLY)
                 } ?: throw IllegalStateException("Could not open PDF file descriptor")
                 val pdfRenderer = PdfRenderer(pfd)
                 SafePdfRendererHolder(pfd, pdfRenderer)
@@ -283,7 +304,11 @@ private fun InAppPdfRendererView(
     DisposableEffect(rendererHolder) {
         val current = rendererHolder
         onDispose {
-            current?.closeSafely()
+            if (current != null) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    current.closeSafely()
+                }
+            }
         }
     }
 
@@ -332,6 +357,12 @@ private fun PdfPageCard(
     var bitmap by remember(holder, pageIndex, zoomFactor) { mutableStateOf<Bitmap?>(null) }
     var aspectRatio by remember(holder, pageIndex) { mutableFloatStateOf(0.707f) }
 
+    DisposableEffect(holder, pageIndex, zoomFactor) {
+        onDispose {
+            bitmap = null
+        }
+    }
+
     LaunchedEffect(holder, pageIndex, zoomFactor) {
         val rendered = withContext(Dispatchers.Default) {
             synchronized(holder.lock) {
@@ -343,8 +374,8 @@ private fun PdfPageCard(
                         } else {
                             0.707f
                         }
-                        val targetWidth = (960 * zoomFactor).toInt().coerceIn(640, 1800)
-                        val targetHeight = (targetWidth / ratio.coerceAtLeast(0.25f)).toInt().coerceIn(640, 2600)
+                        val targetWidth = (960 * zoomFactor).toInt().coerceIn(640, 1440)
+                        val targetHeight = (targetWidth / ratio.coerceAtLeast(0.25f)).toInt().coerceIn(640, 2048)
                         // Render opaque PDF pages into RGB_565 to halve RAM usage per page.
                         val bmp = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.RGB_565)
                         bmp.eraseColor(android.graphics.Color.WHITE)

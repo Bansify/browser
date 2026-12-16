@@ -77,7 +77,7 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
         _pageError.value = null
     }
     if (resolved != BrowserTab.NEW_TAB_URL) {
-        _loadUrlCommands.tryEmit(tab.id to resolved)
+        emitLoadUrl(tab.id, resolved)
     }
     persistNormalTabs()
 }
@@ -251,7 +251,7 @@ fun BrowserViewModel.onRendererGone(tabId: String, didCrash: Boolean) {
         )
     }
     if (isActive && !targetTab.isNewTab) {
-        _loadUrlCommands.tryEmit(targetTab.id to targetTab.url)
+        emitLoadUrl(targetTab.id, targetTab.url)
     }
     val now = System.currentTimeMillis()
     if (isActive || now - lastOomSnackbarMs > 2_500L) {
@@ -310,7 +310,7 @@ fun BrowserViewModel.createNewTab(
     }
     BansifyFeedback.event(SoundEvent.TAB_OPEN, isIncognito = isIncognito)
     if (resolved != BrowserTab.NEW_TAB_URL) {
-        _loadUrlCommands.tryEmit(newTab.id to resolved)
+        emitLoadUrl(newTab.id, resolved)
     }
     persistNormalTabs()
 }
@@ -430,7 +430,7 @@ internal fun BrowserViewModel.cleanupClosedTabState(tabId: String, isIncognito: 
     if (!isIncognito) {
         viewModelScope.launch(Dispatchers.IO) { thumbnails.delete(tabId) }
     }
-    _destroyedTabIds.tryEmit(tabId)
+    emitDestroyedTab(tabId)
 }
 
 fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
@@ -478,7 +478,7 @@ fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
                 )
                 _tabs.update { it + restoredTab }
                 _activeTabId.value = restoredTab.id
-                _loadUrlCommands.tryEmit(restoredTab.id to restoredTab.url)
+                emitLoadUrl(restoredTab.id, restoredTab.url)
                 persistNormalTabs()
             }
         )

@@ -105,12 +105,18 @@ internal fun createBrowserLauncherShortcut(
     mode: com.bansify.browser.ui.components.HomeScreenPinMode = com.bansify.browser.ui.components.HomeScreenPinMode.CREATE_SHORTCUT
 ) {
     val cleanUrl = startUrl.trim()
+    if (cleanUrl.isBlank()) {
+        viewModel.showSnackbar(context.getString(R.string.snackbar_nothing_to_share))
+        return
+    }
     val isWebApp = mode == com.bansify.browser.ui.components.HomeScreenPinMode.INSTALL_WEB_APP &&
         (cleanUrl.startsWith("https://", ignoreCase = true) || cleanUrl.startsWith("http://", ignoreCase = true))
     // Also add to Bansify Quick Access on the Home screen so it's immediately accessible in-app
     viewModel.addShortcut(label, cleanUrl)
 
-    if (ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
+    val pinned = runCatching {
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return@runCatching false
+        val parsedUri = Uri.parse(cleanUrl)
         val standaloneToken = if (isWebApp) {
             val prefs = context.applicationContext.getSharedPreferences(STANDALONE_PREFS_NAME, Context.MODE_PRIVATE)
             val updatedUrls = (prefs.getStringSet(KEY_STANDALONE_URLS, emptySet()).orEmpty() + cleanUrl)
@@ -121,14 +127,30 @@ internal fun createBrowserLauncherShortcut(
         }
         val shortcutIntent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            data = Uri.parse(cleanUrl)
+            data = parsedUri
             putExtra(EXTRA_STANDALONE_WEBAPP, isWebApp)
             putExtra(EXTRA_STANDALONE_LABEL, label)
             if (standaloneToken != null) {
                 putExtra(EXTRA_STANDALONE_TOKEN, standaloneToken)
             }
         }
-        val icon = activeTab.favicon?.let { IconCompat.createWithBitmap(it) }
+        val safeFavicon = activeTab.favicon?.takeIf {
+            !it.isRecycled && it.width > 0 && it.height > 0
+        }?.let { bmp ->
+            val maxEdge = maxOf(bmp.width, bmp.height)
+            if (maxEdge > 192) {
+                val scale = 192f / maxEdge.toFloat()
+                android.graphics.Bitmap.createScaledBitmap(
+                    bmp,
+                    (bmp.width * scale).toInt().coerceAtLeast(1),
+                    (bmp.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                bmp
+            }
+        }
+        val icon = safeFavicon?.let { IconCompat.createWithBitmap(it) }
             ?: IconCompat.createWithResource(context, R.mipmap.ic_launcher)
         val shortcutId = if (isWebApp) {
             "bansify_webapp_${cleanUrl.hashCode()}"
@@ -136,12 +158,15 @@ internal fun createBrowserLauncherShortcut(
             "bansify_shortcut_${cleanUrl.hashCode()}"
         }
         val shortcutInfo = ShortcutInfoCompat.Builder(context, shortcutId)
-            .setShortLabel(label.take(24))
-            .setLongLabel(if (isWebApp) "$label (App)" else label.take(30))
+            .setShortLabel(label.take(24).ifBlank { "Shortcut" })
+            .setLongLabel(if (isWebApp) "$label (App)" else label.take(30).ifBlank { "Shortcut" })
             .setIcon(icon)
             .setIntent(shortcutIntent)
             .build()
         ShortcutManagerCompat.requestPinShortcut(context, shortcutInfo, null)
+    }.getOrDefault(false)
+
+    if (pinned) {
         viewModel.showSnackbar(
             if (isWebApp) "Installing $label as Web App…" else context.getString(R.string.snackbar_shortcut_requested)
         )

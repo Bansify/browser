@@ -38,6 +38,7 @@ import com.bansify.browser.updater.UpdateState
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -46,6 +47,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -68,6 +70,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val updateCheckMutex = kotlinx.coroutines.sync.Mutex()
     internal var updateDownloadJob: Job? = null
     internal var connectivityCallbackRegistered: Boolean = false
+    internal var connectivityNetworkCallback: android.net.ConnectivityManager.NetworkCallback? = null
 
     @Volatile
     internal var pendingInstallAfterPermissionGrant: Boolean = false
@@ -425,11 +428,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _snackbarEvents = MutableSharedFlow<SnackbarEvent>(extraBufferCapacity = 8)
     val snackbarEvents = _snackbarEvents.asSharedFlow()
 
-    internal val _destroyedTabIds = MutableSharedFlow<String>(extraBufferCapacity = 64)
-    val destroyedTabIds = _destroyedTabIds.asSharedFlow()
+    internal val _destroyedTabIds = Channel<String>(Channel.UNLIMITED)
+    val destroyedTabIds = _destroyedTabIds.receiveAsFlow()
 
-    internal val _loadUrlCommands = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 64)
-    val loadUrlCommands = _loadUrlCommands.asSharedFlow()
+    internal val _loadUrlCommands = Channel<Pair<String, String>>(Channel.UNLIMITED)
+    val loadUrlCommands = _loadUrlCommands.receiveAsFlow()
+
+    internal fun emitDestroyedTab(tabId: String) {
+        _destroyedTabIds.trySend(tabId)
+    }
+
+    internal fun emitLoadUrl(tabId: String, url: String) {
+        _loadUrlCommands.trySend(tabId to url)
+    }
 
     internal val _pageError = MutableStateFlow<PageError?>(null)
     val pageError: StateFlow<PageError?> = _pageError.asStateFlow()
@@ -624,6 +635,28 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             if (com.bansify.browser.browser.ExitDataCleaner.isExiting) return@launch
             runCatching { repository.persistOpenTabs(current) }
         }
+    }
+
+    override fun onCleared() {
+        val cb = connectivityNetworkCallback
+        if (cb != null) {
+            connectivityNetworkCallback = null
+            connectivityCallbackRegistered = false
+            runCatching {
+                val cm = getApplication<Application>()
+                    .getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                cm?.unregisterNetworkCallback(cb)
+            }
+        }
+        _pendingPermission.value?.let { pending ->
+            _pendingPermission.value = null
+            runCatching { pending.onResult(false) }
+        }
+        while (pendingPermissionQueue.isNotEmpty()) {
+            val queued = pendingPermissionQueue.removeFirst()
+            runCatching { queued.onResult(false) }
+        }
+        super.onCleared()
     }
 }
 

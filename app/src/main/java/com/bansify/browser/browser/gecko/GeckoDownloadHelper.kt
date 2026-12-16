@@ -264,7 +264,8 @@ object GeckoDownloadHelper {
                     }
                 }
                 if (savedPathOrUri.isBlank()) {
-                    val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+                    val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                        ?: File(context.filesDir, "downloads")
                     if (!dir.exists()) dir.mkdirs()
                     val destFile = resolveUniqueFile(dir, fileName)
                     fallbackDestFile = destFile

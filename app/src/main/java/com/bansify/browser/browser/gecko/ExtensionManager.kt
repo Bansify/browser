@@ -2,13 +2,20 @@ package com.bansify.browser.browser.gecko
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.util.Log
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -62,6 +69,10 @@ object ExtensionManager {
 
     private val _lastStatusMessage = MutableStateFlow<String?>(null)
     val lastStatusMessage: StateFlow<String?> = _lastStatusMessage.asStateFlow()
+
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val importInProgress = AtomicBoolean(false)
 
     @Volatile
     private var boundRuntime: GeckoRuntime? = null
@@ -181,6 +192,7 @@ object ExtensionManager {
                         },
                         onCancel = {
                             _pendingInstallPrompt.value = null
+                            _isInstalling.value = false
                             result.complete(AllowOrDeny.DENY)
                         }
                     )
@@ -212,6 +224,7 @@ object ExtensionManager {
                         },
                         onCancel = {
                             _pendingInstallPrompt.value = null
+                            _isInstalling.value = false
                             result.complete(AllowOrDeny.DENY)
                         }
                     )
@@ -347,88 +360,97 @@ object ExtensionManager {
         contentUri: Uri,
         onResult: (Result<WebExtension>) -> Unit = {}
     ) {
-        if (_isInstalling.value || _pendingInstallPrompt.value != null) {
+        if (_isInstalling.value || _pendingInstallPrompt.value != null || !importInProgress.compareAndSet(false, true)) {
             onResult(Result.failure(IllegalStateException("Another extension installation is already in progress.")))
             return
         }
-        try {
-            val resolver = context.contentResolver
-            var displayName = "extension.xpi"
-            var fileSize = -1L
-            resolver.query(contentUri, null, null, null, null)?.use { cursor ->
-                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                if (cursor.moveToFirst()) {
-                    if (nameIdx >= 0) {
-                        displayName = cursor.getString(nameIdx) ?: displayName
-                    }
-                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
-                        fileSize = cursor.getLong(sizeIdx)
-                    }
-                }
+        val appCtx = context.applicationContext
+        ioScope.launch {
+            var targetFile: File? = null
+            fun notifyError(error: Throwable, message: String) {
+                runCatching { targetFile?.delete() }
+                importInProgress.set(false)
+                _lastStatusMessage.value = message
+                mainHandler.post { onResult(Result.failure(error)) }
             }
-
-            val lowerName = displayName.lowercase()
-            if (!lowerName.endsWith(".xpi") && !lowerName.endsWith(".zip")) {
-                val msg = "File is not a valid Firefox extension (.xpi)."
-                _lastStatusMessage.value = msg
-                onResult(Result.failure(IllegalArgumentException(msg)))
-                return
-            }
-            if (fileSize > MAX_XPI_BYTES) {
-                val msg = "Extension file is too large (maximum 50 MB)."
-                _lastStatusMessage.value = msg
-                onResult(Result.failure(IllegalArgumentException(msg)))
-                return
-            }
-
-            pruneStaleCachedXpis(context)
-            val extDir = File(context.cacheDir, "extensions").apply { mkdirs() }
-            val safeFileName = displayName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "imported.xpi" }
-            val targetFile = File(extDir, "${System.currentTimeMillis()}_$safeFileName")
-
-            resolver.openInputStream(contentUri)?.use { input ->
-                targetFile.outputStream().use { output ->
-                    var copied = 0L
-                    val buffer = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read <= 0) break
-                        copied += read
-                        if (copied > MAX_XPI_BYTES) {
-                            targetFile.delete()
-                            val msg = "Extension file exceeds the 50 MB safety limit."
-                            _lastStatusMessage.value = msg
-                            onResult(Result.failure(IllegalArgumentException(msg)))
-                            return
+            try {
+                val resolver = appCtx.contentResolver
+                var displayName = "extension.xpi"
+                var fileSize = -1L
+                resolver.query(contentUri, null, null, null, null)?.use { cursor ->
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (cursor.moveToFirst()) {
+                        if (nameIdx >= 0) {
+                            displayName = cursor.getString(nameIdx) ?: displayName
                         }
-                        output.write(buffer, 0, read)
+                        if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                            fileSize = cursor.getLong(sizeIdx)
+                        }
                     }
                 }
-            } ?: run {
-                val msg = "Could not read selected .xpi file."
-                _lastStatusMessage.value = msg
-                onResult(Result.failure(IllegalArgumentException(msg)))
-                return
-            }
 
-            val validationError = validateXpiPackage(targetFile, displayName)
-            if (validationError != null) {
-                targetFile.delete()
-                _lastStatusMessage.value = validationError
-                onResult(Result.failure(IllegalArgumentException(validationError)))
-                return
-            }
+                val lowerName = displayName.lowercase()
+                if (!lowerName.endsWith(".xpi") && !lowerName.endsWith(".zip")) {
+                    val msg = "File is not a valid Firefox extension (.xpi)."
+                    notifyError(IllegalArgumentException(msg), msg)
+                    return@launch
+                }
+                if (fileSize > MAX_XPI_BYTES) {
+                    val msg = "Extension file is too large (maximum 50 MB)."
+                    notifyError(IllegalArgumentException(msg), msg)
+                    return@launch
+                }
 
-            val fileUri = Uri.fromFile(targetFile).toString()
-            install(context, fileUri) { result ->
-                runCatching { targetFile.delete() }
-                onResult(result)
+                pruneStaleCachedXpis(appCtx)
+                val extDir = File(appCtx.cacheDir, "extensions").apply { mkdirs() }
+                val safeFileName = displayName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "imported.xpi" }
+                val destFile = File(extDir, "${System.currentTimeMillis()}_$safeFileName")
+                targetFile = destFile
+
+                val inputStream = resolver.openInputStream(contentUri)
+                if (inputStream == null) {
+                    val msg = "Could not read selected .xpi file."
+                    notifyError(IllegalArgumentException(msg), msg)
+                    return@launch
+                }
+
+                inputStream.use { input ->
+                    destFile.outputStream().use { output ->
+                        var copied = 0L
+                        val buffer = ByteArray(16 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            copied += read
+                            if (copied > MAX_XPI_BYTES) {
+                                val msg = "Extension file exceeds the 50 MB safety limit."
+                                notifyError(IllegalArgumentException(msg), msg)
+                                return@launch
+                            }
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                }
+
+                val validationError = validateXpiPackage(destFile, displayName)
+                if (validationError != null) {
+                    notifyError(IllegalArgumentException(validationError), validationError)
+                    return@launch
+                }
+
+                val fileUri = Uri.fromFile(destFile).toString()
+                mainHandler.post {
+                    importInProgress.set(false)
+                    install(appCtx, fileUri) { result ->
+                        runCatching { destFile.delete() }
+                        onResult(result)
+                    }
+                }
+            } catch (t: Throwable) {
+                val friendly = mapInstallError(t)
+                notifyError(IllegalStateException(friendly, t), friendly)
             }
-        } catch (t: Throwable) {
-            val friendly = mapInstallError(t)
-            _lastStatusMessage.value = friendly
-            onResult(Result.failure(IllegalStateException(friendly, t)))
         }
     }
 

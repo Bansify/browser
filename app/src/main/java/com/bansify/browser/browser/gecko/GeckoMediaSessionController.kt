@@ -66,7 +66,8 @@ object GeckoMediaSessionController {
 
     private val controlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            val media = activeState?.geckoMediaSession ?: return
+            val st = synchronized(lock) { activeState } ?: return
+            val media = st.geckoMediaSession
             when (intent?.action) {
                 ACTION_PLAY -> runCatching { media.play() }
                 ACTION_PAUSE -> runCatching { media.pause() }
@@ -74,10 +75,25 @@ object GeckoMediaSessionController {
                 ACTION_NEXT -> runCatching { media.nextTrack() }
                 ACTION_STOP -> {
                     runCatching { media.stop() }
-                    clearIfMatches(activeState?.tabId)
+                    clearIfMatches(st.tabId)
                 }
             }
         }
+    }
+
+    private fun capNotificationBitmap(bitmap: Bitmap): Bitmap? {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
+        val maxEdge = maxOf(bitmap.width, bitmap.height)
+        if (maxEdge <= 256) return bitmap
+        val scale = 256f / maxEdge.toFloat()
+        return runCatching {
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        }.getOrNull()
     }
 
     fun createDelegate(context: Context, tabId: String): GeckoMediaSession.Delegate {
@@ -129,13 +145,12 @@ object GeckoMediaSessionController {
                 runCatching {
                     meta.artwork?.getBitmap(192)?.accept(
                         { bmp ->
-                            if (bmp != null) {
-                                synchronized(lock) {
-                                    val st = activeState
-                                    if (st != null && st.tabId == tabId) {
-                                        activeState = st.copy(artwork = bmp)
-                                        syncAndroidSessionAndNotification()
-                                    }
+                            val safeBmp = bmp?.let { capNotificationBitmap(it) } ?: return@accept
+                            synchronized(lock) {
+                                val st = activeState
+                                if (st != null && st.tabId == tabId) {
+                                    activeState = st.copy(artwork = safeBmp)
+                                    syncAndroidSessionAndNotification()
                                 }
                             }
                         },
@@ -276,28 +291,38 @@ object GeckoMediaSessionController {
                 val session = AndroidMediaSession(ctx, "BansifyGeckoMedia").apply {
                     setCallback(object : AndroidMediaSession.Callback() {
                         override fun onPlay() {
-                            runCatching { activeState?.geckoMediaSession?.play() }
+                            val media = synchronized(lock) { activeState?.geckoMediaSession } ?: return
+                            runCatching { media.play() }
                         }
 
                         override fun onPause() {
-                            runCatching { activeState?.geckoMediaSession?.pause() }
+                            val media = synchronized(lock) { activeState?.geckoMediaSession } ?: return
+                            runCatching { media.pause() }
                         }
 
                         override fun onStop() {
-                            runCatching { activeState?.geckoMediaSession?.stop() }
-                            clearAll()
+                            val st = synchronized(lock) { activeState }
+                            runCatching { st?.geckoMediaSession?.stop() }
+                            if (st != null) {
+                                clearIfMatches(st.tabId)
+                            } else {
+                                clearAll()
+                            }
                         }
 
                         override fun onSkipToNext() {
-                            runCatching { activeState?.geckoMediaSession?.nextTrack() }
+                            val media = synchronized(lock) { activeState?.geckoMediaSession } ?: return
+                            runCatching { media.nextTrack() }
                         }
 
                         override fun onSkipToPrevious() {
-                            runCatching { activeState?.geckoMediaSession?.previousTrack() }
+                            val media = synchronized(lock) { activeState?.geckoMediaSession } ?: return
+                            runCatching { media.previousTrack() }
                         }
 
                         override fun onSeekTo(pos: Long) {
-                            runCatching { activeState?.geckoMediaSession?.seekTo(pos / 1000.0, false) }
+                            val media = synchronized(lock) { activeState?.geckoMediaSession } ?: return
+                            runCatching { media.seekTo(pos / 1000.0, false) }
                         }
                     })
                     isActive = true

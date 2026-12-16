@@ -211,6 +211,8 @@ fun NativeVideoPlayerOverlay(
 
     var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
     var mediaPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
+    var isMediaPrepared by remember { mutableStateOf(false) }
+    var hasPlaybackError by remember { mutableStateOf(false) }
 
     val playbackSpeed = PLAYBACK_SPEEDS[speedIndex]
 
@@ -242,8 +244,12 @@ fun NativeVideoPlayerOverlay(
             runGeckoVideoScript("(function(){var v=document.querySelector('video');if(v&&!v.paused){v.pause();}})();")
         }
         onDispose {
+            isMediaPrepared = false
+            val vv = videoViewRef
+            videoViewRef = null
+            mediaPlayerRef = null
             runCatching {
-                videoViewRef?.stopPlayback()
+                vv?.stopPlayback()
             }
             if (isLandscapeLocked) {
                 runCatching {
@@ -335,7 +341,9 @@ fun NativeVideoPlayerOverlay(
         if (useDirectVideoView) {
             runCatching {
                 val vol = if (nextMuted) 0f else 1f
-                mediaPlayerRef?.setVolume(vol, vol)
+                if (isMediaPrepared && !hasPlaybackError) {
+                    mediaPlayerRef?.setVolume(vol, vol)
+                }
             }
         } else {
             runGeckoVideoScript("(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.muted=$nextMuted;}})();")
@@ -350,8 +358,14 @@ fun NativeVideoPlayerOverlay(
         if (useDirectVideoView) {
             runCatching {
                 val mp = mediaPlayerRef
-                if (mp != null) {
+                val vv = videoViewRef
+                if (mp != null && isMediaPrepared && !hasPlaybackError && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                    val wasPlaying = runCatching { vv?.isPlaying == true }.getOrDefault(isPlaying)
                     mp.playbackParams = mp.playbackParams.setSpeed(nextSpeed)
+                    if (!wasPlaying) {
+                        runCatching { mp.pause() }
+                        isPlaying = false
+                    }
                 }
             }
         } else {
@@ -408,9 +422,16 @@ fun NativeVideoPlayerOverlay(
                             }
                             setOnPreparedListener { mp ->
                                 mediaPlayerRef = mp
+                                isMediaPrepared = true
+                                hasPlaybackError = false
                                 isBuffering = false
                                 durationMs = mp.duration.coerceAtLeast(0)
                                 mp.isLooping = false
+                                val vol = if (isMuted) 0f else 1f
+                                runCatching { mp.setVolume(vol, vol) }
+                                if (playbackSpeed != 1.0f && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                                    runCatching { mp.playbackParams = mp.playbackParams.setSpeed(playbackSpeed) }
+                                }
                                 start()
                                 isPlaying = true
                             }
@@ -428,6 +449,9 @@ fun NativeVideoPlayerOverlay(
                             }
                             setOnErrorListener { _, _, _ ->
                                 isBuffering = false
+                                isPlaying = false
+                                isMediaPrepared = false
+                                hasPlaybackError = true
                                 true
                             }
                         }

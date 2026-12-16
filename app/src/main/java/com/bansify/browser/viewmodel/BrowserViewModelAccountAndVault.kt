@@ -502,7 +502,7 @@ fun BrowserViewModel.switchBrowserProfile(
     }
 
     // Destroy the outgoing profile's live GeckoSessions and transient UI state so they do not leak.
-    currentTabs.forEach { tab -> _destroyedTabIds.tryEmit(tab.id) }
+    currentTabs.forEach { tab -> emitDestroyedTab(tab.id) }
     _pageError.value = null
     _findInPage.value = com.bansify.browser.data.FindInPageState()
     _readingModeContent.value = null
@@ -528,7 +528,7 @@ fun BrowserViewModel.switchBrowserProfile(
         val nextActive = loadedTabs.maxByOrNull { it.lastAccessedAt } ?: loadedTabs.last()
         _activeTabId.value = nextActive.id
         if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
-            _loadUrlCommands.tryEmit(nextActive.id to nextActive.url)
+            emitLoadUrl(nextActive.id, nextActive.url)
         }
         runCatching { syncEngine.clearRemoteTabs() }
         runCatching { repository.ensureDefaultShortcuts(target.id) }
@@ -571,7 +571,7 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
         runCatching { provider?.clearProfileAccount(profileId) }
         runCatching { repository.clearProfileData(profileId) }
         if (wasActive) {
-            outgoingTabs.forEach { tab -> _destroyedTabIds.tryEmit(tab.id) }
+            outgoingTabs.forEach { tab -> emitDestroyedTab(tab.id) }
             _pageError.value = null
             _findInPage.value = com.bansify.browser.data.FindInPageState()
             _readingModeContent.value = null
@@ -592,7 +592,7 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
             val nextActive = loadedTabs.maxByOrNull { it.lastAccessedAt } ?: loadedTabs.last()
             _activeTabId.value = nextActive.id
             if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
-                _loadUrlCommands.tryEmit(nextActive.id to nextActive.url)
+                emitLoadUrl(nextActive.id, nextActive.url)
             }
             persistNormalTabs()
         }

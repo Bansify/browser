@@ -702,21 +702,26 @@ private fun BrowserViewModel.isNetworkAvailable(): Boolean = runCatching {
 
 private fun BrowserViewModel.registerConnectivityUpdateRetryIfNeeded() {
     if (connectivityCallbackRegistered) return
-    connectivityCallbackRegistered = true
-    runCatching {
-        val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return
-        cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                viewModelScope.launch {
-                    val meta = updatePrefs.readMeta()
-                    val now = System.currentTimeMillis()
-                    if (autoCheckUpdates.value && !meta.isRateLimited(now) && _updateState.value is UpdateState.Idle) {
-                        checkForUpdates(silent = true)
-                    }
+    val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ?: return
+    val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            viewModelScope.launch {
+                val meta = updatePrefs.readMeta()
+                val now = System.currentTimeMillis()
+                if (autoCheckUpdates.value && !meta.isRateLimited(now) && _updateState.value is UpdateState.Idle) {
+                    checkForUpdates(silent = true)
                 }
             }
-        })
+        }
+    }
+    connectivityCallbackRegistered = true
+    runCatching {
+        cm.registerDefaultNetworkCallback(callback)
+        connectivityNetworkCallback = callback
+    }.onFailure {
+        connectivityCallbackRegistered = false
+        connectivityNetworkCallback = null
     }
 }
 
