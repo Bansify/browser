@@ -48,7 +48,6 @@
     <string name="recent_tabs">તાજેતરના ટૅબ્સ</string>
     <string name="share">શેર કરો…</string>
     <string name="find_in_page">પેજમાં શોધો</string>
-    <string name="translate">અનુવાદ કરો…</string>
     <string name="add_to_home_screen">હોમ સ્ક્રીન પર ઉમેરો</string>
     <string name="desktop_site">ડેસ્કટોપ સાઇટ</string>
     <string name="settings">સેટિંગ્સ</string>
@@ -57,7 +56,6 @@
     <string name="tabs">ટૅબ્સ</string>
     <string name="menu_scan_qr_code">QR કોડ સ્કેન કરો</string>
     <string name="menu_print">પ્રિન્ટ કરો…</string>
-    <string name="menu_allow_ads_on_this_site">આ સાઇટ પર જાહેરાતોની મંજૂરી આપો</string>
 
     <!-- Accessibility Content Descriptions -->
     <string name="cd_home">હોમ</string>
@@ -96,7 +94,6 @@
     <string name="privacy_security_title">ગોપનીયતા અને સુરક્ષા</string>
     <string name="safety_check_title">સુરક્ષા તપાસ</string>
     <string name="blocking_permissions_title">બ્લોકિંગ અને પરવાનગીઓ</string>
-    <string name="blocking_ads_title">જાહેરાતો અને ટ્રેકર્સ બ્લોક કરો</string>
     <string name="notifications_title">નોટિફિકેશન્સ</string>
     <string name="autofill_passwords_title">પાસવર્ડ્સ અને ઓટોફિલ</string>
     <string name="theme_title">થીમ</string>
@@ -118,8 +115,6 @@
     <string name="onboarding_not_now">અત્યારે નહીં</string>
     <string name="onboarding_privacy_headline">ગોપનીયતા ડિફૉલ્ટ રૂપે ચાલુ છે.</string>
     <string name="onboarding_privacy_body">તમે આને ગમે ત્યારે સેટિંગ્સ → ગોપનીયતા અને સુરક્ષામાં બદલી શકો છો.</string>
-    <string name="onboarding_privacy_ads_title">જાહેરાતો અને ટ્રેકર્સ બ્લોક કરો</string>
-    <string name="onboarding_privacy_ads_sub">ઇન-બિલ્ટ હોસ્ટ બ્લોકર પેજ બગાડ્યા વિના થર્ડ-પાર્ટી જાહેરાતો અને ટ્રેકર્સને રોકે છે.</string>
     <string name="onboarding_privacy_https_title">કનેક્શન્સને HTTPS પર અપગ્રેડ કરો</string>
     <string name="onboarding_privacy_https_sub">જ્યાં સાઇટ સપોર્ટ કરે ત્યાં એન્ક્રિપ્ટેડ કનેક્શનને પ્રાધાન્ય આપો.</string>
     <string name="onboarding_privacy_dnt_title">\"ટ્રેક કરશો નહીં\" મોકલો</string>
@@ -162,8 +157,6 @@
     <string name="update_switch_auto_sub">જ્યારે પણ Bansify ખુલે ત્યારે નવા બિલ્ડ માટે તપાસો</string>
     <string name="update_switch_popup_title">નવું અપડેટ ઉપલબ્ધ હોય ત્યારે પોપઅપ બતાવો</string>
     <string name="update_switch_popup_sub">નહીંતર અપડેટ આ સ્ક્રીનમાં રાહ જોશે</string>
-    <string name="translate_disabled_in_settings">ભાષા સેટિંગ્સમાં પેજ અનુવાદ બંધ છે.</string>
-    <string name="translate_model_unavailable_notice">ઑન-ડિવાઇસ ભાષા મોડેલ હમણાં ડાઉનલોડ થઈ શક્યું નથી. તમારું કનેક્શન તપાસો અને ફરી પ્રયાસ કરો.</string>
 
     <!-- Bansify Services Hub -->
     <string name="service_mail">મેઇલ</string>

@@ -12,8 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Dual-Engine Runtime Controller for Mozilla GeckoView (Quantum / SpiderMonkey) alongside
- * Android System WebView (Chromium Blink / V8).
+ * Runtime Controller for Mozilla GeckoView (Quantum / SpiderMonkey).
  *
  * Provides:
  * 1. Authentic Mozilla Gecko 133.0 mobile & desktop User-Agent strings.
@@ -350,14 +349,11 @@ object GeckoEngineController {
     }
 
     /**
-     * Builds the JavaScript bridge injected into pages when running under [BrowserEngine.GECKOVIEW].
+     * Builds the JavaScript bridge injected into pages running inside Mozilla GeckoView.
      *
-     * IMPORTANT FOR WEB COMPATIBILITY (Google, GitHub, Cloudflare, YouTube):
-     * Because the underlying rendering compositor is Blink/WebView, this script MUST NOT delete
-     * `window.chrome`, MUST NOT empty `navigator.vendor`, MUST NOT delete `navigator.userAgentData`,
-     * and MUST NOT define `window.InstallTrigger` on real websites — doing so tricks Google Closure,
-     * GitHub Catalyst/Primer Web Components, and lazy-image loaders into taking Gecko-only code paths
-     * that fail in Blink and prevent profile pictures, images, and search cards from rendering.
+     * Preserves standard web-compat globals (`window.chrome` / `navigator.userAgentData` /
+     * `navigator.vendor`) when not spoofed aggressively so Google, GitHub, Cloudflare, and
+     * YouTube render profile images and search cards cleanly.
      */
     fun buildEngineDomBridgeJs(
         isDesktop: Boolean,

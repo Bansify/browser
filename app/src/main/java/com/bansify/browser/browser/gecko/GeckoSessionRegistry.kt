@@ -26,10 +26,10 @@ import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebResponse
 
 /**
- * Isolated Mozilla [GeckoSession] lifecycle registry per tab ID (Phase 2.2 + Phase 4).
+ * Isolated Mozilla [GeckoSession] lifecycle registry per tab ID.
  *
- * - Keeps real [GeckoSession] instances completely separate from [com.bansify.browser.browser.WebViewPool].
- * - Every `getOrCreate()` has a paired `destroy(tabId)` called on tab close or engine switch.
+ * - Owns active [GeckoSession] instances across normal, Incognito, and service tabs.
+ * - Every `getOrCreate()` has a paired `destroy(tabId)` called on tab close or profile switch.
  * - Wires `NavigationDelegate`, `ContentDelegate`, `ProgressDelegate`, `ContentBlocking.Delegate`,
  *   `PermissionDelegate`, and `SessionFinder` to reactive [StateFlow]s and [SessionCallbacks].
  */
@@ -308,7 +308,7 @@ object GeckoSessionRegistry {
 
     /**
      * Releases whichever [GeckoSession] is currently attached to [view] when the view itself
-     * leaves the Compose hierarchy (e.g. switching to Home or a WebView tab).
+     * leaves the Compose hierarchy (e.g. switching to Home or opening an overlay).
      */
     fun detachAnyView(view: GeckoView) {
         runCatching {

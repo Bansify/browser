@@ -21,8 +21,8 @@ import java.util.concurrent.ConcurrentHashMap
  * (such as authenticated or blob GeckoView downloads) alive when the user switches apps,
  * displaying live progress and a Cancel action in the notification shade.
  *
- * Intentionally has ZERO GeckoView imports so it works cleanly in both Dual-Engine and
- * WebView-Only builds.
+ * Intentionally has ZERO GeckoView imports so the foreground service stays lightweight
+ * and decoupled from the GeckoRuntime lifecycle.
  */
 class StreamDownloadForegroundService : Service() {
 

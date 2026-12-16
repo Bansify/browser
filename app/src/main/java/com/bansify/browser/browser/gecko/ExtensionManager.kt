@@ -71,8 +71,8 @@ object ExtensionManager {
 
     /**
      * Reads the persisted count of user-installed Firefox extensions synchronously on app launch
-     * without initializing [GeckoRuntime], so the toolbar puzzle icon appears immediately even
-     * when WebView is the default engine.
+     * without initializing [GeckoRuntime], so the toolbar puzzle icon appears immediately on
+     * startup.
      */
     fun initCachedCount(context: Context) {
         val appCtx = context.applicationContext

@@ -47,7 +47,6 @@
     <string name="recent_tabs">हाल के टैब</string>
     <string name="share">शेयर करें…</string>
     <string name="find_in_page">पेज में खोजें</string>
-    <string name="translate">अनुवाद करें…</string>
     <string name="add_to_home_screen">होम स्क्रीन पर जोड़ें</string>
     <string name="desktop_site">डेस्कटॉप साइट</string>
     <string name="settings">सेटिंग</string>
@@ -57,7 +56,6 @@
     <string name="menu_add_tab_to_group">टैब को समूह में जोड़ें</string>
     <string name="menu_scan_qr_code">QR कोड स्कैन करें</string>
     <string name="menu_print">प्रिंट करें…</string>
-    <string name="menu_allow_ads_on_this_site">इस साइट पर विज्ञापनों की अनुमति दें</string>
 
     <!-- Accessibility Content Descriptions -->
     <string name="cd_home">होम</string>
@@ -189,27 +187,13 @@
     <string name="site_permission_title_fmt">%1$s आपके %2$s का उपयोग करना चाहता है</string>
     <string name="site_permission_body_fmt">अनुमति देने से %1$s पेज का उपयोग करते समय इस सुविधा तक पहुंच सकता है।</string>
 
-    <!-- Reading Mode & On-Device Page Translation -->
+    <!-- Reading Mode -->
     <string name="reading_mode_title">रीडिंग मोड</string>
     <string name="reading_mode_empty_body">इस पेज से लेख की सामग्री निकालने में असमर्थ।</string>
     <string name="reader_font_sample">अ</string>
     <string name="reader_palette_light">हल्का</string>
     <string name="reader_palette_sepia">सेपिया</string>
     <string name="reader_palette_dark">गहरा</string>
-    <string name="translate_page_title">पेज का अनुवाद करें</string>
-    <string name="translate_detecting_language">पेज की भाषा पहचानी जा रही है…</string>
-    <string name="translate_detected_language_fmt">पहचानी गई भाषा: %1$s</string>
-    <string name="translate_choose_target_subtitle">ऑन-डिवाइस ML Kit अनुवाद के लिए लक्ष्य भाषा चुनें:</string>
-    <string name="translate_model_unavailable_tag">मॉडल अनुपलब्ध</string>
-    <string name="translate_downloading_model">ऑन-डिवाइस अनुवाद मॉडल डाउनलोड हो रहा है…</string>
-    <string name="translate_progress_fmt">टेक्स्ट नोड्स का अनुवाद हो रहा है (%1$d/%2$d)…</string>
-    <string name="translate_js_disabled_message">इस साइट के लिए JavaScript बंद है। पेज के टेक्स्ट का अनुवाद करने के लिए साइट सेटिंग में JavaScript चालू करें।</string>
-    <string name="translate_action_button">अनुवाद करें</string>
-    <string name="translate_show_original">मूल पेज दिखाएं</string>
-    <string name="translate_no_active_page_error">अनुवाद करने के लिए कोई सक्रिय वेब पेज नहीं है।</string>
-    <string name="translate_model_unsupported_error_fmt">इस डिवाइस पर %1$s के लिए ऑन-डिवाइस ML Kit मॉडल उपलब्ध नहीं है। कृपया हिंदी, मराठी, अंग्रेज़ी, बंगाली, तमिल, तेलुगु, गुजराती, कन्नड़ या उर्दू जैसी कोई अन्य भाषा चुनें।</string>
-    <string name="translate_no_text_found_error">इस पेज पर अनुवाद योग्य कोई टेक्स्ट नहीं मिला।</string>
-    <string name="translate_model_download_failed">ऑन-डिवाइस भाषा मॉडल डाउनलोड करने में असमर्थ। अपना नेटवर्क कनेक्शन जांचें और पुनः प्रयास करें।</string>
 
     <!-- Bookmarks Screen -->
     <string name="bookmark_add_title">बुकमार्क जोड़ें</string>
@@ -269,7 +253,7 @@
     <string name="delete_data_visited_items_fmt">%1$d देखे गए आइटम</string>
     <string name="delete_data_cookies_summary">अधिकांश साइटों से आपको साइन आउट कर देता है</string>
     <string name="delete_data_cached_images_title">कैश किए गए चित्र और फ़ाइलें</string>
-    <string name="delete_data_cached_images_summary">WebView डिस्क और मेमोरी कैश खाली करता है</string>
+    <string name="delete_data_cached_images_summary">ब्राउज़र डिस्क और मेमोरी कैश खाली करता है</string>
     <string name="delete_data_web_storage_title">साइट सेटिंग और HTML5 वेब स्टोरेज</string>
     <string name="delete_data_web_storage_summary">IndexedDB और localStorage डेटा साफ़ करता है</string>
     <string name="delete_data_open_tabs_summary_fmt">%1$d खुले टैब बंद हो जाएंगे</string>
@@ -318,7 +302,7 @@
     <string name="address_bar_bottom_desc">स्क्रीन के निचले भाग में एक हाथ से पहुंचने में आसान</string>
     <string name="default_browser_title">डिफ़ॉल्ट ब्राउज़र</string>
     <string name="default_browser_heading">Bansify को अपना डिफ़ॉल्ट ब्राउज़र बनाएं</string>
-    <string name="default_browser_description">अंतर्निहित विज्ञापन अवरोधक और गोपनीयता सुरक्षा के साथ अन्य ऐप्स के वेब लिंक स्वचालित रूप से Bansify में खोलें।</string>
+    <string name="default_browser_description">उन्नत ट्रैकिंग सुरक्षा और Firefox ऐड-ऑन के साथ अन्य ऐप्स के वेब लिंक स्वचालित रूप से Bansify में खोलें।</string>
     <string name="default_browser_open_settings">सिस्टम डिफ़ॉल्ट ऐप सेटिंग खोलें</string>
     <string name="default_browser_already_default">Bansify पहले से ही आपका डिफ़ॉल्ट ब्राउज़र है, या कोई सिस्टम हैंडलर नहीं मिला।</string>
 
@@ -339,22 +323,11 @@
     <string name="privacy_do_not_track_title">\"ट्रैक न करें\" अनुरोध भेजें</string>
     <string name="privacy_do_not_track_subtitle">अपने ब्राउज़िंग ट्रैफ़िक के साथ DNT: 1 हेडर शामिल करें</string>
     <string name="safety_check_title">सुरक्षा जांच</string>
-    <string name="safety_check_intro">Bansify आपकी ब्राउज़र सुरक्षा सेटिंग, विज्ञापन व ट्रैकर शील्ड और कनेक्शन सुरक्षा की जांच कर सकता है।</string>
+    <string name="safety_check_intro">Bansify आपकी ब्राउज़र सुरक्षा सेटिंग, ट्रैकर शील्ड और कनेक्शन सुरक्षा की जांच कर सकता है।</string>
     <string name="safety_check_check_now">अभी जांचें</string>
     <string name="safety_check_https_active">HTTPS-First अपग्रेड सक्रिय है</string>
     <string name="safety_check_https_tap_enable">हमेशा सुरक्षित कनेक्शन का उपयोग सक्षम करने के लिए टैप करें</string>
     <string name="blocking_permissions_title">अवरोधन और अनुमतियां</string>
-    <string name="blocking_ads_trackers_section">विज्ञापन और ट्रैकर</string>
-    <string name="blocking_ads_title">विज्ञापन और ट्रैकर ब्लॉक करें</string>
-    <string name="blocking_ads_on_subtitle_fmt">दखल देने वाले विज्ञापनों और ट्रैकिंग डोमेन को ब्लॉक किया जा रहा है (%1$d ब्लॉक किए गए)</string>
-    <string name="blocking_ads_off_subtitle">सभी वेबसाइटों पर विज्ञापनों और ट्रैकर्स की अनुमति है</string>
-    <string name="blocking_reset_counter">ब्लॉक किए गए विज्ञापनों की गिनती रीसेट करें</string>
-    <string name="blocking_sites_allowed_section">विज्ञापन दिखाने की अनुमति वाली साइटें</string>
-    <string name="blocking_no_sites_allowed">वर्तमान में किसी भी साइट को विज्ञापन अवरोधन को बायपास करने की अनुमति नहीं है।</string>
-    <string name="blocking_ads_allowlist_section">विज्ञापन अनुमति-सूची (वे साइटें जहां विज्ञापनों की अनुमति है)</string>
-    <string name="blocking_ads_allowlist_empty">आपकी अनुमति-सूची में कोई साइट नहीं है। आप ब्राउज़र मेनू से किसी विशिष्ट साइट पर विज्ञापनों की अनुमति दे सकते हैं।</string>
-    <string name="blocking_block_again">फिर से ब्लॉक करें</string>
-    <string name="blocking_block_ads_everywhere">हर जगह विज्ञापन ब्लॉक करें (अनुमति-सूची साफ़ करें)</string>
     <string name="blocking_site_permissions_title">कैमरा, माइक्रोफ़ोन, स्थान और सूचनाएं</string>
     <string name="blocking_site_permissions_on_subtitle">साइटें अनुमति मांग सकती हैं, या प्रति-साइट नियम प्रबंधित करें</string>
     <string name="blocking_site_permissions_off_subtitle">सभी साइट अनुमति प्रॉम्प्ट वर्तमान में ब्लॉक हैं</string>
@@ -367,7 +340,7 @@
     <string name="notifications_downloads_subtitle">फ़ाइलें या ऑफ़लाइन पेज सहेजे जाने पर सूचित करें</string>
     <string name="autofill_passwords_title">पासवर्ड और ऑटोफ़िल</string>
     <string name="autofill_save_forms_title">फ़ॉर्म डेटा सहेजें और भरें</string>
-    <string name="autofill_save_forms_subtitle">WebView के अंदर गैर-संवेदनशील फ़ॉर्म प्रविष्टियां याद रखें</string>
+    <string name="autofill_save_forms_subtitle">वेबसाइटों पर गैर-संवेदनशील फ़ॉर्म प्रविष्टियां याद रखें</string>
     <string name="autofill_addresses_title">पते और अधिक</string>
     <string name="autofill_addresses_subtitle">आपकी Android सिस्टम ऑटोफ़िल सेवा के माध्यम से प्रबंधित</string>
     <string name="theme_title">थीम</string>
@@ -433,9 +406,6 @@
     <string name="languages_title">भाषाएं</string>
     <string name="languages_preferred_section">पसंदीदा वेबसाइट भाषा</string>
     <string name="languages_active_header_subtitle">सक्रिय Accept-Language हेडर</string>
-    <string name="languages_translation_section">अनुवाद</string>
-    <string name="languages_offer_translate_title">पेजों का अनुवाद करने की पेशकश करें</string>
-    <string name="languages_offer_translate_subtitle">अन्य भाषाओं के पेजों के लिए मेनू में अनुवाद विकल्प दिखाएं</string>
     <string name="lang_pref_english_us">अंग्रेज़ी (संयुक्त राज्य)</string>
     <string name="lang_pref_hindi_in">हिंदी (भारत)</string>
     <string name="lang_pref_marathi_in">मराठी (भारत)</string>
@@ -446,8 +416,6 @@
     <string name="about_bansify_title">Bansify के बारे में</string>
     <string name="about_app_version_label">एप्लिकेशन संस्करण</string>
     <string name="about_app_version_value">Bansify Browser 1.0.0</string>
-    <string name="about_webview_engine_label">WebView इंजन</string>
-    <string name="about_default_webview">Android System WebView</string>
     <string name="about_os_label">ऑपरेटिंग सिस्टम</string>
     <string name="about_package_name_label">पैकेज का नाम</string>
     <string name="about_account_storage_label">खाता और सिंक स्टोरेज</string>
@@ -484,7 +452,7 @@
     <string name="account_sync_shortcuts_title">होम शॉर्टकट</string>
     <string name="account_sync_shortcuts_subtitle_fmt">%1$d पिन किए गए स्पीड-डायल आइटम</string>
     <string name="account_sync_settings_title">सेटिंग और प्राथमिकताएं</string>
-    <string name="account_sync_settings_subtitle">खोज इंजन, थीम, गोपनीयता और विज्ञापन अवरोधक प्राथमिकताएं</string>
+    <string name="account_sync_settings_subtitle">खोज इंजन, थीम, गोपनीयता और ब्राउज़र प्राथमिकताएं</string>
     <string name="account_syncing_summary_fmt">%1$s के साथ सिंक हो रहा है (%2$d/6 श्रेणियां)</string>
     <string name="account_badge_syncing">सिंक हो रहा है…</string>
     <string name="account_badge_all_on">सभी चालू</string>
@@ -499,8 +467,6 @@
     <string name="snackbar_closed_all_incognito_tabs">सभी गुप्त टैब बंद किए गए</string>
     <string name="snackbar_closed_all_tabs">सभी टैब बंद किए गए</string>
     <string name="snackbar_added_to_group_fmt">%1$s में जोड़ा गया</string>
-    <string name="snackbar_ads_allowed_fmt">%1$s पर विज्ञापनों की अनुमति दी गई</string>
-    <string name="snackbar_no_site_to_allow">अनुमति-सूची में जोड़ने के लिए कोई वेबसाइट लोड नहीं है</string>
     <string name="snackbar_desktop_site_enabled">डेस्कटॉप साइट सक्षम की गई</string>
     <string name="snackbar_mobile_site_enabled">मोबाइल साइट सक्षम की गई</string>
     <string name="snackbar_bookmark_removed">बुकमार्क हटाया गया</string>
@@ -528,8 +494,6 @@
     <string name="snackbar_profile_updated">प्रोफ़ाइल अपडेट की गई</string>
     <string name="snackbar_signed_out_account">Bansify खाते से साइन आउट किया गया</string>
     <string name="snackbar_sync_complete_fmt">Bansify खाते के साथ %1$d आइटम सिंक किए गए</string>
-    <string name="snackbar_page_translated_fmt">पेज का %1$s में अनुवाद किया गया</string>
-    <string name="snackbar_restored_original_page">मूल पेज बहाल किया गया</string>
     <string name="snackbar_nothing_to_share">अभी शेयर करने के लिए कुछ नहीं है</string>
     <string name="snackbar_link_copied">लिंक क्लिपबोर्ड पर कॉपी किया गया</string>
     <string name="snackbar_voice_search_unavailable">इस डिवाइस पर वॉइस सर्च उपलब्ध नहीं है</string>
@@ -651,13 +615,13 @@
     <string name="dev_options_master_switch_subtitle">इसे बंद करने से डेवलपर विकल्प छिप जाते हैं, रिमोट डीबगिंग बंद हो जाती है और लॉग साफ़ हो जाते हैं</string>
 
     <string name="dev_row_remote_debugging_title">रिमोट डीबगिंग</string>
-    <string name="dev_row_remote_debugging_desc">डेस्कटॉप Chrome से USB द्वारा खुले टैब की जाँच करें</string>
+    <string name="dev_row_remote_debugging_desc">डेस्कटॉप Firefox से USB द्वारा खुले टैब की जाँच करें</string>
     <string name="dev_row_js_console_title">JavaScript कंसोल</string>
     <string name="dev_row_js_console_desc">कंसोल आउटपुट देखें और सक्रिय टैब पर JavaScript चलाएँ</string>
     <string name="dev_row_page_source_title">पेज सोर्स</string>
     <string name="dev_row_page_source_desc">वर्तमान पेज का लाइव HTML पढ़ें और खोजें</string>
-    <string name="dev_row_device_info_title">डिवाइस और WebView जानकारी</string>
-    <string name="dev_row_device_info_desc">ऐप, Chromium इंजन, स्क्रीन और डिवाइस डायग्नॉस्टिक्स</string>
+    <string name="dev_row_device_info_title">डिवाइस और इंजन जानकारी</string>
+    <string name="dev_row_device_info_desc">ऐप, GeckoView इंजन, स्क्रीन और डिवाइस डायग्नॉस्टिक्स</string>
     <string name="dev_row_user_agent_title">यूज़र एजेंट</string>
     <string name="dev_row_user_agent_desc">सक्रिय टैब के लिए User-Agent स्ट्रिंग बदलें</string>
     <string name="dev_row_site_data_title">साइट डेटा</string>
@@ -672,8 +636,8 @@
     <string name="dev_reset_action">रीसेट करें</string>
     <string name="dev_reset_completed_snackbar">डेवलपर सेटिंग्स रीसेट कर दी गई हैं</string>
 
-    <string name="dev_remote_debugging_switch_label">रिमोट डीबगिंग चालू करें (chrome://inspect)</string>
-    <string name="dev_remote_debugging_explanation">चालू होने पर, USB डीबगिंग चालू करके अपने फ़ोन को कंप्यूटर से जोड़ें और खुले टैब की जाँच करने के लिए डेस्कटॉप Chrome में chrome://inspect खोलें। सामान्य ब्राउज़िंग के दौरान इसे बंद रखें — इसके चालू रहने पर ADB एक्सेस वाला कोई भी ऐप या कंप्यूटर आपके खुले पेज पढ़ सकता है।</string>
+    <string name="dev_remote_debugging_switch_label">रिमोट डीबगिंग चालू करें (about:debugging)</string>
+    <string name="dev_remote_debugging_explanation">चालू होने पर, USB डीबगिंग चालू करके अपने फ़ोन को कंप्यूटर से जोड़ें और खुले टैब की जाँच करने के लिए डेस्कटॉप Firefox में about:debugging खोलें। सामान्य ब्राउज़िंग के दौरान इसे बंद रखें — इसके चालू रहने पर ADB एक्सेस वाला कोई भी ऐप या कंप्यूटर आपके खुले पेज पढ़ सकता है।</string>
 
     <string name="dev_action_copy">कॉपी करें</string>
     <string name="dev_action_copy_all">सभी कॉपी करें</string>
@@ -712,9 +676,6 @@
     <string name="dev_info_install_source">इंस्टॉल स्रोत</string>
     <string name="dev_info_signature_sha256">साइनिंग SHA-256 (पहले 16 अक्षर)</string>
     <string name="dev_info_abi_list">समर्थित ABI</string>
-    <string name="dev_info_webview_package">WebView पैकेज</string>
-    <string name="dev_info_webview_version">WebView संस्करण</string>
-    <string name="dev_info_chromium_major">Chromium प्रमुख संस्करण</string>
     <string name="dev_info_default_ua">डिफ़ॉल्ट User-Agent</string>
     <string name="dev_info_screen_dp">स्क्रीन आकार (dp)</string>
     <string name="dev_info_density">घनत्व और पिक्सेल अनुपात</string>
@@ -723,10 +684,6 @@
     <string name="dev_info_manufacturer">निर्माता</string>
     <string name="dev_info_model">मॉडल</string>
     <string name="dev_info_android_version">Android संस्करण</string>
-    <string name="dev_info_feature_dark_mode">WebView डार्क मोड</string>
-    <string name="dev_info_feature_force_dark">WebView फ़ोर्स डार्क</string>
-    <string name="dev_info_feature_service_worker">सर्विस वर्कर बेसिक</string>
-    <string name="dev_info_feature_proxy">प्रॉक्सी नियंत्रक</string>
     <string name="dev_feature_supported">समर्थित</string>
     <string name="dev_feature_not_supported">असमर्थित</string>
 
@@ -745,13 +702,13 @@
     <string name="dev_site_data_empty_ntp">कुकीज़ और localStorage देखने के लिए पहले कोई वेबसाइट खोलें।</string>
     <string name="dev_site_data_clear_button">इस साइट का डेटा साफ़ करें</string>
     <string name="dev_site_data_clear_confirm_title">इस साइट का डेटा साफ़ करें?</string>
-    <string name="dev_site_data_clear_confirm_body">इससे आप इस साइट से साइन आउट हो जाएँगे और इसकी कुकीज़, localStorage, sessionStorage, WebStorage तथा कैश फ़ाइलें मिट जाएँगी।</string>
+    <string name="dev_site_data_clear_confirm_body">इससे आप इस साइट से साइन आउट हो जाएँगे और इसकी कुकीज़, localStorage, sessionStorage, साइट स्टोरेज तथा कैश फ़ाइलें मिट जाएँगी।</string>
     <string name="dev_site_data_cookies_section_fmt">कुकीज़ (%1$d)</string>
     <string name="dev_site_data_delete_all_cookies">साइट के लिए सभी मिटाएँ</string>
     <string name="dev_site_data_no_cookies">इस साइट के लिए कोई कुकी नहीं मिली।</string>
     <string name="dev_site_data_local_storage_section_fmt">localStorage (%1$d)</string>
     <string name="dev_site_data_no_local_storage">इस साइट के लिए कोई localStorage प्रविष्टि नहीं मिली।</string>
-    <string name="dev_site_data_cleared_report_fmt">%1$d कुकीज़, %2$d localStorage प्रविष्टियाँ, WebStorage और कैश साफ़ किए गए</string>
+    <string name="dev_site_data_cleared_report_fmt">%1$d कुकीज़, %2$d localStorage प्रविष्टियाँ, साइट स्टोरेज और कैश साफ़ किए गए</string>
 
     <string name="dev_error_log_empty">इस सत्र में कोई नेटवर्क, SSL या रेंडरर त्रुटि दर्ज नहीं हुई।</string>
     <string name="dev_error_log_copied_all">त्रुटि लॉग क्लिपबोर्ड पर कॉपी किया गया</string>
@@ -765,16 +722,14 @@
     <string name="onboarding_skip">छोड़ें</string>
     <string name="onboarding_continue">जारी रखें</string>
     <string name="onboarding_welcome_headline">तेज़, निजी और पूरी तरह आपका।</string>
-    <string name="onboarding_welcome_body">Bansify विज्ञापनों और ट्रैकर्स को डिफ़ॉल्ट रूप से ब्लॉक करता है, कनेक्शन को सुरक्षित रखता है, और जो आप चाहते हैं केवल वही सिंक करता है।</string>
+    <string name="onboarding_welcome_body">उन्नत ट्रैकिंग सुरक्षा डिफ़ॉल्ट रूप से चालू है, साथ में Firefox ऐड-ऑन और शून्य टेलीमेट्री।</string>
     <string name="onboarding_get_started">शुरू करें</string>
     <string name="onboarding_default_headline">Bansify को अपना डिफ़ॉल्ट ब्राउज़र बनाएं।</string>
-    <string name="onboarding_default_body">अंतर्निहित विज्ञापन और ट्रैकर अवरोधन के साथ अन्य ऐप्स के लिंक सीधे Bansify में खोलें।</string>
+    <string name="onboarding_default_body">अन्य ऐप्स के लिंक सख्त ट्रैकिंग सुरक्षा और पहले अनुरोध से ही HTTPS अपग्रेड के साथ यहाँ खुलते हैं।</string>
     <string name="onboarding_set_as_default">डिफ़ॉल्ट के रूप में सेट करें</string>
     <string name="onboarding_not_now">अभी नहीं</string>
     <string name="onboarding_privacy_headline">गोपनीयता डिफ़ॉल्ट रूप से चालू है।</string>
     <string name="onboarding_privacy_body">आप इन्हें किसी भी समय सेटिंग → गोपनीयता और सुरक्षा में बदल सकते हैं।</string>
-    <string name="onboarding_privacy_ads_title">विज्ञापन और ट्रैकर ब्लॉक करें</string>
-    <string name="onboarding_privacy_ads_sub">अंतर्निहित होस्ट अवरोधक बिना पेज तोड़े तृतीय-पक्ष विज्ञापनों और ट्रैकर्स को रोकता है।</string>
     <string name="onboarding_privacy_https_title">कनेक्शन को HTTPS में अपग्रेड करें</string>
     <string name="onboarding_privacy_https_sub">जहां भी साइट समर्थन करे, एन्क्रिप्टेड कनेक्शन को प्राथमिकता दें।</string>
     <string name="onboarding_privacy_dnt_title">\"ट्रैक न करें\" भेजें</string>
@@ -818,8 +773,6 @@
     <string name="update_switch_auto_sub">जब भी Bansify खुले, नए बिल्ड की जांच करें</string>
     <string name="update_switch_popup_title">नया अपडेट उपलब्ध होने पर पॉपअप दिखाएं</string>
     <string name="update_switch_popup_sub">अन्यथा अपडेट इसी स्क्रीन में प्रतीक्षा करेगा</string>
-    <string name="translate_disabled_in_settings">भाषा सेटिंग में पेज अनुवाद बंद है।</string>
-    <string name="translate_model_unavailable_notice">ऑन-डिवाइस भाषा मॉडल अभी डाउनलोड नहीं हो सका। अपना कनेक्शन जांचें और पुनः प्रयास करें।</string>
 
     <!-- Bansify Services Hub -->
     <string name="service_mail">मेल</string>

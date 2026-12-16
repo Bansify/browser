@@ -5,10 +5,10 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.PasswordCrypto
 
 /**
- * Isolated JavaScript bridge utilities for Mozilla [org.mozilla.geckoview.GeckoSession] tabs (Phase 4.4).
+ * Isolated JavaScript bridge utilities for Mozilla [org.mozilla.geckoview.GeckoSession] tabs.
  *
- * Keeps GeckoView DOM script evaluation separate from `WebViewJsScripts.kt` while reusing
- * engine-independent helpers such as [PasswordCrypto.buildFillCredentialJs].
+ * Uses GeckoView DOM script evaluation alongside engine-independent helpers such as
+ * [PasswordCrypto.buildFillCredentialJs].
  */
 object GeckoJsBridge {
 

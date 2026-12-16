@@ -501,7 +501,7 @@ fun BrowserViewModel.switchBrowserProfile(
         history.value.take(60).forEach { add(it.url) }
     }
 
-    // Destroy the outgoing profile's live WebViews and transient UI state so they do not leak.
+    // Destroy the outgoing profile's live GeckoSessions and transient UI state so they do not leak.
     currentTabs.forEach { tab -> _destroyedTabIds.tryEmit(tab.id) }
     _pageError.value = null
     _findInPage.value = com.bansify.browser.data.FindInPageState()

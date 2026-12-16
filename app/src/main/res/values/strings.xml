@@ -4,7 +4,6 @@
     <string name="brand_short_name">Bansify</string>
     <string name="brand_wordmark">Bansify</string>
     <string name="home_tagline_india">Made In India ❤️ Made For India</string>
-    <string name="home_card_ads_blocked">Ads blocked</string>
     <string name="home_card_data_saved">Data saved</string>
     <string name="home_card_qr_scanner">QR scanner</string>
     <string name="home_card_scan_badge">Scan</string>
@@ -52,7 +51,6 @@
     <string name="recent_tabs">Recent tabs</string>
     <string name="share">Share…</string>
     <string name="find_in_page">Find in page</string>
-    <string name="translate">Translate…</string>
     <string name="add_to_home_screen">Add to Home screen</string>
     <string name="desktop_site">Desktop site</string>
     <string name="settings">Settings</string>
@@ -62,7 +60,6 @@
     <string name="menu_add_tab_to_group">Add tab to group</string>
     <string name="menu_scan_qr_code">Scan QR code</string>
     <string name="menu_print">Print…</string>
-    <string name="menu_allow_ads_on_this_site">Allow ads on this site</string>
 
     <!-- Accessibility Content Descriptions -->
     <string name="cd_home">Home</string>
@@ -194,27 +191,13 @@
     <string name="site_permission_title_fmt">%1$s wants to use your %2$s</string>
     <string name="site_permission_body_fmt">Granting permission allows %1$s to access this capability while you use the page.</string>
 
-    <!-- Reading Mode & On-Device Page Translation -->
+    <!-- Reading Mode -->
     <string name="reading_mode_title">Reading mode</string>
     <string name="reading_mode_empty_body">Unable to extract article body from this page.</string>
     <string name="reader_font_sample">Aa</string>
     <string name="reader_palette_light">Light</string>
     <string name="reader_palette_sepia">Sepia</string>
     <string name="reader_palette_dark">Dark</string>
-    <string name="translate_page_title">Translate page</string>
-    <string name="translate_detecting_language">Detecting page language…</string>
-    <string name="translate_detected_language_fmt">Detected language: %1$s</string>
-    <string name="translate_choose_target_subtitle">Choose a target language for on-device ML Kit translation:</string>
-    <string name="translate_model_unavailable_tag">Model unavailable</string>
-    <string name="translate_downloading_model">Downloading on-device translation model…</string>
-    <string name="translate_progress_fmt">Translating text nodes (%1$d/%2$d)…</string>
-    <string name="translate_js_disabled_message">JavaScript is turned off for this site. Enable JavaScript in Site settings to translate page text.</string>
-    <string name="translate_action_button">Translate</string>
-    <string name="translate_show_original">Show original</string>
-    <string name="translate_no_active_page_error">No active web page to translate.</string>
-    <string name="translate_model_unsupported_error_fmt">On-device ML Kit model is not available for %1$s on this device. Please choose another language such as Hindi, Marathi, English, Bengali, Tamil, Telugu, Gujarati, Kannada, or Urdu.</string>
-    <string name="translate_no_text_found_error">No translatable text nodes found on this page.</string>
-    <string name="translate_model_download_failed">Unable to download on-device language model. Check your network connection and try again.</string>
 
     <!-- Bookmarks Screen -->
     <string name="bookmark_add_title">Add bookmark</string>
@@ -274,7 +257,7 @@
     <string name="delete_data_visited_items_fmt">%1$d visited items</string>
     <string name="delete_data_cookies_summary">Signs you out of most sites</string>
     <string name="delete_data_cached_images_title">Cached images and files</string>
-    <string name="delete_data_cached_images_summary">Frees up WebView disk and memory cache</string>
+    <string name="delete_data_cached_images_summary">Frees up browser disk and memory cache</string>
     <string name="delete_data_web_storage_title">Site settings &amp; HTML5 web storage</string>
     <string name="delete_data_web_storage_summary">Clears IndexedDB and localStorage data</string>
     <string name="delete_data_open_tabs_summary_fmt">%1$d open tabs will be closed</string>
@@ -323,7 +306,7 @@
     <string name="address_bar_bottom_desc">Easier to reach with one hand at the bottom of the screen</string>
     <string name="default_browser_title">Default browser</string>
     <string name="default_browser_heading">Make Bansify your default browser</string>
-    <string name="default_browser_description">Open web links from other apps automatically in Bansify with built-in ad blocking and privacy protection.</string>
+    <string name="default_browser_description">Open web links from other apps automatically in Bansify with Enhanced Tracking Protection and Firefox add-ons.</string>
     <string name="default_browser_open_settings">Open system default apps settings</string>
     <string name="default_browser_already_default">Bansify is already your default browser, or no system handler was found.</string>
 
@@ -349,17 +332,6 @@
     <string name="safety_check_https_active">HTTPS-First upgrade active</string>
     <string name="safety_check_https_tap_enable">Tap to enable Always use secure connections</string>
     <string name="blocking_permissions_title">Blocking &amp; permissions</string>
-    <string name="blocking_ads_trackers_section">Ads &amp; trackers</string>
-    <string name="blocking_ads_title">Block ads &amp; trackers</string>
-    <string name="blocking_ads_on_subtitle_fmt">Blocking intrusive ads and known tracking domains (%1$d blocked)</string>
-    <string name="blocking_ads_off_subtitle">Ads and trackers are allowed on all websites</string>
-    <string name="blocking_reset_counter">Reset blocked ads counter</string>
-    <string name="blocking_sites_allowed_section">Sites allowed to show ads</string>
-    <string name="blocking_no_sites_allowed">No sites are currently allowed to bypass ad blocking.</string>
-    <string name="blocking_ads_allowlist_section">Ads allowlist (sites where ads are allowed)</string>
-    <string name="blocking_ads_allowlist_empty">No sites on your allowlist. You can allow ads on a specific site from the browser menu.</string>
-    <string name="blocking_block_again">Block again</string>
-    <string name="blocking_block_ads_everywhere">Block ads everywhere (clear allowlist)</string>
     <string name="blocking_site_permissions_title">Camera, microphone, location &amp; notifications</string>
     <string name="blocking_site_permissions_on_subtitle">Sites can ask for permission, or manage per-site rules</string>
     <string name="blocking_site_permissions_off_subtitle">All site permission prompts are currently blocked</string>
@@ -372,7 +344,7 @@
     <string name="notifications_downloads_subtitle">Notify when files or offline pages finish saving</string>
     <string name="autofill_passwords_title">Passwords &amp; autofill</string>
     <string name="autofill_save_forms_title">Save and fill form data</string>
-    <string name="autofill_save_forms_subtitle">Remember non-sensitive form entries inside WebView</string>
+    <string name="autofill_save_forms_subtitle">Remember non-sensitive form entries on websites</string>
     <string name="autofill_addresses_title">Addresses and more</string>
     <string name="autofill_addresses_subtitle">Managed via your Android system autofill service</string>
     <string name="theme_title">Theme</string>
@@ -438,9 +410,6 @@
     <string name="languages_title">Languages</string>
     <string name="languages_preferred_section">Preferred website language</string>
     <string name="languages_active_header_subtitle">Active Accept-Language header</string>
-    <string name="languages_translation_section">Translation</string>
-    <string name="languages_offer_translate_title">Offer to translate pages</string>
-    <string name="languages_offer_translate_subtitle">Show translation option in the menu for pages in other languages</string>
     <string name="lang_pref_english_us">English (United States)</string>
     <string name="lang_pref_hindi_in">Hindi (India)</string>
     <string name="lang_pref_marathi_in">Marathi (India)</string>
@@ -451,8 +420,6 @@
     <string name="about_bansify_title">About Bansify</string>
     <string name="about_app_version_label">Application version</string>
     <string name="about_app_version_value">Bansify Browser 1.0.0</string>
-    <string name="about_webview_engine_label">WebView engine</string>
-    <string name="about_default_webview">Android System WebView</string>
     <string name="about_os_label">Operating system</string>
     <string name="about_package_name_label">Package name</string>
     <string name="about_account_storage_label">Account &amp; sync storage</string>
@@ -489,7 +456,7 @@
     <string name="account_sync_shortcuts_title">Home shortcuts</string>
     <string name="account_sync_shortcuts_subtitle_fmt">%1$d pinned speed-dial items</string>
     <string name="account_sync_settings_title">Settings &amp; preferences</string>
-    <string name="account_sync_settings_subtitle">Search engine, theme, privacy, and ad blocker preferences</string>
+    <string name="account_sync_settings_subtitle">Search engine, theme, privacy, and browser preferences</string>
     <string name="account_syncing_summary_fmt">Syncing to %1$s (%2$d/6 categories)</string>
     <string name="account_badge_syncing">Syncing…</string>
     <string name="account_badge_all_on">All on</string>
@@ -504,8 +471,6 @@
     <string name="snackbar_closed_all_incognito_tabs">Closed all Incognito tabs</string>
     <string name="snackbar_closed_all_tabs">Closed all tabs</string>
     <string name="snackbar_added_to_group_fmt">Added to %1$s</string>
-    <string name="snackbar_ads_allowed_fmt">Ads allowed on %1$s</string>
-    <string name="snackbar_no_site_to_allow">No website loaded to allowlist</string>
     <string name="snackbar_desktop_site_enabled">Desktop site enabled</string>
     <string name="snackbar_mobile_site_enabled">Mobile site enabled</string>
     <string name="snackbar_bookmark_removed">Bookmark removed</string>
@@ -533,8 +498,6 @@
     <string name="snackbar_profile_updated">Profile updated</string>
     <string name="snackbar_signed_out_account">Signed out of Bansify Account</string>
     <string name="snackbar_sync_complete_fmt">Synced %1$d items with Bansify Account</string>
-    <string name="snackbar_page_translated_fmt">Page translated to %1$s</string>
-    <string name="snackbar_restored_original_page">Restored original page</string>
     <string name="snackbar_nothing_to_share">Nothing to share yet</string>
     <string name="snackbar_link_copied">Link copied to clipboard</string>
     <string name="snackbar_voice_search_unavailable">Voice search is not available on this device</string>
@@ -656,13 +619,13 @@
     <string name="dev_options_master_switch_subtitle">Turning this off hides Developer options, disables remote debugging, and clears logs</string>
 
     <string name="dev_row_remote_debugging_title">Remote debugging</string>
-    <string name="dev_row_remote_debugging_desc">Inspect open tabs over USB from desktop Chrome</string>
+    <string name="dev_row_remote_debugging_desc">Inspect open tabs over USB from desktop Firefox</string>
     <string name="dev_row_js_console_title">JavaScript console</string>
     <string name="dev_row_js_console_desc">View console output and run JavaScript on the active tab</string>
     <string name="dev_row_page_source_title">Page source</string>
     <string name="dev_row_page_source_desc">Read and search the live HTML of the current page</string>
-    <string name="dev_row_device_info_title">Device and WebView info</string>
-    <string name="dev_row_device_info_desc">App, Chromium engine, screen, and device diagnostics</string>
+    <string name="dev_row_device_info_title">Device and engine info</string>
+    <string name="dev_row_device_info_desc">App, GeckoView engine, screen, and device diagnostics</string>
     <string name="dev_row_user_agent_title">User agent</string>
     <string name="dev_row_user_agent_desc">Override the User-Agent string for the active tab</string>
     <string name="dev_row_site_data_title">Site data</string>
@@ -677,8 +640,8 @@
     <string name="dev_reset_action">Reset</string>
     <string name="dev_reset_completed_snackbar">Developer settings have been reset</string>
 
-    <string name="dev_remote_debugging_switch_label">Enable remote debugging (chrome://inspect)</string>
-    <string name="dev_remote_debugging_explanation">When enabled, connect your phone to a computer with USB debugging on and open chrome://inspect in desktop Chrome to inspect open tabs. Leave this off during normal browsing — any app or computer with ADB access can read your open pages while it is on.</string>
+    <string name="dev_remote_debugging_switch_label">Enable remote debugging (about:debugging)</string>
+    <string name="dev_remote_debugging_explanation">When enabled, connect your phone to a computer with USB debugging on and open about:debugging in desktop Firefox to inspect open tabs. Leave this off during normal browsing — any app or computer with ADB access can read your open pages while it is on.</string>
 
     <string name="dev_action_copy">Copy</string>
     <string name="dev_action_copy_all">Copy all</string>
@@ -717,9 +680,6 @@
     <string name="dev_info_install_source">Install source</string>
     <string name="dev_info_signature_sha256">Signing SHA-256 (first 16 chars)</string>
     <string name="dev_info_abi_list">Supported ABIs</string>
-    <string name="dev_info_webview_package">WebView package</string>
-    <string name="dev_info_webview_version">WebView version</string>
-    <string name="dev_info_chromium_major">Chromium major version</string>
     <string name="dev_info_default_ua">Default User-Agent</string>
     <string name="dev_info_screen_dp">Screen size (dp)</string>
     <string name="dev_info_density">Density &amp; pixel ratio</string>
@@ -728,10 +688,6 @@
     <string name="dev_info_manufacturer">Manufacturer</string>
     <string name="dev_info_model">Model</string>
     <string name="dev_info_android_version">Android version</string>
-    <string name="dev_info_feature_dark_mode">WebView dark mode</string>
-    <string name="dev_info_feature_force_dark">WebView force dark</string>
-    <string name="dev_info_feature_service_worker">Service worker basic usage</string>
-    <string name="dev_info_feature_proxy">Proxy controller</string>
     <string name="dev_feature_supported">Supported</string>
     <string name="dev_feature_not_supported">Not supported</string>
 
@@ -750,13 +706,13 @@
     <string name="dev_site_data_empty_ntp">Open a website first to inspect its cookies and localStorage.</string>
     <string name="dev_site_data_clear_button">Clear this site\'s data</string>
     <string name="dev_site_data_clear_confirm_title">Clear this site\'s data?</string>
-    <string name="dev_site_data_clear_confirm_body">This will sign you out of this site and delete its cookies, localStorage, sessionStorage, WebStorage, and cached files.</string>
+    <string name="dev_site_data_clear_confirm_body">This will sign you out of this site and delete its cookies, localStorage, sessionStorage, site storage, and cached files.</string>
     <string name="dev_site_data_cookies_section_fmt">Cookies (%1$d)</string>
     <string name="dev_site_data_delete_all_cookies">Delete all for site</string>
     <string name="dev_site_data_no_cookies">No cookies found for this site.</string>
     <string name="dev_site_data_local_storage_section_fmt">localStorage (%1$d)</string>
     <string name="dev_site_data_no_local_storage">No localStorage entries found for this site.</string>
-    <string name="dev_site_data_cleared_report_fmt">Cleared %1$d cookies, %2$d localStorage entries, WebStorage, and cache</string>
+    <string name="dev_site_data_cleared_report_fmt">Cleared %1$d cookies, %2$d localStorage entries, site storage, and cache</string>
 
     <string name="dev_error_log_empty">No network, SSL, or renderer errors recorded in this session.</string>
     <string name="dev_error_log_copied_all">Error log copied to clipboard</string>
@@ -777,14 +733,12 @@
     <string name="onboarding_set_default">Set as default</string>
     <string name="onboarding_welcome_brand">Bansify Browser</string>
     <string name="onboarding_welcome_title">Fast, private, and yours.</string>
-    <string name="onboarding_welcome_body">Ad blocking is on by default, with no trackers and no analytics.</string>
+    <string name="onboarding_welcome_body">Enhanced Tracking Protection is on by default, with Firefox add-ons and no telemetry.</string>
     <string name="onboarding_default_title">Make Bansify your default browser</string>
-    <string name="onboarding_default_body">Links from other apps open here instead of Chrome, with ad blocking and HTTPS upgrades from the first request.</string>
+    <string name="onboarding_default_body">Links from other apps open here with strict tracking protection and HTTPS upgrades from the first request.</string>
     <string name="onboarding_default_already_set">Bansify is already your default browser</string>
     <string name="onboarding_privacy_title">Privacy, on by default</string>
     <string name="onboarding_privacy_body">Your protections are active before you open your first page.</string>
-    <string name="onboarding_privacy_adblock_title">Block ads and trackers</string>
-    <string name="onboarding_privacy_adblock_sub">Stops known ad networks and tracking scripts from loading.</string>
     <string name="onboarding_privacy_https_title">Upgrade connections to HTTPS</string>
     <string name="onboarding_privacy_https_sub">Encrypts website connections whenever a site supports HTTPS.</string>
     <string name="onboarding_privacy_dnt_title">Send \"Do Not Track\"</string>
@@ -796,18 +750,11 @@
     <string name="settings_show_onboarding_again_sub">Replay the welcome &amp; setup guide</string>
     <string name="onboarding_skip_setup">Skip setup</string>
     <string name="onboarding_eyebrow_welcome">BANSIFY BROWSER</string>
-    <string name="onboarding_eyebrow_engine">BROWSER ENGINE</string>
     <string name="onboarding_eyebrow_customize">CUSTOMIZE</string>
     <string name="onboarding_eyebrow_privacy">PRIVACY</string>
     <string name="onboarding_eyebrow_default">DEFAULT BROWSER</string>
     <string name="onboarding_eyebrow_ready">ALL SET</string>
     <string name="onboarding_welcome_badge">Made in India  •  Private by Design</string>
-    <string name="onboarding_engine_title">Choose your default engine</string>
-    <string name="onboarding_engine_body">Pick how pages load by default. You can still switch per tab anytime.</string>
-    <string name="onboarding_engine_webview_title">Chromium WebView</string>
-    <string name="onboarding_engine_webview_sub">Fast startup, lightweight &amp; battery-friendly</string>
-    <string name="onboarding_engine_gecko_title">Mozilla GeckoView</string>
-    <string name="onboarding_engine_gecko_sub">Real Firefox add-ons &amp; strict tracking protection</string>
     <string name="onboarding_customize_title">Search &amp; appearance</string>
     <string name="onboarding_customize_body">Pick your default search engine, theme, and address bar placement.</string>
     <string name="onboarding_customize_search_label">Search engine</string>
@@ -818,7 +765,7 @@
     <string name="onboarding_theme_dark">Dark</string>
     <string name="onboarding_bar_top">Top</string>
     <string name="onboarding_bar_bottom">Bottom</string>
-    <string name="onboarding_default_badge">1-tap setup  •  Ad-blocked links</string>
+    <string name="onboarding_default_badge">1-tap setup  •  Tracker-protected links</string>
     <string name="onboarding_account_ready_title">Ready to browse</string>
     <string name="onboarding_account_badge">History stays strictly on device</string>
     <string name="onboarding_start_offline">Continue without account</string>
@@ -856,17 +803,11 @@
     <string name="update_switch_popup_title">Show popup when a new update is available</string>
     <string name="update_switch_popup_sub">Otherwise the update waits in this screen</string>
 
-    <!-- On-demand Translation strings -->
-    <string name="translate_disabled_in_settings">Page translation is turned off in Settings → Languages.</string>
-    <string name="translate_model_unavailable_notice">Language pack could not be downloaded. Check your network connection or Google Play Services and try again.</string>
-
-    <!-- Onboarding: defaults for the nine strings that only existed in hi/mr -->
+    <!-- Onboarding: defaults -->
     <string name="onboarding_welcome_headline">Fast, private, and completely yours.</string>
     <string name="onboarding_default_headline">Make Bansify your default browser.</string>
     <string name="onboarding_set_as_default">Set as default</string>
     <string name="onboarding_privacy_headline">Privacy is on by default.</string>
-    <string name="onboarding_privacy_ads_title">Block ads and trackers</string>
-    <string name="onboarding_privacy_ads_sub">The built-in host blocker stops third-party ads and trackers without breaking pages.</string>
     <string name="onboarding_account_headline">Sync bookmarks, tabs and passwords across your devices.</string>
     <string name="onboarding_continue_with_account">Continue with Bansify account</string>
     <string name="onboarding_step_indicator_cd">Onboarding step %1$d of %2$d</string>
@@ -992,8 +933,7 @@
     <string name="privacy_clear_on_exit_history_title">Browsing &amp; search history</string>
     <string name="privacy_clear_on_exit_history_subtitle">Clears visited pages and recent address bar searches</string>
     <string name="privacy_clear_on_exit_cookies_title">Cookies &amp; site data</string>
-    <string name="privacy_clear_on_exit_cookies_subtitle_dual">Signs out sites and clears WebView &amp; GeckoView storage</string>
-    <string name="privacy_clear_on_exit_cookies_subtitle_webview">Signs out sites and clears WebView cookies &amp; site storage</string>
+    <string name="privacy_clear_on_exit_cookies_subtitle_dual">Signs out sites and clears cookies &amp; site storage</string>
     <string name="privacy_clear_on_exit_cache_title">Cached images &amp; files</string>
     <string name="privacy_clear_on_exit_cache_subtitle">Frees cached web assets on exit</string>
     <string name="privacy_clear_on_exit_tabs_title">Close all open tabs</string>

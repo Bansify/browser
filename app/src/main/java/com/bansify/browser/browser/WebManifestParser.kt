@@ -14,7 +14,7 @@ object WebManifestParser {
     /**
      * JavaScript snippet that extracts the manifest link URL, page icon links, theme-color meta,
      * and inline page metadata. If a `<link rel="manifest">` is present, we also fetch its JSON
-     * on the Android/WebView side or resolve its relative fields cleanly.
+     * on the Android side or resolve its relative fields cleanly.
      */
     val INSPECT_PAGE_MANIFEST_JS: String = """
         (function() {
