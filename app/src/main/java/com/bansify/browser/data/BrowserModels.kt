@@ -206,8 +206,9 @@ data class BrowserSettings(
     val askWhereToSaveDownloads: Boolean = false,
     /** Home Page / New Tab Page section visibility switches. */
     val showNtpShortcuts: Boolean = true,
+    val showNtpBookmarks: Boolean = false,
     val showNtpBansifyServices: Boolean = true,
-    val showNtpDiscover: Boolean = true,
+    val showNtpDiscover: Boolean = false,
     /** Domain -> BrowserEngine automatic routing rules (e.g. "addons.mozilla.org" -> GECKOVIEW). */
     val siteEngineRules: Map<String, BrowserEngine> = emptyMap(),
     /** Background audio playback & Picture-in-Picture (PiP) media controls. */

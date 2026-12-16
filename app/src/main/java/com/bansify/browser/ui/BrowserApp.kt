@@ -532,34 +532,60 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
             com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(tabs, settings)
             if (lastAppliedEngine != settings.browserEngine) {
-                lastAppliedEngine = settings.browserEngine
-                tabs.filter { !it.isIncognito && !it.isNewTab }.forEach { tab ->
-                    com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
-                        url = tab.url,
-                        isIncognito = false
-                    )
-                }
-                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.pushAllWebViewCookiesToGecko()
-                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.requestGeckoCookiesToWebView(
-                    url = activeTab.url.takeIf { !activeTab.isNewTab },
-                    isIncognito = activeTab.isIncognito
-                )
-                tabs.forEach { tab ->
-                    if (tab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                        webViewPool.destroyTab(tab.id)
+                val targetEngine = settings.browserEngine
+                lastAppliedEngine = targetEngine
+                try {
+                    if (targetEngine == com.bansify.browser.data.BrowserEngine.WEBVIEW) {
+                        // Switching GeckoView -> WebView: export ALL unpartitioned GeckoView cookies
+                        // first (without pushing stale WebView cookies back into Gecko).
+                        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncGeckoToWebViewAndAwait(
+                            timeoutMs = 1_600L
+                        )
                     } else {
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(tab.id)
+                        // Switching WebView -> GeckoView: ensure GeckoRuntime + extension port is up,
+                        // then await full WebView -> Gecko cookie transfer before destroying WebViews.
+                        val nonIncogUrls = tabs
+                            .filter { !it.isIncognito && !it.isNewTab }
+                            .map { it.url }
+                        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.get(context, settings)
+                        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewToGeckoAndAwait(
+                            extraUrls = nonIncogUrls,
+                            timeoutMs = 1_600L
+                        )
                     }
+                    tabs.forEach { tab ->
+                        if (tab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                            webViewPool.destroyTab(tab.id)
+                        } else {
+                            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(tab.id)
+                        }
+                    }
+                    val existingWebViewHasPage = !webViewPool.getWebViewIfExists(activeTab.id)?.url.isNullOrBlank()
+                    webViewPool.applyEngineChange(
+                        tabs,
+                        settings,
+                        reloadTabId = if (existingWebViewHasPage) activeTab.id else null
+                    )
+                } finally {
+                    com.bansify.browser.browser.gecko.EngineCookieSyncBridge.releaseEngineSwitchGate(targetEngine)
                 }
-                webViewPool.applyEngineChange(tabs, settings, reloadTabId = activeTab.id)
                 if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW && !activeTab.isNewTab) {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
+                    val managed = com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
                         context = context,
                         tab = activeTab,
                         settings = settings,
                         autoLoadInitialUrl = false
                     )
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(activeTab.id, activeTab.url, settings)
+                    if (managed != null && !managed.isLoading.value) {
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(activeTab.id, activeTab.url, settings)
+                    }
+                } else if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.WEBVIEW && !activeTab.isNewTab) {
+                    val wv = webViewPool.getWebViewIfExists(activeTab.id)
+                    if (wv == null) {
+                        webViewPool.getOrCreateWebView(activeTab, settings)
+                    } else if (wv.url.isNullOrBlank() || wv.url == "about:blank") {
+                        webViewPool.loadUrl(activeTab.id, activeTab.url, settings)
+                    }
                 }
             } else {
                 webViewPool.updateSettingsForAll(tabs, settings)

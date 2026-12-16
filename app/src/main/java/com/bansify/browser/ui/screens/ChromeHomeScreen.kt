@@ -127,6 +127,7 @@ fun ChromeHomeScreen(
     }
     val searchAtTop = settings.searchBarPosition == SearchBarPosition.TOP
     val showDiscoverSection = !isIncognito && settings.showNtpDiscover
+    val hasTopDockSection = settings.showNtpShortcuts || settings.showNtpBookmarks || settings.showNtpBansifyServices
 
     var showAddShortcutDialog by remember { mutableStateOf(false) }
     var editingShortcut by remember { mutableStateOf<ShortcutEntity?>(null) }
@@ -138,13 +139,13 @@ fun ChromeHomeScreen(
 
     // Exact index where the Discover section starts so "Pull More to refresh" scrolls
     // back cleanly to the Discover header instead of jumping to the very top of Home.
-    val discoverStartIndex = remember(topHeaderBar != null, searchAtTop, isIncognito) {
+    val discoverStartIndex = remember(topHeaderBar != null, searchAtTop, isIncognito, hasTopDockSection) {
         var idx = 0
         idx += 1 // ntp_top_bar or ntp_top_spacer
         idx += 1 // ntp_wordmark
         if (searchAtTop) idx += 1 // ntp_top_search_bar
         if (!isIncognito) {
-            idx += 1 // ntp_quick_actions_and_rows
+            if (hasTopDockSection) idx += 1 // ntp_quick_actions_and_rows
             idx += 1 // ntp_community_report_box
         }
         idx
@@ -318,7 +319,7 @@ fun ChromeHomeScreen(
                     .nestedScroll(discoverNestedScroll)
                     .stepScrollSound()
                     .testTag("ntp_feed_lazy_column"),
-                contentPadding = PaddingValues(bottom = 18.dp),
+                contentPadding = PaddingValues(bottom = 12.dp),
             ) {
                 if (topHeaderBar != null) {
                     item(key = "ntp_top_bar", contentType = "top_bar") {
@@ -326,7 +327,7 @@ fun ChromeHomeScreen(
                     }
                 } else {
                     item(key = "ntp_top_spacer", contentType = "spacer") {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(6.dp))
                     }
                 }
 
@@ -344,7 +345,7 @@ fun ChromeHomeScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 6.dp, bottom = 12.dp)
+                                .padding(top = 2.dp, bottom = 8.dp)
                                 .alpha(if (isSearchPinned) 0f else 1f)
                                 .testTag("ntp_top_search_bar_container")
                         ) {
@@ -372,53 +373,53 @@ fun ChromeHomeScreen(
                 return@LazyColumn
             }
 
-            item(key = "ntp_quick_actions_and_rows") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(6.dp))
+            if (hasTopDockSection) {
+                item(key = "ntp_quick_actions_and_rows") {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Spacer(Modifier.height(2.dp))
 
-                    // Two-part Quick Shortcuts: Part 1 (Home Shortcuts) + Part 2 (Bookmarks)
-                    if (settings.showNtpShortcuts) {
-                        HomeCardSectionHeader(
-                            title = stringResource(R.string.home_shortcuts_section),
-                            actionLabel = "+ ${stringResource(R.string.home_add_shortcut)}",
-                            onActionClick = { showAddShortcutDialog = true },
-                            headerTestTag = "ntp_shortcuts_section_header",
-                            actionTestTag = "ntp_shortcuts_header_add"
-                        )
-                        MostVisitedSingleRow(
-                            shortcuts = shortcuts,
-                            onOpenUrl = onOpenUrl,
-                            onOpenService = onOpenService,
-                            onAddClick = { showAddShortcutDialog = true },
-                            onEditShortcut = { editingShortcut = it }
-                        )
-                        Spacer(Modifier.height(14.dp))
+                        if (settings.showNtpShortcuts) {
+                            HomeCardSectionHeader(
+                                title = stringResource(R.string.home_shortcuts_section),
+                                headerTestTag = "ntp_shortcuts_section_header"
+                            )
+                            HomeShortcutsDockCard(
+                                shortcuts = shortcuts,
+                                onOpenUrl = onOpenUrl,
+                                onOpenService = onOpenService,
+                                onAddClick = { showAddShortcutDialog = true },
+                                onEditShortcut = { editingShortcut = it }
+                            )
+                            Spacer(Modifier.height(10.dp))
+                        }
 
-                        HomeCardSectionHeader(
-                            title = stringResource(R.string.home_bookmarks_section),
-                            actionLabel = stringResource(R.string.see_all),
-                            onActionClick = onOpenBookmarks,
-                            headerTestTag = "ntp_bookmarks_section_header",
-                            actionTestTag = "ntp_bookmarks_see_all"
-                        )
-                        HomeBookmarksDockCard(
-                            bookmarks = bookmarks,
-                            onOpenUrl = onOpenUrl
-                        )
-                        Spacer(Modifier.height(14.dp))
-                    }
+                        if (settings.showNtpBookmarks) {
+                            HomeCardSectionHeader(
+                                title = stringResource(R.string.home_bookmarks_section),
+                                actionLabel = stringResource(R.string.see_all),
+                                onActionClick = onOpenBookmarks,
+                                headerTestTag = "ntp_bookmarks_section_header",
+                                actionTestTag = "ntp_bookmarks_see_all"
+                            )
+                            HomeBookmarksDockCard(
+                                bookmarks = bookmarks,
+                                onOpenUrl = onOpenUrl
+                            )
+                            Spacer(Modifier.height(10.dp))
+                        }
 
-                    // Bansify Apps / Services Dock Card (Mail, Drive, Accounts, Notes, Pay, Files)
-                    if (settings.showNtpBansifyServices) {
-                        HomeCardSectionHeader(
-                            title = stringResource(R.string.home_bansify_services_section),
-                            headerTestTag = "ntp_bansify_services_section_header"
-                        )
-                        BansifyWorkspaceSuiteSection(
-                            onOpenService = onOpenService,
-                            onOpenFiles = onOpenDownloads
-                        )
-                        Spacer(Modifier.height(14.dp))
+                        // Bansify Apps / Services Dock Card (Mail, Drive, Accounts, Notes, Pay, Files)
+                        if (settings.showNtpBansifyServices) {
+                            HomeCardSectionHeader(
+                                title = stringResource(R.string.home_bansify_services_section),
+                                headerTestTag = "ntp_bansify_services_section_header"
+                            )
+                            BansifyWorkspaceSuiteSection(
+                                onOpenService = onOpenService,
+                                onOpenFiles = onOpenDownloads
+                            )
+                            Spacer(Modifier.height(10.dp))
+                        }
                     }
                 }
             }
@@ -443,7 +444,7 @@ fun ChromeHomeScreen(
                             onOpenHelpSupport = onOpenHelpSupport,
                             onOpenSettings = onOpenSettings
                         )
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(if (showDiscoverSection) 12.dp else 6.dp))
                     }
                 }
             }
@@ -508,7 +509,7 @@ fun ChromeHomeScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 6.dp, bottom = 8.dp)
+                            .padding(top = 4.dp, bottom = 6.dp)
                     ) {
                         SearchPill(
                             isIncognito = isIncognito,
@@ -645,7 +646,13 @@ internal fun AddOrEditShortcutDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isEditing) stringResource(R.string.edit) else "Add shortcut") },
+        title = {
+            Text(
+                stringResource(
+                    if (isEditing) R.string.shortcut_edit_title else R.string.shortcut_add_title
+                )
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(

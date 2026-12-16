@@ -1032,6 +1032,12 @@
     <string name="home_discover_release_refresh">Release to load fresh news</string>
     <string name="home_discover_loading_fresh">Loading fresh stories…</string>
     <string name="home_discover_pull_more_subtitle">Pull up or tap to load fresh stories &amp; jump back to Discover</string>
+    <string name="settings_ntp_shortcuts_title">Home shortcuts</string>
+    <string name="settings_ntp_shortcuts_subtitle">Show pinned website shortcuts on the Home page</string>
+    <string name="settings_ntp_bookmarks_title">Bookmarks on Home</string>
+    <string name="settings_ntp_bookmarks_subtitle">Show bookmarks dock card on the Home page</string>
+    <string name="settings_ntp_services_title">Bansify Apps &amp; Services</string>
+    <string name="settings_ntp_services_subtitle">Show quick access to Mail, Drive, Accounts, Notes, Pay, and Files</string>
     <string name="settings_ntp_discover_title">Discover daily news</string>
     <string name="settings_ntp_discover_subtitle">Show daily news below Quick Access (cached daily, loads only when viewed)</string>
 </resources>

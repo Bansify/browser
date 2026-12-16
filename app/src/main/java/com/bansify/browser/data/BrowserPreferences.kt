@@ -68,7 +68,11 @@ class BrowserPreferences(private val context: Context) {
                 .putString("search_bar_position", settings.searchBarPosition.name)
                 .putBoolean("expressive_pastel_cards", settings.expressivePastelCards)
                 .putBoolean("compact_density", settings.compactDensity)
+                .putBoolean("show_ntp_shortcuts", settings.showNtpShortcuts)
+                .putBoolean("show_ntp_bookmarks", settings.showNtpBookmarks)
+                .putBoolean("show_ntp_bansify_services", settings.showNtpBansifyServices)
                 .putBoolean("show_ntp_discover", settings.showNtpDiscover)
+                .putBoolean("ntp_defaults_v2_migrated", true)
                 .putString("search_engine", settings.searchEngine.name)
                 .putBoolean("save_browsing_history", settings.saveBrowsingHistory)
                 .putBoolean("save_search_history", settings.saveSearchHistory)
@@ -112,7 +116,19 @@ class BrowserPreferences(private val context: Context) {
             ?: SearchEngine.GOOGLE
         val saveBrowsingHistory = runCatching { bootCache.getBoolean("save_browsing_history", true) }.getOrDefault(true)
         val saveSearchHistory = runCatching { bootCache.getBoolean("save_search_history", true) }.getOrDefault(true)
-        val showNtpDiscover = runCatching { bootCache.getBoolean("show_ntp_discover", true) }.getOrDefault(true)
+        val ntpDefaultsV2Migrated = runCatching { bootCache.getBoolean("ntp_defaults_v2_migrated", false) }.getOrDefault(false)
+        val showNtpShortcuts = runCatching { bootCache.getBoolean("show_ntp_shortcuts", true) }.getOrDefault(true)
+        val showNtpBookmarks = if (ntpDefaultsV2Migrated) {
+            runCatching { bootCache.getBoolean("show_ntp_bookmarks", false) }.getOrDefault(false)
+        } else {
+            false
+        }
+        val showNtpBansifyServices = runCatching { bootCache.getBoolean("show_ntp_bansify_services", true) }.getOrDefault(true)
+        val showNtpDiscover = if (ntpDefaultsV2Migrated) {
+            runCatching { bootCache.getBoolean("show_ntp_discover", false) }.getOrDefault(false)
+        } else {
+            false
+        }
         val clearDataOnExitEnabled = runCatching { bootCache.getBoolean("clear_data_on_exit_enabled", false) }.getOrDefault(false)
         val clearOnExitHistory = runCatching { bootCache.getBoolean("clear_on_exit_history", true) }.getOrDefault(true)
         val clearOnExitCookies = runCatching { bootCache.getBoolean("clear_on_exit_cookies", true) }.getOrDefault(true)
@@ -131,6 +147,9 @@ class BrowserPreferences(private val context: Context) {
             expressivePastelCards = expressivePastel,
             compactDensity = compact,
             searchEngine = searchEngine,
+            showNtpShortcuts = showNtpShortcuts,
+            showNtpBookmarks = showNtpBookmarks,
+            showNtpBansifyServices = showNtpBansifyServices,
             showNtpDiscover = showNtpDiscover,
             saveBrowsingHistory = saveBrowsingHistory,
             saveSearchHistory = saveSearchHistory,
@@ -200,8 +219,10 @@ class BrowserPreferences(private val context: Context) {
         val SIMPLIFIED_VIEW = booleanPreferencesKey("simplified_view")
         val ASK_WHERE_TO_SAVE = booleanPreferencesKey("ask_where_to_save")
         val SHOW_NTP_SHORTCUTS = booleanPreferencesKey("show_ntp_shortcuts")
+        val SHOW_NTP_BOOKMARKS = booleanPreferencesKey("show_ntp_bookmarks")
         val SHOW_NTP_BANSIFY_SERVICES = booleanPreferencesKey("show_ntp_bansify_services")
         val SHOW_NTP_DISCOVER = booleanPreferencesKey("show_ntp_discover")
+        val NTP_DEFAULTS_V2_MIGRATED = booleanPreferencesKey("ntp_defaults_v2_migrated")
         val SITE_ENGINE_RULES = stringPreferencesKey("site_engine_rules")
         val BACKGROUND_MEDIA_PLAYBACK = booleanPreferencesKey("background_media_playback")
         val PIP_VIDEO_ENABLED = booleanPreferencesKey("pip_video_enabled")
@@ -347,8 +368,17 @@ class BrowserPreferences(private val context: Context) {
             simplifiedViewEnabled = prefs[Keys.SIMPLIFIED_VIEW] ?: false,
             askWhereToSaveDownloads = prefs[Keys.ASK_WHERE_TO_SAVE] ?: false,
             showNtpShortcuts = prefs[Keys.SHOW_NTP_SHORTCUTS] ?: true,
+            showNtpBookmarks = if (prefs[Keys.NTP_DEFAULTS_V2_MIGRATED] == true) {
+                prefs[Keys.SHOW_NTP_BOOKMARKS] ?: false
+            } else {
+                false
+            },
             showNtpBansifyServices = prefs[Keys.SHOW_NTP_BANSIFY_SERVICES] ?: true,
-            showNtpDiscover = prefs[Keys.SHOW_NTP_DISCOVER] ?: true,
+            showNtpDiscover = if (prefs[Keys.NTP_DEFAULTS_V2_MIGRATED] == true) {
+                prefs[Keys.SHOW_NTP_DISCOVER] ?: false
+            } else {
+                false
+            },
             siteEngineRules = decodeSiteEngineRules(prefs[Keys.SITE_ENGINE_RULES]),
             backgroundMediaPlaybackEnabled = prefs[Keys.BACKGROUND_MEDIA_PLAYBACK] ?: true,
             pipVideoEnabled = prefs[Keys.PIP_VIDEO_ENABLED] ?: true,
@@ -417,6 +447,23 @@ class BrowserPreferences(private val context: Context) {
         }
     }
 
+    suspend fun ensureHomeDefaultsMigrated() {
+        runCatching {
+            context.browserDataStore.edit { prefs ->
+                if (prefs[Keys.NTP_DEFAULTS_V2_MIGRATED] != true) {
+                    prefs[Keys.SHOW_NTP_BOOKMARKS] = false
+                    prefs[Keys.SHOW_NTP_DISCOVER] = false
+                    prefs[Keys.NTP_DEFAULTS_V2_MIGRATED] = true
+                    bootCache.edit()
+                        .putBoolean("show_ntp_bookmarks", false)
+                        .putBoolean("show_ntp_discover", false)
+                        .putBoolean("ntp_defaults_v2_migrated", true)
+                        .apply()
+                }
+            }
+        }
+    }
+
     internal fun writeSettings(prefs: MutablePreferences, updated: BrowserSettings) {
         prefs[Keys.BROWSER_ENGINE] = updated.browserEngine.name
         prefs[Keys.GECKO_ETP_LEVEL] = updated.geckoEtpLevel.name
@@ -475,8 +522,10 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.SIMPLIFIED_VIEW] = updated.simplifiedViewEnabled
         prefs[Keys.ASK_WHERE_TO_SAVE] = updated.askWhereToSaveDownloads
         prefs[Keys.SHOW_NTP_SHORTCUTS] = updated.showNtpShortcuts
+        prefs[Keys.SHOW_NTP_BOOKMARKS] = updated.showNtpBookmarks
         prefs[Keys.SHOW_NTP_BANSIFY_SERVICES] = updated.showNtpBansifyServices
         prefs[Keys.SHOW_NTP_DISCOVER] = updated.showNtpDiscover
+        prefs[Keys.NTP_DEFAULTS_V2_MIGRATED] = true
         prefs[Keys.SITE_ENGINE_RULES] = encodeSiteEngineRules(updated.siteEngineRules)
         prefs[Keys.BACKGROUND_MEDIA_PLAYBACK] = updated.backgroundMediaPlaybackEnabled
         prefs[Keys.PIP_VIDEO_ENABLED] = updated.pipVideoEnabled

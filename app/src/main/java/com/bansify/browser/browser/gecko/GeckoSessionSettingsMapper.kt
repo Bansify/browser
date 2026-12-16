@@ -82,8 +82,12 @@ object GeckoSessionSettingsMapper {
 
     private val ssoIdentityHosts = setOf(
         "accounts.google.com",
+        "accounts.google.co.uk",
+        "accounts.google.co.in",
         "accounts.youtube.com",
         "ogs.google.com",
+        "apis.google.com",
+        "myaccount.google.com",
         "accounts.bansify.com",
         "login.microsoftonline.com",
         "login.live.com",
@@ -92,7 +96,9 @@ object GeckoSessionSettingsMapper {
 
     fun isSsoIdentityHost(host: String): Boolean {
         val clean = host.trim().lowercase().trimEnd('.')
-        return clean.isNotEmpty() && ssoIdentityHosts.any { sso ->
+        if (clean.isEmpty()) return false
+        if (clean.startsWith("accounts.google.")) return true
+        return ssoIdentityHosts.any { sso ->
             clean == sso || clean.endsWith(".$sso")
         }
     }
@@ -107,9 +113,18 @@ object GeckoSessionSettingsMapper {
         settings: BrowserSettings,
         currentUrl: String = tab.url
     ): Boolean {
+        val trimmedUrl = currentUrl.trim()
+        if (trimmedUrl.startsWith("moz-extension://", ignoreCase = true) ||
+            trimmedUrl.startsWith("about:", ignoreCase = true) ||
+            trimmedUrl.startsWith("data:", ignoreCase = true) ||
+            trimmedUrl.startsWith("resource:", ignoreCase = true) ||
+            trimmedUrl.startsWith("chrome:", ignoreCase = true)
+        ) {
+            return false
+        }
         val host = (
-            runCatching { java.net.URI(currentUrl).host }.getOrNull()
-                ?: runCatching { Uri.parse(currentUrl)?.host }.getOrNull()
+            runCatching { java.net.URI(trimmedUrl).host }.getOrNull()
+                ?: runCatching { Uri.parse(trimmedUrl)?.host }.getOrNull()
             )?.lowercase().orEmpty()
         if (host.isNotBlank() && (GeckoEngineController.isHostEtpBypassed(host) || isSsoIdentityHost(host))) {
             return false

@@ -32,9 +32,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,7 +64,6 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import com.bansify.browser.ui.theme.PlusJakartaSansFontFamily
 import com.bansify.browser.ui.theme.SpaceGroteskFontFamily
-import kotlinx.coroutines.launch
 
 internal data class HomeDefaultBookmarkItem(
     val title: String,
@@ -113,7 +112,7 @@ internal fun HomeCardSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 22.dp, end = 18.dp, bottom = 7.dp)
+            .padding(start = 22.dp, end = 16.dp, bottom = 5.dp)
             .then(if (headerTestTag != null) Modifier.testTag(headerTestTag) else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -180,7 +179,7 @@ internal fun Wordmark(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(top = 34.dp, bottom = 32.dp)
+            .padding(top = 18.dp, bottom = 14.dp)
             .testTag("ntp_brand_big_pill")
     ) {
         val brandFontSize = when {
@@ -205,7 +204,7 @@ internal fun Wordmark(
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(5.dp))
 
             Text(
                 text = "Made In India ❤️ Made For World",
@@ -411,7 +410,7 @@ internal fun BansifyWorkspaceSuiteSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -551,14 +550,15 @@ internal fun BansifyWorkspaceSuiteSection(
 
 /**
  * Quick Shortcuts Part 1 — Home Shortcuts Dock Card:
- * - External heading ("Home Shortcuts" + "+ Add site") lives cleanly outside above this card.
- * - Houses 1 compact horizontal row of **6 items** per page, swipeable via [HorizontalPager]
- *   with centered animated dots when total items exceed 6.
+ * - External heading ("Home Shortcuts") lives cleanly outside above this card.
+ * - Houses 2 horizontal rows together (**6 items per row**, up to **12 items per page**),
+ *   with the "+ Add" tile always anchored at the end of the first page and remaining shortcuts
+ *   flowing onto swipeable pages via [HorizontalPager] with centered animated dots when > 11 shortcuts exist.
  */
 @Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun MostVisitedSingleRow(
+internal fun HomeShortcutsDockCard(
     shortcuts: List<ShortcutEntity>,
     onOpenUrl: (String) -> Unit,
     onOpenService: (ServiceId) -> Unit = {},
@@ -585,20 +585,32 @@ internal fun MostVisitedSingleRow(
     }
     val dockShape = RoundedCornerShape(24.dp)
 
-    val itemsPerPage = 6
+    val columnsPerRow = 6
+    val itemsPerPage = columnsPerRow * 2
 
-    // All ShortcutEntity items first, followed by null representing the "+ Add" tile
-    val allItems: List<ShortcutEntity?> = remember(shortcuts) {
+    // Keep the "+ Add" tile (null) at the end of the first page, with extra shortcuts overflowing to subsequent pages.
+    val firstPageShortcutLimit = (itemsPerPage - 1).coerceAtLeast(0)
+    val pages: List<List<ShortcutEntity?>> = remember(shortcuts) {
         buildList {
-            addAll(shortcuts)
-            add(null)
+            val firstPageShortcuts = shortcuts.take(firstPageShortcutLimit)
+            add(
+                buildList<ShortcutEntity?> {
+                    addAll(firstPageShortcuts)
+                    add(null)
+                }
+            )
+            val overflowShortcuts = shortcuts.drop(firstPageShortcutLimit)
+            if (overflowShortcuts.isNotEmpty()) {
+                addAll(overflowShortcuts.chunked(itemsPerPage))
+            }
         }
     }
-    val pages: List<List<ShortcutEntity?>> = remember(allItems) {
-        allItems.chunked(itemsPerPage).ifEmpty { listOf(listOf(null)) }
-    }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size })
-    val coroutineScope = rememberCoroutineScope()
+    LaunchedEffect(pages.size) {
+        if (pagerState.currentPage >= pages.size) {
+            pagerState.scrollToPage((pages.size - 1).coerceAtLeast(0))
+        }
+    }
 
     Surface(
         shape = dockShape,
@@ -635,14 +647,16 @@ internal fun MostVisitedSingleRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp)
+                .padding(horizontal = 10.dp, vertical = 10.dp)
                 .testTag("ntp_most_visited_row"),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (pages.size <= 1) {
-                ShortcutSingleRowPage(
-                    pageItems = pages.first(),
-                    columnsPerRow = itemsPerPage,
+                val singlePage = pages.first()
+                ShortcutTwoRowPage(
+                    pageItems = singlePage,
+                    columnsPerRow = columnsPerRow,
+                    reserveSecondRow = singlePage.size > columnsPerRow,
                     isDark = isDark,
                     accent = accent,
                     labelColor = labelColor,
@@ -655,13 +669,14 @@ internal fun MostVisitedSingleRow(
                     state = pagerState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp)
+                        .height(128.dp)
                         .testTag("ntp_shortcuts_pager"),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) { pageIndex ->
-                    ShortcutSingleRowPage(
+                    ShortcutTwoRowPage(
                         pageItems = pages[pageIndex],
-                        columnsPerRow = itemsPerPage,
+                        columnsPerRow = columnsPerRow,
+                        reserveSecondRow = true,
                         isDark = isDark,
                         accent = accent,
                         labelColor = labelColor,
@@ -671,7 +686,7 @@ internal fun MostVisitedSingleRow(
                     )
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
 
                 Row(
                     modifier = Modifier
@@ -692,16 +707,57 @@ internal fun MostVisitedSingleRow(
                                 .height(7.dp)
                                 .clip(CircleShape)
                                 .background(if (isSelected) activeDotColor else inactiveDotColor)
-                                .clickable {
-                                    BansifyFeedback.click()
-                                    coroutineScope.launch {
-                                        pagerState.animateScrollToPage(index)
-                                    }
-                                }
                                 .testTag("ntp_shortcut_page_dot_$index")
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortcutTwoRowPage(
+    pageItems: List<ShortcutEntity?>,
+    columnsPerRow: Int,
+    reserveSecondRow: Boolean,
+    isDark: Boolean,
+    accent: Color,
+    labelColor: Color,
+    onOpenUrl: (String) -> Unit,
+    onAddClick: () -> Unit,
+    onEditShortcut: (ShortcutEntity) -> Unit
+) {
+    val row1 = pageItems.take(columnsPerRow)
+    val row2 = pageItems.drop(columnsPerRow).take(columnsPerRow)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        ShortcutSingleRowPage(
+            pageItems = row1,
+            columnsPerRow = columnsPerRow,
+            isDark = isDark,
+            accent = accent,
+            labelColor = labelColor,
+            onOpenUrl = onOpenUrl,
+            onAddClick = onAddClick,
+            onEditShortcut = onEditShortcut
+        )
+        if (reserveSecondRow) {
+            if (row2.isNotEmpty()) {
+                ShortcutSingleRowPage(
+                    pageItems = row2,
+                    columnsPerRow = columnsPerRow,
+                    isDark = isDark,
+                    accent = accent,
+                    labelColor = labelColor,
+                    onOpenUrl = onOpenUrl,
+                    onAddClick = onAddClick,
+                    onEditShortcut = onEditShortcut
+                )
+            } else {
+                Spacer(Modifier.height(61.dp))
             }
         }
     }
@@ -722,7 +778,7 @@ private fun ShortcutSingleRowPage(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp),
+            .height(61.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -731,7 +787,7 @@ private fun ShortcutSingleRowPage(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .height(64.dp)
+                        .height(61.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .clickable {
                             BansifyFeedback.click()
@@ -756,7 +812,7 @@ private fun ShortcutSingleRowPage(
                             modifier = Modifier.size(21.dp)
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = stringResource(R.string.home_add_shortcut).firstWordLabel(),
                         fontSize = 10.5.sp,
@@ -775,7 +831,7 @@ private fun ShortcutSingleRowPage(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .height(64.dp)
+                        .height(61.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .combinedClickable(
                             onClick = {
@@ -794,7 +850,7 @@ private fun ShortcutSingleRowPage(
                         accentColor = shortcut.accentColor,
                         size = 40.dp
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = shortLabel,
                         fontSize = 10.5.sp,
@@ -819,6 +875,7 @@ private fun ShortcutSingleRowPage(
 /**
  * Quick Shortcuts Part 2 — Bookmarks Dock Card:
  * - External heading ("Bookmarks" + "See all") lives cleanly outside above this card.
+ * - Controlled independently by `settings.showNtpBookmarks` (OFF by default).
  * - When the user has saved bookmarks, displays them (6 per row, swipeable if > 6).
  * - When no user bookmarks exist yet, displays 6 built-in local starter bookmarks (`HOME_DEFAULT_BOOKMARKS`)
  *   that remain strictly local and are NEVER inserted into Room or synced to any cloud account.
@@ -865,7 +922,12 @@ internal fun HomeBookmarksDockCard(
         displayItems.chunked(columnsPerRow)
     }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size.coerceAtLeast(1) })
-    val coroutineScope = rememberCoroutineScope()
+    LaunchedEffect(pages.size) {
+        val safeMax = (pages.size - 1).coerceAtLeast(0)
+        if (pagerState.currentPage > safeMax) {
+            pagerState.scrollToPage(safeMax)
+        }
+    }
 
     Surface(
         shape = dockShape,
@@ -902,7 +964,7 @@ internal fun HomeBookmarksDockCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (pages.size <= 1) {
@@ -917,7 +979,7 @@ internal fun HomeBookmarksDockCard(
                     state = pagerState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp)
+                        .height(61.dp)
                         .testTag("ntp_bookmarks_pager"),
                     verticalAlignment = Alignment.CenterVertically
                 ) { pageIndex ->
@@ -929,7 +991,7 @@ internal fun HomeBookmarksDockCard(
                     )
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
 
                 Row(
                     modifier = Modifier
@@ -950,12 +1012,6 @@ internal fun HomeBookmarksDockCard(
                                 .height(7.dp)
                                 .clip(CircleShape)
                                 .background(if (isSelected) activeDotColor else inactiveDotColor)
-                                .clickable {
-                                    BansifyFeedback.click()
-                                    coroutineScope.launch {
-                                        pagerState.animateScrollToPage(index)
-                                    }
-                                }
                                 .testTag("ntp_bookmark_page_dot_$index")
                         )
                     }
@@ -975,7 +1031,7 @@ private fun BookmarkSingleRowPage(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp),
+            .height(61.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -985,7 +1041,7 @@ private fun BookmarkSingleRowPage(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .height(64.dp)
+                    .height(61.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .clickable {
                         BansifyFeedback.click()
@@ -1000,7 +1056,7 @@ private fun BookmarkSingleRowPage(
                     url = bookmark.url,
                     size = 40.dp
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = shortLabel,
                     fontSize = 10.5.sp,

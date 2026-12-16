@@ -789,6 +789,9 @@ fun BrowserViewModel.deleteShortcut(id: Long) {
 fun BrowserViewModel.updateSettings(transform: (BrowserSettings) -> BrowserSettings) {
     val previous = settings.value
     val preview = transform(previous)
+    if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW && preview.browserEngine != previous.browserEngine) {
+        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.armEngineSwitchGate(preview.browserEngine)
+    }
     if (preview.onboardingCompleted != previous.onboardingCompleted) {
         _onboardingOverride.value = preview.onboardingCompleted
     }

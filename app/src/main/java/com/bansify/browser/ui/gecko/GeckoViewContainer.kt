@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.bansify.browser.browser.gecko.GeckoContextMenuBridge
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.data.BrowserSettings
@@ -62,10 +63,78 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.PanZoomController
 
 /**
- * Custom [FrameLayout] hosting a [GeckoView] and intercepting only deliberate downward
- * pull-to-refresh gestures started while the Gecko page is strictly at `scrollY <= 0`.
+ * [GeckoView] subclass that inspects Gecko's APZ [PanZoomController.InputResultDetail] on every
+ * gesture so nested scrollable containers (`overflow: auto`, extension dashboards, iframes, or
+ * custom JS scrollers) cleanly block pull-to-refresh when content can still scroll upward.
+ */
+internal class BansifyGeckoView(context: Context) : GeckoView(context) {
+    @Volatile
+    var apzDetailReceived: Boolean = false
+        private set
+
+    @Volatile
+    var apzBlocksPullRefresh: Boolean = false
+        private set
+
+    private var activeGestureToken: Int = 0
+
+    fun beginGestureTracking() {
+        activeGestureToken++
+        apzDetailReceived = false
+        apzBlocksPullRefresh = true
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (session == null) return false
+        val mask = event.actionMasked
+        if (mask == MotionEvent.ACTION_DOWN) {
+            beginGestureTracking()
+        }
+        val token = activeGestureToken
+        if (mask == MotionEvent.ACTION_DOWN || (mask == MotionEvent.ACTION_MOVE && !apzDetailReceived)) {
+            onTouchEventForDetailResult(event).accept(
+                { detail ->
+                    if (token == activeGestureToken && detail != null) {
+                        apzDetailReceived = true
+                        val handled = detail.handledResult()
+                        val scrollableDirs = detail.scrollableDirections()
+                        val canInnerScrollUp =
+                            (scrollableDirs and PanZoomController.SCROLLABLE_FLAG_TOP) != 0
+                        apzBlocksPullRefresh =
+                            handled == PanZoomController.INPUT_RESULT_HANDLED_CONTENT ||
+                                handled == PanZoomController.INPUT_RESULT_IGNORED ||
+                                canInnerScrollUp
+                    }
+                },
+                { _ ->
+                    if (token == activeGestureToken) {
+                        apzDetailReceived = true
+                        apzBlocksPullRefresh = false
+                    }
+                }
+            )
+            return true
+        }
+        return super.onTouchEvent(event)
+    }
+}
+
+private fun isPullRefreshDisabledUrl(url: String): Boolean {
+    val clean = url.trim().lowercase()
+    return clean.startsWith("moz-extension://") ||
+        clean.startsWith("about:") ||
+        clean.startsWith("data:") ||
+        clean.startsWith("chrome:") ||
+        clean.startsWith("resource:")
+}
+
+/**
+ * Custom [FrameLayout] hosting a [BansifyGeckoView] and intercepting only deliberate downward
+ * pull-to-refresh gestures started while the Gecko page is strictly at the top and not inside a
+ * scrollable container or extension dashboard.
  */
 internal class PullRefreshGeckoLayout(context: Context) : FrameLayout(context) {
 
@@ -74,7 +143,7 @@ internal class PullRefreshGeckoLayout(context: Context) : FrameLayout(context) {
     val triggerDistancePx: Float = 96f * density
     private val maxPullDistancePx: Float = 156f * density
 
-    val geckoView: GeckoView = GeckoView(context).apply {
+    val geckoView: BansifyGeckoView = BansifyGeckoView(context).apply {
         layoutParams = LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
@@ -83,6 +152,7 @@ internal class PullRefreshGeckoLayout(context: Context) : FrameLayout(context) {
         isFocusableInTouchMode = true
     }
 
+    var pullRefreshEnabled: Boolean = true
     var isAtTopProvider: () -> Boolean = { true }
     var onPullChanged: ((pullPx: Float, armed: Boolean) -> Unit)? = null
     var onRefreshTriggered: (() -> Unit)? = null
@@ -99,6 +169,13 @@ internal class PullRefreshGeckoLayout(context: Context) : FrameLayout(context) {
         addView(geckoView)
     }
 
+    private fun canInterceptPullNow(): Boolean {
+        if (!pullRefreshEnabled) return false
+        if (!isAtTopProvider()) return false
+        if (geckoView.apzDetailReceived && geckoView.apzBlocksPullRefresh) return false
+        return true
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -107,7 +184,7 @@ internal class PullRefreshGeckoLayout(context: Context) : FrameLayout(context) {
                 wasArmedInGesture = false
                 downX = ev.x
                 downY = ev.y
-                eligibleForPull = ev.pointerCount == 1 && isAtTopProvider()
+                eligibleForPull = pullRefreshEnabled && ev.pointerCount == 1 && isAtTopProvider()
                 onPullChanged?.invoke(0f, false)
             }
 
@@ -120,7 +197,7 @@ internal class PullRefreshGeckoLayout(context: Context) : FrameLayout(context) {
 
             MotionEvent.ACTION_MOVE -> {
                 if (!eligibleForPull) return false
-                if (ev.pointerCount > 1 || !isAtTopProvider()) {
+                if (ev.pointerCount > 1 || !canInterceptPullNow()) {
                     eligibleForPull = false
                     return false
                 }
@@ -130,7 +207,16 @@ internal class PullRefreshGeckoLayout(context: Context) : FrameLayout(context) {
                     eligibleForPull = false
                     return false
                 }
-                if (dy > touchSlop * 2.0f && dy > abs(dx) * 1.8f && isAtTopProvider()) {
+                if (dy > touchSlop * 2.0f && dy > abs(dx) * 1.8f) {
+                    // Wait until Gecko APZ reports whether the touched node is a scrollable
+                    // inner container (e.g. dashboard/SPA scroller) before stealing the gesture.
+                    if (!geckoView.apzDetailReceived) {
+                        return false
+                    }
+                    if (!canInterceptPullNow()) {
+                        eligibleForPull = false
+                        return false
+                    }
                     isBeingDragged = true
                     dragOriginY = ev.y
                     parent?.requestDisallowInterceptTouchEvent(true)
@@ -148,7 +234,7 @@ internal class PullRefreshGeckoLayout(context: Context) : FrameLayout(context) {
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (!isBeingDragged) return super.onTouchEvent(ev)
-        if (!isAtTopProvider()) {
+        if (!canInterceptPullNow()) {
             resetPullState()
             return false
         }
@@ -207,6 +293,7 @@ fun GeckoViewContainer(
 ) {
     val context = LocalContext.current
     val runtimeStatus by GeckoRuntimeProvider.status.collectAsState()
+    val fullscreenTabId by GeckoContextMenuBridge.fullscreenTabId.collectAsState()
     val isDark = LocalIsDarkBrowserTheme.current
     val density = LocalDensity.current
     val triggerPx = with(density) { 96.dp.toPx() }
@@ -231,6 +318,13 @@ fun GeckoViewContainer(
     if (managedSession == null) {
         onFallbackToWebView()
         return
+    }
+
+    val liveSessionUrl by managedSession.url.collectAsState()
+    val pullRefreshAllowed = remember(activeTab.id, activeTab.url, liveSessionUrl, fullscreenTabId) {
+        fullscreenTabId != activeTab.id &&
+            !isPullRefreshDisabledUrl(activeTab.url) &&
+            !isPullRefreshDisabledUrl(liveSessionUrl)
     }
 
     var livePullPx by remember(activeTab.id) { mutableFloatStateOf(0f) }
@@ -279,6 +373,7 @@ fun GeckoViewContainer(
                 }
             },
             update = { layout ->
+                layout.pullRefreshEnabled = pullRefreshAllowed
                 layout.isAtTopProvider = { managedSession.scrollY <= 0 }
                 layout.onPullChanged = { pullPx, armed ->
                     livePullPx = pullPx

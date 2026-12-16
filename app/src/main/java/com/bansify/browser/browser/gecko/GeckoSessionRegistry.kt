@@ -107,6 +107,7 @@ object GeckoSessionRegistry {
         @Volatile var lastLoadRequestUrl: String = ""
         @Volatile var lastLoadRequestTimeMs: Long = 0L
         @Volatile var scrollY: Int = 0
+        @Volatile var awaitingExternalOpen: Boolean = false
         @Volatile var lastSavedSessionState: GeckoSession.SessionState? = null
         internal val crashTimestamps = ArrayDeque<Long>()
     }
@@ -215,7 +216,9 @@ object GeckoSessionRegistry {
         if (active.attachedView != null) {
             runCatching {
                 val rt = GeckoRuntimeProvider.currentOrNull
-                if (!active.session.isOpen && rt != null) {
+                if (active.session.isOpen) {
+                    active.awaitingExternalOpen = false
+                } else if (!active.awaitingExternalOpen && rt != null) {
                     active.session.open(rt)
                     val pending = active.lastSavedSessionState
                     if (pending != null) {
@@ -265,7 +268,9 @@ object GeckoSessionRegistry {
             }
             if (view.session !== managed.session) {
                 val rt = GeckoRuntimeProvider.currentOrNull
-                if (!managed.session.isOpen && rt != null) {
+                if (managed.session.isOpen) {
+                    managed.awaitingExternalOpen = false
+                } else if (!managed.awaitingExternalOpen && rt != null) {
                     managed.session.open(rt)
                     val lastUrl = managed._url.value
                     if (lastUrl.isNotBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
@@ -275,6 +280,9 @@ object GeckoSessionRegistry {
                 managed.session.setActive(true)
                 view.setSession(managed.session)
             } else {
+                if (managed.session.isOpen) {
+                    managed.awaitingExternalOpen = false
+                }
                 managed.session.setActive(true)
             }
             managed.attachedView = view
@@ -368,6 +376,7 @@ object GeckoSessionRegistry {
                 isIncognito = isIncognito,
                 session = session
             ).apply {
+                awaitingExternalOpen = true
                 _url.value = cleanUrl
                 _isLoading.value = true
                 _isSecure.value = cleanUrl.startsWith("https://", ignoreCase = true) ||
@@ -415,8 +424,13 @@ object GeckoSessionRegistry {
         GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(settings, tab.isIncognito)
         managedSessions[tab.id]?.let { existing ->
             if (existing.session.isOpen) {
+                existing.awaitingExternalOpen = false
                 existing.lastAccessedAt = System.currentTimeMillis()
                 applyTabAndSettings(existing, tab, settings)
+                return existing
+            }
+            if (existing.awaitingExternalOpen) {
+                existing.lastAccessedAt = System.currentTimeMillis()
                 return existing
             }
         }
@@ -424,6 +438,10 @@ object GeckoSessionRegistry {
         GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(settings, tab.isIncognito)
         synchronized(lock) {
             managedSessions[tab.id]?.let { existing ->
+                if (existing.awaitingExternalOpen && !existing.session.isOpen) {
+                    existing.lastAccessedAt = System.currentTimeMillis()
+                    return existing
+                }
                 if (!existing.session.isOpen) {
                     val reopened = runCatching {
                         existing.session.open(runtime)
@@ -434,6 +452,7 @@ object GeckoSessionRegistry {
                     }
                 }
                 if (existing.session.isOpen && managedSessions[tab.id] === existing) {
+                    existing.awaitingExternalOpen = false
                     existing.lastAccessedAt = System.currentTimeMillis()
                     applyTabAndSettings(existing, tab, settings)
                     return existing
@@ -736,10 +755,12 @@ object GeckoSessionRegistry {
                         isIncognito = managed.isIncognito,
                         session = popupSession
                     ).apply {
+                        awaitingExternalOpen = true
                         _url.value = initialUrl
                         _isLoading.value = true
                         if (initialUrl != "about:blank") {
-                            _isSecure.value = initialUrl.startsWith("https://", ignoreCase = true)
+                            _isSecure.value = initialUrl.startsWith("https://", ignoreCase = true) ||
+                                initialUrl.startsWith("moz-extension://", ignoreCase = true)
                         }
                     }
                     wireDelegates(appContext, popupManaged)
@@ -990,6 +1011,8 @@ object GeckoSessionRegistry {
 
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                managed.awaitingExternalOpen = false
+                managed.scrollY = 0
                 managed._isLoading.value = true
                 managed._progress.value = 15
                 val cleanUrl = url.trim()
@@ -1114,7 +1137,9 @@ object GeckoSessionRegistry {
             managed._url.value = url
             managed._isLoading.value = true
             GeckoRuntimeProvider.whenClearComplete {
-                runCatching { managed.session.loadUri(url) }
+                EngineCookieSyncBridge.whenEngineReady(BrowserEngine.GECKOVIEW) {
+                    runCatching { managed.session.loadUri(url) }
+                }
             }
         }.onFailure { t ->
             Log.e(TAG, "loadUrl failed for tab=$tabId url=$url", t)

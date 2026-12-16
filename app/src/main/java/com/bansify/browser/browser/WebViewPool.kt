@@ -38,6 +38,7 @@ class WebViewPool(
     init {
         active = this
         ensureWebViewCacheDirs()
+        runCatching { CookieManager.getInstance().setAcceptCookie(currentSettings.cookiesEnabled) }
     }
 
     private fun ensureWebViewCacheDirs() {
@@ -216,6 +217,7 @@ class WebViewPool(
     internal val desktopRedirectRewrites = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
     internal val tabEngineOverrides = java.util.concurrent.ConcurrentHashMap<String, com.bansify.browser.data.BrowserEngine>()
     internal val activePageHosts = java.util.concurrent.ConcurrentHashMap<String, String>()
+    internal val lastUserTouchMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
     internal val passwordBridges = java.util.concurrent.ConcurrentHashMap<String, TabPasswordBridge>()
     internal val videoBridges = java.util.concurrent.ConcurrentHashMap<String, TabVideoBridge>()
     internal val incognitoTabIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -410,8 +412,30 @@ class WebViewPool(
             activePageHosts[tabId] = host.lowercase()
         }
         ExitDataCleaner.whenWebViewReady {
-            if (webViews[tabId] === webView) {
-                runCatching { webView.loadUrl(url, headers) }
+            val proceedLoad = {
+                if (webViews[tabId] === webView) {
+                    runCatching {
+                        val cm = CookieManager.getInstance()
+                        cm.setAcceptCookie(settings.cookiesEnabled)
+                        val allowThirdParty = when {
+                            !settings.cookiesEnabled -> false
+                            settings.thirdPartyCookiePolicy == com.bansify.browser.data.ThirdPartyCookiePolicy.BLOCK_ALL -> false
+                            settings.thirdPartyCookiePolicy == com.bansify.browser.data.ThirdPartyCookiePolicy.BLOCK_INCOGNITO &&
+                                incognitoTabIds.contains(tabId) -> false
+                            else -> true
+                        }
+                        cm.setAcceptThirdPartyCookies(webView, allowThirdParty)
+                    }
+                    runCatching { webView.loadUrl(url, headers) }
+                }
+            }
+            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.whenEngineReady(
+                    com.bansify.browser.data.BrowserEngine.WEBVIEW,
+                    proceedLoad
+                )
+            } else {
+                proceedLoad()
             }
         }
     }
@@ -626,6 +650,7 @@ class WebViewPool(
         desktopRedirectRewrites.remove(tabId)
         tabEngineOverrides.remove(tabId)
         activePageHosts.remove(tabId)
+        lastUserTouchMs.remove(tabId)
         passwordBridges.remove(tabId)
         videoBridges.remove(tabId)
         webViewLastUsedMs.remove(tabId)
@@ -645,6 +670,7 @@ class WebViewPool(
         webViews.keys.toList().forEach { destroyTab(it) }
         hibernatedStates.clear()
         webViewLastUsedMs.clear()
+        lastUserTouchMs.clear()
         incognitoTabIds.clear()
         thumbnailRunnables.clear()
         if (active === this) active = null

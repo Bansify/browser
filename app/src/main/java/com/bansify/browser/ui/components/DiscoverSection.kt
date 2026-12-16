@@ -83,7 +83,7 @@ fun DiscoverSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 22.dp, end = 16.dp, bottom = 6.dp)
+            .padding(start = 22.dp, end = 16.dp, bottom = 5.dp)
             .testTag("ntp_discover_header"),
         verticalAlignment = Alignment.CenterVertically
     ) {

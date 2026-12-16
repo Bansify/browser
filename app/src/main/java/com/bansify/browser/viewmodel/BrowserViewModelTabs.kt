@@ -149,17 +149,7 @@ fun BrowserViewModel.handoffTabEngineIfRuleMatches(
     ) {
         return false
     }
-    if (currentEngine == com.bansify.browser.data.BrowserEngine.WEBVIEW) {
-        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewCookiesToGeckoForUrl(
-            url = url,
-            isIncognito = false
-        )
-    } else {
-        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.requestGeckoCookiesToWebView(
-            url = url,
-            isIncognito = false
-        )
-    }
+    com.bansify.browser.browser.gecko.EngineCookieSyncBridge.armEngineSwitchGate(desiredEngine)
     updateTab(tabId) {
         it.copy(
             url = url,
@@ -170,8 +160,25 @@ fun BrowserViewModel.handoffTabEngineIfRuleMatches(
             lastAccessedAt = System.currentTimeMillis()
         )
     }
-    _loadUrlCommands.tryEmit(tabId to url)
     persistNormalTabs()
+    viewModelScope.launch {
+        try {
+            if (desiredEngine == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.get(getApplication(), currentSettings)
+                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncWebViewToGeckoAndAwait(
+                    extraUrls = listOf(url),
+                    timeoutMs = 1_400L
+                )
+            } else {
+                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.syncGeckoToWebViewAndAwait(
+                    timeoutMs = 1_400L
+                )
+            }
+        } finally {
+            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.releaseEngineSwitchGate(desiredEngine)
+        }
+        _loadUrlCommands.tryEmit(tabId to url)
+    }
     return true
 }
 

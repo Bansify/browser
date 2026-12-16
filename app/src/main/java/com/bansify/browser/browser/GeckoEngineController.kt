@@ -270,7 +270,11 @@ object GeckoEngineController {
         allowlistedHosts: Set<String> = emptySet()
     ): Boolean {
         if (isMainFrame || level == GeckoEtpLevel.OFF) return false
-        if (!pageHost.isNullOrBlank() && (isHostEtpBypassed(pageHost) || isHostAllowlisted(pageHost, allowlistedHosts))) {
+        if (!pageHost.isNullOrBlank() &&
+            (AdBlocker.isProtectedSsoHost(pageHost) ||
+                isHostEtpBypassed(pageHost) ||
+                isHostAllowlisted(pageHost, allowlistedHosts))
+        ) {
             return false
         }
 
@@ -279,6 +283,7 @@ object GeckoEngineController {
             .getOrNull()
             ?: return false
         if (host.isEmpty() ||
+            AdBlocker.isProtectedSsoHost(host) ||
             isHostEtpBypassed(host) ||
             isHostAllowlisted(host, allowlistedHosts) ||
             matchesDomainSet(host, protectedAssetCdnHosts)
