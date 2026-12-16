@@ -1,3 +1,19 @@
+> [!IMPORTANT]
+> ### 📢 Notice for Users — Why the WebView Engine Was Removed
+>
+> The **Chromium WebView engine has been fully removed** from **Bansify Browser**. Running two separate browser engines side-by-side caused recurring **cookie synchronization mismatches, Google & third-party login failures (including Sign in with Google and OAuth popups), cross-engine session inconsistencies, and heavy code complexity** that slowed down overall stability and development.
+>
+> #### Looking for the Lightweight WebView Edition?
+> For users who still specifically want the WebView-based experience, a separate lightweight edition is available as **Bansify Browser Lite** at **[`Bansify/BrowserLite`](https://github.com/Bansify/BrowserLite)**.
+>
+> Please keep in mind before choosing **Bansify Browser Lite**:
+> - **Lower Development Priority:** Compared to the main **Bansify Browser**, `BrowserLite` receives far less active development.
+> - **Slower Updates & Bug Fixes:** Issues, regressions, and quality improvements will **not** be fixed quickly.
+> - **Limited Support & Lower Polish:** Expect minimal maintenance, fewer quality refinements, and limited support.
+>
+> #### ✅ Our Recommendation
+> For **both normal everyday browsing and advanced/power-user needs**, we strongly recommend using **this main Bansify Browser** — it delivers reliable website logins & cookies, consistent session behavior, full Firefox extension support, faster bug fixes, and active ongoing maintenance.
+
 <p align="center">
   <img src="docs/assets/hero.png" alt="Bansify Browser" width="100%">
 </p>
