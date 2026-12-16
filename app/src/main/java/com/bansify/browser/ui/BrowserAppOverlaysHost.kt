@@ -392,7 +392,7 @@ internal fun BrowserAppOverlaysHost(
                 onDeleteAllCredentials = { viewModel.deleteAllCredentials() },
                 activeTab = activeTab,
                 deviceDefaultUserAgent = GeckoEngineController.buildGeckoUserAgent(isDesktop = activeTab.isDesktopSite),
-                effectiveUserAgent = GeckoEngineController.buildGeckoUserAgent(isDesktop = activeTab.isDesktopSite),
+                effectiveUserAgent = com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper.resolveEffectiveUserAgent(activeTab),
                 consoleEntries = consoleEntries,
                 devErrorEntries = devErrorEntries,
                 onApplicationVersionClick = { viewModel.onApplicationVersionTapped() },
@@ -404,6 +404,15 @@ internal fun BrowserAppOverlaysHost(
                 },
                 onResetDeveloperSettings = {
                     viewModel.resetDeveloperSettings()
+                    val resetTab = activeTab.copy(
+                        userAgentPreset = com.bansify.browser.data.UserAgentPreset.DEFAULT,
+                        customUserAgent = ""
+                    )
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.applyUserAgentForTab(
+                        tab = resetTab,
+                        settings = settings,
+                        reloadIfOpen = false
+                    )
                 },
                 onEvaluateConsoleSnippet = { snippet ->
                     viewModel.evaluateConsoleSnippet(snippet = snippet)
@@ -411,7 +420,13 @@ internal fun BrowserAppOverlaysHost(
                 onClearConsole = { viewModel.clearConsole() },
                 onClearDevErrors = { viewModel.clearDevErrors() },
                 onApplyUserAgent = { preset, customUa ->
-                    viewModel.applyUserAgentToActiveTab(preset, customUa) {}
+                    viewModel.applyUserAgentToActiveTab(preset, customUa) { updatedTab ->
+                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.applyUserAgentForTab(
+                            tab = updatedTab,
+                            settings = settings,
+                            reloadIfOpen = true
+                        )
+                    }
                 },
                 onShowSnackbar = { msg -> viewModel.showSnackbar(msg) },
                 onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) },

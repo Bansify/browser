@@ -1,7 +1,7 @@
 # Security Policy & Architecture
 
-## 1. Mixed Content Blocking (`MIXED_CONTENT_NEVER_ALLOW`)
-All `WebView` instances configure `WebSettings.MIXED_CONTENT_NEVER_ALLOW`. When loading an `https://` page, subresources served over cleartext `http://` are strictly blocked so trackers and third-party scripts cannot bypass HTTPS-first upgrades by downgrading subrequests.
+## 1. HTTPS-Only & Safe Browsing (Mozilla GeckoView)
+All Mozilla `GeckoSession` tabs respect `geckoHttpsOnlyMode` (`GeckoRuntimeSettings.HTTPS_ONLY` / `HTTPS_ONLY_PRIVATE`) alongside Gecko Safe Browsing (`PHISHING`, `MALWARE`, `UNWANTED`, `HARMFUL`) and Enhanced Tracking Protection (`Strict`, `Standard`, or `Off` with Total Cookie Protection dFPI). Mixed/insecure requests are governed by Gecko's native transport security without weakening TLS verification.
 
 ## 2. Cloud Backup Exclusion for Credentials & OAuth Tokens
 Saved website passwords live in the `credentials` table inside `bansify_browser.db` (encrypted with a 256-bit AES-GCM key in `AndroidKeyStore`), and Bansify Account OAuth tokens live in `datastore/bansify_account_store.preferences_pb` (also encrypted via `AndroidKeyStore`).
@@ -9,9 +9,11 @@ Saved website passwords live in the `credentials` table inside `bansify_browser.
 Because Keystore keys are hardware-bound and non-exportable—and because user credentials, browsing history, and session cookies must never be silently uploaded to third-party cloud storage—both `res/xml/backup_rules.xml` (API ≤ 30) and `res/xml/data_extraction_rules.xml` (API ≥ 31) explicitly exclude:
 - `bansify_browser.db`, `bansify_browser.db-shm`, and `bansify_browser.db-wal` (`database` domain)
 - `datastore/bansify_account_store.preferences_pb` (`file` domain)
-- `app_webview` (`root` domain)
+- `mozilla` and `app_mozilla` (`root` / `file` domains holding Gecko profile state, cookies, and browsing cache)
 
 Non-sensitive user preferences (`datastore/bansify_browser_settings.preferences_pb`) remain eligible for preference backup, while credentials and tokens sync exclusively through end-to-end encrypted Bansify Account sync when the user opts in.
 
-## 3. JavaScript Bridge Origin Isolation
-The `@JavascriptInterface` bridge (`BansifyPasswordBridge`) is restricted strictly to Bansify internal pages (`bansify://`, `about:blank`) and first-party Bansify origins (`https://bansify.com`, `https://*.bansify.com`) via `isInternalBridgeAllowedOrigin(url)` and `syncPasswordBridgeForOrigin(...)`. On every third-party host, `webView.removeJavascriptInterface("BansifyPasswordBridge")` is invoked prior to page execution, ensuring foreign origins never have access to a native JavaScript bridge.
+## 3. Built-in WebExtension Bridge Origin Isolation
+Credential detection and user-initiated autofill communicate through the built-in system WebExtension (`assets/extensions/bansify-cookie-sync/` → `EngineCookieSyncBridge`) over a private `WebExtension.Port` channel (`bansifyCookieBridge`), never exposing global native interfaces to untrusted third-party scripts:
+- Credential capture messages are accepted strictly for non-incognito `https://` origins.
+- Autofill payloads are dispatched only in response to an explicit user tap in `PasswordFillSuggestionBar` via `EngineCookieSyncBridge.fillCredentialInGecko(...)` and `GeckoJsBridge.fillCredentialInTab(...)`.

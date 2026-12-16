@@ -50,7 +50,7 @@ const REPORT_CATEGORIES = [
 ];
 const REPORT_CATEGORY_SET = new Set(REPORT_CATEGORIES);
 const REPORT_STATUSES = new Set(['open', 'in_progress', 'planned', 'fixed', 'closed']);
-const REPORT_ENGINE_VARIANTS = new Set(['dual', 'webview']);
+const REPORT_ENGINE_VARIANTS = new Set(['geckoview', 'dual', 'webview']);
 const REPORT_ACTIVE_ENGINES = new Set(['GECKOVIEW', 'WEBVIEW']);
 const MAX_REPORT_BODY_BYTES = 8 * 1024;
 const REPORT_SUBMIT_WINDOW_MS = 10 * 60 * 1000;

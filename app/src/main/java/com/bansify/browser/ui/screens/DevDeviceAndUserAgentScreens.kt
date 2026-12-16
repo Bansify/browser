@@ -71,7 +71,7 @@ private data class DiagnosticRowItem(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-internal fun DevDeviceWebViewInfoScreen(
+internal fun DevDeviceInfoScreen(
     deviceDefaultUserAgent: String,
     onBack: () -> Unit,
     onShowSnackbar: (String) -> Unit
@@ -178,7 +178,7 @@ internal fun DevDeviceWebViewInfoScreen(
             }
             sb.appendLine()
         }
-        copyTextToClipboard(context, "device_webview_info", sb.toString().trim())
+        copyTextToClipboard(context, "device_info", sb.toString().trim())
         onShowSnackbar(copiedAllMsg)
     }
 

@@ -359,7 +359,7 @@ enum class SettingsSubScreen(val title: String) {
     DEV_REMOTE_DEBUGGING("Remote debugging"),
     DEV_JS_CONSOLE("JavaScript console"),
     DEV_PAGE_SOURCE("Page source"),
-    DEV_DEVICE_WEBVIEW_INFO("Device and engine info"),
+    DEV_DEVICE_INFO("Device and engine info"),
     DEV_USER_AGENT("User agent"),
     DEV_SITE_DATA("Site data"),
     DEV_ERROR_LOG("Website error log"),

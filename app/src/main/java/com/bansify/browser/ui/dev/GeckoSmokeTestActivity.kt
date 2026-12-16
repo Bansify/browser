@@ -65,7 +65,7 @@ import org.mozilla.geckoview.GeckoView
  *
  * Verifies that the native Mozilla GeckoRuntime (`libmozglue.so` / `libxul.so`) initializes
  * cleanly, opens a real [GeckoSession], attaches to an Android [GeckoView], and renders
- * a live webpage using Quantum/SpiderMonkey without touching any WebView code paths.
+ * a live webpage using Quantum/SpiderMonkey.
  */
 class GeckoSmokeTestActivity : ComponentActivity() {
 

@@ -6,6 +6,21 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Pure Mozilla GeckoView Engine:** Migrated the entire browser exclusively to Mozilla
+  GeckoView (`GeckoSessionRegistry`, `GeckoRuntimeProvider`, `GeckoSessionSettingsMapper`,
+  `GeckoEngineController`), removing engine-switching UI and Android System WebView fallback.
+- **Desktop Site, Page Zoom & Exit Cleanup Fixes:** Improved GeckoView Desktop Site mode with
+  custom desktop UA preset support, real-time page zoom sync across open tabs via
+  `bansify-cookie-sync`, and reliable Clear-browsing-data-on-Exit cleanup.
+- **Unified Release & CI Pipelines:** Consolidated release APK builds to per-ABI GeckoView builds
+  (`arm64-v8a` and `armeabi-v7a`) in `.github/workflows/build_apk.yml` and `release.yml`,
+  removed the separate WebView workflow, and updated GitHub & docs to match pure GeckoView.
+
+### Removed
+- Android System `WebView` plumbing (`WebViewPool`, `EngineRouter`, dual-engine settings/selectors,
+  and legacy WebView JavaScript interfaces).
+
 ## [1.1.0] — 2026-12-09
 
 ### Added

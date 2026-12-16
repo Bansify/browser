@@ -6,7 +6,7 @@ F-Droid is deliberately out of scope for now. These three are the targets.
 |---|---|---|---|
 | **Obtainium** | us | none | works today |
 | **Zapstore** | us | `zapstore.yaml` + one claim | manifest committed |
-| **IzzyOnDroid** | us | GitLab issue | metadata committed |
+| **IzzyOnDroid** | us | Codeberg issue | metadata committed (notes below on GeckoView APK size) |
 
 All three ship the **same signing key** as our GitHub release APK, so a user can move between
 them without uninstalling. That is the whole reason F-Droid is deferred: it signs with its own
@@ -53,7 +53,7 @@ committed copy, it is already correct.
 The claim lasts about two years. `zsp publish` never reads the keystore.
 
 **Requirements the catalogue relay checks on every release:**
-- an `arm64-v8a` APK (our `arm64-v8a` per-ABI builds and our WebView-Only universal build qualify)
+- an `arm64-v8a` APK (our `BansifyBrowser-v*-arm64-v8a-Release.apk` per-ABI build qualifies)
 - a `versionCode` higher than the last published one
 - the APK asset name matching `.*Release\.apk$` — that is what `match` in the manifest does
 
@@ -64,12 +64,12 @@ The claim lasts about two years. `zsp publish` never reads the keystore.
 ## 3. IzzyOnDroid — metadata ready, issue not filed
 
 IzzyOnDroid republishes developer-signed APKs and scans them before listing. Our release APK
-is used as-is, so the in-app updater is fine here.
+is used as-is, so the in-app updater must be disabled (`-PselfUpdateEnabled=false`) for store builds.
 
 **Done:** `fastlane/metadata/android/en-US/` (title, short description, full description,
 icon), GPL-3.0 licence, no trackers or ad libraries in the APK.
 
-**Still needed from the owner:** the request itself, because it needs a GitLab account.
+**Still needed from the owner:** the request itself, because it needs a Codeberg account.
 
 Open an issue here: **`https://codeberg.org/IzzyOnDroid/repodata/issues`**
 
@@ -84,15 +84,17 @@ Package: com.bansify.browser
 Repository: https://github.com/Bansify/browser
 Releases: https://github.com/Bansify/browser/releases
 Licence: GPL-3.0-only
-APK pattern: BansifyBrowser-*-Release.apk
+APK pattern: BansifyBrowser-*-arm64-v8a-Release.apk
 Metadata: fastlane/metadata/android/en-US/ in the repository
 Anti-features: none known — no ads, no trackers, no analytics
 ```
 
-Known constraints we already meet, and one we do not:
+Known constraints we meet and monitor:
 
-- **APK must stay under 30 MB.** v1.0.198 is 24 MB, so the compressed packaging keeps us
-  inside the limit. Before that change the APK was 43 MB and would have been rejected.
+- **APK size vs 30 MB soft limit.** Because the app embeds **Mozilla GeckoView** (`libxul.so` +
+  `omni.ja`) directly with `useLegacyPackaging = true`, even a split `arm64-v8a` APK is larger
+  than a minimal platform-view app (well under CI's 110 MB per-ABI budget, though above 30 MB
+  unless IzzyOnDroid grants a browser-engine exception).
 - **Metadata must include** short description, full description, icon and screenshots — all
   present.
 - **No self-updater.** Our app can download and install its own updates when built with default flags,
@@ -101,9 +103,6 @@ Known constraints we already meet, and one we do not:
   **"Open release page"** link instead of downloading and installing APKs in-app.
 - **Dependencies metadata block.** `dependenciesInfo { includeInApk = false }` is configured in
   `app/build.gradle.kts` so Google's encrypted dependency block is omitted from the APK.
-- **LLM policy.** They label requests by how much the app was written with LLM assistance and
-  close the ones above their threshold. If they ask for a different APK naming or a specific
-metadata field, that is a small change on our side.
 
 ---
 
@@ -126,5 +125,6 @@ open at the moment, so there is nothing to submit yet. Worth revisiting.
 
 ## What we do not claim
 
-The ad blocker works from a host list. It is not a network-level blocker, and no listing
-should say it is.
+Built-in tracking/ad protection combines Gecko Enhanced Tracking Protection with a curated host
+list (`res/raw/adblock_hosts.txt`). For full cosmetic and EasyList filtering, users install
+Firefox add-ons such as **uBlock Origin** directly in the browser.

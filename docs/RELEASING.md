@@ -3,20 +3,18 @@
 The CI/CD pipeline under `.github/workflows/` is split into focused workflows with strict path filters so `web/` and `server/` changes never trigger Android Gradle builds:
 
 1. **`quality.yml` (Android Quality Gate — PRs & Pushes)**
-   - Triggered on `pull_request` and `push` to `main`/`master` **only** when Android files (`app/**`, Gradle configs, or `quality.yml`) change.
+   - Triggered on `pull_request` and `push` to `main`/`master` **only** when Android files (`app/**`, Gradle configs, or `quality.yml`) change, plus `workflow_dispatch`.
    - Cancels superseded runs on the same branch (`concurrency`).
    - Runs:
-     - **`rules`**: Fast `AGENTS.md` grep gate (fixed identity `com.bansify.browser`, no destructive Room migrations, no tracked keystores, main-frame adblock rule, no history in sync).
+     - **`rules`**: Fast `AGENTS.md` grep gate (fixed identity `com.bansify.browser`, no destructive Room migrations, no tracked keystores, main-frame ETP rule in `GeckoEngineController.kt`, no history in sync).
      - **`test`**: JVM unit & Robolectric tests (`./gradlew :app:testDebugUnitTest`).
-     - **`build`**: Compiles Dual-Engine and WebView-Only builds on PRs without uploading release assets.
-     - **`lint`**: Parallel non-blocking Android Lint job (`continue-on-error: true`).
+     - **`build`**: Compiles Debug & Per-ABI Release APKs (R8 + APK size budget gate) on PRs without uploading release assets.
+     - **`lint`**: Parallel Android Lint job (`./gradlew :app:lintDebug --no-daemon --no-configuration-cache`).
 
-2. **`build_apk.yml` + `build_webview_apk.yml` (Push Release Pre-Releases — Android Pushes & Manual Dispatch)**
-   - Triggered automatically on pushes to `main`/`master` **only** when Android runtime/build files (`app/src/main/**`, `app/build.gradle.kts`, Gradle files, or these two workflows) change, and via `workflow_dispatch`.
-   - Runs the `AGENTS.md` safety gate, then builds and signs **Release APKs only** in parallel:
-     - **Dual-Engine:** per-ABI only (`arm64-v8a`, `armeabi-v7a`) — no oversized multi-ABI universal GeckoView APK.
-     - **WebView-Only:** per-ABI + universal (`arm64-v8a`, `armeabi-v7a`, `universal`) as a lightweight fallback for all architectures.
-   - Publishes **10 assets** (5 signed `*-Release.apk` + 5 matching `*.apk.sha256` checksums required by `UpdateInstaller.kt`) as a **GitHub Pre-release (`prerelease: true`)**.
+2. **`build_apk.yml` (Push Release Pre-Releases — Android Pushes & Manual Dispatch)**
+   - Triggered automatically on pushes to `main`/`master` **only** when Android runtime/build files (`app/src/main/**`, `app/build.gradle.kts`, `app/proguard-rules.pro`, Gradle files, or `build_apk.yml`) change, and via `workflow_dispatch`.
+   - Runs the `AGENTS.md` safety gate, then builds and signs per-ABI GeckoView **Release APKs** (`arm64-v8a`, `armeabi-v7a`).
+   - Publishes **4 assets** (2 signed `BansifyBrowser-v{version}-{ABI}-Release.apk` + 2 matching `.apk.sha256` checksums required by `UpdateInstaller.kt`) as a **GitHub Pre-release (`prerelease: true`)**.
    - Because it is a pre-release, end users' in-app `UpdateChecker`, `browser.bansify.com`, Obtainium, and Zapstore are **not** spammed on every commit.
    - **1-Click Promotion to Stable:** If a pre-release tests cleanly, open it on GitHub → **Edit** → uncheck **Set as a pre-release** → check **Set as the latest release** → **Update release**. No rebuild is required because the APKs are already R8-minified and signed with the production release keystore.
 
@@ -26,18 +24,18 @@ The CI/CD pipeline under `.github/workflows/` is split into focused workflows wi
      - `version_name`: e.g. `v1.0.221` (or `1.0.221`)
      - `version_code`: e.g. `221`
      - `notes`: Markdown release notes for the GitHub Release body (optional; falls back to auto-generated notes if blank)
-   - Runs the `AGENTS.md` gate and `./gradlew :app:testDebugUnitTest`, creates and pushes git tag `v{version_name}`, and publishes the **10 signed Release APK + `.apk.sha256` assets** (Dual-Engine `arm64-v8a`/`armeabi-v7a` + WebView-Only `arm64-v8a`/`armeabi-v7a`/`universal`) as a stable GitHub Release (`prerelease: false`).
+   - Runs the `AGENTS.md` gate and `./gradlew :app:testDebugUnitTest`, creates and pushes git tag `v{version_name}`, and publishes the **4 signed Release APK + `.apk.sha256` assets** (`arm64-v8a` and `armeabi-v7a`) as a stable GitHub Release (`prerelease: false`).
 
 4. **`build_playstore_aab.yml` (Manual Play Store AAB — `workflow_dispatch` Only)**
    - Triggered manually when preparing a Google Play upload.
    - Inputs (all optional):
      - `version_name` & `version_code`: pass the matching release version/code (or leave blank for automatic `100 + run_number` / `1.0.<code>`).
      - `self_update_enabled`: defaults to `false`, stripping `REQUEST_INSTALL_PACKAGES` for Google Play policy compliance.
-   - Builds and signs **one** Dual-Engine Multi-ABI `BansifyBrowser-v{version}-DualEngine-PlayStore.aab` (+ `.sha256`) and uploads it as a **GitHub Actions artifact only** (never attached to public GitHub Releases).
+   - Builds and signs **one** Multi-ABI `BansifyBrowser-v{version}-PlayStore.aab` (+ `.sha256`) and uploads it as a **GitHub Actions artifact only** (never attached to public GitHub Releases).
 
 5. **`build_debug_apks.yml` (Manual Debug APKs — `workflow_dispatch` Only)**
    - Triggered manually when debug builds are needed for testing.
-   - Builds Dual-Engine (`arm64-v8a`, `armeabi-v7a`) and WebView-Only (`arm64-v8a`, `armeabi-v7a`, `universal`) Debug APKs, signs them with the org/repo release keystore (when configured, allowing seamless Debug → Debug and Debug → Release upgrades without uninstalling), and uploads them as **GitHub Actions artifacts only** (never published to GitHub Releases).
+   - Builds per-ABI Debug APKs (`arm64-v8a`, `armeabi-v7a`), signs them with the org/repo release keystore (when configured, allowing seamless Debug → Debug and Debug → Release upgrades without uninstalling), and uploads them as **GitHub Actions artifacts only** (never published to GitHub Releases).
 
 6. **`web_server_ci.yml` (Web & Worker CI — `web/` & `server/` Changes Only)**
    - Triggered on `push` and `pull_request` when `web/**` or `server/**` change.
@@ -53,7 +51,7 @@ Set the signing secrets at the org or repository level in **Settings → Secrets
 |---|---|---|
 | `ANDROID_KEYSTORE_BASE64` | `RELEASE_KEYSTORE_BASE64` | `base64 -w0 release.keystore` |
 | `ANDROID_KEYSTORE_PASSWORD` | `RELEASE_KEYSTORE_PASSWORD` | Keystore password |
-| `ANDROID_KEY_ALIAS` | `RELEASE_KEY_ALIAS` | Key alias inside the keystore |
+| `ANDROID_KEYSTORE_ALIAS` | `RELEASE_KEY_ALIAS` | Key alias inside the keystore |
 | `ANDROID_KEY_PASSWORD` | `RELEASE_KEY_PASSWORD` | Password for that key alias |
 
 Generate the keystore once, on a trusted machine, and back it up outside git:

@@ -8,7 +8,7 @@ import org.junit.Test
 
 class UserAgentUtilsTest {
 
-    private val webViewUa =
+    private val embeddedUa =
         "Mozilla/5.0 (Linux; Android 13; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Version/4.0 Chrome/120.0.6099.144 Mobile Safari/537.36"
 
@@ -17,14 +17,16 @@ class UserAgentUtilsTest {
             "Chrome/120.0.6099.144 Mobile Safari/537.36"
 
     @Test
-    fun `webview markers are removed`() {
-        assertEquals(chromeUa, UserAgentUtils.normalize(webViewUa))
-        assertFalse(UserAgentUtils.looksLikeWebView(UserAgentUtils.normalize(webViewUa)))
+    fun `embedded container markers are removed`() {
+        val normalized = UserAgentUtils.normalize(embeddedUa)
+        assertEquals(chromeUa, normalized)
+        assertFalse(normalized.contains("; wv"))
+        assertFalse(normalized.contains("Version/4.0"))
     }
 
     @Test
     fun `normalising twice changes nothing`() {
-        val once = UserAgentUtils.normalize(webViewUa)
+        val once = UserAgentUtils.normalize(embeddedUa)
         assertEquals(once, UserAgentUtils.normalize(once))
     }
 

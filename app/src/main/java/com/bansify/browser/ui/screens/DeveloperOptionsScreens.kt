@@ -129,8 +129,8 @@ fun DeveloperOptionsScreenContent(
                 onShowSnackbar = onShowSnackbar
             )
         }
-        SettingsSubScreen.DEV_DEVICE_WEBVIEW_INFO -> {
-            DevDeviceWebViewInfoScreen(
+        SettingsSubScreen.DEV_DEVICE_INFO -> {
+            DevDeviceInfoScreen(
                 deviceDefaultUserAgent = deviceDefaultUserAgent,
                 onBack = onBack,
                 onShowSnackbar = onShowSnackbar
@@ -164,7 +164,7 @@ fun DeveloperOptionsScreenContent(
         SettingsSubScreen.APP_CRASH_LOGS -> {
             AppCrashLogScreen(
                 onBack = onBack,
-                onOpenDeviceInfo = { onNavigateSubScreen(SettingsSubScreen.DEV_DEVICE_WEBVIEW_INFO) },
+                onOpenDeviceInfo = { onNavigateSubScreen(SettingsSubScreen.DEV_DEVICE_INFO) },
                 onShowSnackbar = onShowSnackbar
             )
         }
@@ -185,7 +185,7 @@ private data class DevOptionMenuRow(
  * - Toggle 1: "Use developer options" (enable/disable website developer tools anytime)
  * - Toggle 2: "Show shortcut in browser menu" (off by default; adds "Developer tools" to 3-dot menu)
  * - Website-only tools: JavaScript console, View page source, Site data inspector, User-Agent override,
- *   Website network & SSL log, and Remote debugging (`chrome://inspect`).
+ *   Website network & SSL log, and Remote debugging (`about:debugging`).
  * - App-level crash logs & device diagnostics are separated into [AppCrashLogScreen].
  */
 @OptIn(ExperimentalMaterial3Api::class)

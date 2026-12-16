@@ -127,6 +127,9 @@ object GeckoSessionRegistry {
     @Volatile
     private var latestSettings: BrowserSettings = BrowserSettings()
 
+    @Volatile
+    private var lastSyncedZoomPercent: Int = 100
+
     val count: Int
         get() = managedSessions.size
 
@@ -457,24 +460,33 @@ object GeckoSessionRegistry {
             evictLruBackgroundSessionIfNeeded(keepTabId = tab.id)
             return try {
                 val useEtp = GeckoSessionSettingsMapper.shouldUseTrackingProtectionForTab(tab, settings)
+                val wantDesktop = tab.isDesktopSite ||
+                    tab.userAgentPreset == com.bansify.browser.data.UserAgentPreset.DESKTOP_CHROME ||
+                    tab.userAgentPreset == com.bansify.browser.data.UserAgentPreset.DESKTOP_FIREFOX
+                val uaOverride = GeckoSessionSettingsMapper.resolveUserAgentOverride(tab)
                 val sessionSettings = GeckoSessionSettings.Builder()
                     .usePrivateMode(tab.isIncognito)
                     .useTrackingProtection(useEtp)
                     .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
                     .userAgentMode(
-                        if (tab.isDesktopSite) {
+                        if (wantDesktop) {
                             GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
                         } else {
                             GeckoSessionSettings.USER_AGENT_MODE_MOBILE
                         }
                     )
                     .viewportMode(
-                        if (tab.isDesktopSite) {
+                        if (wantDesktop) {
                             GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
                         } else {
                             GeckoSessionSettings.VIEWPORT_MODE_MOBILE
                         }
                     )
+                    .apply {
+                        if (!uaOverride.isNullOrBlank()) {
+                            userAgentOverride(uaOverride)
+                        }
+                    }
                     .build()
 
                 val geckoSession = GeckoSession(sessionSettings)
@@ -549,7 +561,13 @@ object GeckoSessionRegistry {
     fun updateSettingsForAll(tabs: List<BrowserTab>, settings: BrowserSettings) {
         latestSettings = settings
         GeckoRuntimeProvider.syncSettingsIfInitialized(settings)
-        EngineCookieSyncBridge.updatePageZoomPercent(settings.textZoomPercent)
+        val normalizedZoom = settings.textZoomPercent.coerceIn(50, 200)
+        if (normalizedZoom != lastSyncedZoomPercent) {
+            lastSyncedZoomPercent = normalizedZoom
+            setPageZoomPercent(normalizedZoom, settings)
+        } else {
+            EngineCookieSyncBridge.updatePageZoomPercent(normalizedZoom)
+        }
         val tabMap = tabs.associateBy { it.id }
         managedSessions.forEach { (tabId, managed) ->
             val tab = tabMap[tabId] ?: return@forEach
@@ -1196,6 +1214,7 @@ object GeckoSessionRegistry {
     fun setDesktopSite(tabId: String, enabled: Boolean) {
         val managed = managedSessions[tabId] ?: return
         runCatching {
+            managed.session.settings.userAgentOverride = null
             managed.session.settings.userAgentMode = if (enabled) {
                 GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
             } else {
@@ -1221,6 +1240,24 @@ object GeckoSessionRegistry {
     }
 
     /**
+     * Applies [tab]'s User-Agent preset / custom string to its live [GeckoSession] and reloads if open.
+     */
+    fun applyUserAgentForTab(
+        tab: BrowserTab,
+        settings: BrowserSettings = latestSettings,
+        reloadIfOpen: Boolean = true
+    ) {
+        val managed = managedSessions[tab.id] ?: return
+        applyTabAndSettings(managed, tab, settings)
+        if (reloadIfOpen && managed.session.isOpen) {
+            val currentUrl = managed._url.value
+            if (currentUrl.isNotBlank() && currentUrl != BrowserTab.NEW_TAB_URL) {
+                runCatching { managed.session.reload(GeckoSession.LOAD_FLAGS_BYPASS_CACHE) }
+            }
+        }
+    }
+
+    /**
      * Applies live page zoom ([zoomPercent] in 50..200) across GeckoView sessions.
      * Uses the built-in extension's CSS `:root { zoom }` for smooth full-page scaling when JS is
      * enabled, with an immediate inline fallback for `about:gecko` or before the extension port
@@ -1231,6 +1268,7 @@ object GeckoSessionRegistry {
         settings: BrowserSettings = latestSettings
     ) {
         val clamped = zoomPercent.coerceIn(50, 200)
+        lastSyncedZoomPercent = clamped
         latestSettings = settings.copy(textZoomPercent = clamped)
         EngineCookieSyncBridge.updatePageZoomPercent(clamped)
         GeckoRuntimeProvider.currentOrNull?.let { rt ->

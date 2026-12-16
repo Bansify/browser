@@ -14,8 +14,8 @@ every download button always points at the latest signed APK, `.deb`, `.tar.gz`,
 ## What is here
 
 - **Hero** with the browser icon, live version badge and a platform-aware primary download.
-- **Features** — remote-first navigation, Chromium WebView engine, ad blocker, file manager,
-  notepad and clipboard.
+- **Features** — remote-first navigation, Mozilla GeckoView engine, Firefox WebExtensions,
+  Enhanced Tracking Protection + ad blocker, file manager, notepad and clipboard.
 - **Platforms** — Android TV/phone/tablet, Linux, Windows, macOS, each with its real file size.
 - **Downloads** — every asset of the latest release with size and download count.
 - **FAQ** — also emitted as `FAQPage` structured data.

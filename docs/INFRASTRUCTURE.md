@@ -89,8 +89,8 @@ App side: `data/BansifyOAuth.kt` (endpoints, PKCE) and `data/RealBansifyAccountP
    empty script.
 2. **The redirect has no authority.** `com.bansify.browser:/oauth/callback` — single slash.
    An intent filter with `android:host` will never match it; use `scheme` + `pathPrefix`.
-3. **The consent page ends on a custom scheme**, which a WebView cannot load. The app must
-   close the consent tab itself once the callback lands.
+3. **The consent page ends on a custom scheme**, which the browser engine cannot render as
+   an HTTP document. The app must intercept and close the consent tab itself once the callback lands.
 4. **Workers Builds watches this repo's `server/` folder.** The worker source used to live
    in the separate `Bansify/browserweb` repository; it now lives in `Bansify/browser` →
    `server/`, and the Builds project's root directory is `server`. A Builds check pointed

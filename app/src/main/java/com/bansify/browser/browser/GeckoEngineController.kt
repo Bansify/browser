@@ -325,7 +325,7 @@ object GeckoEngineController {
     }
 
     /**
-     * Builds the Gecko HTTP privacy headers when [BrowserEngine.GECKOVIEW] is active.
+     * Builds the Gecko HTTP privacy headers.
      * Avoids sending `Upgrade-Insecure-Requests: 1` unconditionally so passive third-party images
      * and badges on HTTPS pages (such as GitHub READMEs) are never broken by failed HTTPS upgrades.
      */

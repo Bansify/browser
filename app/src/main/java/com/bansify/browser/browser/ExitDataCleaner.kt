@@ -400,12 +400,12 @@ object ExitDataCleaner {
                 }
             }
 
-            // 4. Clean up any legacy cache directory artifacts when cache clear is enabled.
+            // 4. Clean up temporary print/render cache artifacts when cache clear is enabled.
             if (doGeckoCache) {
                 runCatching {
-                    val legacyCacheDir = File(appCtx.cacheDir, "WebView")
-                    if (legacyCacheDir.exists()) {
-                        legacyCacheDir.deleteRecursively()
+                    val tempPrintCache = File(appCtx.cacheDir, "gecko_print")
+                    if (tempPrintCache.exists()) {
+                        tempPrintCache.deleteRecursively()
                     }
                 }
             }
