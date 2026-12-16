@@ -70,7 +70,7 @@ object ExtensionActionController {
         fun activeTabId(): String?
     }
 
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     private val defaultBrowserActions = ConcurrentHashMap<String, WebExtension.Action>()
     private val defaultPageActions = ConcurrentHashMap<String, WebExtension.Action>()

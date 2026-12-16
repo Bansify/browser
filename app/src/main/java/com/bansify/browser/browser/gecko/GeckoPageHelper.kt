@@ -38,7 +38,7 @@ import org.json.JSONObject
 object GeckoPageHelper {
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     private fun fetchHtmlSync(url: String): String? {
         if (!url.startsWith("http://", ignoreCase = true) &&

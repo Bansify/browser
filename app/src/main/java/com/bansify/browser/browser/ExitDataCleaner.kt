@@ -50,7 +50,7 @@ object ExitDataCleaner {
     private const val KEY_PENDING_GECKO_COOKIES = "exit_pending_gecko_cookies"
     private const val KEY_PENDING_GECKO_CACHE = "exit_pending_gecko_cache"
 
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val cleanupInFlight = AtomicBoolean(false)
     private val exiting = AtomicBoolean(false)
     private val hasActiveForegroundSession = AtomicBoolean(false)
