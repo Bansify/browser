@@ -1,6 +1,6 @@
 {
   "name": "Bansify Browser",
-  "description": "Fast, tabbed Android web browser with Chrome-inspired interface, live WebView engine, Incognito mode, bookmarks, history, downloads, and deep settings.",
+  "description": "Fast, tabbed Android web browser powered by Mozilla GeckoView with Firefox add-ons, tracking protection, Incognito mode, bookmarks, history, downloads, and deep settings.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

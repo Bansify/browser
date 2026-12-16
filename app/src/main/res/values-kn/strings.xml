@@ -48,7 +48,6 @@
     <string name="recent_tabs">ಇತ್ತೀಚಿನ ಟ್ಯಾಬ್‌ಗಳು</string>
     <string name="share">ಹಂಚಿಕೊಳ್ಳಿ…</string>
     <string name="find_in_page">ಪುಟದಲ್ಲಿ ಹುಡುಕಿ</string>
-    <string name="translate">ಅನುವಾದಿಸಿ…</string>
     <string name="add_to_home_screen">ಹೋಮ್ ಸ್ಕ್ರೀನ್‌ಗೆ ಸೇರಿಸಿ</string>
     <string name="desktop_site">ಡೆಸ್ಕ್‌ಟಾಪ್ ಸೈಟ್</string>
     <string name="settings">ಸೆಟ್ಟಿಂಗ್‌ಗಳು</string>
@@ -57,7 +56,6 @@
     <string name="tabs">ಟ್ಯಾಬ್‌ಗಳು</string>
     <string name="menu_scan_qr_code">QR ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ</string>
     <string name="menu_print">ಮುದ್ರಿಸಿ…</string>
-    <string name="menu_allow_ads_on_this_site">ಈ ಸೈಟ್‌ನಲ್ಲಿ ಜಾಹೀರಾತುಗಳನ್ನು ಅನುಮತಿಸಿ</string>
 
     <!-- Accessibility Content Descriptions -->
     <string name="cd_home">ಹೋಮ್</string>
@@ -96,7 +94,6 @@
     <string name="privacy_security_title">ಗೌಪ್ಯತೆ ಮತ್ತು ಭದ್ರತೆ</string>
     <string name="safety_check_title">ಭದ್ರತಾ ಪರಿಶೀಲನೆ</string>
     <string name="blocking_permissions_title">ನಿರ್ಬಂಧಿಸುವಿಕೆ ಮತ್ತು ಅನುಮತಿಗಳು</string>
-    <string name="blocking_ads_title">ಜಾಹೀರಾತುಗಳು ಮತ್ತು ಟ್ರ್ಯಾಕರ್‌ಗಳನ್ನು ನಿರ್ಬಂಧಿಸಿ</string>
     <string name="notifications_title">ಅಧಿಸೂಚನೆಗಳು</string>
     <string name="autofill_passwords_title">ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಮತ್ತು ಆಟೋಫಿಲ್</string>
     <string name="theme_title">ಥೀಮ್</string>
@@ -118,8 +115,6 @@
     <string name="onboarding_not_now">ಈಗ ಬೇಡ</string>
     <string name="onboarding_privacy_headline">ಗೌಪ್ಯತೆ ಡೀಫಾಲ್ಟ್ ಆಗಿ ಆನ್ ಆಗಿದೆ.</string>
     <string name="onboarding_privacy_body">ನೀವು ಇವುಗಳನ್ನು ಯಾವಾಗ ಬೇಕಾದರೂ ಸೆಟ್ಟಿಂಗ್‌ಗಳು → ಗೌಪ್ಯತೆ ಮತ್ತು ಭದ್ರತೆಯಲ್ಲಿ ಬದಲಾಯಿಸಬಹುದು.</string>
-    <string name="onboarding_privacy_ads_title">ಜಾಹೀರಾತುಗಳು ಮತ್ತು ಟ್ರ್ಯಾಕರ್‌ಗಳನ್ನು ನಿರ್ಬಂಧಿಸಿ</string>
-    <string name="onboarding_privacy_ads_sub">ಅಂತರ್ನಿರ್ಮಿತ ಹೋಸ್ಟ್ ಬ್ಲಾಕರ್ ಪುಟಗಳನ್ನು ಹಾಳುಮಾಡದೆ ಥರ್ಡ್-ಪಾರ್ಟಿ ಜಾಹೀರಾತುಗಳು ಮತ್ತು ಟ್ರ್ಯಾಕರ್‌ಗಳನ್ನು ತಡೆಯುತ್ತದೆ.</string>
     <string name="onboarding_privacy_https_title">ಸಂಪರ್ಕಗಳನ್ನು HTTPS ಗೆ ಅಪ್‌ಗ್ರೇಡ್ ಮಾಡಿ</string>
     <string name="onboarding_privacy_https_sub">ಸೈಟ್ ಬೆಂಬಲಿಸುವಲ್ಲೆಲ್ಲಾ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಮಾಡಿದ ಸಂಪರ್ಕಗಳಿಗೆ ಆದ್ಯತೆ ನೀಡಿ.</string>
     <string name="onboarding_privacy_dnt_title">\"ಟ್ರ್ಯಾಕ್ ಮಾಡಬೇಡಿ\" ಕಳುಹಿಸಿ</string>
@@ -162,8 +157,6 @@
     <string name="update_switch_auto_sub">Bansify ತೆರೆದಾಗಲೆಲ್ಲಾ ಹೊಸ ಬಿಲ್ಡ್‌ಗಾಗಿ ಪರಿಶೀಲಿಸಿ</string>
     <string name="update_switch_popup_title">ಹೊಸ ಅಪ್‌ಡೇಟ್ ಲಭ್ಯವಿದ್ದಾಗ ಪಾಪ್‌ಅಪ್ ತೋರಿಸಿ</string>
     <string name="update_switch_popup_sub">ಇಲ್ಲದಿದ್ದರೆ ಅಪ್‌ಡೇಟ್ ಈ ಪರದೆಯಲ್ಲಿ ಕಾಯುತ್ತದೆ</string>
-    <string name="translate_disabled_in_settings">ಭಾಷಾ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಪುಟ ಅನುವಾದವನ್ನು ಆಫ್ ಮಾಡಲಾಗಿದೆ.</string>
-    <string name="translate_model_unavailable_notice">ಆನ್-ಡಿವೈಸ್ ಭಾಷಾ ಮಾದರಿಯನ್ನು ಈಗ ಡೌನ್‌ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</string>
 
     <!-- Bansify Services Hub -->
     <string name="service_mail">ಮೇಲ್</string>

@@ -247,7 +247,7 @@ private fun colorLuminance(color: Color): Float =
     0.299f * color.red + 0.587f * color.green + 0.114f * color.blue
 
 /**
- * Renders a live WebView or cached website favicon bitmap if present, or a crisp theme-adaptive
+ * Renders a live or cached website favicon bitmap if present, or a crisp theme-adaptive
  * monogram badge while loading / offline — borderless, unclipped, and full-size.
  */
 @Composable

@@ -31,9 +31,9 @@ import org.mozilla.geckoview.WebResponse
  * - Streams `response.body` directly into Downloads (MediaStore on API 29+, Downloads dir on API <29)
  *   with live chunked progress reporting and cancellation support so authenticated GeckoView sessions,
  *   POST downloads, one-time signed links, Incognito downloads, and `blob:` / `data:` downloads all
- *   work without leaking normal WebView cookies.
+ *   work without leaking normal session cookies.
  * - Falls back to `DownloadManager` only when `response.body == null` for public `http(s)` URLs,
- *   omitting normal WebView cookies when `isIncognito == true` and honoring notification settings.
+ *   keeping Incognito downloads isolated and honoring notification settings.
  */
 object GeckoDownloadHelper {
 

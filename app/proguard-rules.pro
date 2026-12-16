@@ -22,14 +22,9 @@
     <init>(...);
 }
 
-# --- WebView JavaScript bridge ---------------------------------------------
-# Anything annotated @JavascriptInterface is called by name from page JavaScript.
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
--keep class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
+# --- GeckoView WebExtension Messaging ---------------------------------------
+# Native messaging runs through org.mozilla.geckoview.WebExtension delegates
+# rather than @android.webkit.JavascriptInterface.
 
 # --- Room -------------------------------------------------------------------
 # Entities are instantiated by generated code; DAO queries are resolved by name.
@@ -55,13 +50,7 @@
     *;
 }
 
-# --- Coil / OkHttp / Okio ---------------------------------------------------
--dontwarn coil.**
--dontwarn okhttp3.**
--dontwarn okio.**
--keep class coil.** { *; }
-
-# --- ML Kit (translate, language id, barcode) -------------------------------
+# --- ML Kit (barcode scanning) ----------------------------------------------
 # The AARs carry their own consumer rules; keep only the warnings quiet.
 -dontwarn com.google.mlkit.**
 -dontwarn com.google.android.gms.**
@@ -73,7 +62,7 @@
 -dontwarn org.jetbrains.annotations.**
 -keep class kotlin.Metadata { *; }
 
-# --- Mozilla GeckoView (Phase 1.3) ------------------------------------------
+# --- Mozilla GeckoView ------------------------------------------------------
 # GeckoView invokes JNI/native callbacks, Parcelables, and Binder IPC via reflection,
 # and pulls in org.yaml:snakeyaml which references desktop java.beans.* classes not in android.jar.
 -keep class org.mozilla.geckoview.** { *; }

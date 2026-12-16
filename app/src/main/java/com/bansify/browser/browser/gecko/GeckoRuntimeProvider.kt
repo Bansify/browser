@@ -289,7 +289,7 @@ object GeckoRuntimeProvider {
 
     /**
      * Clears cookies, site storage, and cache for [host] (and its registrable base host if `www.`)
-     * inside GeckoView so cleared site logins never survive or sync back to WebView.
+     * inside GeckoView so cleared site logins do not persist.
      */
     fun clearSiteDataForHost(host: String) {
         val cleanHost = host.trim().lowercase()
