@@ -1,5 +1,6 @@
 package com.bansify.browser.ui.screens
 
+import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -29,16 +30,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -68,6 +70,10 @@ import kotlin.math.roundToInt
 object ServiceBackDispatcher {
     @Volatile
     var activeBackHandler: (() -> Boolean)? = null
+}
+
+private class ServiceLayoutRef {
+    var layout: PullRefreshGeckoLayout? = null
 }
 
 fun ServiceId.icon(): ImageVector = when (this) {
@@ -122,6 +128,8 @@ fun ServiceScreen(
     val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
     val serviceTitle = stringResource(serviceId.labelRes())
     val triggerPx = with(density) { 96.dp.toPx() }.coerceAtLeast(1f)
+    val latestOnOpenInRealTab by rememberUpdatedState(onOpenInRealTab)
+    val latestOnClose by rememberUpdatedState(onClose)
 
     var currentUrl by remember(serviceId) { mutableStateOf(serviceId.url) }
     var isInitialLoading by remember(serviceId) { mutableStateOf(true) }
@@ -129,12 +137,15 @@ fun ServiceScreen(
     var loadProgress by remember(serviceId) { mutableIntStateOf(0) }
     var hasError by remember(serviceId) { mutableStateOf(false) }
     var pullFraction by remember(serviceId) { mutableFloatStateOf(0f) }
-    var geckoLayoutRef by remember(serviceId) { mutableStateOf<PullRefreshGeckoLayout?>(null) }
+    var retryAttempt by remember(serviceId) { mutableIntStateOf(0) }
+    val layoutRef = remember(serviceId) { ServiceLayoutRef() }
+    val holder = remember(serviceId) { createServiceGeckoHolder(serviceId.url) }
 
-    val holder = remember(serviceId) {
-        createServiceGeckoHolder(
+    LaunchedEffect(serviceId, holder, retryAttempt) {
+        val opened = openAndLoadServiceSession(
             context = context,
-            initialUrl = serviceId.url,
+            serviceKey = serviceId.name.lowercase(),
+            holder = holder,
             settings = settings,
             onUrlChanged = { url -> currentUrl = url },
             onLoadingStateChange = { loading, progress ->
@@ -152,29 +163,49 @@ fun ServiceScreen(
                 hasError = true
             },
             onOpenInRealTab = { externalUrl ->
-                onOpenInRealTab(externalUrl)
+                latestOnOpenInRealTab(externalUrl)
             }
         )
+        if (opened) {
+            layoutRef.layout?.let { attachServiceGeckoView(holder, it) }
+        }
     }
 
     fun triggerReload() {
         BansifyFeedback.event(SoundEvent.PULL_REFRESH)
+        val session = holder.session
+        if (session == null || !session.isOpen) {
+            hasError = false
+            isInitialLoading = true
+            isRefreshing = false
+            retryAttempt += 1
+            return
+        }
         if (hasError) {
             hasError = false
             isInitialLoading = true
             isRefreshing = false
-            holder.session?.loadUri(currentUrl.ifBlank { serviceId.url })
+            runCatching { session.loadUri(currentUrl.ifBlank { serviceId.url }) }
+                .onFailure {
+                    isInitialLoading = false
+                    hasError = true
+                }
         } else {
             isRefreshing = true
-            holder.session?.reload()
+            runCatching { session.reload() }
+                .onFailure {
+                    isRefreshing = false
+                    hasError = true
+                }
         }
     }
 
     fun handleBack(): Boolean {
-        if (!hasError && holder.canGoBack) {
-            holder.session?.goBack()
+        val session = holder.session
+        if (!hasError && holder.canGoBack && session != null && session.isOpen) {
+            runCatching { session.goBack() }
         } else {
-            onClose()
+            latestOnClose()
         }
         return true
     }
@@ -184,10 +215,10 @@ fun ServiceScreen(
     }
 
     DisposableEffect(holder) {
-        runCatching { holder.session?.setActive(true) }
         onDispose {
             ServiceBackDispatcher.activeBackHandler = null
-            destroyServiceGeckoHolder(holder, geckoLayoutRef)
+            destroyServiceGeckoHolder(holder, layoutRef.layout)
+            layoutRef.layout = null
         }
     }
 
@@ -212,12 +243,16 @@ fun ServiceScreen(
             ) {
                 AndroidView(
                     factory = { ctx ->
-                        PullRefreshGeckoLayout(ctx).also { layout ->
-                            geckoLayoutRef = layout
+                        PullRefreshGeckoLayout(ctx, useTextureView = true).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            layoutRef.layout = this
                         }
                     },
                     update = { layout ->
-                        geckoLayoutRef = layout
+                        layoutRef.layout = layout
                         layout.pullRefreshEnabled = !hasError && !isInitialLoading && !isRefreshing
                         layout.isAtTopProvider = { holder.scrollY <= 0 }
                         layout.onPullChanged = { pullPx, _ ->
@@ -227,15 +262,18 @@ fun ServiceScreen(
                         attachServiceGeckoView(holder, layout)
                     },
                     onRelease = { layout ->
+                        if (layoutRef.layout === layout) {
+                            layoutRef.layout = null
+                        }
                         runCatching {
-                            if (layout.geckoView.session === holder.session) {
+                            val session = holder.session
+                            if (session != null && layout.geckoView.session === session) {
                                 layout.geckoView.releaseSession()
                             }
                         }
                     },
                     modifier = Modifier
                         .fillMaxSize()
-                        .alpha(if (hasError || isInitialLoading) 0f else 1f)
                         .testTag("service_gecko_container")
                 )
 

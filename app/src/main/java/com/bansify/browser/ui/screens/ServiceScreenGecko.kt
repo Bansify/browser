@@ -2,10 +2,13 @@ package com.bansify.browser.ui.screens
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.core.net.toUri
-import com.bansify.browser.browser.GeckoEngineController
+import com.bansify.browser.browser.gecko.GeckoContextMenuBridge
 import com.bansify.browser.browser.gecko.GeckoDownloadHelper
 import com.bansify.browser.browser.gecko.GeckoPromptBridge
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
@@ -18,6 +21,9 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
+
+private const val SERVICE_GECKO_TAG = "ServiceScreenGecko"
+private val serviceMainHandler = Handler(Looper.getMainLooper())
 
 /**
  * Result of classifying a navigation URL inside a Bansify Service container.
@@ -103,227 +109,334 @@ private fun extractHostLowercase(url: String): String {
 }
 
 internal class ServiceGeckoHolder(
-    val session: GeckoSession?,
     val initialUrl: String
 ) {
+    @Volatile var session: GeckoSession? = null
     @Volatile var scrollY: Int = 0
     @Volatile var canGoBack: Boolean = false
     @Volatile var currentUrl: String = initialUrl
     @Volatile var disposed: Boolean = false
+    @Volatile var crashCount: Int = 0
 }
 
-internal fun createServiceGeckoHolder(
+private inline fun runOnMainIfAlive(
+    holder: ServiceGeckoHolder,
+    crossinline block: () -> Unit
+) {
+    if (holder.disposed) return
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+        if (!holder.disposed) block()
+    } else {
+        serviceMainHandler.post {
+            if (!holder.disposed) block()
+        }
+    }
+}
+
+internal fun createServiceGeckoHolder(initialUrl: String): ServiceGeckoHolder =
+    ServiceGeckoHolder(initialUrl = initialUrl)
+
+internal fun openAndLoadServiceSession(
     context: Context,
-    initialUrl: String,
+    serviceKey: String,
+    holder: ServiceGeckoHolder,
     settings: BrowserSettings,
     onUrlChanged: (String) -> Unit,
     onLoadingStateChange: (isLoading: Boolean, progress: Int) -> Unit,
     onMainFrameError: () -> Unit,
     onOpenInRealTab: (String) -> Unit
-): ServiceGeckoHolder {
+): Boolean {
+    if (holder.disposed) return false
+    val existing = holder.session
+    if (existing != null && existing.isOpen) {
+        return true
+    }
+
     val appContext = context.applicationContext
-    val runtime = GeckoRuntimeProvider.get(appContext, settings)
+    val runtime = runCatching { GeckoRuntimeProvider.get(appContext, settings) }.getOrNull()
     if (runtime == null) {
-        onMainFrameError()
-        return ServiceGeckoHolder(session = null, initialUrl = initialUrl)
+        Log.w(SERVICE_GECKO_TAG, "GeckoRuntime unavailable while opening service=$serviceKey")
+        runOnMainIfAlive(holder) { onMainFrameError() }
+        return false
     }
 
-    val sessionSettings = GeckoSessionSettings.Builder()
-        .usePrivateMode(false)
-        .useTrackingProtection(false)
-        .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
-        .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
-        .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
-        .build()
+    return try {
+        val sessionSettings = GeckoSessionSettings.Builder()
+            .usePrivateMode(false)
+            .useTrackingProtection(false)
+            .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
+            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+            .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
+            .build()
 
-    val session = GeckoSession(sessionSettings)
-    val holder = ServiceGeckoHolder(session = session, initialUrl = initialUrl)
+        val session = existing ?: GeckoSession(sessionSettings)
+        holder.session = session
 
-    session.promptDelegate = GeckoPromptBridge.createDelegate()
-    session.scrollDelegate = object : GeckoSession.ScrollDelegate {
-        override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
-            holder.scrollY = scrollY
-        }
-    }
-
-    session.navigationDelegate = object : GeckoSession.NavigationDelegate {
-        override fun onLoadRequest(
-            session: GeckoSession,
-            request: GeckoSession.NavigationDelegate.LoadRequest
-        ): GeckoResult<AllowOrDeny>? {
-            val targetUrl = request.uri.trim()
-            if (targetUrl.isEmpty()) return GeckoResult.fromValue(AllowOrDeny.ALLOW)
-            return when (val action = classifyServiceNavigation(targetUrl)) {
-                ServiceNavAction.AllowInContainer -> GeckoResult.fromValue(AllowOrDeny.ALLOW)
-                is ServiceNavAction.OpenInBrowserTab -> {
-                    onOpenInRealTab(stripServiceEmbedParam(action.url))
-                    GeckoResult.fromValue(AllowOrDeny.DENY)
-                }
-                is ServiceNavAction.OpenExternalScheme -> {
-                    launchExternalScheme(appContext, action.uriString, onFallbackUrl = onOpenInRealTab)
-                    GeckoResult.fromValue(AllowOrDeny.DENY)
-                }
-            }
-        }
-
-        override fun onNewSession(
-            session: GeckoSession,
-            uri: String
-        ): GeckoResult<GeckoSession>? {
-            val trimmed = uri.trim()
-            if (trimmed.isNotEmpty() && !trimmed.equals("about:blank", ignoreCase = true)) {
-                when (val action = classifyServiceNavigation(trimmed)) {
-                    is ServiceNavAction.OpenExternalScheme -> {
-                        launchExternalScheme(appContext, action.uriString, onFallbackUrl = onOpenInRealTab)
-                    }
-                    else -> {
-                        onOpenInRealTab(stripServiceEmbedParam(trimmed))
-                    }
-                }
-            }
-            return GeckoResult.fromValue(null)
-        }
-
-        override fun onLocationChange(
-            session: GeckoSession,
-            url: String?,
-            perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
-            hasUserGesture: Boolean
-        ) {
-            val actualUrl = url.orEmpty().trim()
-            if (actualUrl.isNotEmpty() && actualUrl != "about:blank") {
-                holder.currentUrl = actualUrl
-                onUrlChanged(actualUrl)
-            }
-        }
-
-        override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
-            holder.canGoBack = canGoBack
-        }
-
-        override fun onLoadError(
-            session: GeckoSession,
-            uri: String?,
-            error: WebRequestError
-        ): GeckoResult<String>? {
-            onMainFrameError()
-            return GeckoResult.fromValue(null)
-        }
-    }
-
-    session.progressDelegate = object : GeckoSession.ProgressDelegate {
-        override fun onPageStart(session: GeckoSession, url: String) {
-            val clean = url.trim()
-            if (clean.isNotEmpty() && clean != "about:blank") {
-                holder.currentUrl = clean
-                onUrlChanged(clean)
-            }
-            onLoadingStateChange(true, 15)
-        }
-
-        override fun onProgressChange(session: GeckoSession, progress: Int) {
-            val clamped = progress.coerceIn(0, 100)
-            onLoadingStateChange(clamped < 100, clamped)
-        }
-
-        override fun onPageStop(session: GeckoSession, success: Boolean) {
-            onLoadingStateChange(false, 100)
-        }
-    }
-
-    session.contentDelegate = object : GeckoSession.ContentDelegate {
-        override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
-            val downloadUrl = response.uri
-            if (!downloadUrl.startsWith("http://", ignoreCase = true) &&
-                !downloadUrl.startsWith("https://", ignoreCase = true)
+        session.promptDelegate = GeckoPromptBridge.createDelegate()
+        session.permissionDelegate = object : GeckoSession.PermissionDelegate {
+            override fun onAndroidPermissionsRequest(
+                session: GeckoSession,
+                permissions: Array<out String>?,
+                callback: GeckoSession.PermissionDelegate.Callback
             ) {
-                return
+                val permList = permissions?.filter { it.isNotBlank() }.orEmpty()
+                if (permList.isEmpty()) {
+                    callback.grant()
+                    return
+                }
+                GeckoContextMenuBridge.requestAndroidPermissions("service_$serviceKey", permList) { granted ->
+                    if (granted) callback.grant() else callback.reject()
+                }
             }
-            GeckoDownloadHelper.handleExternalResponse(
-                context = appContext,
-                response = response,
-                isIncognito = false,
-                isDesktopSite = false,
-                notificationsEnabled = settings.downloadNotificationsEnabled,
-                askBeforeSaving = false,
-                onRequestConfirm = { req -> req.onConfirm(req.suggestedFileName) },
-                onDownloadRecorded = { _, _, _, _, _, _ -> }
-            )
-        }
 
-        override fun onCrash(session: GeckoSession) {
-            if (holder.disposed) return
-            runCatching {
-                val rt = GeckoRuntimeProvider.currentOrNull
-                if (rt != null && !session.isOpen) {
-                    session.open(rt)
-                    session.loadUri(holder.currentUrl.ifBlank { initialUrl })
+            override fun onMediaPermissionRequest(
+                session: GeckoSession,
+                uri: String,
+                video: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+                audio: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+                callback: GeckoSession.PermissionDelegate.MediaCallback
+            ) {
+                callback.reject()
+            }
+
+            override fun onContentPermissionRequest(
+                session: GeckoSession,
+                perm: GeckoSession.PermissionDelegate.ContentPermission
+            ): GeckoResult<Int>? {
+                val value = if (perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE ||
+                    perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE
+                ) {
+                    GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
                 } else {
-                    onMainFrameError()
+                    GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
                 }
-            }.onFailure {
-                onMainFrameError()
+                return GeckoResult.fromValue(value)
             }
         }
 
-        override fun onKill(session: GeckoSession) {
-            if (holder.disposed) return
-            runCatching {
-                val rt = GeckoRuntimeProvider.currentOrNull
-                if (rt != null && !session.isOpen) {
-                    session.open(rt)
-                    session.loadUri(holder.currentUrl.ifBlank { initialUrl })
+        session.scrollDelegate = object : GeckoSession.ScrollDelegate {
+            override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
+                holder.scrollY = scrollY
+            }
+        }
+
+        session.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onLoadRequest(
+                session: GeckoSession,
+                request: GeckoSession.NavigationDelegate.LoadRequest
+            ): GeckoResult<AllowOrDeny>? {
+                if (holder.disposed) return GeckoResult.fromValue(AllowOrDeny.DENY)
+                val targetUrl = request.uri.trim()
+                if (targetUrl.isEmpty()) return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                return when (val action = classifyServiceNavigation(targetUrl)) {
+                    ServiceNavAction.AllowInContainer -> GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                    is ServiceNavAction.OpenInBrowserTab -> {
+                        val stripped = stripServiceEmbedParam(action.url)
+                        runOnMainIfAlive(holder) { onOpenInRealTab(stripped) }
+                        GeckoResult.fromValue(AllowOrDeny.DENY)
+                    }
+                    is ServiceNavAction.OpenExternalScheme -> {
+                        runOnMainIfAlive(holder) {
+                            launchExternalScheme(
+                                context = appContext,
+                                rawUri = action.uriString,
+                                onFallbackUrl = { fallback -> onOpenInRealTab(fallback) }
+                            )
+                        }
+                        GeckoResult.fromValue(AllowOrDeny.DENY)
+                    }
+                }
+            }
+
+            override fun onNewSession(
+                session: GeckoSession,
+                uri: String
+            ): GeckoResult<GeckoSession>? {
+                if (holder.disposed) return GeckoResult.fromValue(null)
+                val trimmed = uri.trim()
+                if (trimmed.isNotEmpty() && !trimmed.equals("about:blank", ignoreCase = true)) {
+                    when (val action = classifyServiceNavigation(trimmed)) {
+                        is ServiceNavAction.OpenExternalScheme -> {
+                            runOnMainIfAlive(holder) {
+                                launchExternalScheme(
+                                    context = appContext,
+                                    rawUri = action.uriString,
+                                    onFallbackUrl = { fallback -> onOpenInRealTab(fallback) }
+                                )
+                            }
+                        }
+                        else -> {
+                            val stripped = stripServiceEmbedParam(trimmed)
+                            runOnMainIfAlive(holder) { onOpenInRealTab(stripped) }
+                        }
+                    }
+                }
+                return GeckoResult.fromValue(null)
+            }
+
+            override fun onLocationChange(
+                session: GeckoSession,
+                url: String?,
+                perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
+                hasUserGesture: Boolean
+            ) {
+                val actualUrl = url.orEmpty().trim()
+                if (actualUrl.isNotEmpty() && !actualUrl.equals("about:blank", ignoreCase = true)) {
+                    holder.currentUrl = actualUrl
+                    runOnMainIfAlive(holder) { onUrlChanged(actualUrl) }
+                }
+            }
+
+            override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
+                holder.canGoBack = canGoBack
+            }
+
+            override fun onLoadError(
+                session: GeckoSession,
+                uri: String?,
+                error: WebRequestError
+            ): GeckoResult<String>? {
+                Log.w(
+                    SERVICE_GECKO_TAG,
+                    "onLoadError service=$serviceKey uri=$uri category=${error.category} code=${error.code}"
+                )
+                runOnMainIfAlive(holder) { onMainFrameError() }
+                return GeckoResult.fromValue(null)
+            }
+        }
+
+        session.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onPageStart(session: GeckoSession, url: String) {
+                val clean = url.trim()
+                if (clean.isNotEmpty() && !clean.equals("about:blank", ignoreCase = true)) {
+                    holder.currentUrl = clean
+                    runOnMainIfAlive(holder) { onUrlChanged(clean) }
+                }
+                runOnMainIfAlive(holder) { onLoadingStateChange(true, 15) }
+            }
+
+            override fun onProgressChange(session: GeckoSession, progress: Int) {
+                val clamped = progress.coerceIn(0, 100)
+                runOnMainIfAlive(holder) { onLoadingStateChange(clamped < 100, clamped) }
+            }
+
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                runOnMainIfAlive(holder) { onLoadingStateChange(false, 100) }
+            }
+        }
+
+        session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+                if (holder.disposed) return
+                val downloadUrl = response.uri
+                if (!downloadUrl.startsWith("http://", ignoreCase = true) &&
+                    !downloadUrl.startsWith("https://", ignoreCase = true)
+                ) {
+                    return
+                }
+                GeckoDownloadHelper.handleExternalResponse(
+                    context = appContext,
+                    response = response,
+                    isIncognito = false,
+                    isDesktopSite = false,
+                    notificationsEnabled = settings.downloadNotificationsEnabled,
+                    askBeforeSaving = false,
+                    onRequestConfirm = { req -> req.onConfirm(req.suggestedFileName) },
+                    onDownloadRecorded = { _, _, _, _, _, _ -> }
+                )
+            }
+
+            override fun onCrash(session: GeckoSession) {
+                if (holder.disposed) return
+                holder.crashCount += 1
+                if (holder.crashCount > 2) {
+                    runOnMainIfAlive(holder) { onMainFrameError() }
+                    return
+                }
+                runCatching {
+                    val rt = GeckoRuntimeProvider.currentOrNull
+                    if (rt != null && !session.isOpen) {
+                        session.open(rt)
+                        session.setActive(true)
+                        session.loadUri(holder.currentUrl.ifBlank { holder.initialUrl })
+                    } else {
+                        runOnMainIfAlive(holder) { onMainFrameError() }
+                    }
+                }.onFailure {
+                    runOnMainIfAlive(holder) { onMainFrameError() }
+                }
+            }
+
+            override fun onKill(session: GeckoSession) {
+                if (holder.disposed) return
+                runCatching {
+                    val rt = GeckoRuntimeProvider.currentOrNull
+                    if (rt != null && !session.isOpen) {
+                        session.open(rt)
+                        session.setActive(true)
+                        session.loadUri(holder.currentUrl.ifBlank { holder.initialUrl })
+                    }
                 }
             }
         }
-    }
 
-    runCatching {
-        session.open(runtime)
+        if (!session.isOpen) {
+            session.open(runtime)
+        }
         session.setActive(true)
-        session.loadUri(initialUrl)
-    }.onFailure {
-        onMainFrameError()
+        session.loadUri(holder.currentUrl.ifBlank { holder.initialUrl })
+        true
+    } catch (t: Throwable) {
+        Log.e(SERVICE_GECKO_TAG, "Failed to open GeckoSession for service=$serviceKey", t)
+        runOnMainIfAlive(holder) { onMainFrameError() }
+        false
     }
-
-    return holder
 }
 
 internal fun attachServiceGeckoView(
     holder: ServiceGeckoHolder,
     layout: PullRefreshGeckoLayout
 ) {
+    if (holder.disposed) return
     val session = holder.session ?: return
     val view = layout.geckoView
-    view.layoutParams = ViewGroup.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        ViewGroup.LayoutParams.MATCH_PARENT
-    )
-    if (view.session !== session) {
-        runCatching {
-            val rt = GeckoRuntimeProvider.currentOrNull
-            if (!session.isOpen && rt != null) {
-                session.open(rt)
-                session.loadUri(holder.currentUrl.ifBlank { holder.initialUrl })
-            }
+    // PullRefreshGeckoLayout extends FrameLayout; never overwrite its FrameLayout.LayoutParams
+    // with a plain ViewGroup.LayoutParams or FrameLayout.onLayout() will throw ClassCastException.
+    if (view.layoutParams !is FrameLayout.LayoutParams) {
+        view.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+    }
+    if (!session.isOpen) return
+    runCatching {
+        if (view.session !== session) {
             session.setActive(true)
             view.setSession(session)
+        } else {
+            session.setActive(true)
         }
+    }.onFailure { t ->
+        Log.w(SERVICE_GECKO_TAG, "attachServiceGeckoView failed", t)
     }
 }
 
 internal fun destroyServiceGeckoHolder(holder: ServiceGeckoHolder, layout: PullRefreshGeckoLayout?) {
     holder.disposed = true
+    val session = holder.session
+    holder.session = null
     runCatching {
         layout?.geckoView?.let { gv ->
-            if (gv.session === holder.session) {
+            if (gv.session != null && gv.session === session) {
                 gv.releaseSession()
             }
         }
     }
     runCatching {
-        holder.session?.setActive(false)
-        holder.session?.close()
+        session?.setActive(false)
+        if (session?.isOpen == true) {
+            session.close()
+        }
     }
 }
 

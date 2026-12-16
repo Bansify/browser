@@ -138,7 +138,10 @@ private fun isPullRefreshDisabledUrl(url: String): Boolean {
  * pull-to-refresh gestures started while the Gecko page is strictly at the top and not inside a
  * scrollable container or extension dashboard.
  */
-internal class PullRefreshGeckoLayout(context: Context) : FrameLayout(context) {
+internal class PullRefreshGeckoLayout(
+    context: Context,
+    useTextureView: Boolean = false
+) : FrameLayout(context) {
 
     private val touchSlop: Float = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val density: Float = context.resources.displayMetrics.density
@@ -150,6 +153,9 @@ internal class PullRefreshGeckoLayout(context: Context) : FrameLayout(context) {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         )
+        if (useTextureView) {
+            setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+        }
         isFocusable = true
         isFocusableInTouchMode = true
     }
