@@ -113,9 +113,13 @@ fun ExtensionPopupSheet(
     val coverColorInt = surfaceContainerLow.toArgb()
 
     DisposableEffect(popup.session) {
-        runCatching { popup.session.setActive(true) }
+        if (popup.session.isOpen) {
+            runCatching { popup.session.setActive(true) }
+        }
         onDispose {
-            runCatching { popup.session.setActive(false) }
+            if (popup.session.isOpen) {
+                runCatching { popup.session.setActive(false) }
+            }
         }
     }
 

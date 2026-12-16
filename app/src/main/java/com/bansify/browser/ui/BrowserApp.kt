@@ -61,6 +61,27 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val currentConfig = LocalConfiguration.current
     val resolvedFormFactor = resolveDeviceFormFactor(settings.deviceFormFactor, context, currentConfig)
 
+    LaunchedEffect(viewModel) {
+        viewModel.destroyedTabIds.collect { tabId ->
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(tabId)
+        }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.loadUrlCommands.collect { (tabId, url) ->
+            val tab = viewModel.tabs.value.firstOrNull { it.id == tabId }
+            if (tab != null) {
+                val currentSettings = viewModel.settings.value
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
+                    context = context,
+                    tab = tab,
+                    settings = currentSettings,
+                    autoLoadInitialUrl = false
+                )
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(tabId, url, currentSettings)
+            }
+        }
+    }
+
     if (!isSettingsLoaded || !settings.onboardingCompleted) {
         BansifyBrowserTheme(
             themeMode = settings.themeMode,
@@ -411,26 +432,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         hadIncognitoTab = hasIncognitoTab
     }
     LaunchedEffect(Unit) { viewModel.checkForUpdatesOnLaunch() }
-    LaunchedEffect(Unit) {
-        viewModel.destroyedTabIds.collect { tabId ->
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(tabId)
-        }
-    }
-    LaunchedEffect(Unit) {
-        viewModel.loadUrlCommands.collect { (tabId, url) ->
-            val tab = viewModel.tabs.value.firstOrNull { it.id == tabId }
-            if (tab != null) {
-                val currentSettings = viewModel.settings.value
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
-                    context = context,
-                    tab = tab,
-                    settings = currentSettings,
-                    autoLoadInitialUrl = false
-                )
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(tabId, url, currentSettings)
-            }
-        }
-    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
@@ -672,8 +673,16 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 isDarkNow = isDarkNow,
                 pendingPermission = pendingPermission,
                 onRequestOsPermission = { perm, rememberDecision ->
-                    pendingOsPermission = perm to rememberDecision
-                    osPermissionLauncher.launch(perm)
+                    if (perm.isBlank()) {
+                        viewModel.answerPendingPermission(false, rememberDecision)
+                    } else {
+                        pendingOsPermission = perm to rememberDecision
+                        runCatching { osPermissionLauncher.launch(perm) }
+                            .onFailure {
+                                pendingOsPermission = null
+                                viewModel.answerPendingPermission(false, rememberDecision)
+                            }
+                    }
                 },
                 signInError = signInError,
                 readingMode = readingMode,

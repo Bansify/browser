@@ -20,6 +20,7 @@ class ThumbnailStore(private val context: Context) {
     private fun fileFor(tabId: String): File = File(directory, "$tabId.jpg")
 
     fun save(tabId: String, bitmap: Bitmap) {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return
         runCatching {
             fileFor(tabId).outputStream().use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)

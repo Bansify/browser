@@ -105,6 +105,7 @@ object GeckoSessionRegistry {
         @Volatile var lastLoadRequestTimeMs: Long = 0L
         @Volatile var scrollY: Int = 0
         @Volatile var awaitingExternalOpen: Boolean = false
+        @Volatile var isDestroyed: Boolean = false
         @Volatile var lastSavedSessionState: GeckoSession.SessionState? = null
         internal val crashTimestamps = ArrayDeque<Long>()
     }
@@ -199,7 +200,7 @@ object GeckoSessionRegistry {
     fun onActivityPaused(activeTabId: String?, allowBackgroundMedia: Boolean) {
         managedSessions.values.forEach { managed ->
             val keepActive = allowBackgroundMedia && managed.tabId == activeTabId
-            if (!keepActive) {
+            if (!keepActive && !managed.isDestroyed && managed.session.isOpen) {
                 runCatching { managed.session.setActive(false) }
             }
         }
@@ -211,14 +212,15 @@ object GeckoSessionRegistry {
      */
     fun onActivityResumed(activeTabId: String?) {
         val active = activeTabId?.let { managedSessions[it] }
-            ?: managedSessions.values.firstOrNull { it.attachedView != null }
+            ?: managedSessions.values.firstOrNull { !it.isDestroyed && it.attachedView != null }
             ?: return
+        if (active.isDestroyed) return
         if (active.attachedView != null) {
             runCatching {
                 val rt = GeckoRuntimeProvider.currentOrNull
                 if (active.session.isOpen) {
                     active.awaitingExternalOpen = false
-                } else if (!active.awaitingExternalOpen && rt != null) {
+                } else if (!active.awaitingExternalOpen && rt != null && !active.isDestroyed) {
                     active.session.open(rt)
                     val pending = active.lastSavedSessionState
                     if (pending != null) {
@@ -230,8 +232,10 @@ object GeckoSessionRegistry {
                         }
                     }
                 }
-                active.session.setActive(true)
-                ExtensionActionController.setTabActive(active.tabId, active.session, true)
+                if (!active.isDestroyed && active.session.isOpen) {
+                    active.session.setActive(true)
+                    ExtensionActionController.setTabActive(active.tabId, active.session, true)
+                }
             }
         }
     }
@@ -253,6 +257,7 @@ object GeckoSessionRegistry {
      * accidentally release [managed]'s active session and freeze the tab.
      */
     fun attachView(managed: ManagedGeckoSession, view: GeckoView) {
+        if (managed.isDestroyed || managedSessions[managed.tabId] !== managed) return
         runCatching {
             val previousSession = view.session
             if (previousSession != null && previousSession !== managed.session) {
@@ -263,31 +268,39 @@ object GeckoSessionRegistry {
                     }
                     ExtensionActionController.setTabActive(prevManaged.tabId, previousSession, false)
                 }
-                runCatching { previousSession.setActive(false) }
+                if (previousSession.isOpen) {
+                    runCatching { previousSession.setActive(false) }
+                }
                 runCatching { view.releaseSession() }
             }
+            if (managed.isDestroyed) return
             if (view.session !== managed.session) {
                 val rt = GeckoRuntimeProvider.currentOrNull
                 if (managed.session.isOpen) {
                     managed.awaitingExternalOpen = false
-                } else if (!managed.awaitingExternalOpen && rt != null) {
+                } else if (!managed.awaitingExternalOpen && rt != null && !managed.isDestroyed) {
                     managed.session.open(rt)
                     val lastUrl = managed._url.value
                     if (lastUrl.isNotBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
                         managed.session.loadUri(lastUrl)
                     }
                 }
-                managed.session.setActive(true)
+                if (managed.isDestroyed) return
+                if (managed.session.isOpen) {
+                    managed.session.setActive(true)
+                }
                 view.setSession(managed.session)
             } else {
                 if (managed.session.isOpen) {
                     managed.awaitingExternalOpen = false
+                    managed.session.setActive(true)
                 }
-                managed.session.setActive(true)
             }
-            managed.attachedView = view
-            managed.lastAccessedAt = System.currentTimeMillis()
-            ExtensionActionController.setTabActive(managed.tabId, managed.session, true)
+            if (!managed.isDestroyed) {
+                managed.attachedView = view
+                managed.lastAccessedAt = System.currentTimeMillis()
+                ExtensionActionController.setTabActive(managed.tabId, managed.session, true)
+            }
         }.onFailure { t ->
             Log.w(TAG, "attachView failed for tab=${managed.tabId}", t)
         }
@@ -304,7 +317,9 @@ object GeckoSessionRegistry {
             if (view != null && view.session === managed.session) {
                 view.releaseSession()
             }
-            managed.session.setActive(false)
+            if (!managed.isDestroyed && managed.session.isOpen) {
+                managed.session.setActive(false)
+            }
             ExtensionActionController.setTabActive(managed.tabId, managed.session, false)
         }
     }
@@ -324,7 +339,9 @@ object GeckoSessionRegistry {
                     }
                     ExtensionActionController.setTabActive(owner.tabId, currentSession, false)
                 }
-                currentSession.setActive(false)
+                if (currentSession.isOpen) {
+                    runCatching { currentSession.setActive(false) }
+                }
                 view.releaseSession()
             }
         }
@@ -1088,8 +1105,11 @@ object GeckoSessionRegistry {
     fun loadUrl(tabId: String, url: String, settings: BrowserSettings? = null) {
         if (settings != null) latestSettings = settings
         val managed = managedSessions[tabId] ?: return
+        if (managed.isDestroyed) return
         if (url.isBlank() || url == BrowserTab.NEW_TAB_URL) {
-            runCatching { managed.session.stop() }
+            if (managed.session.isOpen) {
+                runCatching { managed.session.stop() }
+            }
             return
         }
         runCatching {
@@ -1135,7 +1155,9 @@ object GeckoSessionRegistry {
             managed._url.value = url
             managed._isLoading.value = true
             GeckoRuntimeProvider.whenClearComplete {
-                runCatching { managed.session.loadUri(url) }
+                if (!managed.isDestroyed && managed.session.isOpen) {
+                    runCatching { managed.session.loadUri(url) }
+                }
             }
         }.onFailure { t ->
             Log.e(TAG, "loadUrl failed for tab=$tabId url=$url", t)
@@ -1303,12 +1325,15 @@ object GeckoSessionRegistry {
      * of blank hardware SurfaceView frames.
      */
     fun captureThumbnailAsync(tabId: String, onCaptured: (Bitmap) -> Unit) {
-        val view = managedSessions[tabId]?.attachedView ?: return
+        val managed = managedSessions[tabId] ?: return
+        if (managed.isDestroyed || !managed.session.isOpen) return
+        val view = managed.attachedView ?: return
         if (view.width <= 0 || view.height <= 0) return
         runCatching {
             view.capturePixels().accept(
                 { rawBitmap ->
-                    if (rawBitmap == null || rawBitmap.width <= 0 || rawBitmap.height <= 0) return@accept
+                    if (managed.isDestroyed || managedSessions[tabId] !== managed) return@accept
+                    if (rawBitmap == null || rawBitmap.isRecycled || rawBitmap.width <= 0 || rawBitmap.height <= 0) return@accept
                     runCatching {
                         val scale = (440f / rawBitmap.width.toFloat()).coerceIn(0.24f, 0.65f)
                         val targetW = (rawBitmap.width * scale).toInt().coerceAtLeast(1)
@@ -1317,7 +1342,9 @@ object GeckoSessionRegistry {
                             .coerceAtMost((targetW * 1.5f).toInt().coerceAtLeast(1))
                         val scaled = Bitmap.createScaledBitmap(rawBitmap, targetW, targetH, true)
                         if (scaled !== rawBitmap) rawBitmap.recycle()
-                        onCaptured(scaled)
+                        if (!scaled.isRecycled && !managed.isDestroyed && managedSessions[tabId] === managed) {
+                            onCaptured(scaled)
+                        }
                     }
                 },
                 { _ -> }
@@ -1333,13 +1360,16 @@ object GeckoSessionRegistry {
         pendingSessionStates.remove(tabId)
         synchronized(lock) {
             managedSessions.remove(tabId)?.let { managed ->
+                managed.isDestroyed = true
                 ExtensionActionController.detachSessionDelegates(tabId, managed.session)
                 val view = managed.attachedView
                 managed.attachedView = null
                 if (view != null && view.session === managed.session) {
                     runCatching { view.releaseSession() }
                 }
-                runCatching { managed.session.setActive(false) }
+                if (managed.session.isOpen) {
+                    runCatching { managed.session.setActive(false) }
+                }
                 runCatching { managed.session.close() }
                     .onFailure { Log.w(TAG, "Error closing GeckoSession for tab=$tabId", it) }
                 Log.i(TAG, "Destroyed GeckoSession for tab=$tabId")

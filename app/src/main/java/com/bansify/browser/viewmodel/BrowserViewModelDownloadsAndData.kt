@@ -341,6 +341,15 @@ fun BrowserViewModel.enqueueDirectDownload(
     }
 }
 
+private fun resolveLocalDownloadFile(localPath: String): File {
+    val cleanPath = if (localPath.startsWith("file://", ignoreCase = true)) {
+        Uri.parse(localPath).path ?: localPath.removePrefix("file://")
+    } else {
+        localPath
+    }
+    return File(cleanPath)
+}
+
 private fun BrowserViewModel.resolveDownloadedFileUri(row: DownloadEntity): Uri? {
     val app = getApplication<Application>()
     if (row.localPath.startsWith("content://")) {
@@ -350,7 +359,7 @@ private fun BrowserViewModel.resolveDownloadedFileUri(row: DownloadEntity): Uri?
         val dmUri = runCatching { downloadManager?.getUriForDownloadedFile(row.managerId) }.getOrNull()
         if (dmUri != null) return dmUri
     }
-    val file = File(row.localPath)
+    val file = resolveLocalDownloadFile(row.localPath)
     return if (row.localPath.isNotBlank() && file.exists()) {
         runCatching { FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file) }.getOrNull()
     } else null
@@ -370,7 +379,7 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
             lowerName.endsWith(".htm")
 
         if (isPdfFile || isOfflineWebArchive) {
-            val localFile = File(row.localPath)
+            val localFile = resolveLocalDownloadFile(row.localPath)
             val resolvedPath = when {
                 row.localPath.isNotBlank() && localFile.exists() -> localFile.absolutePath
                 row.localPath.startsWith("content://") -> row.localPath
@@ -385,7 +394,7 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
                     com.bansify.browser.data.InAppDocumentItem(
                         title = row.fileName,
                         localPath = resolvedPath,
-                        mimeType = row.mimeType,
+                        mimeType = row.mimeType.ifBlank { if (isPdfFile) "application/pdf" else "text/html" },
                         sourceUrl = row.url
                     )
                 )
@@ -399,8 +408,9 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
             return@launch
         }
         val app = getApplication<Application>()
+        val safeMime = row.mimeType.ifBlank { "*/*" }
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, row.mimeType)
+            setDataAndType(uri, safeMime)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { app.startActivity(intent) }
@@ -500,7 +510,7 @@ fun BrowserViewModel.shareDownloadedFile(id: Long) {
         val uri = resolveDownloadedFileUri(row)
         val intent = if (uri != null) {
             Intent(Intent.ACTION_SEND).apply {
-                type = row.mimeType
+                type = row.mimeType.ifBlank { "*/*" }
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_TEXT, row.fileName)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

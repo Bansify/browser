@@ -99,6 +99,8 @@ object ExtensionActionController {
     @Volatile
     private var activeGeckoTabId: String? = null
 
+    private val popupLock = Any()
+
     @Volatile
     private var activeGeckoSession: GeckoSession? = null
 
@@ -119,9 +121,13 @@ object ExtensionActionController {
         view: org.mozilla.geckoview.GeckoView
     ) {
         runCatching {
+            val activeSession = synchronized(popupLock) { _activePopup.value?.session }
+            if (activeSession !== session) return
             val previous = view.session
             if (previous != null && previous !== session) {
-                runCatching { previous.setActive(false) }
+                if (previous.isOpen) {
+                    runCatching { previous.setActive(false) }
+                }
                 runCatching { view.releaseSession() }
             }
             if (!session.isOpen) {
@@ -129,16 +135,20 @@ object ExtensionActionController {
                     ?: appContextRef?.let { GeckoRuntimeProvider.get(it) }
                 if (rt != null) {
                     runCatching { session.open(rt) }
-                    val url = _activePopup.value?.takeIf { it.session === session }?.currentUrl
+                    val url = synchronized(popupLock) {
+                        _activePopup.value?.takeIf { it.session === session }?.currentUrl
+                    }
                     if (!url.isNullOrBlank()) {
                         runCatching { session.loadUri(url) }
                     }
                 }
             }
-            if (view.session !== session) {
+            if (view.session !== session && session.isOpen) {
                 view.setSession(session)
             }
-            runCatching { session.setActive(true) }
+            if (session.isOpen) {
+                runCatching { session.setActive(true) }
+            }
             attachedPopupViewRef = java.lang.ref.WeakReference(view)
         }.onFailure { t ->
             Log.w(TAG, "attachPopupView failed", t)
@@ -152,7 +162,9 @@ object ExtensionActionController {
         runCatching {
             val current = view.session
             if (current != null && (expectedSession == null || current === expectedSession)) {
-                runCatching { current.setActive(false) }
+                if (current.isOpen) {
+                    runCatching { current.setActive(false) }
+                }
                 runCatching { view.releaseSession() }
             }
             if (attachedPopupViewRef?.get() === view) {
@@ -497,9 +509,15 @@ object ExtensionActionController {
     }
 
     fun reloadActivePopup() {
-        val current = _activePopup.value ?: return
+        val current = synchronized(popupLock) { _activePopup.value } ?: return
         runOnMain {
-            _activePopup.value = current.copy(isLoading = true, progress = 15, loadError = null)
+            synchronized(popupLock) {
+                if (_activePopup.value?.session === current.session) {
+                    _activePopup.value = current.copy(isLoading = true, progress = 15, loadError = null)
+                } else {
+                    return@runOnMain
+                }
+            }
             runCatching {
                 val rt = GeckoRuntimeProvider.currentOrNull
                     ?: appContextRef?.let { GeckoRuntimeProvider.get(it) }
@@ -510,14 +528,19 @@ object ExtensionActionController {
                         return@runCatching
                     }
                 }
-                current.session.reload()
+                if (current.session.isOpen) {
+                    current.session.reload()
+                }
             }
         }
     }
 
     fun dismissPopup() {
-        val current = _activePopup.value ?: return
-        _activePopup.value = null
+        val current = synchronized(popupLock) {
+            val prev = _activePopup.value ?: return
+            _activePopup.value = null
+            prev
+        }
         runOnMain {
             runCatching {
                 val attachedView = attachedPopupViewRef?.get()
@@ -526,7 +549,9 @@ object ExtensionActionController {
                     attachedPopupViewRef = null
                 }
             }
-            runCatching { current.session.setActive(false) }
+            if (current.session.isOpen) {
+                runCatching { current.session.setActive(false) }
+            }
             runCatching { current.session.close() }
         }
     }
@@ -575,14 +600,16 @@ object ExtensionActionController {
                 return@runOnMain
             }
 
-            _activePopup.value = ActiveExtensionPopup(
-                extensionId = extension.id,
-                extensionName = extName,
-                optionsPageUrl = optionsUrl,
-                session = popupSession,
-                isLoading = true,
-                progress = 15
-            )
+            synchronized(popupLock) {
+                _activePopup.value = ActiveExtensionPopup(
+                    extensionId = extension.id,
+                    extensionName = extName,
+                    optionsPageUrl = optionsUrl,
+                    session = popupSession,
+                    isLoading = true,
+                    progress = 15
+                )
+            }
             result.complete(popupSession)
         }
         return result
@@ -592,9 +619,11 @@ object ExtensionActionController {
         session: GeckoSession,
         crossinline transform: (ActiveExtensionPopup) -> ActiveExtensionPopup
     ) {
-        val current = _activePopup.value ?: return
-        if (current.session === session) {
-            _activePopup.value = transform(current)
+        synchronized(popupLock) {
+            val current = _activePopup.value ?: return
+            if (current.session === session) {
+                _activePopup.value = transform(current)
+            }
         }
     }
 

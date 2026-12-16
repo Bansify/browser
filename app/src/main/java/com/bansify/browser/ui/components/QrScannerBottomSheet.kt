@@ -71,6 +71,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Determines how a decoded QR payload should be handled:
@@ -283,6 +284,7 @@ private fun CameraQrPreviewBox(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val hasEmitted = remember { AtomicBoolean(false) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
     val previewView = remember {
         PreviewView(context).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -292,16 +294,28 @@ private fun CameraQrPreviewBox(
 
     DisposableEffect(lifecycleOwner) {
         val isDisposed = AtomicBoolean(false)
+        val inFlightFrames = AtomicInteger(0)
+        val resourcesReleased = AtomicBoolean(false)
         val cameraExecutor = Executors.newSingleThreadExecutor()
         val options = BarcodeScannerOptions.Builder()
             .setBarcodeFormats(Barcode.FORMAT_QR_CODE, Barcode.FORMAT_AZTEC, Barcode.FORMAT_DATA_MATRIX)
             .build()
         val scanner = BarcodeScanning.getClient(options)
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        var activeAnalysis: ImageAnalysis? = null
+
+        fun releaseResourcesIfIdle() {
+            if (isDisposed.get() && inFlightFrames.get() <= 0 && resourcesReleased.compareAndSet(false, true)) {
+                runCatching { scanner.close() }
+                runCatching { cameraExecutor.shutdown() }
+            }
+        }
 
         val listener = Runnable {
             if (isDisposed.get()) return@Runnable
-            val cameraProvider = runCatching { cameraProviderFuture.get() }.getOrNull() ?: return@Runnable
+            val cameraProvider = runCatching { cameraProviderFuture.get() }
+                .onFailure { cameraError = "Camera preview unavailable on this device." }
+                .getOrNull() ?: return@Runnable
             val preview = Preview.Builder().build().also {
                 it.setSurfaceProvider(previewView.surfaceProvider)
             }
@@ -309,6 +323,7 @@ private fun CameraQrPreviewBox(
                 .setTargetResolution(Size(1280, 720))
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
+            activeAnalysis = analysis
 
             analysis.setAnalyzer(cameraExecutor) { imageProxy ->
                 if (isDisposed.get() || hasEmitted.get()) {
@@ -317,6 +332,13 @@ private fun CameraQrPreviewBox(
                 }
                 val mediaImage = imageProxy.image
                 if (mediaImage != null) {
+                    inFlightFrames.incrementAndGet()
+                    if (isDisposed.get()) {
+                        inFlightFrames.decrementAndGet()
+                        runCatching { imageProxy.close() }
+                        releaseResourcesIfIdle()
+                        return@setAnalyzer
+                    }
                     try {
                         val image = InputImage.fromMediaImage(
                             mediaImage,
@@ -339,9 +361,13 @@ private fun CameraQrPreviewBox(
                             }
                             .addOnCompleteListener {
                                 runCatching { imageProxy.close() }
+                                inFlightFrames.decrementAndGet()
+                                releaseResourcesIfIdle()
                             }
                     } catch (_: Throwable) {
                         runCatching { imageProxy.close() }
+                        inFlightFrames.decrementAndGet()
+                        releaseResourcesIfIdle()
                     }
                 } else {
                     runCatching { imageProxy.close() }
@@ -357,6 +383,9 @@ private fun CameraQrPreviewBox(
                         preview,
                         analysis
                     )
+                    cameraError = null
+                }.onFailure {
+                    cameraError = "Unable to bind camera. Use manual entry below."
                 }
             }
         }
@@ -365,13 +394,13 @@ private fun CameraQrPreviewBox(
 
         onDispose {
             isDisposed.set(true)
+            runCatching { activeAnalysis?.clearAnalyzer() }
             runCatching {
                 if (cameraProviderFuture.isDone) {
                     cameraProviderFuture.get().unbindAll()
                 }
             }
-            runCatching { scanner.close() }
-            cameraExecutor.shutdown()
+            releaseResourcesIfIdle()
         }
     }
 
@@ -384,19 +413,30 @@ private fun CameraQrPreviewBox(
             .testTag("qr_camera_preview"),
         contentAlignment = Alignment.Center
     ) {
-        AndroidView(
-            factory = { previewView },
-            modifier = Modifier.fillMaxSize()
-        )
-        val frameColor = MaterialTheme.colorScheme.primary
-        Canvas(modifier = Modifier.size(190.dp)) {
-            drawRoundRect(
-                color = frameColor,
-                topLeft = Offset.Zero,
-                size = ComposeSize(size.width, size.height),
-                cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
-                style = Stroke(width = 3.dp.toPx())
+        val err = cameraError
+        if (err != null) {
+            Text(
+                text = err,
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(24.dp)
             )
+        } else {
+            AndroidView(
+                factory = { previewView },
+                modifier = Modifier.fillMaxSize()
+            )
+            val frameColor = MaterialTheme.colorScheme.primary
+            Canvas(modifier = Modifier.size(190.dp)) {
+                drawRoundRect(
+                    color = frameColor,
+                    topLeft = Offset.Zero,
+                    size = ComposeSize(size.width, size.height),
+                    cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
+                    style = Stroke(width = 3.dp.toPx())
+                )
+            }
         }
     }
 }
