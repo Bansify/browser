@@ -3,7 +3,7 @@
 ## Build
 
 **`SDK location not found`**
-Create `local.properties` with `sdk.dir=/path/to/Android/sdk`, or export `ANDROID_HOME`.
+Export `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) before the first build.
 
 **`Unsupported class file major version`**
 The JDK is too new or too old for the Gradle/AGP pair. Use JDK 17–21; CI uses 21.
@@ -22,17 +22,19 @@ fail, check that `googleServices { missingGoogleServicesStrategy = … }` is sti
 
 ## Runtime
 
-**Blank page or `net::ERR_…`**
-Usually TLS or a blocked host. Check logcat for the `WebViewClient.onReceivedError` entry;
-the app surfaces SSL and safe-browsing errors through the ViewModel.
+**Blank page or TLS / blocked request error**
+Usually TLS, HTTPS-Only mode, or Enhanced Tracking Protection. Check logcat for
+`GeckoSessionRegistry` or `GeckoEngineController` entries; the app surfaces SSL and
+navigation errors through the ViewModel.
 
 **Downloads do not start**
 Android 10+ needs a writable location and, on some OEM builds, the storage permission for
-the chosen folder. Check `DownloadManager` in logcat.
+the chosen folder. Check `GeckoDownloadHelper` and `DownloadManager` in logcat.
 
 **Incognito tab keeps state**
-Closing the last incognito tab should drop its `WebView`. If it does not, note the tab id and
-the `WebViewPool` cache entry in a bug report.
+Closing the last incognito tab should release its private `GeckoSession` and wipe private
+Gecko storage via `ExitDataCleaner`. If it does not, note the tab id and `GeckoSessionRegistry`
+state in a bug report.
 
 **Settings do not stick**
 Every preference goes through DataStore. If one resets, check that its key exists in
@@ -43,7 +45,8 @@ Every preference goes through DataStore. If one resets, check that its key exist
 
 **`quality.yml` red on the rules gate**
 The gate greps for `com.example` and requires `namespace`/`applicationId` to be
-`com.bansify.browser`. Fix the source; do not relax the gate.
+`com.bansify.browser`, along with intact ETP main-frame bypass in `GeckoEngineController.kt`.
+Fix the source; do not relax the gate.
 
 **`build_apk.yml` / `release.yml` red at signing**
 The four signing secrets are missing or the alias does not exist in the keystore. The

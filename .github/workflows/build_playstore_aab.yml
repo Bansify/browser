@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   build_playstore_aab:
-    name: Build Dual-Engine Multi-ABI Play Store AAB
+    name: Build Multi-ABI Play Store AAB
     runs-on: ubuntu-latest
 
     steps:
@@ -34,7 +34,7 @@ jobs:
           grep -q 'namespace = "com.bansify.browser"' app/build.gradle.kts
           grep -q 'applicationId = "com.bansify.browser"' app/build.gradle.kts
           grep -q 'const val CLIENT_ID = "browser"' app/src/main/java/com/bansify/browser/data/BansifyOAuth.kt
-          grep -q "if (isForMainFrame) return false" app/src/main/java/com/bansify/browser/browser/AdBlocker.kt
+          grep -q "if (isMainFrame || level == GeckoEtpLevel.OFF) return false" app/src/main/java/com/bansify/browser/browser/GeckoEngineController.kt
           if grep -rn "fallbackToDestructiveMigration" app/src/main/; then
             echo "::error::fallbackToDestructiveMigration is forbidden (AGENTS.md §5)"
             exit 1
@@ -75,7 +75,7 @@ jobs:
 
           echo "code=${V_CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${V_NAME}" >> "$GITHUB_OUTPUT"
-          echo "Building Bansify Browser Dual-Engine Play Store AAB v${V_NAME} (versionCode=${V_CODE})"
+          echo "Building Bansify Browser Play Store AAB v${V_NAME} (versionCode=${V_CODE})"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -96,18 +96,17 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
-      - name: Build Dual-Engine Multi-ABI Play Store AAB
+      - name: Build Multi-ABI Play Store AAB
         run: |
           rm -rf app/build/outputs/bundle
           ./gradlew bundleRelease \
-            -PwebviewOnly=false \
             -PallAbis=true \
             -PselfUpdateEnabled=${{ inputs.self_update_enabled }} \
             -PversionCode=${{ steps.version.outputs.code }} \
             -PversionName=${{ steps.version.outputs.name }} \
             --no-daemon --stacktrace
 
-      - name: Sign Dual-Engine Play Store AAB & Generate Checksum
+      - name: Sign Play Store AAB & Generate Checksum
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -134,11 +133,11 @@ jobs:
 
           UNSIGNED_AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1)
           if [ -z "$UNSIGNED_AAB" ]; then
-            echo "::error::Missing Dual-Engine Release AAB"
+            echo "::error::Missing Release AAB"
             exit 1
           fi
 
-          AAB_OUT="output_aab/BansifyBrowser-v${V_NAME}-DualEngine-PlayStore.aab"
+          AAB_OUT="output_aab/BansifyBrowser-v${V_NAME}-PlayStore.aab"
           cp "$UNSIGNED_AAB" "$AAB_OUT"
           jarsigner -verbose \
             -sigalg SHA256withRSA \
@@ -151,7 +150,7 @@ jobs:
 
           (
             cd output_aab
-            sha256sum "BansifyBrowser-v${V_NAME}-DualEngine-PlayStore.aab" > "BansifyBrowser-v${V_NAME}-DualEngine-PlayStore.aab.sha256"
+            sha256sum "BansifyBrowser-v${V_NAME}-PlayStore.aab" > "BansifyBrowser-v${V_NAME}-PlayStore.aab.sha256"
           )
 
           rm -f release.keystore
@@ -160,6 +159,6 @@ jobs:
       - name: Upload Play Store AAB Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-PlayStore-AAB
+          name: BansifyBrowser-v${{ steps.version.outputs.name }}-PlayStore-AAB
           path: output_aab/*
           if-no-files-found: error

@@ -567,7 +567,7 @@ fun BrowserViewModel.navigateSettingsBack() {
             SettingsSubScreen.DEV_REMOTE_DEBUGGING,
             SettingsSubScreen.DEV_JS_CONSOLE,
             SettingsSubScreen.DEV_PAGE_SOURCE,
-            SettingsSubScreen.DEV_DEVICE_WEBVIEW_INFO,
+            SettingsSubScreen.DEV_DEVICE_INFO,
             SettingsSubScreen.DEV_USER_AGENT,
             SettingsSubScreen.DEV_SITE_DATA,
             SettingsSubScreen.DEV_ERROR_LOG -> {

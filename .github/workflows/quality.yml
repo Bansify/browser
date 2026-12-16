@@ -20,6 +20,7 @@ on:
       - "gradle/**"
       - "gradlew"
       - ".github/workflows/quality.yml"
+  workflow_dispatch:
 
 concurrency:
   group: quality-${{ github.workflow }}-${{ github.ref }}
@@ -54,9 +55,9 @@ jobs:
             exit 1
           fi
 
-      - name: Check ad blocker still skips the main frame (AGENTS.md §8)
+      - name: Check ETP still skips the main frame (AGENTS.md §8)
         run: |
-          grep -q "if (isForMainFrame) return false" app/src/main/java/com/bansify/browser/browser/AdBlocker.kt
+          grep -q "if (isMainFrame || level == GeckoEtpLevel.OFF) return false" app/src/main/java/com/bansify/browser/browser/GeckoEngineController.kt
 
       - name: Check history is not in the sync payload (AGENTS.md §9)
         run: |
@@ -99,7 +100,7 @@ jobs:
   build:
     name: Compile Debug & Release (R8 - PR Only)
     needs: rules
-    # On push to main/master, build_apk.yml already compiles and verifies both Dual-Engine and WebView-Only builds.
+    # On push to main/master, build_apk.yml already compiles and verifies Release APKs.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -119,21 +120,13 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      # Compile both Dual-Engine (per-ABI verification) and WebView-Only variants (per-ABI + universal APK, AAB & R8).
-      - name: Compile Dual-Engine Debug and Release (R8)
-        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:verifyReleaseApkSize -PwebviewOnly=false --no-daemon --stacktrace
-
-      - name: Compile WebView-Only Per-ABI, Universal APKs & AAB (R8)
-        run: |
-          rm -rf app/build/outputs/apk app/build/outputs/bundle
-          ./gradlew :app:assembleDebug :app:assembleRelease :app:verifyReleaseApkSize -PwebviewOnly=true -PsplitAbis=true --no-daemon --stacktrace
-          ./gradlew :app:bundleRelease -PwebviewOnly=true -PallAbis=true --no-daemon --stacktrace
+      - name: Compile Debug & Per-ABI Release APKs (R8)
+        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:verifyReleaseApkSize -PsplitAbis=true --no-daemon --stacktrace
 
   lint:
-    name: Android Lint (Non-blocking)
+    name: Android Lint
     needs: rules
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
@@ -154,8 +147,8 @@ jobs:
       - name: Run Android Lint
         run: ./gradlew :app:lintDebug --no-daemon --no-configuration-cache
 
-      - name: Upload Lint Report
-        if: always()
+      - name: Upload Lint Report on Failure
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: lint-report

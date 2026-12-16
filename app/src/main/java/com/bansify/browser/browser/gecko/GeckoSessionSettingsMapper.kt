@@ -2,11 +2,13 @@ package com.bansify.browser.browser.gecko
 
 import android.net.Uri
 import com.bansify.browser.browser.GeckoEngineController
+import com.bansify.browser.browser.UserAgentUtils
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.GeckoEtpLevel
 import com.bansify.browser.data.SafeBrowsingLevel
 import com.bansify.browser.data.ThirdPartyCookiePolicy
+import com.bansify.browser.data.UserAgentPreset
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
@@ -192,6 +194,35 @@ object GeckoSessionSettingsMapper {
     }
 
     /**
+     * Resolves an explicit GeckoView `userAgentOverride` string when the user selects a custom
+     * or non-default UA preset in Developer Mode, or `null` when standard GeckoView mobile/desktop
+     * behavior should be used.
+     */
+    fun resolveUserAgentOverride(tab: BrowserTab): String? {
+        return when (tab.userAgentPreset) {
+            UserAgentPreset.DEFAULT -> null
+            UserAgentPreset.FIREFOX_ANDROID -> null
+            UserAgentPreset.DESKTOP_FIREFOX -> null
+            UserAgentPreset.CHROME_ANDROID -> UserAgentUtils.FALLBACK_CHROME_ANDROID_UA
+            UserAgentPreset.DESKTOP_CHROME -> UserAgentUtils.FALLBACK_DESKTOP_CHROME_UA
+            UserAgentPreset.CUSTOM -> {
+                val trimmed = tab.customUserAgent.trim()
+                if (UserAgentUtils.isValidCustomUserAgent(trimmed)) trimmed else null
+            }
+        }
+    }
+
+    /**
+     * Returns the human-readable effective User-Agent currently active for [tab] (used in Developer
+     * Options diagnostics & User-Agent screen).
+     */
+    fun resolveEffectiveUserAgent(tab: BrowserTab): String {
+        resolveUserAgentOverride(tab)?.let { return it }
+        val isDesktop = tab.isDesktopSite || tab.userAgentPreset == UserAgentPreset.DESKTOP_FIREFOX
+        return GeckoEngineController.buildGeckoUserAgent(isDesktop = isDesktop)
+    }
+
+    /**
      * Applies per-tab and global [BrowserSettings] to an open [GeckoSession].
      */
     fun applySessionSettings(
@@ -203,7 +234,9 @@ object GeckoSessionSettingsMapper {
         runCatching {
             val s = session.settings
             s.useTrackingProtection = shouldUseTrackingProtectionForTab(tab, settings, currentUrl)
-            val wantDesktop = tab.isDesktopSite
+            val wantDesktop = tab.isDesktopSite ||
+                tab.userAgentPreset == UserAgentPreset.DESKTOP_CHROME ||
+                tab.userAgentPreset == UserAgentPreset.DESKTOP_FIREFOX
             s.userAgentMode = if (wantDesktop) {
                 GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
             } else {
@@ -214,6 +247,7 @@ object GeckoSessionSettingsMapper {
             } else {
                 GeckoSessionSettings.VIEWPORT_MODE_MOBILE
             }
+            s.userAgentOverride = resolveUserAgentOverride(tab)
         }
     }
 }

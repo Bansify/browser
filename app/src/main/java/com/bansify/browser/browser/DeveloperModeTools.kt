@@ -273,7 +273,7 @@ object DeveloperModeTools {
         val fields: List<InfoField>
     )
 
-    data class DeviceWebViewDiagnostics(
+    data class DeviceDiagnostics(
         val versionName: String,
         val versionCode: Int,
         val packageName: String,
@@ -300,7 +300,7 @@ object DeveloperModeTools {
         val saveAsPdfSupported: Boolean
     )
 
-    fun collectDiagnostics(context: Context): DeviceWebViewDiagnostics {
+    fun collectDiagnostics(context: Context): DeviceDiagnostics {
         val pm = context.packageManager
         val pkgName = context.packageName
 
@@ -348,7 +348,7 @@ object DeveloperModeTools {
 
         val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-        return DeviceWebViewDiagnostics(
+        return DeviceDiagnostics(
             versionName = BuildConfig.VERSION_NAME,
             versionCode = BuildConfig.VERSION_CODE,
             packageName = pkgName,

@@ -7,27 +7,27 @@
 | JVM unit tests | `app/src/test/java/com/bansify/browser/` | `./gradlew :app:testDebugUnitTest` |
 | Robolectric | same folder (`ExampleRobolectricTest`) | part of the unit test task |
 | Instrumented | `app/src/androidTest/java/com/bansify/browser/` | `./gradlew :app:connectedDebugAndroidTest` (device needed) |
-| CI | `.github/workflows/quality.yml` | rules gate, unit tests, debug assemble, lint |
+| CI | `.github/workflows/quality.yml` | rules gate, unit tests, debug + release ABI assemble, lint |
 
 Thirteen JVM test classes ship today (the two `Example*` files remain as templates):
 
 | Test | Covers |
 |---|---|
-| `UrlUtilsTest` | search-vs-URL detection, scheme handling, display URL |
-| `UserAgentUtilsTest` | UA normalisation (no `; wv`, no `Version/4.0`) |
-| `AdBlockerTest` | host-list matching, subdomains, main-frame never blocked |
+| `UrlUtilsTest` | search-vs-URL detection, scheme handling, extension/internal URL guards, display URL |
+| `UserAgentUtilsTest` | Gecko/Android UA normalisation (no `; wv`, no `Version/4.0`), desktop UA transformation |
+| `GeckoEngineIntegrationTest` | ETP blocker (`GeckoEngineController`), main-frame bypass, allowlists, AMO `.xpi` detection |
 | `SyncMergeTest` | bookmark/credential merge plans, tombstones, last-write-wins |
-| `SettingsPersistenceTest` | DataStore defaults and round-trips |
+| `SettingsPersistenceTest` | DataStore defaults, migration helpers, and round-trips |
 | `Phase1FeaturesTest` / `Phase2FeaturesTest` | dynamic colour, tab groups, password vault, reading list |
 | `SoundThrottleTest` | download/notification sound throttling |
-| `UpdateCheckerTest` | release-feed parsing and version comparison |
-| `ServiceHubTest` / `DeveloperModeTest` | service hub routing and dev tools |
+| `UpdateCheckerTest` | release-feed parsing, ABI asset matching, and version comparison |
+| `ServiceHubTest` / `DeveloperModeTest` | service hub routing and developer diagnostics/UA tools |
 
 ## What is worth testing next
 
-1. Room DAOs — bookmark and history insert, delete, ordering (Robolectric).
+1. Room DAOs — bookmark, history, and profile-isolated inserts, deletes, and ordering (Robolectric).
 2. `BrowserViewModel` tab operations — new/close/switch, incognito isolation.
-3. `PageTranslator` DOM-walk guards (skipped elements, restore path).
+3. `GeckoSessionSettingsMapper` desktop mode and custom UA preset mapping.
 4. OAuth/PKCE helpers in `BansifyOAuth` (pure functions).
 
 ## Manual QA checklist
@@ -38,17 +38,23 @@ Run this on a phone and, where possible, on a TV/tablet before a release.
 - [ ] Cold start shows the new tab page, no flicker, no crash
 - [ ] Rotating the device keeps the page and the tab strip state
 
-**Browsing**
+**Browsing (GeckoView)**
 - [ ] Type a URL → loads; type a search term → goes to the configured search engine
 - [ ] Back / forward / reload / stop behave correctly
+- [ ] Desktop Site toggle loads full desktop layout and preserves zoom behavior
 - [ ] Long press a link → open in new tab, copy link, download
 - [ ] `target=_blank` pop-up opens as a new tab, not a dead page
 - [ ] File chooser (upload) opens and returns a file
-- [ ] Video plays inline and in fullscreen; audio stops when the tab closes
+- [ ] Video plays inline and in fullscreen; media notification stops when the tab closes
+
+**Extensions & Privacy**
+- [ ] Install an add-on from `addons.mozilla.org` or local `.xpi` and open its extension action
+- [ ] ETP Strict/Standard/Off & custom allowlist persist and update live
+- [ ] Clear browsing data on exit removes selected history, cookies, and cache reliably
 
 **Tabs**
 - [ ] Open several tabs, switch, close; the correct tab stays active
-- [ ] Incognito tab does not appear in history and is gone after closing all incognito tabs
+- [ ] Incognito tab uses private mode, writes no history, and clears state after closing all incognito tabs
 - [ ] Saved tabs restore after a restart
 
 **Data**
@@ -60,8 +66,8 @@ Run this on a phone and, where possible, on a TV/tablet before a release.
 **Settings**
 - [ ] Address bar position switches top/bottom and survives a restart
 - [ ] Theme mode (system/light/dark) applies immediately
-- [ ] JavaScript, images, pop-ups and cookies switches take effect on the next load
-- [ ] Text zoom and force-enable-zoom affect page rendering
+- [ ] JavaScript, pop-ups, HTTPS-Only, and third-party cookie switches take effect on live sessions
+- [ ] Page zoom scale (50%–200%) updates open GeckoView tabs immediately
 
 **Account surface**
 - [ ] Sign-in screen opens, back works, no crash with no network

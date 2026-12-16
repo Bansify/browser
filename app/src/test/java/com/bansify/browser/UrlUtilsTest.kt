@@ -108,22 +108,18 @@ class UrlUtilsTest {
     }
 
     @Test
-    fun `password capture bridge is allowed on any https origin but never on http or foreign schemes`() {
-        assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("bansify://newtab"))
-        assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("about:blank"))
-        assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://bansify.com/login"))
-        assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://accounts.bansify.com/oauth"))
-        // Real login pages must receive the capture bridge (confirm-before-save only).
-        assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://github.com/login"))
-        assertTrue(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("https://example.com/session"))
+    fun `internal gecko and extension urls are detected safely`() {
+        assertTrue(UrlUtils.isExtensionUrl("moz-extension://abc-123/popup.html"))
+        assertTrue(UrlUtils.isInternalBrowserUrl("moz-extension://abc-123/options.html"))
+        assertTrue(UrlUtils.isInternalBrowserUrl("about:config"))
+        assertTrue(UrlUtils.isInternalBrowserUrl("view-source:https://example.com"))
+        assertTrue(UrlUtils.isInternalBrowserUrl("resource://gre-resources/neterror.html"))
 
-        // Cleartext http, foreign schemes and malformed input must never get the bridge.
-        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("http://example.com"))
-        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("http://accounts.bansify.com"))
-        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("javascript:alert(1)"))
-        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin("file:///etc/passwd"))
-        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin(""))
-        org.junit.Assert.assertFalse(com.bansify.browser.browser.isInternalBridgeAllowedOrigin(null))
+        org.junit.Assert.assertFalse(UrlUtils.isInternalBrowserUrl("about:blank"))
+        org.junit.Assert.assertFalse(UrlUtils.isInternalBrowserUrl("https://bansify.com"))
+        org.junit.Assert.assertFalse(UrlUtils.isInternalBrowserUrl("http://example.com"))
+        org.junit.Assert.assertFalse(UrlUtils.isInternalBrowserUrl("javascript:alert(1)"))
+        org.junit.Assert.assertFalse(UrlUtils.isInternalBrowserUrl(""))
     }
 
     @Test

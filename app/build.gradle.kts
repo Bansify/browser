@@ -25,7 +25,6 @@ android {
     versionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull() ?: 2
     versionName = (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.1.0"
     buildConfigField("boolean", "SELF_UPDATE_ENABLED", selfUpdateEnabled.toString())
-    buildConfigField("boolean", "HAS_GECKOVIEW", "true")
     buildConfigField("String", "ENGINE_VARIANT", "\"geckoview\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

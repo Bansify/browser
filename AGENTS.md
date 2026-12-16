@@ -20,9 +20,9 @@ deploys separately through Pages.
 
 ## 2. Never edit `.github/workflows/*` without explicit permission
 
-Seven workflows exist: `quality.yml`, `build_apk.yml`, `build_webview_apk.yml`, `release.yml`,
-`build_debug_apks.yml`, `build_playstore_aab.yml`, and `web_server_ci.yml`. Adapt them; do not
-add new workflow files and do not restructure them without being asked.
+Six workflows exist: `quality.yml`, `build_apk.yml`, `release.yml`, `build_debug_apks.yml`,
+`build_playstore_aab.yml`, and `web_server_ci.yml`. Adapt them; do not add new workflow files
+and do not restructure them without being asked.
 
 ## 3. Identity is fixed
 
@@ -49,13 +49,14 @@ bindings. Never print them, never commit them, never paste them into a PR body.
 
 ## 7. Bot verification must not regress
 
-The WebView user agent is normalised (no `; wv`, no `Version/4.0`), `setAcceptCookie` is
-driven by the user setting only, and the viewport follows the UA. Breaking any of these
-brings back the Cloudflare and Google captcha loops.
+The GeckoView user agent stays normalized (no `; wv`, no legacy WebView tokens), cookie policy
+and storage permissions stay driven by user settings, and desktop mode / viewport follow the active
+tab mode cleanly. Breaking any of these brings back Cloudflare and Google captcha loops.
 
-## 8. The ad blocker never blocks the main frame
+## 8. The tracker blocker (ETP) never blocks the main frame
 
-Blocking subresources is the feature. Blocking the page the user asked for is a bug.
+Blocking third-party tracking subresources in `GeckoEngineController.kt` is the feature. Blocking
+the top-level page the user asked for is a bug.
 
 ## 9. History is never synced
 

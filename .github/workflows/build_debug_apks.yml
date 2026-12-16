@@ -1,4 +1,4 @@
-name: Build Debug APKs (Manual — Dual-Engine & WebView-Only)
+name: Build Debug APKs (Manual)
 
 on:
   workflow_dispatch:
@@ -36,7 +36,7 @@ jobs:
           grep -q 'namespace = "com.bansify.browser"' app/build.gradle.kts
           grep -q 'applicationId = "com.bansify.browser"' app/build.gradle.kts
           grep -q 'const val CLIENT_ID = "browser"' app/src/main/java/com/bansify/browser/data/BansifyOAuth.kt
-          grep -q "if (isForMainFrame) return false" app/src/main/java/com/bansify/browser/browser/AdBlocker.kt
+          grep -q "if (isMainFrame || level == GeckoEtpLevel.OFF) return false" app/src/main/java/com/bansify/browser/browser/GeckoEngineController.kt
           if grep -rn "fallbackToDestructiveMigration" app/src/main/; then
             echo "::error::fallbackToDestructiveMigration is forbidden (AGENTS.md §5)"
             exit 1
@@ -79,8 +79,8 @@ jobs:
           echo "name=${V_NAME}" >> "$GITHUB_OUTPUT"
           echo "Building Bansify Browser Debug APKs v${V_NAME} (versionCode=${V_CODE})"
 
-  build_dual_engine_debug:
-    name: Build Dual-Engine Debug APKs
+  build_debug_apks:
+    name: Build Per-ABI Debug APKs
     needs: prepare
     runs-on: ubuntu-latest
 
@@ -107,17 +107,16 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
-      - name: Build Dual-Engine Per-ABI Debug APKs
+      - name: Build Per-ABI Debug APKs
         run: |
           rm -rf app/build/outputs/apk
           ./gradlew assembleDebug \
-            -PwebviewOnly=false \
             -PsplitAbis=true \
             -PversionCode=${{ needs.prepare.outputs.code }} \
             -PversionName=${{ needs.prepare.outputs.name }} \
             --no-daemon --stacktrace
 
-      - name: Sign & Collect Dual-Engine Debug APKs
+      - name: Sign & Collect Debug APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -147,22 +146,22 @@ jobs:
           for ABI in arm64-v8a armeabi-v7a; do
             DEBUG_APK=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*-${ABI}-debug*.apk" | head -n 1)
             if [ -z "$DEBUG_APK" ]; then
-              echo "::error::Missing Dual-Engine Debug APK for ABI: ${ABI}"
+              echo "::error::Missing Debug APK for ABI: ${ABI}"
               ls -la app/build/outputs/apk/debug
               exit 1
             fi
-            OUT_APK="output_debug_apks/BansifyBrowser-v${V_NAME}-DualEngine-${ABI}-Debug.apk"
+            OUT_APK="output_debug_apks/BansifyBrowser-v${V_NAME}-${ABI}-Debug.apk"
             if [ "$USE_ORG_KEYSTORE" = "true" ]; then
-              "$BUILD_TOOLS_DIR/zipalign" -f -v -p 4 "$DEBUG_APK" "aligned-debug-dual-${ABI}.apk"
+              "$BUILD_TOOLS_DIR/zipalign" -f -v -p 4 "$DEBUG_APK" "aligned-debug-${ABI}.apk"
               "$BUILD_TOOLS_DIR/apksigner" sign \
                 --ks release.keystore \
                 --ks-pass env:KS_PASS \
                 --key-pass env:KEY_PASS \
                 --ks-key-alias "$KEY_ALIAS" \
                 --out "$OUT_APK" \
-                "aligned-debug-dual-${ABI}.apk"
+                "aligned-debug-${ABI}.apk"
               "$BUILD_TOOLS_DIR/apksigner" verify -v "$OUT_APK"
-              rm -f "aligned-debug-dual-${ABI}.apk"
+              rm -f "aligned-debug-${ABI}.apk"
             else
               cp "$DEBUG_APK" "$OUT_APK"
             fi
@@ -178,115 +177,9 @@ jobs:
           rm -f release.keystore output_debug_apks/*.idsig
           ls -lh output_debug_apks/
 
-      - name: Upload Dual-Engine Debug APKs Artifact
+      - name: Upload Debug APKs Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BansifyBrowser-v${{ needs.prepare.outputs.name }}-DualEngine-Debug-APKs
-          path: output_debug_apks/*
-          if-no-files-found: error
-
-  build_webview_debug:
-    name: Build WebView-Only Debug APKs
-    needs: prepare
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: "17"
-          distribution: "temurin"
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x ./gradlew
-
-      - name: Build WebView-Only Per-ABI & Universal Debug APKs
-        run: |
-          rm -rf app/build/outputs/apk
-          ./gradlew assembleDebug \
-            -PwebviewOnly=true \
-            -PsplitAbis=true \
-            -PversionCode=${{ needs.prepare.outputs.code }} \
-            -PversionName=${{ needs.prepare.outputs.name }} \
-            --no-daemon --stacktrace
-
-      - name: Sign & Collect WebView-Only Debug APKs
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.RELEASE_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD }}
-          V_NAME: ${{ needs.prepare.outputs.name }}
-        run: |
-          set -e
-          mkdir -p output_debug_apks
-          USE_ORG_KEYSTORE=false
-
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KS_PASS" ]; then
-            echo "Signing Debug APKs with org/repo release keystore for seamless upgrades..."
-            echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > release.keystore
-            KEY_PASS="${KEY_PASS:-$KS_PASS}"
-            if [ -z "$KEY_ALIAS" ]; then
-              KEY_ALIAS=$(keytool -list -keystore release.keystore -storepass "$KS_PASS" 2>/dev/null \
-                | grep -i "PrivateKeyEntry" | head -n 1 | sed 's/,.*//' | xargs)
-            fi
-            KEY_ALIAS="${KEY_ALIAS:-bansify_key}"
-            BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
-            USE_ORG_KEYSTORE=true
-          else
-            echo "::warning::No release keystore secret found — keeping ephemeral Gradle debug signature."
-          fi
-
-          for ABI in arm64-v8a armeabi-v7a universal; do
-            DEBUG_APK=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*-${ABI}-debug*.apk" | head -n 1)
-            if [ -z "$DEBUG_APK" ]; then
-              echo "::error::Missing WebView-Only Debug APK for ABI: ${ABI}"
-              ls -la app/build/outputs/apk/debug
-              exit 1
-            fi
-            OUT_APK="output_debug_apks/BansifyBrowser-v${V_NAME}-WebView-${ABI}-Debug.apk"
-            if [ "$USE_ORG_KEYSTORE" = "true" ]; then
-              "$BUILD_TOOLS_DIR/zipalign" -f -v -p 4 "$DEBUG_APK" "aligned-debug-webview-${ABI}.apk"
-              "$BUILD_TOOLS_DIR/apksigner" sign \
-                --ks release.keystore \
-                --ks-pass env:KS_PASS \
-                --key-pass env:KEY_PASS \
-                --ks-key-alias "$KEY_ALIAS" \
-                --out "$OUT_APK" \
-                "aligned-debug-webview-${ABI}.apk"
-              "$BUILD_TOOLS_DIR/apksigner" verify -v "$OUT_APK"
-              rm -f "aligned-debug-webview-${ABI}.apk"
-            else
-              cp "$DEBUG_APK" "$OUT_APK"
-            fi
-          done
-
-          (
-            cd output_debug_apks
-            for f in *.apk; do
-              sha256sum "$f" > "${f}.sha256"
-            done
-          )
-
-          rm -f release.keystore output_debug_apks/*.idsig
-          ls -lh output_debug_apks/
-
-      - name: Upload WebView-Only Debug APKs Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: BansifyBrowser-v${{ needs.prepare.outputs.name }}-WebView-Debug-APKs
+          name: BansifyBrowser-v${{ needs.prepare.outputs.name }}-Debug-APKs
           path: output_debug_apks/*
           if-no-files-found: error

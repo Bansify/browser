@@ -249,7 +249,7 @@ object BansifyCrashGuardian {
     }
 
     /**
-     * Clears saved open-tab snapshots and temporary WebView cache files while keeping
+     * Clears saved open-tab snapshots and temporary cache directories while keeping
      * all user bookmarks, history, downloads, and saved credentials intact.
      */
     fun performSafeModeCleanup(context: Context) {
@@ -261,11 +261,9 @@ object BansifyCrashGuardian {
                     runCatching { file.delete() }
                 }
             }
-            // Clear temporary WebView cache directory
+            // Clear temporary cache directories
             appCtx.cacheDir.listFiles()?.forEach { file ->
-                if (file.name.contains("webview", ignoreCase = true) ||
-                    file.name.contains("org.chromium", ignoreCase = true)
-                ) {
+                if (file.name == "gecko_print" || file.name.startsWith("temp_")) {
                     runCatching { file.deleteRecursively() }
                 }
             }

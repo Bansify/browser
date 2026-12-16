@@ -1,19 +1,3 @@
-> [!IMPORTANT]
-> ### 📢 Notice for Users — Why the WebView Engine Was Removed
->
-> The **Chromium WebView engine has been fully removed** from **Bansify Browser**. Running two separate browser engines side-by-side caused recurring **cookie synchronization mismatches, Google & third-party login failures (including Sign in with Google and OAuth popups), cross-engine session inconsistencies, and heavy code complexity** that slowed down overall stability and development.
->
-> #### Looking for the Lightweight WebView Edition?
-> For users who still specifically want the WebView-based experience, a separate lightweight edition is available as **Bansify Browser Lite** at **[`Bansify/BrowserLite`](https://github.com/Bansify/BrowserLite)**.
->
-> Please keep in mind before choosing **Bansify Browser Lite**:
-> - **Lower Development Priority:** Compared to the main **Bansify Browser**, `BrowserLite` receives far less active development.
-> - **Slower Updates & Bug Fixes:** Issues, regressions, and quality improvements will **not** be fixed quickly.
-> - **Limited Support & Lower Polish:** Expect minimal maintenance, fewer quality refinements, and limited support.
->
-> #### ✅ Our Recommendation
-> For **both normal everyday browsing and advanced/power-user needs**, we strongly recommend using **this main Bansify Browser** — it delivers reliable website logins & cookies, consistent session behavior, full Firefox extension support, faster bug fixes, and active ongoing maintenance.
-
 <p align="center">
   <img src="docs/assets/hero.png" alt="Bansify Browser" width="100%">
 </p>
@@ -24,10 +8,10 @@
   </a>
 </p>
 
-<h1 align="center">Two engines. One browser. Extensions included.</h1>
+<h1 align="center">Mozilla GeckoView. Privacy-first. Extensions included.</h1>
 
 <p align="center">
-  <b>🌐 Chromium WebView for everyday speed &nbsp;+&nbsp; 🦊 Firefox GeckoView for real Firefox extensions — inside one APK.</b><br>
+  <b>🦊 Pure Mozilla GeckoView engine with real Firefox add-ons, Expressive Material 3 UI, and Encrypted Bansify Sync.</b><br>
   A privacy-first Android browser for Phones, Tablets &amp; Android TV.<br>
   No trackers • No analytics • No account needed to browse • Made in India ❤️ Made for the World
 </p>
@@ -52,19 +36,18 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/🧩%20EXTENSIONS-Firefox%20AMO%20%2B%20.xpi-D81B60?style=for-the-badge">
-  <img src="https://img.shields.io/badge/⚙️%20ENGINES-2--IN--1%20Dual%20Engine-4B46C8?style=for-the-badge">
+  <img src="https://img.shields.io/badge/🦊%20ENGINE-Mozilla%20GeckoView-E65100?style=for-the-badge">
   <img src="https://img.shields.io/badge/🛡️%20TRACKERS-ZERO%20Telemetry-2E7D32?style=for-the-badge">
   <img src="https://img.shields.io/badge/📺%20DEVICES-Phone%20%7C%20Tablet%20%7C%20TV-1E88E5?style=for-the-badge">
 </p>
 
 ---
 
-<h2 align="center">🆕 What's New — Firefox Extension Support Is Here</h2>
+<h2 align="center">🦊 Powered Exclusively by Mozilla GeckoView</h2>
 
 <p align="center">
-  <b>Install real Firefox add-ons inside Bansify Browser.</b><br>
-  Ad blockers, password managers, dark-mode enforcers, translators, YouTube tweaks — the whole
-  Firefox add-on ecosystem, running on a genuine GeckoView engine.
+  <b>Install real Firefox add-ons inside Bansify Browser with consistent cookies, sessions, and tracking protection.</b><br>
+  Ad blockers, password managers, dark-mode enforcers, translators, media tweaks — the full Firefox add-on ecosystem, running natively on Mozilla GeckoView.
 </p>
 
 <table align="center" width="100%">
@@ -82,47 +65,10 @@
     <td align="center" width="33%" valign="top">
       <img src="https://img.shields.io/badge/3-MANAGE%20%26%20CONTROL-00897B?style=for-the-badge" alt="Manage Extensions"><br><br>
       <b>Manage, disable, remove</b><br>
-      <sub>One screen for every installed add-on, with per-extension permissions and clear errors.</sub>
+      <sub>One screen for every installed add-on, with per-extension permissions and clear error details.</sub>
     </td>
   </tr>
 </table>
-
----
-
-<h2 align="center">⚙️ Dual Engine — Chromium WebView + Firefox Gecko</h2>
-
-<p align="center">
-  Most Android browsers force one engine on you. Bansify ships <b>two</b> — and lets you pick per tab.<br>
-  Light pages stay fast on WebView. Extension-heavy pages get the real Firefox engine.
-</p>
-
-<table align="center" width="100%">
-  <tr>
-    <td align="center" width="50%" valign="top">
-      <img src="https://img.shields.io/badge/🌐%20CHROMIUM%20WEBVIEW-Default%20Engine-1E88E5?style=for-the-badge" alt="Chromium WebView"><br><br>
-      <b>Fast • light • battery-friendly</b><br>
-      <sub>System WebView with the full Chrome gesture suite,<br>ad blocking and instant startup.</sub>
-    </td>
-    <td align="center" width="50%" valign="top">
-      <img src="https://img.shields.io/badge/🦊%20FIREFOX%20GECKO-Extension%20Engine-E65100?style=for-the-badge" alt="Firefox Gecko"><br><br>
-      <b>Real Firefox engine, real add-ons</b><br>
-      <sub>GeckoView runtime with Firefox Enhanced Tracking Protection,<br>AMO store, .xpi import and extension manager.</sub>
-    </td>
-  </tr>
-</table>
-
-| | 🌐 Chromium WebView | 🦊 Firefox GeckoView |
-|---|:---|:---|
-| **Status** | Default engine, always on | Opt-in engine, toggle in Settings |
-| **Speed &amp; RAM** | Fastest, smallest footprint | Heavier — built for compatibility |
-| **Firefox extensions** | — | ✅ AMO store, ✅ .xpi import, ✅ manager |
-| **Tracking protection** | Built-in ad &amp; tracker blocker | Firefox ETP + host lists |
-| **Where to switch** | Settings → Browser Engine | Settings → Browser Engine |
-| **Per-tab memory** | Each tab keeps its own engine | Each tab keeps its own engine |
-
-<p align="center">
-  <sub>Both engines share one tab bar, one history, one bookmark set and one sync account — switching never resets your session.</sub>
-</p>
 
 ---
 
@@ -254,7 +200,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Extensions-AMO%20%2B%20.xpi%20%2B%20Manager-D81B60?style=for-the-badge">
-  <img src="https://img.shields.io/badge/Engines-WebView%20%2B%20Gecko-4B46C8?style=for-the-badge">
+  <img src="https://img.shields.io/badge/Engine-Mozilla%20GeckoView-E65100?style=for-the-badge">
   <img src="https://img.shields.io/badge/Gestures-Swipe%20Address%20Bar%20%26%20Drag%20Menus-00897B?style=for-the-badge">
   <img src="https://img.shields.io/badge/Profiles-Multi--Profile%20Isolation-1E88E5?style=for-the-badge">
   <img src="https://img.shields.io/badge/Themes-Bansify%20%E2%80%A2%20Chrome%20%E2%80%A2%20Firefox%20%E2%80%A2%20OLED-E65100?style=for-the-badge">
@@ -264,13 +210,13 @@
 | Pillar | What You Get |
 |---|---|
 | 🧩 **Firefox Extensions** | **Browse AMO**, **import .xpi files**, and **manage every add-on** from one screen — enable, disable, remove, and see per-extension permissions with clear error messages. |
-| ⚙️ **Dual Engine** | **Chromium WebView** by default for speed, **Firefox GeckoView** when you need real extensions. Switch in Settings → Browser Engine; each tab keeps the engine it was opened with. |
+| 🦊 **Mozilla GeckoView Engine** | Native Gecko runtime across every tab with reliable cookie sync, OAuth popups, Enhanced Tracking Protection (Strict/Standard/Custom), and site container isolation. |
 | 🖐️ **Chrome Gesture Suite** | **Swipe Left/Right** on the address bar to switch tabs, **Swipe Up/Down** to open All Tabs, **Hold Address Bar** for Copy Link / Copy Clean Link (no trackers) / Paste & Go / 1-Tap Bottom Bar toggle, plus **Single-Stroke Drag-to-Open & Drag-to-Select** on both the **Tab button** and **3-dot menu**. |
-| 👥 **Multiple Profiles** | Separate **Personal**, **Work**, **Study** or custom profiles—each with isolated cookies, tabs, history, bookmarks and themes. Switch in one tap from the toolbar avatar. |
+| 👥 **Multiple Profiles** | Separate **Personal**, **Work**, **Study** or custom profiles—each with isolated containers, tabs, history, bookmarks and themes. Switch in one tap from the toolbar avatar. |
 | 🎨 **Expressive Themes** | Choose **Bansify Expressive**, **Chrome Classic**, **Firefox Aurora**, **Indian Tricolor / Saffron**, **Midnight Indigo**, or **Pure OLED Black** with zero-flash instant startup. |
 | 📺 **Full Android TV Mode** | Auto-detected D-Pad spatial navigation + customizable **Virtual Pointer Cursor** (speed, size & acceleration) so every webpage and browser control works effortlessly with a TV remote. |
-| 🛡️ **Built-in Ad & Tracker Blocker** | Blocks subresource ads & trackers out of the box with live blocked-count and data-saved telemetry, per-site allowlist, HTTPS-First, and Do Not Track. |
-| 🛠️ **Built-in Developer Tools** | Access **JS Console**, **Live Page Source**, **User-Agent Switcher**, **Site Storage Inspector**, and **Remote Debugging** directly from the 3-dot menu. |
+| 🛡️ **Enhanced Tracking Protection** | Firefox ETP blocks third-party trackers, fingerprinters, cryptominers, and social trackers out of the box with per-site shields, HTTPS-First, and Do Not Track. |
+| 🛠️ **Built-in Developer Tools** | Access **JS Console**, **Live Page Source**, **User-Agent Switcher**, **Site Storage Inspector**, and **Remote Debugging (`about:debugging`)** directly from the 3-dot menu. |
 | 🔐 **Encrypted Bansify Sync** | OAuth 2.0 + PKCE sign-in with `accounts.bansify.com` syncs bookmarks, open tabs and AES-GCM encrypted passwords — **browsing history never leaves your device**. |
 | 🧩 **Bansify Services Hub** | **Mail** with your own Bansify address, **Drive** with unlimited storage, and **Notes** built in — all reachable from the app, all on the same account. |
 
@@ -331,7 +277,7 @@ cd browser
 
 | Document | What is inside |
 |---|---|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, data flow, Room schema, tab/WebView model |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, data flow, Room schema, tab/GeckoView engine model |
 | [docs/BUILD.md](docs/BUILD.md) | Prerequisites, build commands, variants, troubleshooting |
 | [docs/RELEASING.md](docs/RELEASING.md) | Versioning, signing secrets, store checklist |
 | [docs/BRANDING.md](docs/BRANDING.md) | Colour tokens, launcher icon, typography |

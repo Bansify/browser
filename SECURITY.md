@@ -19,7 +19,7 @@ Only the latest build on `main` is supported. Older builds are not patched.
 
 **Do not open a public issue for security vulnerabilities.** Report privately to the maintainer (`gothwadtech@gmail.com`) with:
 
-- What the issue is and which component (`UI`, `WebView plumbing`, `storage`, `account`)
+- What the issue is and which component (`UI`, `GeckoView engine / extensions`, `storage`, `account`)
 - Steps to reproduce, or a proof of concept
 - The app version, Android version and device
 - The impact you believe it has
@@ -29,8 +29,8 @@ You can expect an acknowledgement within a few days. Please give time for a fix 
 ## Scope
 
 <p>
-  <img src="https://img.shields.io/badge/In%20Scope-App%20Code%20%E2%80%A2%20Room%20%26%20Vault%20%E2%80%A2%20OAuth%20%E2%80%A2%20WebView%20Bridges-2E7D32?style=flat-square">
-  <img src="https://img.shields.io/badge/Out%20of%20Scope-Upstream%20Chromium%20%E2%80%A2%20Rooted%20Device%20Attacks-757575?style=flat-square">
+  <img src="https://img.shields.io/badge/In%20Scope-App%20Code%20%E2%80%A2%20Room%20%26%20Vault%20%E2%80%A2%20OAuth%20%E2%80%A2%20WebExtension%20Bridges-2E7D32?style=flat-square">
+  <img src="https://img.shields.io/badge/Out%20of%20Scope-Upstream%20GeckoView%20%E2%80%A2%20Rooted%20Device%20Attacks-757575?style=flat-square">
 </p>
 
 **In scope:**
@@ -40,7 +40,7 @@ You can expect an acknowledgement within a few days. Please give time for a fix 
 - Unsafe handling of web content (file access, intent URLs, downloads)
 
 **Out of scope:**
-- Vulnerabilities in Chromium/WebView itself — report those to Google
+- Vulnerabilities inside upstream Mozilla GeckoView itself — report those to Mozilla
 - Sites the user visits
 - A rooted or otherwise compromised device
 - Missing hardening that requires an unlocked bootloader to matter

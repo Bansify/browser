@@ -9,7 +9,7 @@
 | Gradle | via the committed wrapper (9.3.1) | never install Gradle globally |
 | Kotlin | 2.4.21 | supplied by the build |
 
-Set `ANDROID_HOME` (or `sdk.dir` in `local.properties`) before the first build.
+Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) before the first build.
 
 ## Commands
 
@@ -18,8 +18,8 @@ Set `ANDROID_HOME` (or `sdk.dir` in `local.properties`) before the first build.
 ./gradlew :app:installDebug         # install on the connected device
 ./gradlew :app:testDebugUnitTest    # JVM unit tests
 ./gradlew :app:lintDebug            # Android lint
-./gradlew :app:assembleRelease      # release APK (signed only if KEYSTORE_PATH is set)
-./gradlew :app:bundleRelease        # Play Store AAB
+./gradlew :app:assembleRelease      # release APK (add -PsplitAbis=true for arm64-v8a + armeabi-v7a)
+./gradlew :app:bundleRelease        # Play Store AAB (add -PallAbis=true for multi-ABI bundle)
 ```
 
 Clean build when the Gradle cache misbehaves:
@@ -46,7 +46,7 @@ rm -rf .gradle app/build build
   Without those variables the release APK is produced **unsigned**, which is what the
   release workflow expects: it signs the artifact itself with `apksigner`.
 
-CI passes `-PversionCode` and `-PversionName`; local builds fall back to `1` and `1.0`.
+CI passes `-PversionCode` and `-PversionName`; local builds fall back to `2` and `1.1.0`.
 
 ## Build configuration in one place
 
@@ -67,6 +67,7 @@ CI passes `-PversionCode` and `-PversionName`; local builds fall back to `1` and
 ## Continuous integration
 
 `.github/workflows/quality.yml` runs on every pull request and on `main`: a fast rules gate,
-JVM unit tests, a debug assemble and Android lint. `build_apk.yml` (push to `main`) and
-`release.yml` (tags `v*`) build and sign the release artifacts. Workflow files are owned by
-the maintainer — see [../CONTRIBUTING.md](../CONTRIBUTING.md).
+JVM unit tests, debug + release split-ABI assembly checks, and Android lint. `build_apk.yml`
+(push to `main`) builds and signs the `arm64-v8a` and `armeabi-v7a` GeckoView release APKs, and
+`release.yml` (tags `v*`) publishes signed release APKs. Workflow files are owned by the
+maintainer — see [../CONTRIBUTING.md](../CONTRIBUTING.md).

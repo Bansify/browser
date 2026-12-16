@@ -24,7 +24,6 @@ enum class CommunityReportCategory(
     @StringRes val labelRes: Int
 ) {
     GECKOVIEW("geckoview", R.string.report_cat_geckoview),
-    WEBVIEW("webview", R.string.report_cat_webview),
     EXTENSIONS("extensions", R.string.report_cat_extensions),
     UI_HOME("ui_home", R.string.report_cat_ui_home),
     DOWNLOADS("downloads", R.string.report_cat_downloads),

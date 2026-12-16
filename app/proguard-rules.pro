@@ -23,8 +23,7 @@
 }
 
 # --- GeckoView WebExtension Messaging ---------------------------------------
-# Native messaging runs through org.mozilla.geckoview.WebExtension delegates
-# rather than @android.webkit.JavascriptInterface.
+# Native messaging runs directly through org.mozilla.geckoview.WebExtension delegates.
 
 # --- Room -------------------------------------------------------------------
 # Entities are instantiated by generated code; DAO queries are resolved by name.

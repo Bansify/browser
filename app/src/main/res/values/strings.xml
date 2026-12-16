@@ -894,7 +894,6 @@
     <string name="home_report_help_label">Help</string>
     <string name="home_report_category_label">Category</string>
     <string name="report_cat_geckoview">GeckoView</string>
-    <string name="report_cat_webview">WebView</string>
     <string name="report_cat_extensions">Extensions</string>
     <string name="report_cat_ui_home">Home &amp; UI</string>
     <string name="report_cat_downloads">Downloads</string>

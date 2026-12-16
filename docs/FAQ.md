@@ -7,31 +7,32 @@ No. Browsing, tabs, bookmarks, history, downloads and every setting work without
 Signing in with a Bansify Account enables two-way sync of bookmarks, open tabs and
 already-encrypted credentials (`sync/SyncEngine.kt`). History never syncs, account or not.
 
-**Does it block ads?**
-Yes — a host-list based blocker (`browser/AdBlocker.kt`) ships with the app and works
-offline from `res/raw/adblock_hosts.txt`. It matches host names only, never blocks the
-main frame, and is a curated starter list rather than a full EasyList replacement.
-Safe browsing, HTTPS-first, Do Not Track and third-party cookie controls are also in.
+**Does it block ads and trackers?**
+Yes — Bansify Browser pairs **Mozilla GeckoView Enhanced Tracking Protection** (`Strict`,
+`Standard`, or `Off` with Total Cookie Protection) with an offline host-list blocker
+(`browser/GeckoEngineController.kt` reading `res/raw/adblock_hosts.txt`) that never blocks the
+main frame. You can also install **uBlock Origin**, **Privacy Badger**, or other Firefox
+add-ons for full EasyList and cosmetic filtering. HTTPS-Only mode, Do Not Track, and
+third-party cookie controls are built in.
 
 **Where is my history stored?**
-In a local Room database inside the app's private storage. Nothing is uploaded. Incognito
-tabs never write history.
+In a local Room database (`bansify_browser.db`, scoped by browser profile) inside the app's
+private storage. Nothing is uploaded. Incognito tabs never write history.
 
 **Can I set it as the default browser?**
 Yes on Android 7+ once the app declares the HTTP/HTTPS intent filters for its build. If the
-system picker does not offer it, the build is missing those filters — check
-`AndroidManifest.xml` before filing a bug.
+system picker does not offer it, open **Settings → Set as default browser** or check your
+system Default Apps settings.
 
 **Does it work on a TV?**
-The UI is built for touch and D-pad; a remote can drive the toolbar and page focus. TV polish
-is on the roadmap.
+The UI supports both touch and Android TV D-pad navigation; a remote can drive the toolbar,
+omnibox, and page focus.
 
 **Does it support Firefox Extensions (Add-ons)?**
-Yes. Switch the browser engine to **GeckoView (Firefox Quantum)** in **Settings → Browser Engine**
-(or open **Overflow Menu → Extensions**). You can browse and install extensions directly from
+Yes — Mozilla GeckoView is the native engine across the whole browser. Open **Overflow Menu →
+Extensions** (or **Settings → Extensions**) to browse and install extensions directly from
 `addons.mozilla.org` (such as uBlock Origin, Dark Reader, and Privacy Badger) or import a local
-`.xpi` package from device storage. Extensions execute inside Mozilla GeckoView tabs; Android
-System WebView remains the default engine and does not run WebExtensions.
+`.xpi` package from device storage.
 
 ## Development
 
@@ -51,7 +52,8 @@ No. `.github/workflows/**` is maintainer-owned; open an issue with the change yo
 [../CONTRIBUTING.md](../CONTRIBUTING.md).
 
 **Where do new strings go?**
-`app/src/main/res/values/strings.xml`. English only, sentence case.
+`app/src/main/res/values/strings.xml`. English only, sentence case (with regional translations
+in `values-hi`, `values-mr`, `values-bn`, `values-gu`, `values-kn`, `values-ta`, `values-te`).
 
 ## Can I reuse this code?
 

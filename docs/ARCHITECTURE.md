@@ -1,24 +1,26 @@
 # Architecture
 
-Single-module Android app. One activity hosts all Compose UI; a single `BrowserViewModel`
-owns browser state; Room and DataStore hold everything that survives a restart.
+Single-module Android app powered natively by **Mozilla GeckoView** (`org.mozilla.geckoview:geckoview`) and built-in **Firefox WebExtensions**. One activity (`MainActivity`) hosts all Jetpack Compose UI; `BrowserViewModel` owns browser state; Room and DataStore hold everything that survives a restart.
 
 ## Layers
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
 │ ui/          Compose screens and components (stateless)     │
-│              BrowserApp → Toolbar, Omnibox, Screens         │
+│              BrowserApp → Toolbar, Omnibox, GeckoView,      │
+│              Tab Switcher, Extensions, Settings, Discover   │
 ├─────────────────────────────────────────────────────────────┤
-│ viewmodel/   BrowserViewModel — tabs, navigation, settings   │
-│              exposes StateFlow, performs no I/O on the UI   │
+│ viewmodel/   BrowserViewModel — tabs, navigation, settings, │
+│              profiles, alerts, reader mode & discover feed; │
+│              exposes StateFlow, performs no I/O on UI       │
 ├─────────────────────────────────────────────────────────────┤
 │ data/        BrowserRepository (Room + DataStore),           │
-│              BrowserPreferences, BansifyAccountStore         │
+│              BrowserPreferences, BrowserProfileStore,       │
+│              BansifyAccountStore, DiscoverFeedRepository    │
 ├─────────────────────────────────────────────────────────────┤
-│ browser/     WebViewPool — one WebView per tab, chrome       │
-│              client, download and permission plumbing,       │
-│              PageTranslator (on-device ML Kit translation)   │
+│ browser/     GeckoSessionRegistry, GeckoRuntimeProvider,    │
+│              GeckoEngineController, ExtensionManager,       │
+│              EngineCookieSyncBridge, ExitDataCleaner        │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -29,73 +31,54 @@ intents to the ViewModel (`openUrlInActiveTab` or `createNewTab`, depending on t
 "open external links in new tab" setting) and renders `BrowserApp`. `onNewIntent` handles
 links that arrive while the app is already running; `launchMode` is `singleTask`.
 
-## Tabs and WebViews
+## Mozilla GeckoView Engine & Tabs
 
-`browser/WebViewPool.kt` keeps the live `WebView` instances:
+Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
 
-- one `WebView` per tab, created lazily and cached by tab id;
-- saved WebView state bundles are keyed by `"wv_state_${tab.id}"` across activity recreation;
-- a `WebChromeClient` for progress, title, favicons, JS dialogs, file chooser and
-  `target=_blank` pop-ups;
-- a `WebViewClient` that maps URL loading, SSL errors, safe-browsing hits and download
-  requests into the ViewModel;
-- downloads go through Android's `DownloadManager`, so they survive the app being closed,
-  and feed a live download progress chip in `ChromeToolbar`.
-
-Incognito tabs are separate `WebView` instances with their own (cleared) data directory
-behaviour and are dropped when the last incognito tab closes.
-
-## Dual Engine Architecture (WebView + Mozilla GeckoView & WebExtensions)
-
-Bansify Browser supports a dual-engine architecture while keeping Android System `WebView` as
-the default engine so existing users experience zero change or startup overhead:
-
-- **`browser/engine/EngineSession.kt` & `EngineRouter.kt`**: Common reactive tab session
-  contract (`loadUrl`, `goBack`, `goForward`, `reload`, `stopLoading`, `setDesktopSite`,
-  `findInPage`, `findNext`, `clearFindResults`, `captureThumbnail`, `destroy`) backed by
-  either `WebViewEngineSession` (wrapping `WebViewPool`) or `GeckoEngineSession` (wrapping
-  `GeckoSessionRegistry`). Each tab resolves its engine via `tab.effectiveEngine(settings)`.
-- **`browser/gecko/GeckoRuntimeProvider.kt`**: Thread-safe, strictly lazy singleton for
-  Mozilla `GeckoRuntime` (`org.mozilla.geckoview:geckoview`). Never initialized during
-  `BansifyApplication.onCreate()`; created only when the first GeckoView tab or extension
-  action is opened, with graceful fallback to `WebView` if native initialization fails.
+- **`browser/gecko/GeckoRuntimeProvider.kt`**: Thread-safe singleton managing Mozilla
+  `GeckoRuntime` (`org.mozilla.geckoview:geckoview`). Applies runtime privacy defaults
+  (`remoteDebuggingEnabled`, `autoplayDefault`, Safe Browsing, `ContentBlocking` levels) and
+  binds the built-in `bansify-cookie-sync` WebExtension bridge on startup.
 - **`browser/gecko/GeckoSessionRegistry.kt` & `ui/gecko/GeckoViewContainer.kt`**: Manages
   per-tab `GeckoSession` lifecycles (`NavigationDelegate`, `ContentDelegate`,
-  `ProgressDelegate`, `ContentBlocking.Delegate`, `PermissionDelegate`, and `SessionFinder`),
-  pauses background rendering via `session.setActive(false)` on hidden tabs, enforces an
-  8-session LRU background cap, and releases unattached background sessions on
-  `Application.onTrimMemory`.
-- **`browser/gecko/GeckoSessionSettingsMapper.kt`**: Maps `BrowserSettings` to live Gecko
-  `ContentBlocking` (Enhanced Tracking Protection Strict/Standard/Off, Total Cookie Protection
-  dFPI, third-party cookie policies, SafeBrowsing, per-host ETP bypasses, text zoom, and
-  `usePrivateMode(true)` for Incognito tabs).
+  `ProgressDelegate`, `ContentBlocking.Delegate`, `PermissionDelegate`, `HistoryDelegate`,
+  `PromptDelegate`, `MediaSession.Delegate`, and `SessionFinder`), pauses background
+  rendering via `session.setActive(false)` on hidden tabs, enforces an 8-session LRU
+  background cap, releases unattached background sessions on `Application.onTrimMemory`, and
+  isolates Incognito tabs via `usePrivateMode(true)`.
+- **`browser/gecko/GeckoSessionSettingsMapper.kt` & `browser/GeckoEngineController.kt`**:
+  Maps `BrowserSettings` to live Gecko `ContentBlocking` (Enhanced Tracking Protection
+  Strict/Standard/Off, Total Cookie Protection dFPI, third-party cookie policies, SafeBrowsing,
+  host-list subresource blocking, HTTPS-Only mode, per-host ETP bypasses, text/page zoom,
+  desktop mode, and User-Agent presets/overrides).
+- **`browser/gecko/EngineCookieSyncBridge.kt` & `assets/extensions/bansify-cookie-sync/`**:
+  Built-in system WebExtension connected via `WebExtension.Port` native messaging for smooth
+  real-time page zoom scaling (`page_zoom.js`) and HTTPS login-form detection/autofill without
+  legacy script bridges.
 - **`browser/gecko/ExtensionManager.kt` & `ui/screens/ExtensionsScreen.kt`**: Wraps
   `GeckoRuntime.webExtensionController` to support browsing and one-tap installation from
-  `addons.mozilla.org` (AMO), local `.xpi` file import with ZIP + `manifest.json` validation,
-  install permission prompt (`ExtensionInstallDialog`), enable/disable toggles, private-browsing
-  allowance, and removal.
+  `addons.mozilla.org` (AMO), local `.xpi` package import with ZIP + `manifest.json`
+  validation, install permission prompt (`ExtensionInstallDialog`), extension action popups,
+  enable/disable toggles, private-browsing allowance, and removal.
 
-## On-Device ML Features
+## Camera & ML Features
 
 - **QR Code Scanner (`ui/components/QrScannerBottomSheet.kt`)**: Uses CameraX (`PreviewView` +
   `ImageAnalysis`) and ML Kit Barcode Scanning (`com.google.mlkit:barcode-scanning`). Accessible
   from both the omnibox and the overflow menu. HTTP/HTTPS results open in a new tab; other
   payloads run as a search.
-- **Page Translation (`browser/PageTranslator.kt`)**: Uses ML Kit Language Identification
-  (`com.google.mlkit:language-id`) and On-Device Translation (`com.google.mlkit:translate`).
-  Walks visible DOM text nodes via injected JavaScript (skipping `<script>`, `<style>`,
-  `<code>`, `<pre>`, `<textarea>`, `<input>`, and `contenteditable` elements), caches original
-  node values in `window.__bansifyOrigNodes`, applies batched translations, and restores the
-  original page byte-for-byte on demand.
+- **Page Translation**: Delegated to Firefox WebExtensions (e.g., TWP / Firefox Translations)
+  running natively in GeckoView without shipping heavy bundled translation models.
 
 ## Theming & Localization
 
 - **Material You Dynamic Color (`ui/theme/Theme.kt`)**: Controlled by `BrowserSettings.useDynamicColor`
   (default `true`). On Android 12+ (`API 31+`), `dynamicLightColorScheme` / `dynamicDarkColorScheme`
   is applied in normal mode while Incognito tabs always retain the dark Incognito palette.
-- **Localization (`res/values/strings.xml`, `res/values-hi/strings.xml`, `res/values-mr/strings.xml`)**:
-  All user-facing UI strings are externalized in `strings.xml` with complete Hindi (`hi`) and
-  Marathi (`mr`) translations.
+- **Localization (`res/values/strings.xml`, `res/values-hi/`, `values-mr/`, `values-bn/`,
+  `values-gu/`, `values-kn/`, `values-ta/`, `values-te/`)**:
+  All user-facing UI strings are externalized in `strings.xml` with translations filtered
+  via `localeFilters`.
 
 ## State
 
@@ -104,38 +87,38 @@ logic:
 
 | Flow | Meaning |
 |---|---|
-| `tabs` | open tabs with title, url, favicon, incognito flag, active tab id |
+| `tabs` | open tabs with title, url, favicon, incognito flag, desktop flag, active tab id |
 | `settings` | every user preference (see `BrowserPreferences`) |
 | `account` | Bansify account state and sync toggles |
+| `profiles` / `activeProfile` | multi-profile browser isolation (`BrowserProfileStore`) |
 | `addressBar` | omnibox text, focus, editing state |
-| `pageState` | loading progress, title, url, canGoBack/canGoForward |
+| `pageState` | loading progress, title, url, canGoBack/canGoForward, ETP blocked count |
 | `downloadProgress` / `downloadChipSavedVisible` | active download progress map and 3s completion chip state |
-| `activeTabTranslationState` | per-tab ML Kit language detection, model download, and translation progress |
+| `discoverState` | homepage Discover news/articles feed (`DiscoverFeedRepository`) |
 | `credentials` / `pendingPasswordCapture` / `activeTabFillableCredentials` | encrypted credentials list, user-confirmed save/update prompt state, and origin-matched fill chips |
 | `readingList` | offline-saved Reading List items with extracted article text, thumbnail, and read/unread status |
 | `pendingHomeScreenShortcut` | inspected Web App Manifest (`<link rel="manifest">`) metadata for Add to Home screen confirmation |
 
 ## Persistence
 
-**Room** (`BrowserDatabase`, version 3 with explicit `MIGRATION_1_2` and `MIGRATION_2_3`, no destructive fallback) — seven tables, all with a DAO in `BrowserDao`:
+**Room** (`BrowserDatabase`, version 6 with explicit migrations `MIGRATION_1_2` through `MIGRATION_5_6`, no destructive fallback) — seven profile-scoped tables, all with a DAO in `BrowserDao`:
 
 | Table | Holds |
 |---|---|
-| `bookmarks` | title, url, folder, created timestamp |
-| `history` | title, url, visited timestamp |
-| `downloads` | file name, url, path, status, size, mimeType, downloadManagerId, timestamp |
-| `shortcuts` | new-tab page tiles |
-| `saved_tabs` | open tabs persisted across restarts, including `groupName`, `groupColor`, and `sortOrder` |
-| `credentials` | origin, username, AES-GCM `passwordCipher`, `iv`, `createdAt` (encrypted via Android Keystore `PasswordCrypto`; never stores plaintext passwords) |
-| `reading_list` | title, url, domain, extracted offline `articleText`, `thumbnailBase64`, `isRead`, `savedAt` |
+| `bookmarks` | title, url, folder, created timestamp, `profileId` |
+| `history` | title, url, visited timestamp, `profileId` |
+| `downloads` | file name, url, path, status, size, mimeType, downloadManagerId, timestamp, `profileId` |
+| `shortcuts` | new-tab page tiles, `profileId` |
+| `saved_tabs` | open tabs persisted across restarts, including `groupName`, `groupColor`, `sortOrder`, `profileId` |
+| `credentials` | origin, username, AES-GCM `passwordCipher`, `iv`, `createdAt`, `profileId` (encrypted via Android Keystore `PasswordCrypto`; never stores plaintext passwords) |
+| `reading_list` | title, url, domain, extracted offline `articleText`, `thumbnailBase64`, `isRead`, `savedAt`, `profileId` |
 
-**DataStore** (`BrowserPreferences`) — search engine, address-bar position, theme mode,
+**DataStore / Preferences** (`BrowserPreferences`) — search engine, address-bar position, theme mode,
 dynamic color (`useDynamicColor`), homepage, New Tab Page feed section switches
-(`showFeedRecentlyVisited`, `showFeedBookmarks`, `showFeedDownloads`, `showFeedReadingList`),
-safe-browsing level, HTTPS-first, Do Not Track, third-party cookie policy,
-JavaScript/cookies/pop-ups/images switches, desktop-site default, media autoplay, text zoom,
-force-enable zoom, download notifications, preferred language, offer-to-translate and the
-incognito-on-leave lock. Every key is a typed `Preferences.Key`.
+(`showFeedRecentlyVisited`, `showFeedBookmarks`, `showFeedDownloads`, `showFeedReadingList`, `showDiscoverFeed`),
+ETP level, HTTPS-Only mode, Do Not Track, Resist Fingerprinting, third-party cookie policy,
+JavaScript/cookies/pop-ups switches, desktop-site default, media autoplay, text zoom,
+download notifications, preferred language, Clear-on-Exit selections, and incognito lock.
 
 ## Accounts
 
@@ -162,28 +145,24 @@ The consent page opens in a tab; the redirect returns to
 
 ## Conventions that keep the architecture honest
 
-- Screens take state and callbacks; they never construct a repository or a `WebView`.
+- Screens take state and callbacks; they never construct a repository or a `GeckoSession`.
 - The ViewModel never touches `Context` beyond what it is given at construction.
 - Anything that must survive process death goes to Room or DataStore, never to a field.
-- Pages are rendered by the platform `WebView`; the only HTTP client of its own is
-  `sync/SyncApi` (OkHttp) for the signed-in sync endpoints — never for page loads.
+- Web pages are rendered by Mozilla `GeckoView`; the app's own HTTP calls (`sync/SyncApi`,
+  `UpdateChecker`, `DiscoverFeedRepository`, `CommunityReportApi`) never handle general web page navigation.
 
 ## Bot verification, cookies and the user agent
 
 Three details decide whether Cloudflare Turnstile, reCAPTCHA and hCaptcha let a visitor
-through. All three were wrong once, and the symptoms were "verification failed" and endless
-captcha prompts.
+through:
 
-1. **The user agent must look like a browser.** WebView's stock UA carries `; wv)` and
-   `Version/4.0`, both of which mark an embedded app view. `UserAgentUtils.normalize()`
-   removes exactly those two tokens and keeps the real engine version, so the UA still
-   matches what is actually rendering the page. Desktop mode is derived from the same UA
-   (`toDesktop()`), never hardcoded, for the same reason.
-2. **`CookieManager.setAcceptCookie` is process-wide.** It is set from the user's cookie
-   preference only — never from a single tab. Driving it from the current tab meant opening
-   an incognito tab silently disabled cookies for every tab, and every challenge then failed.
-3. **The viewport must agree with the UA.** A mobile UA with a 980 px overview viewport is an
-   inconsistency challenge scripts flag, so `useWideViewPort`/`loadWithOverviewMode` are only
-   on in desktop mode.
-
-Cookies are flushed after each page finishes so a passed challenge survives the next launch.
+1. **The user agent must look like a real browser.** `UserAgentUtils.normalize()` strips any
+   embedded tokens (`; wv`, `Version/4.0`) and preserves the real Gecko/Firefox engine
+   version (`toDesktop()` derives desktop mode from the normalized UA cleanly, and per-tab or
+   developer UA presets apply cleanly via `GeckoSessionSettingsMapper`).
+2. **Cookie policy is driven by user settings and Gecko Total Cookie Protection (dFPI).**
+   Normal tabs isolate third-party storage per site without disabling first-party cookies, and
+   Incognito tabs use isolated `usePrivateMode(true)` containers that clear on exit.
+3. **Viewport and user agent mode stay synchronized.** Enabling Desktop Site toggles Gecko's
+   `USER_AGENT_MODE_DESKTOP` along with `DISPLAY_MODE_BROWSER`, avoiding mobile-viewport/desktop-UA
+   mismatches flagged by bot challenges.

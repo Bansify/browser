@@ -111,9 +111,7 @@ fun FeedbackRatingScreen(
         mutableStateListOf<SavedFeedbackEntry>().apply { addAll(loadSavedFeedbackEntries(prefs)) }
     }
 
-    val availableCategories = remember {
-        CommunityReportCategory.entries.filter { it != CommunityReportCategory.WEBVIEW }
-    }
+    val availableCategories = remember { CommunityReportCategory.entries.toList() }
 
     var selectedStars by rememberSaveable { mutableIntStateOf(5) }
     var selectedCategorySlug by rememberSaveable { mutableStateOf(CommunityReportCategory.UI_HOME.slug) }

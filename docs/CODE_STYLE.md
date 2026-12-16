@@ -17,7 +17,7 @@ second way of doing the same thing.
 ## Compose
 
 - Screens are **stateless**: they receive state and lambdas, they do not reach for a
-  repository, `Context` or `WebView`.
+  repository, `Context` or `GeckoSession`.
 - Collect state with `collectAsStateWithLifecycle()`, never `collectAsState()` in a screen.
 - Hoist state to the ViewModel; `remember` is only for pure UI state (menu open, scroll).
 - Every interactive element gets a `contentDescription` or a visible label; icons without
@@ -44,7 +44,7 @@ second way of doing the same thing.
 ## Comments
 
 Explain **why**, not what. A comment that repeats the code is noise; a comment that records a
-platform quirk (WebView, downloads, permission handling) saves the next person an afternoon.
+platform quirk (GeckoView, downloads, permission handling) saves the next person an afternoon.
 
 ## Commits and branches
 

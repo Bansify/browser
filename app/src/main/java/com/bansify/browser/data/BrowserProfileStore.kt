@@ -224,7 +224,7 @@ class BrowserProfileStore(context: Context) {
      */
     @Suppress("UNUSED_PARAMETER")
     fun saveCookiesForProfile(profileId: String, urls: Collection<String>) {
-        // Native GeckoView cookies are persisted per-profile/context; no WebView jar snapshot needed.
+        // Native GeckoView cookies are persisted per profile context.
     }
 
     /**

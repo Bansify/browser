@@ -107,9 +107,7 @@ fun BugReportContributionScreen(
         if (activeTabUrl.startsWith("http://") || activeTabUrl.startsWith("https://")) activeTabUrl else ""
     }
 
-    val availableCategories = remember {
-        CommunityReportCategory.entries.filter { it != CommunityReportCategory.WEBVIEW }
-    }
+    val availableCategories = remember { CommunityReportCategory.entries.toList() }
     val defaultCategorySlug = CommunityReportCategory.GECKOVIEW.slug
 
     var selectedCategorySlug by rememberSaveable { mutableStateOf(defaultCategorySlug) }
