@@ -51,6 +51,19 @@ The Pages project is connected to `Bansify/browser`, so every push to `main` tha
 | Build command | `npm run build` |
 | Output directory | `dist` |
 
+### Previewing UI changes without touching `main` or Android
+
+Because the repository root is an Android Gradle project (`build.gradle.kts`), keep `web/`
+self-contained (do not add a `package.json` at the repo root). To verify and preview `web/`
+changes safely:
+
+1. Validate locally or in CI with `npm --prefix web run build` (and `node --check server/worker.js`
+   if touching the worker). Pushing only `web/` or `server/` runs `web_server_ci.yml` and never
+   triggers Android builds.
+2. Push your changes to a non-`main` branch (for example `web-preview`): Cloudflare Pages
+   automatically builds a live preview URL at `https://<branch>.browserweb.pages.dev`.
+3. Once verified, merge the branch into `main` to deploy to `https://browser.bansify.com`.
+
 Deploy the current build by hand:
 
 ```bash
