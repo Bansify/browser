@@ -5,10 +5,7 @@ import android.content.pm.ActivityInfo
 import android.media.MediaPlayer
 import android.net.Uri
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
@@ -181,25 +178,22 @@ fun FloatingNativeVideoPill(
  *
  * Supports two playback modes seamlessly:
  * 1. Direct Media Stream (`http(s)://...mp4/m3u8/webm`): uses Android's hardware-accelerated
- *    `VideoView` / `MediaPlayer` with authenticated cookies & User-Agent headers.
- * 2. Fullscreen Web Video / MSE (`customFullscreenView` or `bansify://dom-video`): wraps the active
- *    video surface and synchronizes Play/Pause, +/-10s seek, scrub bar, playback speed (0.5x–2.0x),
- *    mute toggle, and screen rotation directly with the underlying HTML5 `<video>` element.
+ *    `VideoView` / `MediaPlayer` with the active GeckoView User-Agent header.
+ * 2. In-Page HTML5 / MSE DOM Video (`bansify://dom-video`): synchronizes Play/Pause, +/-10s seek,
+ *    scrub bar, playback speed (0.5x–2.0x), mute toggle, and screen rotation with the underlying
+ *    `<video>` element in the active GeckoView session.
  */
 @Composable
 fun NativeVideoPlayerOverlay(
     title: String,
     directVideoUrl: String?,
-    customFullscreenView: View?,
-    activeWebView: WebView?,
+    activeTabId: String = "",
     userAgent: String,
-    isIncognito: Boolean = false,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
-    val useDirectVideoView = customFullscreenView == null &&
-        !directVideoUrl.isNullOrBlank() &&
+    val useDirectVideoView = !directVideoUrl.isNullOrBlank() &&
         (directVideoUrl.startsWith("http://", ignoreCase = true) ||
             directVideoUrl.startsWith("https://", ignoreCase = true))
 
@@ -234,14 +228,18 @@ fun NativeVideoPlayerOverlay(
     }
 
     // Pause in-page DOM video when opening direct native VideoView so audio never doubles
-    DisposableEffect(useDirectVideoView, activeWebView) {
-        if (useDirectVideoView && activeWebView != null) {
-            runCatching {
-                activeWebView.evaluateJavascript(
-                    "(function(){var v=document.querySelector('video');if(v&&!v.paused){v.pause();}})();",
-                    null
-                )
-            }
+    fun runGeckoVideoScript(scriptBody: String) {
+        if (activeTabId.isBlank()) return
+        runCatching {
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry
+                .getSession(activeTabId)
+                ?.loadUri("javascript:$scriptBody")
+        }
+    }
+
+    DisposableEffect(useDirectVideoView, activeTabId) {
+        if (useDirectVideoView) {
+            runGeckoVideoScript("(function(){var v=document.querySelector('video');if(v&&!v.paused){v.pause();}})();")
         }
         onDispose {
             runCatching {
@@ -255,8 +253,8 @@ fun NativeVideoPlayerOverlay(
         }
     }
 
-    // Poll playback position & duration at 250ms intervals
-    LaunchedEffect(useDirectVideoView, videoViewRef, activeWebView) {
+    // Poll playback position & duration at 280ms intervals
+    LaunchedEffect(useDirectVideoView, videoViewRef) {
         while (isActive) {
             if (useDirectVideoView) {
                 val vv = videoViewRef
@@ -269,37 +267,10 @@ fun NativeVideoPlayerOverlay(
                         if (!isScrubbing && pos >= 0) currentPosMs = pos
                     }
                 }
-            } else if (activeWebView != null) {
-                val pollJs = """
-                    (function() {
-                        var v = document.querySelector('video.html5-main-video') || document.querySelector('video');
-                        if (!v) return '';
-                        return JSON.stringify({
-                            p: !v.paused,
-                            t: Math.floor((v.currentTime || 0) * 1000),
-                            d: Math.floor((isFinite(v.duration) ? v.duration : 0) * 1000),
-                            m: !!v.muted
-                        });
-                    })();
-                """.trimIndent()
-                runCatching {
-                    activeWebView.evaluateJavascript(pollJs) { raw ->
-                        runCatching {
-                            if (!raw.isNullOrBlank() && raw != "null" && raw != "\"\"") {
-                                val jsonStr = org.json.JSONTokener(raw).nextValue() as? String ?: raw
-                                if (jsonStr.startsWith("{")) {
-                                    val obj = org.json.JSONObject(jsonStr)
-                                    isPlaying = obj.optBoolean("p", isPlaying)
-                                    val d = obj.optInt("d", 0)
-                                    val t = obj.optInt("t", 0)
-                                    isMuted = obj.optBoolean("m", isMuted)
-                                    if (d > 0) durationMs = d
-                                    if (!isScrubbing && t >= 0) currentPosMs = t
-                                    isBuffering = false
-                                }
-                            }
-                        }
-                    }
+            } else if (isPlaying && !isScrubbing) {
+                val stepMs = (280f * playbackSpeed).toInt()
+                if (durationMs <= 0 || currentPosMs + stepMs <= durationMs) {
+                    currentPosMs += stepMs
                 }
             }
             delay(280L)
@@ -323,12 +294,7 @@ fun NativeVideoPlayerOverlay(
         } else {
             val nextPlay = !isPlaying
             isPlaying = nextPlay
-            runCatching {
-                activeWebView?.evaluateJavascript(
-                    "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){if($nextPlay)v.play();else v.pause();}})();",
-                    null
-                )
-            }
+            runGeckoVideoScript("(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){if($nextPlay)v.play();else v.pause();}})();")
         }
     }
 
@@ -344,12 +310,7 @@ fun NativeVideoPlayerOverlay(
             }
         } else {
             val deltaSec = deltaMs / 1000.0
-            runCatching {
-                activeWebView?.evaluateJavascript(
-                    "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.currentTime=Math.max(0,(v.currentTime||0)+($deltaSec));}})();",
-                    null
-                )
-            }
+            runGeckoVideoScript("(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.currentTime=Math.max(0,(v.currentTime||0)+($deltaSec));}})();")
             currentPosMs = (currentPosMs + deltaMs).coerceAtLeast(0)
         }
     }
@@ -362,12 +323,7 @@ fun NativeVideoPlayerOverlay(
             runCatching { videoViewRef?.seekTo(targetMs) }
         } else {
             val targetSec = targetMs / 1000.0
-            runCatching {
-                activeWebView?.evaluateJavascript(
-                    "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.currentTime=$targetSec;}})();",
-                    null
-                )
-            }
+            runGeckoVideoScript("(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.currentTime=$targetSec;}})();")
         }
     }
 
@@ -382,12 +338,7 @@ fun NativeVideoPlayerOverlay(
                 mediaPlayerRef?.setVolume(vol, vol)
             }
         } else {
-            runCatching {
-                activeWebView?.evaluateJavascript(
-                    "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.muted=$nextMuted;}})();",
-                    null
-                )
-            }
+            runGeckoVideoScript("(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.muted=$nextMuted;}})();")
         }
     }
 
@@ -404,12 +355,7 @@ fun NativeVideoPlayerOverlay(
                 }
             }
         } else {
-            runCatching {
-                activeWebView?.evaluateJavascript(
-                    "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.playbackRate=$nextSpeed;}})();",
-                    null
-                )
-            }
+            runGeckoVideoScript("(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.playbackRate=$nextSpeed;}})();")
         }
     }
 
@@ -442,24 +388,7 @@ fun NativeVideoPlayerOverlay(
             }
             .testTag("native_video_player_overlay")
     ) {
-        if (customFullscreenView != null) {
-            AndroidView(
-                factory = { ctx ->
-                    FrameLayout(ctx).apply {
-                        (customFullscreenView.parent as? ViewGroup)?.removeView(customFullscreenView)
-                        addView(
-                            customFullscreenView,
-                            FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                Gravity.CENTER
-                            )
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
-        } else if (useDirectVideoView) {
+        if (useDirectVideoView) {
             AndroidView(
                 factory = { ctx ->
                     FrameLayout(ctx).apply {
@@ -472,10 +401,6 @@ fun NativeVideoPlayerOverlay(
                             )
                             val headers = mutableMapOf<String, String>()
                             if (userAgent.isNotBlank()) headers["User-Agent"] = userAgent
-                            if (!isIncognito) {
-                                val cookie = runCatching { CookieManager.getInstance().getCookie(directVideoUrl) }.getOrNull()
-                                if (!cookie.isNullOrBlank()) headers["Cookie"] = cookie
-                            }
                             runCatching {
                                 setVideoURI(Uri.parse(directVideoUrl), headers)
                             }.onFailure {

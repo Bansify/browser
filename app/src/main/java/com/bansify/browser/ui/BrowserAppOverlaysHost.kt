@@ -1,6 +1,5 @@
 package com.bansify.browser.ui
 
-import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
@@ -15,7 +14,6 @@ import com.bansify.browser.data.ClosedTab
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.data.HistoryEntity
-import android.webkit.ValueCallback
 import com.bansify.browser.data.ReadingListEntity
 import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.SettingsSubScreen
@@ -166,8 +164,7 @@ internal fun BrowserAppOverlaysHost(
     consoleEntries: List<DeveloperModeTools.ConsoleEntry>,
     devErrorEntries: List<DeveloperModeTools.DevErrorEntry>,
     onLaunchVoiceSearch: () -> Unit,
-    onAddCurrentPageToReadingList: () -> Unit,
-    onFileChooserRequested: ((ValueCallback<Array<Uri>>, Array<String>, Boolean) -> Unit)? = null
+    onAddCurrentPageToReadingList: () -> Unit
 ) {
     val context = LocalContext.current
 
@@ -343,8 +340,7 @@ internal fun BrowserAppOverlaysHost(
                         clearCookies = clearCookies,
                         clearCache = clearCache,
                         clearSiteData = clearSiteData,
-                        closeOpenTabs = closeTabs,
-                        onClearWebViewCache = {}
+                        closeOpenTabs = closeTabs
                     )
                 }
             )
@@ -395,7 +391,6 @@ internal fun BrowserAppOverlaysHost(
                 onDeleteCredential = { id -> viewModel.deleteCredential(id) },
                 onDeleteAllCredentials = { viewModel.deleteAllCredentials() },
                 activeTab = activeTab,
-                activeWebView = null,
                 deviceDefaultUserAgent = GeckoEngineController.buildGeckoUserAgent(isDesktop = activeTab.isDesktopSite),
                 effectiveUserAgent = GeckoEngineController.buildGeckoUserAgent(isDesktop = activeTab.isDesktopSite),
                 consoleEntries = consoleEntries,
@@ -411,22 +406,12 @@ internal fun BrowserAppOverlaysHost(
                     viewModel.resetDeveloperSettings()
                 },
                 onEvaluateConsoleSnippet = { snippet ->
-                    viewModel.evaluateConsoleSnippet(
-                        webView = null,
-                        snippet = snippet
-                    )
+                    viewModel.evaluateConsoleSnippet(snippet = snippet)
                 },
                 onClearConsole = { viewModel.clearConsole() },
                 onClearDevErrors = { viewModel.clearDevErrors() },
                 onApplyUserAgent = { preset, customUa ->
                     viewModel.applyUserAgentToActiveTab(preset, customUa) {}
-                },
-                onClearWebViewCache = {
-                    com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
-                        clearCookies = false,
-                        clearCache = true,
-                        clearSiteData = false
-                    )
                 },
                 onShowSnackbar = { msg -> viewModel.showSnackbar(msg) },
                 onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) },
@@ -477,8 +462,7 @@ internal fun BrowserAppOverlaysHost(
                 onOpenInRealTab = { url ->
                     viewModel.createNewTab(url = url, isIncognito = false)
                     viewModel.closeOverlay()
-                },
-                onFileChooserRequested = onFileChooserRequested
+                }
             )
         }
 

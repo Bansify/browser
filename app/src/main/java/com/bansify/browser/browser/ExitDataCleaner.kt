@@ -5,8 +5,6 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.webkit.CookieManager
-import android.webkit.WebStorage
 import com.bansify.browser.data.BrowserDatabase
 import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.BrowserSettings
@@ -22,7 +20,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Automatic "Clear Data on Exit" engine (Chromium/Firefox-style, zero manual Quit button).
  *
  * Uses a multi-layer durable guarantee so selected browsing data is always cleared across every
- * Android exit path (Android 8 through Android 16, Dual-Engine and WebView-Only):
+ * Android exit path (Android 8 through Android 16) on pure Mozilla GeckoView:
  * 1. Root Back-press exit on Android 12+ (`BrowserApp` BackHandler -> [performExitCleanupAndThen]
  *    -> `finishAndRemoveTask()`), because Android 12+ otherwise moves the root task to back without
  *    calling `onDestroy()`.
@@ -32,8 +30,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *    [runColdStartCleanupIfNeeded] and `MainActivity.onCreate` -> [runActivityLaunchCleanupIfNeeded]):
  *    uses synchronously `.commit()`-ed per-category pending flags so even if Android SIGKILLs the
  *    process mid-exit or in background, every selected store (Room history/tabs, ProfileStore tabs &
- *    cookies, tab thumbnails, WebView cookies/storage/cache, and GeckoView cookies/site data/cache)
- *    is wiped BEFORE saved tabs restore or any page loads.
+ *    cookies, tab thumbnails, and GeckoView cookies/site data/cache) is wiped BEFORE saved tabs
+ *    restore or any page loads.
  */
 object ExitDataCleaner {
 
@@ -49,8 +47,6 @@ object ExitDataCleaner {
     private const val KEY_SESSION_DIRTY = "exit_session_dirty"
     private const val KEY_PENDING_HISTORY = "exit_pending_history"
     private const val KEY_PENDING_TABS = "exit_pending_tabs"
-    private const val KEY_PENDING_WEBVIEW_COOKIES = "exit_pending_webview_cookies"
-    private const val KEY_PENDING_WEBVIEW_CACHE = "exit_pending_webview_cache"
     private const val KEY_PENDING_GECKO_COOKIES = "exit_pending_gecko_cookies"
     private const val KEY_PENDING_GECKO_CACHE = "exit_pending_gecko_cache"
 
@@ -58,11 +54,6 @@ object ExitDataCleaner {
     private val cleanupInFlight = AtomicBoolean(false)
     private val exiting = AtomicBoolean(false)
     private val hasActiveForegroundSession = AtomicBoolean(false)
-
-    private val webViewGateLock = Any()
-    @Volatile
-    private var webViewClearInFlight: Boolean = false
-    private val webViewReadyWaiters = mutableListOf<() -> Unit>()
 
     @Volatile
     private var liveInMemoryClearRef: WeakReference<(Boolean, Boolean) -> Unit>? = null
@@ -111,39 +102,6 @@ object ExitDataCleaner {
     }
 
     /**
-     * Runs [action] immediately if no startup WebView cookie/storage clear is currently in flight;
-     * otherwise defers it on the main looper until `CookieManager.removeAllCookies` + `flush()`
-     * finishes (bounded by a 1.5s safety guard).
-     */
-    fun whenWebViewReady(action: () -> Unit) {
-        val runNow = synchronized(webViewGateLock) {
-            if (!webViewClearInFlight) {
-                true
-            } else {
-                webViewReadyWaiters.add(action)
-                false
-            }
-        }
-        if (runNow) {
-            action()
-        }
-    }
-
-    private fun releaseWebViewGate() {
-        val waiters: List<() -> Unit>
-        synchronized(webViewGateLock) {
-            webViewClearInFlight = false
-            waiters = webViewReadyWaiters.toList()
-            webViewReadyWaiters.clear()
-        }
-        if (waiters.isNotEmpty()) {
-            mainHandler.post {
-                waiters.forEach { w -> runCatching { w() } }
-            }
-        }
-    }
-
-    /**
      * Synchronously mirrors [BrowserSettings] into the boot cache and arms or disarms
      * [ExitCleanupService] immediately when the user toggles settings.
      */
@@ -169,8 +127,6 @@ object ExitDataCleaner {
                     .putBoolean(KEY_SESSION_DIRTY, false)
                     .putBoolean(KEY_PENDING_HISTORY, false)
                     .putBoolean(KEY_PENDING_TABS, false)
-                    .putBoolean(KEY_PENDING_WEBVIEW_COOKIES, false)
-                    .putBoolean(KEY_PENDING_WEBVIEW_CACHE, false)
                     .putBoolean(KEY_PENDING_GECKO_COOKIES, false)
                     .putBoolean(KEY_PENDING_GECKO_CACHE, false)
                     .commit()
@@ -201,7 +157,7 @@ object ExitDataCleaner {
 
     /**
      * Runs once at the very start of `BansifyApplication.onCreate()` BEFORE `MainActivity`,
-     * `BrowserViewModel`, `WebView`, or `GeckoRuntime` exist.
+     * `BrowserViewModel`, or `GeckoRuntime` exist.
      */
     fun runColdStartCleanupIfNeeded(context: Context): ExitCleanupResult {
         val appCtx = context.applicationContext
@@ -217,7 +173,7 @@ object ExitDataCleaner {
     }
 
     /**
-     * Runs in `MainActivity.onCreate()` BEFORE saved tabs or WebView/GeckoView states are restored.
+     * Runs in `MainActivity.onCreate()` BEFORE saved tabs or GeckoView states are restored.
      * - On cold process launch, returns (and supplements if needed) the result from
      *   [runColdStartCleanupIfNeeded].
      * - On warm-process fresh task launch (`isFreshLaunch == true`, i.e., `savedInstanceState == null`
@@ -247,8 +203,8 @@ object ExitDataCleaner {
     }
 
     /**
-     * Backwards-compatible entry point used by `BrowserViewModel.init` to ensure no pending
-     * history/tab clear remains before restoring tabs.
+     * Entry point used by `BrowserViewModel.init` to ensure no pending history/tab clear remains
+     * before restoring tabs.
      */
     fun runStartupRecoveryCleanupIfNeeded(context: Context): ExitCleanupResult {
         val appCtx = context.applicationContext
@@ -268,7 +224,7 @@ object ExitDataCleaner {
     /**
      * Runs full exit cleanup when the user presses Back from the root screen to exit (especially
      * on Android 12+ where system root Back otherwise only moves the task to background).
-     * Awaits WebView/GeckoView async clears non-blockingly up to 650ms, then invokes [onComplete]
+     * Awaits GeckoView async clears non-blockingly up to 650ms, then invokes [onComplete]
      * so the caller can `finishAndRemoveTask()`.
      */
     fun performExitCleanupAndThen(
@@ -350,8 +306,6 @@ object ExitDataCleaner {
     private fun hasAnyPendingFlags(prefs: android.content.SharedPreferences): Boolean {
         return prefs.getBoolean(KEY_PENDING_HISTORY, false) ||
             prefs.getBoolean(KEY_PENDING_TABS, false) ||
-            prefs.getBoolean(KEY_PENDING_WEBVIEW_COOKIES, false) ||
-            prefs.getBoolean(KEY_PENDING_WEBVIEW_CACHE, false) ||
             prefs.getBoolean(KEY_PENDING_GECKO_COOKIES, false) ||
             prefs.getBoolean(KEY_PENDING_GECKO_CACHE, false)
     }
@@ -372,12 +326,10 @@ object ExitDataCleaner {
 
         val doHistory = (includeSessionTargets && policy.history) || prefs.getBoolean(KEY_PENDING_HISTORY, false)
         val doTabs = (includeSessionTargets && policy.tabs) || prefs.getBoolean(KEY_PENDING_TABS, false)
-        val doWebViewCookies = (includeSessionTargets && policy.cookies) || prefs.getBoolean(KEY_PENDING_WEBVIEW_COOKIES, false)
-        val doWebViewCache = (includeSessionTargets && policy.cache) || prefs.getBoolean(KEY_PENDING_WEBVIEW_CACHE, false)
         val doGeckoCookies = (includeSessionTargets && policy.cookies) || prefs.getBoolean(KEY_PENDING_GECKO_COOKIES, false)
         val doGeckoCache = (includeSessionTargets && policy.cache) || prefs.getBoolean(KEY_PENDING_GECKO_CACHE, false)
 
-        val anythingToDo = doHistory || doTabs || doWebViewCookies || doWebViewCache || doGeckoCookies || doGeckoCache
+        val anythingToDo = doHistory || doTabs || doGeckoCookies || doGeckoCache
         if (!anythingToDo) {
             if (includeSessionTargets || (!policy.enabled && wasDirty)) {
                 prefs.edit().putBoolean(KEY_SESSION_DIRTY, false).commit()
@@ -397,8 +349,6 @@ object ExitDataCleaner {
             prefs.edit()
                 .putBoolean(KEY_PENDING_HISTORY, doHistory)
                 .putBoolean(KEY_PENDING_TABS, doTabs)
-                .putBoolean(KEY_PENDING_WEBVIEW_COOKIES, doWebViewCookies)
-                .putBoolean(KEY_PENDING_WEBVIEW_CACHE, doWebViewCache)
                 .putBoolean(KEY_PENDING_GECKO_COOKIES, doGeckoCookies)
                 .putBoolean(KEY_PENDING_GECKO_CACHE, doGeckoCache)
                 .putBoolean(KEY_SESSION_DIRTY, false)
@@ -433,7 +383,7 @@ object ExitDataCleaner {
             }
 
             // 2. Synchronous encrypted per-profile cookie snapshots wipe.
-            if (doWebViewCookies || doGeckoCookies) {
+            if (doGeckoCookies) {
                 BrowserProfileStore.clearAllSavedCookiesSync(appCtx)
             }
 
@@ -450,19 +400,17 @@ object ExitDataCleaner {
                 }
             }
 
-            // 4. Residual WebView on-disk cache clear (for ServiceScreen container until Phase 3).
-            if (doWebViewCache) {
+            // 4. Clean up any legacy cache directory artifacts when cache clear is enabled.
+            if (doGeckoCache) {
                 runCatching {
-                    val webViewCacheDir = File(appCtx.cacheDir, "WebView")
-                    if (webViewCacheDir.exists()) {
-                        webViewCacheDir.deleteRecursively()
+                    val legacyCacheDir = File(appCtx.cacheDir, "WebView")
+                    if (legacyCacheDir.exists()) {
+                        legacyCacheDir.deleteRecursively()
                     }
                 }
-                prefs.edit().putBoolean(KEY_PENDING_WEBVIEW_CACHE, false).commit()
             }
 
-            // 5. Async WebView cookies/storage & GeckoView cookies/cache clears.
-            // Each pending flag is ONLY cleared inside its actual completion callback (.commit()).
+            // 5. Async GeckoView cookies/site data/cache clears.
             val pendingAsyncCount = AtomicInteger(0)
             val notifyOneAsyncFinished = {
                 if (pendingAsyncCount.decrementAndGet() <= 0) {
@@ -470,7 +418,6 @@ object ExitDataCleaner {
                 }
             }
 
-            val needWebViewCookieAsync = doWebViewCookies
             val geckoInitialized = if (doGeckoCookies || doGeckoCache) {
                 runCatching {
                     com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized
@@ -481,41 +428,8 @@ object ExitDataCleaner {
             val needGeckoRuntimeAsyncNow = (doGeckoCookies || doGeckoCache) && geckoInitialized
 
             var totalAsync = 0
-            if (needWebViewCookieAsync) totalAsync++
             if (needGeckoRuntimeAsyncNow) totalAsync++
             pendingAsyncCount.set(totalAsync)
-
-            if (needWebViewCookieAsync) {
-                if (isStartupRecovery) {
-                    synchronized(webViewGateLock) {
-                        webViewClearInFlight = true
-                    }
-                    mainHandler.postDelayed({ releaseWebViewGate() }, 1_500L)
-                }
-                val finishWvCookies = {
-                    runCatching { CookieManager.getInstance().flush() }
-                    prefs.edit().putBoolean(KEY_PENDING_WEBVIEW_COOKIES, false).commit()
-                    releaseWebViewGate()
-                    notifyOneAsyncFinished()
-                }
-                runOnMainSyncOrPost {
-                    runCatching {
-                        WebStorage.getInstance().deleteAllData()
-                    }.onFailure { Log.w(TAG, "WebStorage deleteAllData failed on exit", it) }
-
-                    runCatching {
-                        val cm = CookieManager.getInstance()
-                        cm.removeAllCookies { _ ->
-                            finishWvCookies()
-                        }
-                        cm.flush()
-                    }.onFailure { err ->
-                        Log.w(TAG, "WebView removeAllCookies failed on exit", err)
-                        releaseWebViewGate()
-                        notifyOneAsyncFinished()
-                    }
-                }
-            }
 
             if (doGeckoCookies || doGeckoCache) {
                 val clearGeckoPendingFlags = {
@@ -563,8 +477,8 @@ object ExitDataCleaner {
             return ExitCleanupResult(
                 ran = true,
                 clearedHistory = doHistory,
-                clearedCookies = doWebViewCookies || doGeckoCookies,
-                clearedCache = doWebViewCache || doGeckoCache,
+                clearedCookies = doGeckoCookies,
+                clearedCache = doGeckoCache,
                 clearedTabs = doTabs
             )
         } finally {

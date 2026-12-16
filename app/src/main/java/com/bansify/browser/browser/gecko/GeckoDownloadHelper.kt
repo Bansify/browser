@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
-import android.webkit.CookieManager
 import android.webkit.URLUtil
 import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.browser.UrlUtils
@@ -363,10 +362,6 @@ object GeckoDownloadHelper {
         runCatching {
             val request = DownloadManager.Request(Uri.parse(url)).apply {
                 setMimeType(mimeType)
-                if (!isIncognito) {
-                    val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
-                    if (!cookies.isNullOrBlank()) addRequestHeader("cookie", cookies)
-                }
                 addRequestHeader("User-Agent", GeckoEngineController.buildGeckoUserAgent(isDesktop = isDesktopSite))
                 setTitle(fileName)
                 setDescription("Downloading with Bansify Browser")

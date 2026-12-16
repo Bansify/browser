@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
-import android.webkit.CookieManager
-import android.webkit.WebStorage
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.R
@@ -17,8 +15,6 @@ import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.data.FindInPageState
-import com.bansify.browser.data.JsDialogState
-import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SnackbarEvent
@@ -27,7 +23,6 @@ import com.bansify.browser.data.TimeRange
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
 import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -287,7 +282,7 @@ fun BrowserViewModel.enqueueDirectDownload(
     url: String,
     suggestedFileName: String,
     mimeType: String = "application/octet-stream",
-    isIncognito: Boolean = false
+    @Suppress("UNUSED_PARAMETER") isIncognito: Boolean = false
 ) {
     if (!url.startsWith("http://", ignoreCase = true) &&
         !url.startsWith("https://", ignoreCase = true)
@@ -308,10 +303,6 @@ fun BrowserViewModel.enqueueDirectDownload(
             dm?.enqueue(
                 DownloadManager.Request(Uri.parse(url)).apply {
                     setMimeType(mimeType)
-                    if (!isIncognito) {
-                        val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
-                        if (!cookies.isNullOrBlank()) addRequestHeader("cookie", cookies)
-                    }
                     setTitle(safeFileName)
                     setDescription(getString(R.string.download_manager_description))
                     setNotificationVisibility(notifyVisibility)
@@ -429,7 +420,6 @@ fun BrowserViewModel.saveOfflinePageForActiveTab() {
         showSnackbar("Could not save offline page snapshot")
         return
     }
-    val allowCookies = !tab.isIncognito && currentSettings.cookiesEnabled
     viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
         runCatching {
             val app = getApplication<Application>()
@@ -453,12 +443,6 @@ fun BrowserViewModel.saveOfflinePageForActiveTab() {
                 connectTimeout = 8_000
                 readTimeout = 10_000
                 instanceFollowRedirects = true
-                if (allowCookies) {
-                    val cookies = runCatching { CookieManager.getInstance().getCookie(targetUrl) }.getOrNull()
-                    if (!cookies.isNullOrBlank()) {
-                        setRequestProperty("Cookie", cookies)
-                    }
-                }
             }
             val maxBytes = 10 * 1024 * 1024 // 10 MB ceiling to prevent OOM
             try {
@@ -607,8 +591,6 @@ fun BrowserViewModel.updateFindQuery(query: String) { _findInPage.update { it.co
 fun BrowserViewModel.updateFindResults(activeOrdinal: Int, total: Int) {
     _findInPage.update { it.copy(activeMatchOrdinal = activeOrdinal, numberOfMatches = total) }
 }
-
-fun BrowserViewModel.showJsDialog(dialog: JsDialogState?) { _jsDialog.value = dialog }
 
 fun BrowserViewModel.showSnackbar(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     _snackbarEvents.tryEmit(SnackbarEvent(message, actionLabel, onAction))
@@ -825,69 +807,9 @@ fun BrowserViewModel.toggleIncognitoBlockThirdPartyCookies(block: Boolean) {
 }
 
 /**
- * Fast, bounded, off-main-thread cookie expiration helper scoped strictly to [hosts].
- * Avoids the O(N^4) Cartesian setCookie explosion on the Main Thread while expiring both
- * host-only and `.domain` cookies across root and optional bounded path prefixes.
- */
-private fun clearCookiesForHostsOnIo(
-    hosts: Set<String>,
-    extraPathsByHost: Map<String, Set<String>> = emptyMap()
-) {
-    if (hosts.isEmpty()) return
-    val cookieManager = CookieManager.getInstance()
-    hosts.forEach { rawHost ->
-        val host = rawHost.trim().lowercase().trimEnd('.')
-        if (host.isBlank()) return@forEach
-        val baseDomain = host.removePrefix("www.")
-        val targetHosts = buildSet {
-            add(host)
-            if (baseDomain != host && baseDomain.contains('.')) add(baseDomain)
-        }
-        val paths = buildSet {
-            add("/")
-            extraPathsByHost[host]?.take(3)?.forEach { p ->
-                if (p.startsWith("/")) add(p)
-            }
-        }
-        val discoveredNames = linkedSetOf<String>()
-        for (target in targetHosts) {
-            for (path in paths) {
-                val raw = runCatching { cookieManager.getCookie("https://$target$path") }.getOrNull().orEmpty()
-                if (raw.isNotBlank()) {
-                    raw.split(';').forEach { pair ->
-                        val name = pair.substringBefore('=', "").trim()
-                        if (name.isNotEmpty()) discoveredNames.add(name)
-                    }
-                }
-            }
-        }
-        if (discoveredNames.isEmpty()) return@forEach
-        for (target in targetHosts) {
-            val probeUrl = "https://$target/"
-            val domainVariants = listOf("", "; Domain=$target", "; Domain=.$target")
-            for (name in discoveredNames) {
-                for (path in paths) {
-                    for (domainPart in domainVariants) {
-                        cookieManager.setCookie(
-                            probeUrl,
-                            "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=$path$domainPart; Secure"
-                        )
-                        cookieManager.setCookie(
-                            probeUrl,
-                            "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=$path$domainPart"
-                        )
-                    }
-                }
-            }
-        }
-    }
-    runCatching { cookieManager.flush() }
-}
-
-/**
  * Bulk clear across sites for the selected [timeRange].
  * When [timeRange] is partial (e.g. Last 15 min / 1 hour / 24 hours / 7 days), cookies and site
- * storage are cleared only for origins/hosts visited during that window rather than wiping every
+ * storage are cleared only for hosts visited during that window rather than wiping every
  * saved login from all time.
  */
 fun BrowserViewModel.clearBrowsingData(
@@ -896,8 +818,7 @@ fun BrowserViewModel.clearBrowsingData(
     clearCookies: Boolean,
     clearCache: Boolean,
     clearSiteData: Boolean,
-    closeOpenTabs: Boolean,
-    onClearWebViewCache: () -> Unit
+    closeOpenTabs: Boolean
 ) {
     viewModelScope.launch {
         val isAllTime = timeRange == TimeRange.ALL_TIME
@@ -920,16 +841,6 @@ fun BrowserViewModel.clearBrowsingData(
         }
 
         if (isAllTime) {
-            if (clearCookies) {
-                withContext(Dispatchers.IO) {
-                    CookieManager.getInstance().removeAllCookies(null)
-                    CookieManager.getInstance().flush()
-                }
-            }
-            if (clearCache) {
-                onClearWebViewCache()
-            }
-            if (clearSiteData) WebStorage.getInstance().deleteAllData()
             if (clearCookies || clearCache || clearSiteData) {
                 com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
                     clearCookies = clearCookies,
@@ -941,27 +852,13 @@ fun BrowserViewModel.clearBrowsingData(
             val hosts = rangedUrls.mapNotNull { runCatching { Uri.parse(it).host?.lowercase() }.getOrNull() }
                 .filter { it.isNotBlank() }
                 .toSet()
-            val origins = rangedUrls.mapNotNull { url ->
-                PasswordCrypto.extractOrigin(url).takeIf { it.isNotBlank() }
-            }.toSet()
 
-            if (clearCookies && hosts.isNotEmpty()) {
-                withContext(Dispatchers.IO) {
-                    clearCookiesForHostsOnIo(hosts)
-                }
-            }
-            if (clearSiteData && origins.isNotEmpty()) {
-                origins.forEach { origin ->
-                    runCatching { WebStorage.getInstance().deleteOrigin(origin) }
-                }
-            }
             if ((clearCookies || clearSiteData) && hosts.isNotEmpty()) {
                 hosts.forEach { host ->
                     com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
                 }
             }
             if (clearCache) {
-                onClearWebViewCache()
                 com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
                     clearCookies = false,
                     clearCache = true,
@@ -977,38 +874,18 @@ fun BrowserViewModel.clearBrowsingData(
 }
 
 /**
- * Host- and path-scoped cookie & site storage clear for the active tab's site only.
- * Runs off the Main Thread so it never causes UI freezes/ANRs, and never wipes global caches
- * or cookies belonging to other domains.
+ * Host-scoped cookie & site storage clear for the active tab's site only.
  */
 fun BrowserViewModel.clearSiteDataForActiveSite(onAfterClear: () -> Unit) {
     val activeUrl = activeTab.value.url
-    val origin = PasswordCrypto.extractOrigin(activeUrl)
     val parsedUri = runCatching { Uri.parse(activeUrl) }.getOrNull()
     val host = parsedUri?.host?.lowercase().orEmpty()
-    val rawPath = parsedUri?.path.orEmpty()
     _showPageInfoSheet.value = false
 
     viewModelScope.launch {
         if (host.isNotBlank()) {
-            val boundedPaths = buildSet {
-                add("/")
-                val segments = rawPath.split('/').filter { it.isNotEmpty() }.take(3)
-                var acc = ""
-                for (seg in segments) {
-                    acc += "/$seg"
-                    add(acc)
-                }
-            }
-            withContext(Dispatchers.IO) {
-                clearCookiesForHostsOnIo(
-                    hosts = setOf(host),
-                    extraPathsByHost = mapOf(host to boundedPaths)
-                )
-            }
             com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
         }
-        if (origin.isNotBlank()) runCatching { WebStorage.getInstance().deleteOrigin(origin) }
         onAfterClear()
         showSnackbar(getString(R.string.snackbar_cookies_site_data_cleared))
     }

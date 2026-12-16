@@ -1,26 +1,18 @@
 package com.bansify.browser.browser
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.view.WindowManager
-import android.webkit.ConsoleMessage
-import android.webkit.WebSettings
-import android.webkit.WebView
-import androidx.annotation.RequiresApi
 import com.bansify.browser.BuildConfig
+import com.bansify.browser.browser.gecko.ExtensionManager
+import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import org.json.JSONTokener
-import kotlin.coroutines.resume
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 
 /**
  * Pure logic and inspection utilities for Developer Mode.
@@ -70,7 +62,6 @@ object DeveloperModeTools {
                 return TapResult.Unlocked
             }
             val remaining = requiredTaps - count
-            // Show countdown snackbar from tap 3/4 onwards ("4 taps to go…", "3 taps to go…", etc.)
             return if (remaining in 1..4) {
                 TapResult.Countdown(remaining)
             } else {
@@ -120,10 +111,10 @@ object DeveloperModeTools {
         ERROR("ERR");
 
         companion object {
-            fun fromWebViewLevel(level: ConsoleMessage.MessageLevel?): ConsoleLevel =
-                when (level) {
-                    ConsoleMessage.MessageLevel.WARNING -> WARN
-                    ConsoleMessage.MessageLevel.ERROR -> ERROR
+            fun fromLevelName(level: String?): ConsoleLevel =
+                when (level?.trim()?.lowercase()) {
+                    "warn", "warning" -> WARN
+                    "err", "error" -> ERROR
                     else -> LOG
                 }
         }
@@ -208,8 +199,8 @@ object DeveloperModeTools {
     )
 
     /**
-     * Parses a `CookieManager.getCookie(url)` header string (`"a=1; b=2"`) into individual
-     * name/value pairs. Empty, blank, or malformed tokens without a valid name and `=` are skipped.
+     * Parses a cookie header string (`"a=1; b=2"`) into individual name/value pairs.
+     * Empty, blank, or malformed tokens without a valid name and `=` are skipped.
      */
     fun parseCookies(rawCookieHeader: String?): List<SiteCookieEntry> {
         if (rawCookieHeader.isNullOrBlank()) return emptyList()
@@ -246,7 +237,7 @@ object DeveloperModeTools {
     }
 
     /**
-     * Unwraps the JSON-encoded return value produced by `WebView.evaluateJavascript`.
+     * Unwraps a JSON-encoded JS evaluation return value.
      */
     fun decodeJsEvalResult(rawResult: String?): String {
         if (rawResult == null) return "undefined"
@@ -270,7 +261,7 @@ object DeveloperModeTools {
         }.getOrDefault("")
     }
 
-    // --- Device and WebView Info Collection ---
+    // --- Device and GeckoView Engine Info Collection ---
 
     data class InfoField(
         val label: String,
@@ -289,8 +280,10 @@ object DeveloperModeTools {
         val installSource: String,
         val signatureSha256Prefix: String,
         val abiList: String,
-        val webViewPackageAndVersion: String,
-        val chromiumMajorVersion: String,
+        val geckoVersion: String,
+        val runtimeStatus: String,
+        val loadedExtensionsCount: Int,
+        val nativeGeckoRuntime: Boolean,
         val defaultUserAgent: String,
         val screenDp: String,
         val screenDensityDpi: String,
@@ -302,9 +295,9 @@ object DeveloperModeTools {
         val androidVersion: String,
         val sdkLevel: Int,
         val darkModeSupported: Boolean,
-        val forceDarkSupported: Boolean,
-        val serviceWorkerSupported: Boolean,
-        val proxyControllerSupported: Boolean
+        val trackingProtectionSupported: Boolean,
+        val webExtensionsSupported: Boolean,
+        val saveAsPdfSupported: Boolean
     )
 
     fun collectDiagnostics(context: Context): DeviceWebViewDiagnostics {
@@ -329,19 +322,10 @@ object DeveloperModeTools {
         val signatureHex = extractSignatureSha256Prefix(pm, pkgName)
         val abis = Build.SUPPORTED_ABIS?.joinToString(", ").orEmpty().ifBlank { "Unknown" }
 
-        val webViewPkgInfo = getCurrentWebViewPackageCompat(context)
-
-        val webViewPkgString = if (webViewPkgInfo != null) {
-            "${webViewPkgInfo.packageName} (${webViewPkgInfo.versionName ?: "unknown"})"
-        } else {
-            "Android System WebView"
-        }
-
-        val rawDefaultUa = runCatching {
-            WebSettings.getDefaultUserAgent(context)
-        }.getOrDefault(UserAgentUtils.FALLBACK_CHROME_ANDROID_UA)
-
-        val chromiumMajor = UserAgentUtils.extractChromiumMajorVersion(rawDefaultUa)
+        val runtimeStatus = runCatching { GeckoRuntimeProvider.status.value.name }.getOrDefault("UNINITIALIZED")
+        val extCount = runCatching { ExtensionManager.extensions.value.size }.getOrDefault(0)
+        val nativeGecko = GeckoEngineController.isNativeGeckoArtifactPresent
+        val defaultUa = GeckoEngineController.buildGeckoUserAgent(isDesktop = false)
 
         val dm = context.resources.displayMetrics
         val config = context.resources.configuration
@@ -364,15 +348,6 @@ object DeveloperModeTools {
 
         val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-        val darkModeSupported = checkWebViewFeature("ALGORITHMIC_DARKENING") ||
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ||
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-        val forceDarkSupported = checkWebViewFeature("FORCE_DARK") ||
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-        val serviceWorkerSupported = checkWebViewFeature("SERVICE_WORKER_BASIC_USAGE") ||
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
-        val proxySupported = checkWebViewFeature("PROXY_OVERRIDE")
-
         return DeviceWebViewDiagnostics(
             versionName = BuildConfig.VERSION_NAME,
             versionCode = BuildConfig.VERSION_CODE,
@@ -380,9 +355,11 @@ object DeveloperModeTools {
             installSource = installSourceLabel,
             signatureSha256Prefix = signatureHex,
             abiList = abis,
-            webViewPackageAndVersion = webViewPkgString,
-            chromiumMajorVersion = chromiumMajor,
-            defaultUserAgent = rawDefaultUa,
+            geckoVersion = GeckoEngineController.GECKO_RELEASE_VERSION,
+            runtimeStatus = runtimeStatus,
+            loadedExtensionsCount = extCount,
+            nativeGeckoRuntime = nativeGecko,
+            defaultUserAgent = defaultUa,
             screenDp = screenDp,
             screenDensityDpi = densityDpi,
             screenDpr = dpr,
@@ -392,51 +369,11 @@ object DeveloperModeTools {
             model = Build.MODEL.orEmpty().ifBlank { "Unknown" },
             androidVersion = Build.VERSION.RELEASE.orEmpty().ifBlank { "Unknown" },
             sdkLevel = Build.VERSION.SDK_INT,
-            darkModeSupported = darkModeSupported,
-            forceDarkSupported = forceDarkSupported,
-            serviceWorkerSupported = serviceWorkerSupported,
-            proxyControllerSupported = proxySupported
+            darkModeSupported = true,
+            trackingProtectionSupported = nativeGecko,
+            webExtensionsSupported = nativeGecko,
+            saveAsPdfSupported = nativeGecko
         )
-    }
-
-    fun getCurrentWebViewPackageCompat(context: Context): PackageInfo? {
-        val fromWebViewCompat = runCatching {
-            val clazz = Class.forName("androidx.webkit.WebViewCompat")
-            val method = clazz.getMethod("getCurrentWebViewPackage", Context::class.java)
-            method.invoke(null, context) as? PackageInfo
-        }.getOrNull()
-        if (fromWebViewCompat != null) return fromWebViewCompat
-
-        val fromFramework = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            runCatching { queryCurrentWebViewPackageApi26() }.getOrNull()
-        } else {
-            null
-        }
-        if (fromFramework != null) return fromFramework
-
-        val pm = context.packageManager
-        return runCatching {
-            @Suppress("DEPRECATION")
-            pm.getPackageInfo("com.google.android.webview", 0)
-        }.getOrNull() ?: runCatching {
-            @Suppress("DEPRECATION")
-            pm.getPackageInfo("com.android.webview", 0)
-        }.getOrNull()
-    }
-
-    @SuppressLint("WebViewApiAvailability")
-    @RequiresApi(Build.VERSION_CODES.O)
-    private fun queryCurrentWebViewPackageApi26(): PackageInfo? =
-        WebView.getCurrentWebViewPackage()
-
-    private fun checkWebViewFeature(featureName: String): Boolean {
-        return try {
-            val clazz = Class.forName("androidx.webkit.WebViewFeature")
-            val method = clazz.getMethod("isFeatureSupported", String::class.java)
-            method.invoke(null, featureName) as? Boolean ?: false
-        } catch (_: Throwable) {
-            false
-        }
     }
 
     private fun extractSignatureSha256Prefix(pm: PackageManager, packageName: String): String {
@@ -458,13 +395,4 @@ object DeveloperModeTools {
             "Unavailable"
         }
     }
-
-    suspend fun evaluateJs(webView: WebView, script: String): String? =
-        withContext(Dispatchers.Main) {
-            suspendCancellableCoroutine { cont ->
-                webView.evaluateJavascript(script) { result ->
-                    if (cont.isActive) cont.resume(result)
-                }
-            }
-        }
 }

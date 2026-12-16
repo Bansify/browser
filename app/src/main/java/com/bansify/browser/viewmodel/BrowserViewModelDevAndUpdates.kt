@@ -9,13 +9,14 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.webkit.WebView
 import androidx.annotation.RequiresApi
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
 import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.browser.UserAgentUtils
+import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.SettingsSubScreen
@@ -64,11 +65,15 @@ fun BrowserViewModel.onApplicationVersionTapped() {
 
 fun BrowserViewModel.setDeveloperOptionsMasterEnabled(enabled: Boolean) {
     if (!enabled) {
-        runCatching { WebView.setWebContentsDebuggingEnabled(false) }
         consoleBuffer.clear()
         errorBuffer.clear()
         _consoleEntries.value = emptyList()
         _devErrorEntries.value = emptyList()
+        val next = settings.value.copy(
+            developerOptionsEnabled = false,
+            remoteDebuggingEnabled = false
+        )
+        GeckoRuntimeProvider.syncSettingsIfInitialized(next)
         updateSettings {
             it.copy(
                 developerOptionsEnabled = false,
@@ -77,6 +82,11 @@ fun BrowserViewModel.setDeveloperOptionsMasterEnabled(enabled: Boolean) {
         }
         showSnackbar(getString(R.string.dev_options_turned_off_snackbar))
     } else {
+        val next = settings.value.copy(
+            developerModeUnlocked = true,
+            developerOptionsEnabled = true
+        )
+        GeckoRuntimeProvider.syncSettingsIfInitialized(next)
         updateSettings {
             it.copy(
                 developerModeUnlocked = true,
@@ -94,12 +104,12 @@ fun BrowserViewModel.setShowDeveloperToolsInMenu(show: Boolean) {
 
 fun BrowserViewModel.setRemoteDebuggingEnabled(enabled: Boolean) {
     val allowed = enabled && settings.value.developerOptionsEnabled
-    runCatching { WebView.setWebContentsDebuggingEnabled(allowed) }
+    val next = settings.value.copy(remoteDebuggingEnabled = allowed)
+    GeckoRuntimeProvider.syncSettingsIfInitialized(next)
     updateSettings { it.copy(remoteDebuggingEnabled = allowed) }
 }
 
 fun BrowserViewModel.resetDeveloperSettings(onResetUserAgents: (List<BrowserTab>) -> Unit = {}) {
-    runCatching { WebView.setWebContentsDebuggingEnabled(false) }
     consoleBuffer.clear()
     errorBuffer.clear()
     _consoleEntries.value = emptyList()
@@ -117,6 +127,13 @@ fun BrowserViewModel.resetDeveloperSettings(onResetUserAgents: (List<BrowserTab>
     persistNormalTabs()
     onResetUserAgents(_tabs.value)
 
+    val next = settings.value.copy(
+        developerModeUnlocked = false,
+        developerOptionsEnabled = false,
+        showDeveloperToolsInMenu = false,
+        remoteDebuggingEnabled = false
+    )
+    GeckoRuntimeProvider.syncSettingsIfInitialized(next)
     updateSettings {
         it.copy(
             developerModeUnlocked = false,
@@ -154,7 +171,7 @@ fun BrowserViewModel.clearConsole() {
     _consoleEntries.value = emptyList()
 }
 
-fun BrowserViewModel.evaluateConsoleSnippet(webView: WebView?, snippet: String) {
+fun BrowserViewModel.evaluateConsoleSnippet(snippet: String) {
     val clean = snippet.trim()
     if (clean.isEmpty()) return
     val tab = activeTab.value
@@ -170,7 +187,8 @@ fun BrowserViewModel.evaluateConsoleSnippet(webView: WebView?, snippet: String) 
     consoleBuffer.add(cmdEntry)
     _consoleEntries.value = consoleBuffer.snapshot()
 
-    if (webView == null || tab.isNewTab) {
+    val session = GeckoSessionRegistry.getSession(tab.id)
+    if (session == null || tab.isNewTab) {
         val errEntry = DeveloperModeTools.ConsoleEntry(
             id = consoleIdSeq.getAndIncrement(),
             tabId = tab.id,
@@ -189,33 +207,42 @@ fun BrowserViewModel.evaluateConsoleSnippet(webView: WebView?, snippet: String) 
         (function() {
             try {
                 var __r = eval(${org.json.JSONObject.quote(clean)});
-                if (__r === undefined) return "undefined";
-                if (__r === null) return "null";
-                if (typeof __r === "object") {
-                    try { return JSON.stringify(__r, null, 2); } catch (_) { return String(__r); }
+                if (typeof console !== "undefined" && console.log) {
+                    console.log(__r);
                 }
-                return String(__r);
             } catch (__e) {
-                return "__BANSIFY_JS_ERR__:" + (__e && __e.stack ? __e.stack : String(__e));
+                if (typeof console !== "undefined" && console.error) {
+                    console.error(__e && __e.stack ? __e.stack : String(__e));
+                }
             }
         })();
     """.trimIndent()
 
-    viewModelScope.launch {
-        val raw = runCatching { DeveloperModeTools.evaluateJs(webView, wrappedJs) }.getOrNull()
-        val decoded = DeveloperModeTools.decodeJsEvalResult(raw)
-        val isErr = decoded.startsWith("__BANSIFY_JS_ERR__:")
-        val text = if (isErr) decoded.removePrefix("__BANSIFY_JS_ERR__:") else "< $decoded"
+    runCatching {
+        session.loadUri("javascript:$wrappedJs")
+    }.onSuccess {
         val resultEntry = DeveloperModeTools.ConsoleEntry(
             id = consoleIdSeq.getAndIncrement(),
             tabId = tab.id,
-            level = if (isErr) DeveloperModeTools.ConsoleLevel.ERROR else DeveloperModeTools.ConsoleLevel.LOG,
-            message = text,
+            level = DeveloperModeTools.ConsoleLevel.LOG,
+            message = "< Executed in GeckoView page context",
             sourceId = "eval",
             lineNumber = 1,
             timestampMs = System.currentTimeMillis()
         )
         consoleBuffer.add(resultEntry)
+        _consoleEntries.value = consoleBuffer.snapshot()
+    }.onFailure { err ->
+        val errEntry = DeveloperModeTools.ConsoleEntry(
+            id = consoleIdSeq.getAndIncrement(),
+            tabId = tab.id,
+            level = DeveloperModeTools.ConsoleLevel.ERROR,
+            message = err.message ?: "Unable to dispatch JS snippet to GeckoView session",
+            sourceId = "eval",
+            lineNumber = 1,
+            timestampMs = System.currentTimeMillis()
+        )
+        consoleBuffer.add(errEntry)
         _consoleEntries.value = consoleBuffer.snapshot()
     }
 }

@@ -1,7 +1,5 @@
 package com.bansify.browser.ui.screens
 
-import android.net.Uri
-import android.webkit.ValueCallback
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -9,22 +7,18 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.Description
@@ -45,9 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -61,16 +55,15 @@ import com.bansify.browser.feedback.SoundEvent
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.LocalExpressiveSurfacePastel
+import com.bansify.browser.ui.gecko.PullRefreshGeckoLayout
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import kotlin.math.roundToInt
 
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-
 /**
  * Dispatches back/escape actions into the currently active [ServiceScreen] so hardware keyboard
  * Escape, Android TV remote Back/B buttons, and system Back gestures navigate inside the service
- * WebView history first and close the service container when at the root page.
+ * GeckoSession history first and close the service container when at the root page.
  */
 object ServiceBackDispatcher {
     @Volatile
@@ -110,24 +103,25 @@ fun ServiceId.subtitleRes(): Int = when (this) {
 }
 
 /**
- * Chrome-less container that hosts first-party Bansify web services (Mail, Accounts, Drive, Notes)
- * with zero native top header bar, address bar, or tab strip. Navigation and exit are driven
- * cleanly by Android system back, TV remote back, or keyboard Escape.
+ * Chrome-less container that hosts first-party Bansify web services (Mail, Accounts, Drive, Notes, Pay)
+ * powered by Mozilla GeckoView with zero native top header bar, address bar, or tab strip.
+ * Navigation and exit are driven cleanly by Android system back, TV remote back, or keyboard Escape.
  */
 @Composable
 fun ServiceScreen(
     serviceId: ServiceId,
     settings: BrowserSettings,
     onClose: () -> Unit,
-    onOpenInRealTab: (String) -> Unit,
-    onFileChooserRequested: ((ValueCallback<Array<Uri>>, Array<String>, Boolean) -> Unit)? = null
+    onOpenInRealTab: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val isDark = LocalIsDarkBrowserTheme.current
     val pastel = serviceId.pastel()
     val canvasBg = if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
     val accent = if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
     val serviceTitle = stringResource(serviceId.labelRes())
+    val triggerPx = with(density) { 96.dp.toPx() }.coerceAtLeast(1f)
 
     var currentUrl by remember(serviceId) { mutableStateOf(serviceId.url) }
     var isInitialLoading by remember(serviceId) { mutableStateOf(true) }
@@ -135,36 +129,32 @@ fun ServiceScreen(
     var loadProgress by remember(serviceId) { mutableIntStateOf(0) }
     var hasError by remember(serviceId) { mutableStateOf(false) }
     var pullFraction by remember(serviceId) { mutableFloatStateOf(0f) }
+    var geckoLayoutRef by remember(serviceId) { mutableStateOf<PullRefreshGeckoLayout?>(null) }
 
-    val webView = remember(serviceId) {
-        ServicePullRefreshWebView(context).also { wv ->
-            configureServiceWebView(
-                webView = wv,
-                context = context,
-                settings = settings,
-                canvasBgArgb = canvasBg.toArgb(),
-                onUrlChanged = { url -> currentUrl = url },
-                onLoadingStateChange = { loading, progress ->
-                    loadProgress = progress
-                    if (!loading || progress >= 85) {
-                        isInitialLoading = false
-                    }
-                    if (!loading) {
-                        isRefreshing = false
-                    }
-                },
-                onMainFrameError = {
+    val holder = remember(serviceId) {
+        createServiceGeckoHolder(
+            context = context,
+            initialUrl = serviceId.url,
+            settings = settings,
+            onUrlChanged = { url -> currentUrl = url },
+            onLoadingStateChange = { loading, progress ->
+                loadProgress = progress
+                if (!loading || progress >= 85) {
                     isInitialLoading = false
+                }
+                if (!loading) {
                     isRefreshing = false
-                    hasError = true
-                },
-                onOpenInRealTab = { externalUrl ->
-                    onOpenInRealTab(externalUrl)
-                },
-                onFileChooserRequested = onFileChooserRequested
-            )
-            wv.loadUrl(serviceId.url)
-        }
+                }
+            },
+            onMainFrameError = {
+                isInitialLoading = false
+                isRefreshing = false
+                hasError = true
+            },
+            onOpenInRealTab = { externalUrl ->
+                onOpenInRealTab(externalUrl)
+            }
+        )
     }
 
     fun triggerReload() {
@@ -173,20 +163,16 @@ fun ServiceScreen(
             hasError = false
             isInitialLoading = true
             isRefreshing = false
-            webView.loadUrl(currentUrl.ifBlank { serviceId.url })
+            holder.session?.loadUri(currentUrl.ifBlank { serviceId.url })
         } else {
             isRefreshing = true
-            webView.reload()
+            holder.session?.reload()
         }
     }
 
-    webView.pullEnabled = !hasError && !isInitialLoading && !isRefreshing
-    webView.onPullFractionChange = { pullFraction = it }
-    webView.onPullRefreshTriggered = { triggerReload() }
-
     fun handleBack(): Boolean {
-        if (!hasError && webView.canGoBack()) {
-            webView.goBack()
+        if (!hasError && holder.canGoBack) {
+            holder.session?.goBack()
         } else {
             onClose()
         }
@@ -197,10 +183,11 @@ fun ServiceScreen(
         ServiceBackDispatcher.activeBackHandler = { handleBack() }
     }
 
-    DisposableEffect(webView) {
+    DisposableEffect(holder) {
+        runCatching { holder.session?.setActive(true) }
         onDispose {
             ServiceBackDispatcher.activeBackHandler = null
-            destroyServiceWebView(webView)
+            destroyServiceGeckoHolder(holder, geckoLayoutRef)
         }
     }
 
@@ -224,11 +211,32 @@ fun ServiceScreen(
                     .imePadding()
             ) {
                 AndroidView(
-                    factory = { webView },
+                    factory = { ctx ->
+                        PullRefreshGeckoLayout(ctx).also { layout ->
+                            geckoLayoutRef = layout
+                        }
+                    },
+                    update = { layout ->
+                        geckoLayoutRef = layout
+                        layout.pullRefreshEnabled = !hasError && !isInitialLoading && !isRefreshing
+                        layout.isAtTopProvider = { holder.scrollY <= 0 }
+                        layout.onPullChanged = { pullPx, _ ->
+                            pullFraction = (pullPx / triggerPx).coerceIn(0f, 1.35f)
+                        }
+                        layout.onRefreshTriggered = { triggerReload() }
+                        attachServiceGeckoView(holder, layout)
+                    },
+                    onRelease = { layout ->
+                        runCatching {
+                            if (layout.geckoView.session === holder.session) {
+                                layout.geckoView.releaseSession()
+                            }
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxSize()
                         .alpha(if (hasError || isInitialLoading) 0f else 1f)
-                        .testTag("service_webview_container")
+                        .testTag("service_gecko_container")
                 )
 
                 // Accent-colored pull-to-refresh indicator
@@ -272,7 +280,7 @@ fun ServiceScreen(
                     }
                 }
 
-                // Native loading skeleton in our canvas colour — never a blank white WebView flash
+                // Native loading skeleton in our canvas colour — never a blank white flash
                 AnimatedVisibility(
                     visible = isInitialLoading && !hasError,
                     enter = fadeIn(tween(120)),
@@ -285,7 +293,7 @@ fun ServiceScreen(
                     )
                 }
 
-                // Native error card — never shows WebView's net::ERR_* page
+                // Native error card — never shows a raw browser error page
                 AnimatedVisibility(
                     visible = hasError,
                     enter = fadeIn(tween(150)),

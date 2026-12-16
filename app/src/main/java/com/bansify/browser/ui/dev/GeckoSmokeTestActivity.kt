@@ -362,7 +362,7 @@ private fun GeckoSmokeTestScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Native GeckoRuntime failed to initialize on this device/ABI. WebView tabs remain 100% functional.",
+                        text = "Native GeckoRuntime failed to initialize on this device/ABI. Please check ABI compatibility or restart Bansify Browser.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

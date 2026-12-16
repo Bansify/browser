@@ -5,9 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import android.view.ViewGroup
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,8 +24,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Description
@@ -66,8 +67,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
+import androidx.core.text.HtmlCompat
 import com.bansify.browser.data.InAppDocumentItem
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
@@ -78,8 +79,8 @@ import kotlinx.coroutines.withContext
 /**
  * Built-in Bansify PDF Viewer & Offline Page Archive Viewer (`.pdf`, `.mht`, `.mhtml`, `.html`).
  * Renders PDF documents natively in-browser via [PdfRenderer] with zoom controls and page count,
- * and renders saved offline web archives (`.mht` / `.html`) directly inside a sandboxed offline
- * reader without requiring external apps.
+ * and renders saved offline web archives (`.mht` / `.html`) directly inside a pure Kotlin
+ * sandboxed reader with zero network access or external app dependencies.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -218,7 +219,7 @@ fun InAppDocumentViewerOverlay(
                     zoomFactor = zoomFactor
                 )
             } else {
-                InAppOfflineArchiveWebView(
+                InAppOfflineArchiveReaderView(
                     localPath = document.localPath
                 )
             }
@@ -420,126 +421,171 @@ private fun PdfPageCard(
     }
 }
 
+private data class ParsedOfflineArchive(
+    val title: String,
+    val paragraphs: List<String>,
+    val errorMessage: String? = null
+)
+
 @Composable
-private fun InAppOfflineArchiveWebView(
+private fun InAppOfflineArchiveReaderView(
     localPath: String
 ) {
-    val isRawHtmlFile = localPath.endsWith(".html", ignoreCase = true) ||
-        localPath.endsWith(".htm", ignoreCase = true)
-    val allowedCanonicalPath = remember(localPath) {
-        if (localPath.startsWith("content://")) {
-            localPath
-        } else {
-            runCatching { File(localPath.removePrefix("file://")).canonicalPath }.getOrNull().orEmpty()
-        }
-    }
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    val context = LocalContext.current
+    var parsedArchive by remember(localPath) { mutableStateOf<ParsedOfflineArchive?>(null) }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            webViewRef?.let { wv ->
-                runCatching {
-                    (wv.parent as? ViewGroup)?.removeView(wv)
-                    wv.stopLoading()
-                    wv.loadUrl("about:blank")
-                    wv.onPause()
-                    wv.clearHistory()
-                    wv.removeAllViews()
-                    wv.destroy()
-                }
-            }
-            webViewRef = null
-        }
-    }
-
-    AndroidView(
-        factory = { ctx ->
-            WebView(ctx).apply {
-                webViewRef = this
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
+    LaunchedEffect(localPath) {
+        parsedArchive = withContext(Dispatchers.IO) {
+            runCatching {
+                val rawBytes = if (localPath.startsWith("content://")) {
+                    context.contentResolver.openInputStream(Uri.parse(localPath))?.use { it.readBytes() }
+                } else {
+                    val file = File(localPath.removePrefix("file://"))
+                    if (file.exists()) file.readBytes() else null
+                } ?: return@runCatching ParsedOfflineArchive(
+                    title = "",
+                    paragraphs = emptyList(),
+                    errorMessage = "Unable to open offline archive file."
                 )
-                settings.javaScriptEnabled = false
-                settings.blockNetworkLoads = true
-                settings.allowFileAccess = !isRawHtmlFile && !localPath.startsWith("content://")
-                settings.allowContentAccess = localPath.startsWith("content://")
-                @Suppress("DEPRECATION")
-                settings.allowFileAccessFromFileURLs = false
-                @Suppress("DEPRECATION")
-                settings.allowUniversalAccessFromFileURLs = false
-                settings.builtInZoomControls = true
-                settings.displayZoomControls = false
-                settings.useWideViewPort = true
-                settings.loadWithOverviewMode = true
-                webViewClient = object : WebViewClient() {
-                    private fun emptyBlockedResponse(): android.webkit.WebResourceResponse =
-                        android.webkit.WebResourceResponse(
-                            "text/plain",
-                            "utf-8",
-                            java.io.ByteArrayInputStream(ByteArray(0))
-                        )
 
-                    override fun shouldInterceptRequest(
-                        view: WebView?,
-                        request: android.webkit.WebResourceRequest?
-                    ): android.webkit.WebResourceResponse? {
-                        val reqUri = request?.url ?: return null
-                        val scheme = reqUri.scheme?.lowercase().orEmpty()
-                        // Strictly block outbound network requests and arbitrary local files.
-                        if (scheme == "http" || scheme == "https") {
-                            return emptyBlockedResponse()
-                        }
-                        if (scheme == "file") {
-                            val reqCanonical = runCatching {
-                                File(reqUri.path.orEmpty()).canonicalPath
-                            }.getOrNull().orEmpty()
-                            if (allowedCanonicalPath.isBlank() || reqCanonical != allowedCanonicalPath) {
-                                return emptyBlockedResponse()
+                val rawText = String(rawBytes, Charsets.UTF_8)
+                val extractedHtml = extractHtmlFromArchiveText(rawText)
+                val title = Regex("(?is)<title[^>]*>(.*?)</title>")
+                    .find(extractedHtml)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.let { HtmlCompat.fromHtml(it, HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim() }
+                    .orEmpty()
+
+                val cleanHtml = extractedHtml
+                    .replace(Regex("(?is)<(script|style|noscript|svg)[^>]*>.*?</\\1>"), " ")
+                val plainText = HtmlCompat.fromHtml(cleanHtml, HtmlCompat.FROM_HTML_MODE_LEGACY)
+                    .toString()
+                    .replace("\uFFFC", "")
+                val paragraphs = plainText
+                    .lines()
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .let { lines ->
+                        if (lines.isNotEmpty()) lines else listOf("This offline archive contains no readable text content.")
+                    }
+
+                ParsedOfflineArchive(title = title, paragraphs = paragraphs)
+            }.getOrElse { err ->
+                ParsedOfflineArchive(
+                    title = "",
+                    paragraphs = emptyList(),
+                    errorMessage = err.message ?: "Unable to read offline archive."
+                )
+            }
+        }
+    }
+
+    val state = parsedArchive
+    when {
+        state == null -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        state.errorMessage != null -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = state.errorMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(24.dp)
+                )
+            }
+        }
+        else -> {
+            SelectionContainer {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("offline_archive_reader_list"),
+                    contentPadding = PaddingValues(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (state.title.isNotBlank()) {
+                        item(key = "archive_title") {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = BansifyTokens.surfaceContainer(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = state.title,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(16.dp)
+                                )
                             }
                         }
-                        return null
                     }
-
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView?,
-                        request: android.webkit.WebResourceRequest?
-                    ): Boolean {
-                        // Offline reader stays locked on the opened document; block all navigations.
-                        return true
-                    }
-                }
-                val fileUrl = if (localPath.startsWith("file://") || localPath.startsWith("content://")) {
-                    localPath
-                } else {
-                    Uri.fromFile(File(localPath)).toString()
-                }
-                if (isRawHtmlFile) {
-                    val html = runCatching {
-                        if (localPath.startsWith("content://")) {
-                            ctx.contentResolver.openInputStream(Uri.parse(localPath))
-                                ?.bufferedReader(Charsets.UTF_8)
-                                ?.use { it.readText() }
-                        } else {
-                            File(localPath.removePrefix("file://")).readText(Charsets.UTF_8)
-                        }
-                    }.getOrNull()
-                    if (!html.isNullOrBlank()) {
-                        loadDataWithBaseURL("about:blank", html, "text/html", "UTF-8", null)
-                    } else {
-                        loadDataWithBaseURL(
-                            "about:blank",
-                            "<html><body><p>Unable to open offline HTML archive.</p></body></html>",
-                            "text/html",
-                            "UTF-8",
-                            null
+                    items(state.paragraphs) { paragraph ->
+                        Text(
+                            text = paragraph,
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                     }
-                } else {
-                    loadUrl(fileUrl)
                 }
             }
-        },
-        modifier = Modifier.fillMaxSize()
-    )
+        }
+    }
+}
+
+private fun extractHtmlFromArchiveText(rawText: String): String {
+    val boundaryMatch = Regex("(?im)^Content-Type:\\s*multipart/[^;\\r\\n]+;[^\\r\\n]*boundary=\"?([^\"\\r\\n;]+)\"?")
+        .find(rawText)
+    if (boundaryMatch == null) {
+        return rawText
+    }
+    val boundary = "--" + boundaryMatch.groupValues[1]
+    val parts = rawText.split(boundary)
+    val htmlPart = parts.firstOrNull { part ->
+        part.contains("Content-Type: text/html", ignoreCase = true)
+    } ?: return rawText
+
+    val normalized = htmlPart.replace("\r\n", "\n")
+    val splitIndex = normalized.indexOf("\n\n")
+    if (splitIndex < 0) return rawText
+    val headers = normalized.substring(0, splitIndex)
+    val body = normalized.substring(splitIndex + 2)
+
+    return when {
+        headers.contains("Content-Transfer-Encoding: base64", ignoreCase = true) -> {
+            runCatching {
+                val decoded = Base64.decode(body.replace("\\s".toRegex(), ""), Base64.DEFAULT)
+                String(decoded, Charsets.UTF_8)
+            }.getOrDefault(body)
+        }
+        headers.contains("Content-Transfer-Encoding: quoted-printable", ignoreCase = true) -> {
+            decodeQuotedPrintable(body)
+        }
+        else -> body
+    }
+}
+
+private fun decodeQuotedPrintable(input: String): String {
+    val unfolded = input.replace("=\n", "")
+    val bytes = java.io.ByteArrayOutputStream(unfolded.length)
+    var i = 0
+    while (i < unfolded.length) {
+        val c = unfolded[i]
+        if (c == '=' && i + 2 < unfolded.length) {
+            val hex = unfolded.substring(i + 1, i + 3)
+            val parsed = hex.toIntOrNull(16)
+            if (parsed != null) {
+                bytes.write(parsed)
+                i += 3
+                continue
+            }
+        }
+        bytes.write(unfolded.substring(i, i + 1).toByteArray(Charsets.UTF_8))
+        i++
+    }
+    return String(bytes.toByteArray(), Charsets.UTF_8)
 }

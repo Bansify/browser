@@ -1,8 +1,6 @@
 package com.bansify.browser.data
 
 import android.graphics.Bitmap
-import android.webkit.JsPromptResult
-import android.webkit.JsResult
 import java.util.UUID
 
 enum class SearchEngine(
@@ -361,7 +359,7 @@ enum class SettingsSubScreen(val title: String) {
     DEV_REMOTE_DEBUGGING("Remote debugging"),
     DEV_JS_CONSOLE("JavaScript console"),
     DEV_PAGE_SOURCE("Page source"),
-    DEV_DEVICE_WEBVIEW_INFO("Device and WebView info"),
+    DEV_DEVICE_WEBVIEW_INFO("Device and engine info"),
     DEV_USER_AGENT("User agent"),
     DEV_SITE_DATA("Site data"),
     DEV_ERROR_LOG("Website error log"),
@@ -392,17 +390,6 @@ sealed interface BrowserOverlay {
     ) : BrowserOverlay
     data class Service(val id: ServiceId) : BrowserOverlay
     data object BrowserAlerts : BrowserOverlay
-}
-
-sealed interface JsDialogState {
-    data class Alert(val url: String, val message: String, val result: JsResult) : JsDialogState
-    data class Confirm(val url: String, val message: String, val result: JsResult) : JsDialogState
-    data class Prompt(
-        val url: String,
-        val message: String,
-        val defaultValue: String,
-        val result: JsPromptResult
-    ) : JsDialogState
 }
 
 data class FindInPageState(

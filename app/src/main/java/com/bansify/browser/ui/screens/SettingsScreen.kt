@@ -1,6 +1,5 @@
 package com.bansify.browser.ui.screens
 
-import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -83,7 +82,6 @@ fun SettingsScreen(
     onDeleteCredential: (Long) -> Unit = {},
     onDeleteAllCredentials: () -> Unit = {},
     activeTab: BrowserTab = BrowserTab(),
-    activeWebView: WebView? = null,
     deviceDefaultUserAgent: String = "",
     effectiveUserAgent: String = "",
     consoleEntries: List<DeveloperModeTools.ConsoleEntry> = emptyList(),
@@ -96,7 +94,6 @@ fun SettingsScreen(
     onClearConsole: () -> Unit = {},
     onClearDevErrors: () -> Unit = {},
     onApplyUserAgent: (UserAgentPreset, String) -> Unit = { _, _ -> },
-    onClearWebViewCache: () -> Unit = {},
     onShowSnackbar: (String) -> Unit = {},
     onOpenService: (ServiceId) -> Unit = {},
     onOpenGeckoDiagnostics: () -> Unit = {},
@@ -200,7 +197,6 @@ fun SettingsScreen(
                 subScreen = subScreen,
                 settings = settings,
                 activeTab = activeTab,
-                activeWebView = activeWebView,
                 deviceDefaultUserAgent = deviceDefaultUserAgent,
                 effectiveUserAgent = effectiveUserAgent,
                 consoleEntries = consoleEntries,
@@ -217,7 +213,6 @@ fun SettingsScreen(
                 onClearConsole = onClearConsole,
                 onClearDevErrors = onClearDevErrors,
                 onApplyUserAgent = onApplyUserAgent,
-                onClearWebViewCache = onClearWebViewCache,
                 onShowSnackbar = onShowSnackbar
             )
         }
@@ -265,7 +260,7 @@ fun SettingsScreen(
                 onDeleteAllCredentials = onDeleteAllCredentials,
                 onApplicationVersionClick = onApplicationVersionClick,
                 onOpenGeckoDiagnostics = onOpenGeckoDiagnostics,
-                activeWebView = activeWebView,
+                activeTab = activeTab,
                 onShowSnackbar = onShowSnackbar
             )
         }

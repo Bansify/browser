@@ -2,9 +2,6 @@ package com.bansify.browser.viewmodel
 
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
-import android.webkit.SafeBrowsingResponse
-import androidx.annotation.RequiresApi
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
@@ -20,7 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// --- Navigation, Tab Operations, Tab Groups, Permissions, Safe Browsing & WebView Callbacks ---
+// --- Navigation, Tab Operations, Tab Groups, Permissions & GeckoView Callbacks ---
 
 private fun isSecureBrowserUrl(url: String): Boolean {
     return url.startsWith("https://", ignoreCase = true) ||
@@ -181,49 +178,6 @@ fun BrowserViewModel.forgetSitePermission(origin: String) {
 
 fun BrowserViewModel.forgetAllSitePermissions() {
     viewModelScope.launch { sitePermissionStore.forgetAll() }
-}
-
-fun BrowserViewModel.onSafeBrowsingHit(
-    tabId: String,
-    url: String,
-    threatType: Int,
-    response: SafeBrowsingResponse
-) {
-    BansifyFeedback.event(SoundEvent.PROMPT)
-    _safeBrowsingWarning.value = SafeBrowsingWarning(tabId, url, threatType, response)
-}
-
-@RequiresApi(Build.VERSION_CODES.O_MR1)
-private fun applySafeBrowsingResponse(
-    response: SafeBrowsingResponse,
-    proceed: Boolean,
-    showInterstitial: Boolean
-) {
-    if (proceed) {
-        response.proceed(showInterstitial)
-    } else {
-        response.backToSafety(showInterstitial)
-    }
-}
-
-fun BrowserViewModel.resolveSafeBrowsing(proceed: Boolean) {
-    val warning = _safeBrowsingWarning.value ?: return
-    _safeBrowsingWarning.value = null
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-        runCatching {
-            applySafeBrowsingResponse(
-                response = warning.response,
-                proceed = proceed,
-                showInterstitial = true
-            )
-        }
-    } else {
-        if (proceed) {
-            _loadUrlCommands.tryEmit(warning.tabId to warning.url)
-        } else if (warning.tabId == _activeTabId.value) {
-            openUrlInActiveTab(BrowserTab.NEW_TAB_URL)
-        }
-    }
 }
 
 fun BrowserViewModel.adoptPopupTab(
@@ -471,20 +425,6 @@ internal fun BrowserViewModel.cleanupClosedTabState(tabId: String, isIncognito: 
             _pendingPermission.value = null
             runCatching { pending.onResult(false) }
             advancePendingPermissionQueue()
-        }
-    }
-    _safeBrowsingWarning.value?.let { warning ->
-        if (warning.tabId == tabId) {
-            _safeBrowsingWarning.value = null
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                runCatching {
-                    applySafeBrowsingResponse(
-                        response = warning.response,
-                        proceed = false,
-                        showInterstitial = false
-                    )
-                }
-            }
         }
     }
     if (!isIncognito) {

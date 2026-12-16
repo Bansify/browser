@@ -601,7 +601,7 @@ private fun CrashRecoveryScreenContent(
 
             // Safe mode explanation footer
             Text(
-                text = "Tip: 'Safe Mode' clears only temporary open-tab snapshots and WebView cache if a broken webpage caused the crash. Your Bookmarks, History, Downloads, and Saved Passwords remain 100% safe.",
+                text = "Tip: 'Safe Mode' clears only temporary open-tab snapshots and temporary browser cache if a broken webpage caused the crash. Your Bookmarks, History, Downloads, and Saved Passwords remain 100% safe.",
                 color = Color(0xFF938C9E),
                 fontSize = 12.sp,
                 lineHeight = 17.sp,

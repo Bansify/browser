@@ -1,6 +1,5 @@
 package com.bansify.browser.browser.gecko
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
@@ -11,20 +10,17 @@ import android.os.ParcelFileDescriptor
 import android.print.PageRange
 import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
+import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.text.Html
-import android.webkit.CookieManager
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import java.util.concurrent.atomic.AtomicBoolean
 import com.bansify.browser.R
 import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.WebAppManifestInfo
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.CoroutineScope
@@ -34,18 +30,17 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * Provides feature parity for GeckoView tabs where WebView's DOM `evaluateJavascript` or
- * `createPrintDocumentAdapter` is unavailable:
+ * Provides feature parity for Mozilla GeckoView tabs:
  * - Reading Mode & Reading List offline article extraction
  * - PWA / Add to Home Screen manifest inspection
- * - Android PrintManager page printing
+ * - Native GeckoView PDF-backed Android PrintManager printing (`GeckoSession.saveAsPdf()`)
  */
 object GeckoPageHelper {
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private fun fetchHtmlSync(url: String, isIncognito: Boolean): String? {
+    private fun fetchHtmlSync(url: String): String? {
         if (!url.startsWith("http://", ignoreCase = true) &&
             !url.startsWith("https://", ignoreCase = true)
         ) {
@@ -58,10 +53,6 @@ object GeckoPageHelper {
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", GeckoEngineController.buildGeckoUserAgent(isDesktop = false))
                 setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                if (!isIncognito) {
-                    val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
-                    if (!cookies.isNullOrBlank()) setRequestProperty("Cookie", cookies)
-                }
             }
             try {
                 if (conn.responseCode !in 200..299) return null
@@ -89,7 +80,7 @@ object GeckoPageHelper {
     ) {
         val url = tab.url
         ioScope.launch {
-            val html = fetchHtmlSync(url, tab.isIncognito).orEmpty()
+            val html = fetchHtmlSync(url).orEmpty()
             val cleaned = html
                 .replace(Regex("(?is)<(script|style|noscript|svg|nav|footer|header|aside)[^>]*>.*?</\\1>"), " ")
             val extractedTitle = Regex("(?is)<title[^>]*>(.*?)</title>")
@@ -131,7 +122,7 @@ object GeckoPageHelper {
         )
         ioScope.launch {
             val resolved = runCatching {
-                val html = fetchHtmlSync(pageUrl, tab.isIncognito).orEmpty()
+                val html = fetchHtmlSync(pageUrl).orEmpty()
                 val manifestTag = Regex("(?is)<link[^>]*rel\\s*=\\s*[\"']manifest[\"'][^>]*>")
                     .find(html)
                     ?.value
@@ -144,7 +135,7 @@ object GeckoPageHelper {
                 if (href.isNullOrBlank()) return@runCatching fallback
 
                 val manifestUrl = URL(URL(pageUrl), href).toString()
-                val rawManifest = fetchHtmlSync(manifestUrl, tab.isIncognito) ?: return@runCatching fallback
+                val rawManifest = fetchHtmlSync(manifestUrl) ?: return@runCatching fallback
                 val json = JSONObject(rawManifest)
                 val fullName = json.optString("name").ifBlank { json.optString("short_name") }.ifBlank { fallbackLabel }
                 val shortName = json.optString("short_name").ifBlank { fullName }.take(24)
@@ -166,11 +157,9 @@ object GeckoPageHelper {
     }
 
     /**
-     * Prints a GeckoView tab cleanly by rendering the active URL into a temporary offscreen
-     * WebView with JS enabled (so modern SPAs render properly) and destroying the offscreen
-     * WebView reliably once [PrintDocumentAdapter.onFinish] fires or on load error/timeout.
+     * Prints the active GeckoView tab natively using [org.mozilla.geckoview.GeckoSession.saveAsPdf]
+     * streamed through Android's [PrintManager] without spawning any secondary engine.
      */
-    @SuppressLint("SetJavaScriptEnabled")
     fun printPage(
         context: Context,
         tab: BrowserTab,
@@ -181,76 +170,43 @@ object GeckoPageHelper {
             onError(context.getString(R.string.snackbar_nothing_to_print))
             return
         }
+        val session = GeckoSessionRegistry.getSession(tab.id)
+        if (session == null || !session.isOpen) {
+            onError(context.getString(R.string.snackbar_printing_unavailable))
+            return
+        }
         val jobName = tab.title.ifBlank { context.getString(R.string.app_name) }
+        val pdfFileName = UrlUtils.sanitizeDownloadFileName("$jobName.pdf")
+
         mainHandler.post {
-            var printWebView: WebView? = null
-            val destroyed = AtomicBoolean(false)
-            val timeoutRunnable = Runnable {
-                if (destroyed.compareAndSet(false, true)) {
-                    runCatching {
-                        printWebView?.stopLoading()
-                        printWebView?.webViewClient = WebViewClient()
-                        printWebView?.destroy()
-                    }
-                    printWebView = null
-                    onError(context.getString(R.string.snackbar_printing_unavailable))
-                }
-            }
-            val destroyWebView: () -> Unit = {
-                mainHandler.removeCallbacks(timeoutRunnable)
-                if (destroyed.compareAndSet(false, true)) {
-                    mainHandler.post {
-                        runCatching {
-                            printWebView?.stopLoading()
-                            printWebView?.webViewClient = WebViewClient()
-                            printWebView?.destroy()
-                        }
-                        printWebView = null
-                    }
-                }
-            }
             runCatching {
-                val wv = WebView(context).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = !tab.isIncognito
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    settings.loadsImagesAutomatically = true
-                    if (tab.isIncognito) {
-                        settings.cacheMode = WebSettings.LOAD_NO_CACHE
-                    }
-                }
-                printWebView = wv
-                mainHandler.postDelayed(timeoutRunnable, 45_000L)
-                wv.webViewClient = object : WebViewClient() {
-                    private var printed = false
-
-                    override fun onReceivedError(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                        error: WebResourceError?
-                    ) {
-                        if (request?.isForMainFrame == true && !printed) {
-                            printed = true
-                            destroyWebView()
-                            onError(context.getString(R.string.snackbar_printing_unavailable))
+                session.saveAsPdf().accept(
+                    { pdfStream ->
+                        if (pdfStream == null) {
+                            mainHandler.post {
+                                onError(context.getString(R.string.snackbar_printing_unavailable))
+                            }
+                            return@accept
                         }
-                    }
-
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        if (printed || view == null || destroyed.get()) return
-                        printed = true
-                        mainHandler.removeCallbacks(timeoutRunnable)
-                        // Brief settle delay so client-side JS frameworks complete initial layout.
-                        mainHandler.postDelayed({
-                            if (destroyed.get()) return@postDelayed
-                            runCatching {
-                                val delegate = view.createPrintDocumentAdapter(jobName)
-                                val cleanupAdapter = object : PrintDocumentAdapter() {
-                                    override fun onStart() {
-                                        delegate.onStart()
+                        ioScope.launch {
+                            val tempPdf = runCatching {
+                                val printDir = File(context.cacheDir, "gecko_print").apply { mkdirs() }
+                                val outFile = File(printDir, "print_${System.currentTimeMillis()}.pdf")
+                                pdfStream.use { input ->
+                                    FileOutputStream(outFile).use { output ->
+                                        input.copyTo(output)
                                     }
+                                }
+                                outFile
+                            }.getOrNull()
 
+                            mainHandler.post {
+                                if (tempPdf == null || !tempPdf.exists() || tempPdf.length() <= 0L) {
+                                    runCatching { tempPdf?.delete() }
+                                    onError(context.getString(R.string.snackbar_printing_unavailable))
+                                    return@post
+                                }
+                                val adapter = object : PrintDocumentAdapter() {
                                     override fun onLayout(
                                         oldAttributes: PrintAttributes?,
                                         newAttributes: PrintAttributes,
@@ -258,7 +214,14 @@ object GeckoPageHelper {
                                         callback: LayoutResultCallback,
                                         extras: Bundle?
                                     ) {
-                                        delegate.onLayout(oldAttributes, newAttributes, cancellationSignal, callback, extras)
+                                        if (cancellationSignal?.isCanceled == true) {
+                                            callback.onLayoutCancelled()
+                                            return
+                                        }
+                                        val info = PrintDocumentInfo.Builder(pdfFileName)
+                                            .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                                            .build()
+                                        callback.onLayoutFinished(info, true)
                                     }
 
                                     override fun onWrite(
@@ -267,32 +230,46 @@ object GeckoPageHelper {
                                         cancellationSignal: CancellationSignal?,
                                         callback: WriteResultCallback
                                     ) {
-                                        delegate.onWrite(pages, destination, cancellationSignal, callback)
+                                        if (cancellationSignal?.isCanceled == true) {
+                                            callback.onWriteCancelled()
+                                            return
+                                        }
+                                        runCatching {
+                                            FileInputStream(tempPdf).use { input ->
+                                                FileOutputStream(destination.fileDescriptor).use { output ->
+                                                    input.copyTo(output)
+                                                }
+                                            }
+                                            callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                                        }.onFailure { err ->
+                                            callback.onWriteFailed(err.message ?: "Unable to write print PDF")
+                                        }
                                     }
 
                                     override fun onFinish() {
-                                        try {
-                                            delegate.onFinish()
-                                        } finally {
-                                            destroyWebView()
-                                        }
+                                        runCatching { tempPdf.delete() }
                                     }
                                 }
-                                printManager.print(
-                                    jobName,
-                                    cleanupAdapter,
-                                    PrintAttributes.Builder().build()
-                                )
-                            }.onFailure {
-                                destroyWebView()
-                                onError(context.getString(R.string.snackbar_printing_unavailable))
+                                runCatching {
+                                    printManager.print(
+                                        jobName,
+                                        adapter,
+                                        PrintAttributes.Builder().build()
+                                    )
+                                }.onFailure {
+                                    runCatching { tempPdf.delete() }
+                                    onError(context.getString(R.string.snackbar_printing_unavailable))
+                                }
                             }
-                        }, 350L)
+                        }
+                    },
+                    { _ ->
+                        mainHandler.post {
+                            onError(context.getString(R.string.snackbar_printing_unavailable))
+                        }
                     }
-                }
-                wv.loadUrl(tab.url)
+                )
             }.onFailure {
-                destroyWebView()
                 onError(context.getString(R.string.snackbar_printing_unavailable))
             }
         }
