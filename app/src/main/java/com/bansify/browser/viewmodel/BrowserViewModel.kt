@@ -123,6 +123,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     /** Last preview of each tab, on disk, so the switcher survives a cold start. */
     internal val thumbnails by lazy { ThumbnailStore(getApplication()) }
 
+    internal val discoverRepository by lazy {
+        com.bansify.browser.data.DiscoverFeedRepository(getApplication())
+    }
+    internal val _discoverState = MutableStateFlow(com.bansify.browser.data.DiscoverFeedState())
+    val discoverState: StateFlow<com.bansify.browser.data.DiscoverFeedState> = _discoverState.asStateFlow()
+    internal var discoverJob: Job? = null
+
     internal val _signInError = MutableStateFlow<String?>(null)
 
     /** Non-null while a sign-in failure should be shown; a snackbar was too easy to miss. */

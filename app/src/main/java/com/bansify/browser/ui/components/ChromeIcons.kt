@@ -150,17 +150,17 @@ fun ChromeTabCountBadge(
     }
 }
 
-private enum class FaviconVisualStyle {
-    DARK_ON_TRANSPARENT,
-    LIGHT_ON_TRANSPARENT,
-    COLORFUL_TRANSPARENT,
-    OPAQUE_DARK,
-    OPAQUE_LIGHT_OR_COLORFUL
+private sealed interface FaviconVisualStyle {
+    data object DarkOnTransparent : FaviconVisualStyle
+    data object LightOnTransparent : FaviconVisualStyle
+    data object ColorfulTransparent : FaviconVisualStyle
+    data class OpaqueUniformEdge(val edgeColor: Color) : FaviconVisualStyle
+    data object OpaqueFullBleed : FaviconVisualStyle
 }
 
 private fun classifyFaviconBitmap(bitmap: Bitmap): FaviconVisualStyle {
     if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
-        return FaviconVisualStyle.OPAQUE_LIGHT_OR_COLORFUL
+        return FaviconVisualStyle.OpaqueFullBleed
     }
     return runCatching {
         val w = bitmap.width
@@ -196,26 +196,51 @@ private fun classifyFaviconBitmap(bitmap: Bitmap): FaviconVisualStyle {
         }
 
         if (totalSamples == 0 || opaqueSamples == 0) {
-            return@runCatching FaviconVisualStyle.COLORFUL_TRANSPARENT
+            return@runCatching FaviconVisualStyle.ColorfulTransparent
         }
 
         val transparentRatio = transparentSamples.toFloat() / totalSamples.toFloat()
         val avgLuminance = luminanceSum / opaqueSamples.toFloat()
 
         if (transparentRatio > 0.08f) {
-            when {
-                avgLuminance < 0.36f -> FaviconVisualStyle.DARK_ON_TRANSPARENT
-                avgLuminance > 0.82f -> FaviconVisualStyle.LIGHT_ON_TRANSPARENT
-                else -> FaviconVisualStyle.COLORFUL_TRANSPARENT
-            }
-        } else {
-            if (avgLuminance < 0.32f) {
-                FaviconVisualStyle.OPAQUE_DARK
-            } else {
-                FaviconVisualStyle.OPAQUE_LIGHT_OR_COLORFUL
+            return@runCatching when {
+                avgLuminance < 0.34f -> FaviconVisualStyle.DarkOnTransparent
+                avgLuminance > 0.84f -> FaviconVisualStyle.LightOnTransparent
+                else -> FaviconVisualStyle.ColorfulTransparent
             }
         }
-    }.getOrDefault(FaviconVisualStyle.COLORFUL_TRANSPARENT)
+
+        // Check if opaque icon has uniform corners (square logo on solid background like Notion,
+        // Weather, IMDb, Google G on white, Wikipedia, News). If so, blend the sampled corner
+        // color seamlessly into the circle and use Fit+small inset so square marks are never clipped!
+        val c1 = bitmap.getPixel(0, 0)
+        val c2 = bitmap.getPixel(w - 1, 0)
+        val c3 = bitmap.getPixel(0, h - 1)
+        val c4 = bitmap.getPixel(w - 1, h - 1)
+        val cornersOpaque = listOf(c1, c2, c3, c4).all { ((it ushr 24) and 0xFF) > 220 }
+        if (cornersOpaque) {
+            val dr = maxOf(
+                kotlin.math.abs(((c1 ushr 16) and 0xFF) - ((c2 ushr 16) and 0xFF)),
+                kotlin.math.abs(((c1 ushr 16) and 0xFF) - ((c3 ushr 16) and 0xFF)),
+                kotlin.math.abs(((c1 ushr 16) and 0xFF) - ((c4 ushr 16) and 0xFF))
+            )
+            val dg = maxOf(
+                kotlin.math.abs(((c1 ushr 8) and 0xFF) - ((c2 ushr 8) and 0xFF)),
+                kotlin.math.abs(((c1 ushr 8) and 0xFF) - ((c3 ushr 8) and 0xFF)),
+                kotlin.math.abs(((c1 ushr 8) and 0xFF) - ((c4 ushr 8) and 0xFF))
+            )
+            val db = maxOf(
+                kotlin.math.abs((c1 and 0xFF) - (c2 and 0xFF)),
+                kotlin.math.abs((c1 and 0xFF) - (c3 and 0xFF)),
+                kotlin.math.abs((c1 and 0xFF) - (c4 and 0xFF))
+            )
+            if (dr <= 22 && dg <= 22 && db <= 22) {
+                return@runCatching FaviconVisualStyle.OpaqueUniformEdge(Color(c1))
+            }
+        }
+
+        FaviconVisualStyle.OpaqueFullBleed
+    }.getOrDefault(FaviconVisualStyle.OpaqueFullBleed)
 }
 
 private fun colorLuminance(color: Color): Float =
@@ -223,8 +248,7 @@ private fun colorLuminance(color: Color): Float =
 
 /**
  * Renders a live WebView or cached website favicon bitmap if present, or a crisp theme-adaptive
- * monogram badge while loading / offline — always clipped to [CircleShape] with contrast-safe
- * circular backing plates in both Light and Dark themes.
+ * monogram badge while loading / offline — borderless, unclipped, and full-size.
  */
 @Composable
 fun SiteAvatar(
@@ -237,6 +261,7 @@ fun SiteAvatar(
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val cacheRevision by com.bansify.browser.browser.FaviconCache.revision.collectAsState()
     var cachedFavicon by remember(url, favicon, cacheRevision) {
         mutableStateOf(favicon ?: com.bansify.browser.browser.FaviconCache.get(url))
@@ -250,7 +275,10 @@ fun SiteAvatar(
             if (existing != null) {
                 cachedFavicon = existing
             } else if (url.isNotBlank() && !url.startsWith("bansify://") && !url.startsWith("about:")) {
-                val fetched = com.bansify.browser.browser.FaviconCache.loadOrFetch(url)
+                val fetched = com.bansify.browser.browser.FaviconCache.loadOrFetch(
+                    url = url,
+                    context = appContext
+                )
                 if (fetched != null) {
                     cachedFavicon = fetched
                 }
@@ -261,96 +289,107 @@ fun SiteAvatar(
     val rawBitmap = cachedFavicon
     val imageBitmap = remember(rawBitmap) { rawBitmap?.asImageBitmap() }
     val visualStyle = remember(rawBitmap) {
-        if (rawBitmap != null) classifyFaviconBitmap(rawBitmap) else FaviconVisualStyle.OPAQUE_LIGHT_OR_COLORFUL
+        if (rawBitmap != null) classifyFaviconBitmap(rawBitmap) else FaviconVisualStyle.OpaqueFullBleed
     }
 
     if (imageBitmap != null) {
         when (visualStyle) {
-            FaviconVisualStyle.DARK_ON_TRANSPARENT -> {
-                // Dark monochrome/transparent logos (e.g. GitHub, Notion, ChatGPT, X, Wikipedia)
-                // sit inside a clean soft-white circular plate so they remain crisp in Dark & Light themes.
-                val plateBg = Color(0xFFF3F4F8)
-                val plateBorder = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.09f)
-                Box(
-                    modifier = modifier
-                        .size(size)
-                        .clip(CircleShape)
-                        .background(plateBg, CircleShape)
-                        .border(0.8.dp, plateBorder, CircleShape)
-                        .padding((size * 0.16f).coerceAtLeast(4.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
+            FaviconVisualStyle.DarkOnTransparent -> {
+                // Dark transparent marks (e.g. black GitHub/X on transparent) stay crisp in Dark
+                // theme on a soft light pill without an outer border ring, and direct in Light theme.
+                if (isDark) {
+                    Box(
+                        modifier = modifier
+                            .size(size)
+                            .clip(CircleShape)
+                            .background(Color(0xFFECEEF3), CircleShape)
+                            .padding((size * 0.12f).coerceAtLeast(3.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = imageBitmap,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                } else {
                     Image(
                         bitmap = imageBitmap,
                         contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = modifier.size(size),
                         contentScale = ContentScale.Fit
                     )
                 }
             }
 
-            FaviconVisualStyle.LIGHT_ON_TRANSPARENT -> {
-                // Pure-white transparent logos sit on a clean slate plate so they stay visible in Light & Dark themes.
-                val plateBg = Color(0xFF232633)
-                val plateBorder = if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.12f)
-                Box(
-                    modifier = modifier
-                        .size(size)
-                        .clip(CircleShape)
-                        .background(plateBg, CircleShape)
-                        .border(0.8.dp, plateBorder, CircleShape)
-                        .padding((size * 0.16f).coerceAtLeast(4.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
+            FaviconVisualStyle.LightOnTransparent -> {
+                if (!isDark) {
+                    Box(
+                        modifier = modifier
+                            .size(size)
+                            .clip(CircleShape)
+                            .background(Color(0xFF232633), CircleShape)
+                            .padding((size * 0.12f).coerceAtLeast(3.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = imageBitmap,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                } else {
                     Image(
                         bitmap = imageBitmap,
                         contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = modifier.size(size),
                         contentScale = ContentScale.Fit
                     )
                 }
             }
 
-            FaviconVisualStyle.COLORFUL_TRANSPARENT -> {
-                val plateBg = when {
-                    isSimple && isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
-                    isSimple -> MaterialTheme.colorScheme.surfaceContainerLowest
-                    isDark -> Color(0xFF272A37)
-                    else -> Color(0xFFF5F6FA)
-                }
-                val plateBorder = if (isDark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.08f)
-                Box(
-                    modifier = modifier
-                        .size(size)
-                        .clip(CircleShape)
-                        .background(plateBg, CircleShape)
-                        .border(0.8.dp, plateBorder, CircleShape)
-                        .padding((size * 0.15f).coerceAtLeast(4.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        bitmap = imageBitmap,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit
-                    )
-                }
-            }
-
-            FaviconVisualStyle.OPAQUE_DARK,
-            FaviconVisualStyle.OPAQUE_LIGHT_OR_COLORFUL -> {
-                val rimBorder = when {
-                    isDark && visualStyle == FaviconVisualStyle.OPAQUE_DARK -> Color.White.copy(alpha = 0.24f)
-                    isDark -> Color.White.copy(alpha = 0.12f)
-                    else -> Color.Black.copy(alpha = 0.08f)
-                }
+            FaviconVisualStyle.ColorfulTransparent -> {
+                // Colorful transparent icons (Maps pin, YouTube icon, transparent logos) render
+                // directly at full size without an unwanted background disc or circle boundary!
                 Image(
                     bitmap = imageBitmap,
                     contentDescription = null,
                     modifier = modifier
                         .size(size)
+                        .clip(CircleShape),
+                    contentScale = ContentScale.Fit
+                )
+            }
+
+            is FaviconVisualStyle.OpaqueUniformEdge -> {
+                // Square logos (Notion, Weather, Wikipedia, Google on white, IMDb) fill the circle
+                // seamlessly using their own corner color and ContentScale.Fit so nothing gets zoomed or sliced!
+                Box(
+                    modifier = modifier
+                        .size(size)
                         .clip(CircleShape)
-                        .border(0.8.dp, rimBorder, CircleShape),
+                        .background(visualStyle.edgeColor, CircleShape)
+                        .padding((size * 0.10f).coerceAtLeast(2.5.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        bitmap = imageBitmap,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+            }
+
+            FaviconVisualStyle.OpaqueFullBleed -> {
+                Image(
+                    bitmap = imageBitmap,
+                    contentDescription = null,
+                    modifier = modifier
+                        .size(size)
+                        .clip(CircleShape),
                     contentScale = ContentScale.Crop
                 )
             }

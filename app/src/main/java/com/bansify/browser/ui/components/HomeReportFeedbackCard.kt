@@ -220,34 +220,39 @@ fun HomeReportFeedbackCard(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .then(if (isSimple) Modifier.clip(CircleShape).background(fill) else Modifier),
+                        modifier = Modifier.size(width = 48.dp, height = 42.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (!isSimple) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val flowerPath = buildScallop12Path(this.size)
-                                drawPath(path = flowerPath, color = fill)
-                                drawPath(
-                                    path = flowerPath,
-                                    color = stroke,
-                                    style = Stroke(width = 1.1.dp.toPx())
-                                )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .then(if (isSimple) Modifier.clip(CircleShape).background(fill) else Modifier),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!isSimple) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val flowerPath = buildScallop12Path(this.size)
+                                    drawPath(path = flowerPath, color = fill)
+                                    drawPath(
+                                        path = flowerPath,
+                                        color = stroke,
+                                        style = Stroke(width = 1.1.dp.toPx())
+                                    )
+                                }
                             }
+                            Icon(
+                                imageVector = action.icon,
+                                contentDescription = label,
+                                tint = iconTint,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
-                        Icon(
-                            imageVector = action.icon,
-                            contentDescription = label,
-                            tint = iconTint,
-                            modifier = Modifier.size(19.dp)
-                        )
                         if (action.showRedDot) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(top = 1.dp, end = 1.dp)
-                                    .size(9.dp)
+                                    .padding(top = 0.dp, end = 1.dp)
+                                    .size(8.5.dp)
                                     .clip(CircleShape)
                                     .background(Color(0xFFEF4444))
                                     .border(1.5.dp, cardContainer, CircleShape)
@@ -255,7 +260,7 @@ fun HomeReportFeedbackCard(
                             )
                         }
                     }
-                    Spacer(Modifier.height(5.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = label,
                         color = labelColor,

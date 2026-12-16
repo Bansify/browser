@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,24 +29,36 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.DiscoverFeedState
 import com.bansify.browser.data.SearchBarPosition
 import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.data.ServiceId
@@ -53,6 +66,11 @@ import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
+import com.bansify.browser.ui.components.DiscoverArticleCard
+import com.bansify.browser.ui.components.DiscoverEmptyErrorCard
+import com.bansify.browser.ui.components.DiscoverLoadingPlaceholderCard
+import com.bansify.browser.ui.components.DiscoverPullMoreFooterCard
+import com.bansify.browser.ui.components.DiscoverSectionHeader
 import com.bansify.browser.ui.components.HomeReportFeedbackCard
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
@@ -60,14 +78,15 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 /**
  * Bansify Home / New Tab Page:
  * 1. Top Header Bar (`HomeTopStatusBar`)
- * 2. Brand Header ("BANSIFY BROWSER" + "Made In India ❤️ Made For World")
+ * 2. Brand Header ("Bansify Browser" + "Made In India ❤️ Made For World")
  * 3. Unified Search Pill (`SearchPill`) either below the Brand Header (`SearchBarPosition.TOP`, default)
  *    or pinned at the bottom (`SearchBarPosition.BOTTOM`), configurable in Settings -> Homepage
  * 4. Two-part Quick Shortcuts:
  *    - Part 1: Website Shortcuts Dock Card (6 per row)
  *    - Part 2: Bookmarks Dock Card (6 per row)
  * 5. Bansify Apps / Services Dock Card (controlled by `settings.showNtpBansifyServices`)
- * 6. Anonymous Bug Report & Feature Request Box (`HomeReportFeedbackCard`)
+ * 6. Quick Access Dock Card (`HomeReportFeedbackCard`)
+ * 7. Daily Discover News Section (`DiscoverSectionHeader` + cached news + "Pull More to refresh")
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -93,6 +112,10 @@ fun ChromeHomeScreen(
     onOpenFeatureFeedback: () -> Unit = {},
     onOpenBrowserAlerts: () -> Unit = {},
     hasUnreadBrowserAlerts: Boolean = false,
+    discoverState: DiscoverFeedState = DiscoverFeedState(),
+    onHydrateDiscoverCache: () -> Unit = {},
+    onDiscoverVisible: () -> Unit = {},
+    onRefreshDiscoverMore: (Boolean) -> Unit = {},
     onOpenHelpSupport: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
@@ -103,6 +126,7 @@ fun ChromeHomeScreen(
         com.bansify.browser.ui.components.expressiveCanvasColor()
     }
     val searchAtTop = settings.searchBarPosition == SearchBarPosition.TOP
+    val showDiscoverSection = !isIncognito && settings.showNtpDiscover
 
     var showAddShortcutDialog by remember { mutableStateOf(false) }
     var editingShortcut by remember { mutableStateOf<ShortcutEntity?>(null) }
@@ -110,6 +134,162 @@ fun ChromeHomeScreen(
     val listState = rememberLazyListState()
     val canScrollDown by remember {
         derivedStateOf { listState.canScrollForward }
+    }
+
+    // Exact index where the Discover section starts so "Pull More to refresh" scrolls
+    // back cleanly to the Discover header instead of jumping to the very top of Home.
+    val discoverStartIndex = remember(topHeaderBar != null, searchAtTop, isIncognito) {
+        var idx = 0
+        idx += 1 // ntp_top_bar or ntp_top_spacer
+        idx += 1 // ntp_wordmark
+        if (searchAtTop) idx += 1 // ntp_top_search_bar
+        if (!isIncognito) {
+            idx += 1 // ntp_quick_actions_and_rows
+            idx += 1 // ntp_community_report_box
+        }
+        idx
+    }
+
+    val isSearchPinned by remember(searchAtTop) {
+        derivedStateOf {
+            searchAtTop && (
+                listState.firstVisibleItemIndex > 2 ||
+                    (listState.firstVisibleItemIndex == 2 && listState.firstVisibleItemScrollOffset > 0)
+                )
+        }
+    }
+
+    var quickAccessHeightPx by remember { mutableIntStateOf(0) }
+    var pinnedSearchHeightPx by remember { mutableIntStateOf(0) }
+
+    // Visibility-gated lazy trigger: Discover only loads over the network once today
+    // if the user actually scrolls down to view it.
+    val isDiscoverVisible by remember(showDiscoverSection) {
+        derivedStateOf {
+            if (!showDiscoverSection) return@derivedStateOf false
+            listState.layoutInfo.visibleItemsInfo.any { info ->
+                val key = info.key as? String
+                key != null && key.startsWith("ntp_discover_")
+            }
+        }
+    }
+
+    LaunchedEffect(showDiscoverSection) {
+        if (showDiscoverSection) {
+            onHydrateDiscoverCache()
+        }
+    }
+
+    LaunchedEffect(isDiscoverVisible) {
+        if (isDiscoverVisible) {
+            onDiscoverVisible()
+        }
+    }
+
+    // If the user scrolled past the loading placeholder while waiting for initial articles,
+    // keep them cleanly anchored at the Discover header when the articles arrive so LazyColumn
+    // never jumps unpredictably when the loading item key is replaced.
+    var prevArticleCount by remember { mutableIntStateOf(discoverState.articles.size) }
+    LaunchedEffect(discoverState.articles.size) {
+        val hadZeroNowLoaded = prevArticleCount == 0 && discoverState.articles.isNotEmpty()
+        prevArticleCount = discoverState.articles.size
+        if (hadZeroNowLoaded && showDiscoverSection && listState.firstVisibleItemIndex > discoverStartIndex) {
+            kotlinx.coroutines.yield()
+            val quickAccessIdx = (discoverStartIndex - 1).coerceAtLeast(0)
+            if (searchAtTop && quickAccessHeightPx > pinnedSearchHeightPx && pinnedSearchHeightPx > 0) {
+                listState.scrollToItem(
+                    index = quickAccessIdx,
+                    scrollOffset = quickAccessHeightPx - pinnedSearchHeightPx
+                )
+            } else {
+                listState.scrollToItem(index = discoverStartIndex, scrollOffset = 0)
+            }
+        }
+    }
+
+    var lastHandledScrollNonce by remember { mutableIntStateOf(discoverState.refreshScrollNonce) }
+    LaunchedEffect(discoverState.refreshScrollNonce) {
+        if (discoverState.refreshScrollNonce > lastHandledScrollNonce) {
+            lastHandledScrollNonce = discoverState.refreshScrollNonce
+            if (showDiscoverSection) {
+                kotlinx.coroutines.yield()
+                val quickAccessIdx = (discoverStartIndex - 1).coerceAtLeast(0)
+                if (searchAtTop && quickAccessHeightPx > pinnedSearchHeightPx && pinnedSearchHeightPx > 0) {
+                    listState.animateScrollToItem(
+                        index = quickAccessIdx,
+                        scrollOffset = quickAccessHeightPx - pinnedSearchHeightPx
+                    )
+                } else {
+                    listState.animateScrollToItem(index = discoverStartIndex, scrollOffset = 0)
+                }
+            }
+        }
+    }
+
+    val density = LocalDensity.current
+    val pullMoreThresholdPx = with(density) { 128.dp.toPx() }
+    var pullMoreOffsetPx by remember { mutableFloatStateOf(0f) }
+    val pullMoreProgress by remember {
+        derivedStateOf { (pullMoreOffsetPx / pullMoreThresholdPx).coerceIn(0f, 1f) }
+    }
+
+    val discoverNestedScroll = remember(showDiscoverSection, discoverState.isRefreshingMore, pullMoreThresholdPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (!showDiscoverSection) return Offset.Zero
+                if (source != NestedScrollSource.UserInput) {
+                    if (pullMoreOffsetPx != 0f) pullMoreOffsetPx = 0f
+                    return Offset.Zero
+                }
+                if (pullMoreOffsetPx > 0f && available.y > 0f) {
+                    val consumed = minOf(pullMoreOffsetPx, available.y)
+                    pullMoreOffsetPx -= consumed
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (!showDiscoverSection || discoverState.isRefreshingMore || source != NestedScrollSource.UserInput) {
+                    return Offset.Zero
+                }
+                // Only engage Pull-More when the list is ALREADY resting at the bottom (consumed.y == 0f),
+                // never on the same downward swipe that just scrolled into the bottom.
+                if (!listState.canScrollForward &&
+                    consumed.y == 0f &&
+                    available.y < -1f &&
+                    isDiscoverVisible
+                ) {
+                    val delta = (-available.y) * 0.45f
+                    pullMoreOffsetPx = (pullMoreOffsetPx + delta).coerceIn(0f, pullMoreThresholdPx * 1.2f)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (showDiscoverSection &&
+                    pullMoreOffsetPx >= pullMoreThresholdPx &&
+                    available.y <= 100f &&
+                    !discoverState.isRefreshingMore
+                ) {
+                    pullMoreOffsetPx = 0f
+                    onRefreshDiscoverMore(true)
+                } else {
+                    pullMoreOffsetPx = 0f
+                }
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                pullMoreOffsetPx = 0f
+                return Velocity.Zero
+            }
+        }
     }
 
     Column(
@@ -126,52 +306,58 @@ fun ChromeHomeScreen(
                 }
             }
     ) {
-        LazyColumn(
-            state = listState,
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .stepScrollSound()
-                .testTag("ntp_feed_lazy_column"),
-            contentPadding = PaddingValues(bottom = 18.dp),
         ) {
-            if (topHeaderBar != null) {
-                item(key = "ntp_top_bar", contentType = "top_bar") {
-                    topHeaderBar()
-                }
-            } else {
-                item(key = "ntp_top_spacer", contentType = "spacer") {
-                    Spacer(Modifier.height(10.dp))
-                }
-            }
-
-            item(key = "ntp_wordmark", contentType = "wordmark") {
-                Wordmark(
-                    isIncognito = isIncognito,
-                    currentSearchEngine = settings.searchEngine,
-                    onSelectSearchEngine = onSelectSearchEngine,
-                    onVoiceSearchClick = onVoiceSearchClick
-                )
-            }
-
-            if (searchAtTop) {
-                item(key = "ntp_top_search_bar", contentType = "search_bar") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp, bottom = 14.dp)
-                            .testTag("ntp_top_search_bar_container")
-                    ) {
-                        SearchPill(
-                            isIncognito = isIncognito,
-                            currentSearchEngine = settings.searchEngine,
-                            onSelectSearchEngine = onSelectSearchEngine,
-                            onSearchClick = onSearchClick,
-                            onVoiceSearchClick = onVoiceSearchClick,
-                        )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(discoverNestedScroll)
+                    .stepScrollSound()
+                    .testTag("ntp_feed_lazy_column"),
+                contentPadding = PaddingValues(bottom = 18.dp),
+            ) {
+                if (topHeaderBar != null) {
+                    item(key = "ntp_top_bar", contentType = "top_bar") {
+                        topHeaderBar()
+                    }
+                } else {
+                    item(key = "ntp_top_spacer", contentType = "spacer") {
+                        Spacer(Modifier.height(10.dp))
                     }
                 }
-            }
+
+                item(key = "ntp_wordmark", contentType = "wordmark") {
+                    Wordmark(
+                        isIncognito = isIncognito,
+                        currentSearchEngine = settings.searchEngine,
+                        onSelectSearchEngine = onSelectSearchEngine,
+                        onVoiceSearchClick = onVoiceSearchClick
+                    )
+                }
+
+                if (searchAtTop) {
+                    item(key = "ntp_top_search_bar", contentType = "search_bar") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, bottom = 12.dp)
+                                .alpha(if (isSearchPinned) 0f else 1f)
+                                .testTag("ntp_top_search_bar_container")
+                        ) {
+                            SearchPill(
+                                isIncognito = isIncognito,
+                                currentSearchEngine = settings.searchEngine,
+                                onSelectSearchEngine = onSelectSearchEngine,
+                                onSearchClick = onSearchClick,
+                                onVoiceSearchClick = onVoiceSearchClick,
+                            )
+                        }
+                    }
+                }
 
             if (isIncognito) {
                 item(key = "ntp_incognito_card") {
@@ -239,20 +425,103 @@ fun ChromeHomeScreen(
 
             if (!isIncognito) {
                 item(key = "ntp_community_report_box") {
-                    HomeCardSectionHeader(
-                        title = stringResource(R.string.home_quick_access_section),
-                        headerTestTag = "ntp_quick_access_section_header"
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { quickAccessHeightPx = it.height }
+                    ) {
+                        HomeCardSectionHeader(
+                            title = stringResource(R.string.home_quick_access_section),
+                            headerTestTag = "ntp_quick_access_section_header"
+                        )
+                        HomeReportFeedbackCard(
+                            onOpenBugReport = onOpenBugReport,
+                            onOpenFeatureFeedback = onOpenFeatureFeedback,
+                            onOpenPublicReports = onOpenUrl,
+                            onOpenBrowserAlerts = onOpenBrowserAlerts,
+                            hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
+                            onOpenHelpSupport = onOpenHelpSupport,
+                            onOpenSettings = onOpenSettings
+                        )
+                        Spacer(Modifier.height(18.dp))
+                    }
+                }
+            }
+
+            if (showDiscoverSection) {
+                item(key = "ntp_discover_header", contentType = "discover_header") {
+                    DiscoverSectionHeader(
+                        isRefreshing = discoverState.isRefreshingMore,
+                        onRefreshClick = { onRefreshDiscoverMore(false) }
                     )
-                    HomeReportFeedbackCard(
-                        onOpenBugReport = onOpenBugReport,
-                        onOpenFeatureFeedback = onOpenFeatureFeedback,
-                        onOpenPublicReports = onOpenUrl,
-                        onOpenBrowserAlerts = onOpenBrowserAlerts,
-                        hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
-                        onOpenHelpSupport = onOpenHelpSupport,
-                        onOpenSettings = onOpenSettings
+                }
+
+                when {
+                    discoverState.isLoading && discoverState.articles.isEmpty() -> {
+                        item(key = "ntp_discover_loading", contentType = "discover_skeleton") {
+                            DiscoverLoadingPlaceholderCard()
+                        }
+                    }
+
+                    discoverState.articles.isEmpty() && discoverState.errorMessage != null -> {
+                        item(key = "ntp_discover_error", contentType = "discover_error") {
+                            DiscoverEmptyErrorCard(
+                                message = discoverState.errorMessage,
+                                onRetry = { onRefreshDiscoverMore(false) }
+                            )
+                        }
+                    }
+
+                    discoverState.articles.isNotEmpty() -> {
+                        items(
+                            items = discoverState.articles,
+                            key = { article -> "ntp_discover_article_${article.id}" },
+                            contentType = { "discover_article" }
+                        ) { article ->
+                            DiscoverArticleCard(
+                                article = article,
+                                onClick = { onOpenUrl(article.url) }
+                            )
+                        }
+
+                        item(key = "ntp_discover_footer", contentType = "discover_footer") {
+                            DiscoverPullMoreFooterCard(
+                                pullProgress = pullMoreProgress,
+                                isRefreshing = discoverState.isRefreshingMore,
+                                onTriggerRefresh = { onRefreshDiscoverMore(true) }
+                            )
+                        }
+                    }
+                }
+            }
+            }
+
+            if (isSearchPinned) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .background(background.copy(alpha = 0.96f))
+                        .onSizeChanged { pinnedSearchHeightPx = it.height }
+                        .testTag("ntp_pinned_search_bar_container")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 8.dp)
+                    ) {
+                        SearchPill(
+                            isIncognito = isIncognito,
+                            currentSearchEngine = settings.searchEngine,
+                            onSelectSearchEngine = onSelectSearchEngine,
+                            onSearchClick = onSearchClick,
+                            onVoiceSearchClick = onVoiceSearchClick,
+                        )
+                    }
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                     )
-                    Spacer(Modifier.height(16.dp))
                 }
             }
         }

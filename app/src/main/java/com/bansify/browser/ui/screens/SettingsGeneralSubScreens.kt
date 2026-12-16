@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.MaterialTheme
@@ -139,7 +140,7 @@ internal fun LazyListScope.settingsHomepageItems(
         ExpressiveSettingsSectionTitle("Home page cards")
         ExpressiveSwitchCard(
             index = 0,
-            totalCount = 2,
+            totalCount = 3,
             title = "Website shortcuts & bookmarks",
             subtitle = "Show quick shortcuts and bookmarks dock cards on the Home page",
             checked = settings.showNtpShortcuts,
@@ -153,7 +154,7 @@ internal fun LazyListScope.settingsHomepageItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 1,
-            totalCount = 2,
+            totalCount = 3,
             title = "Bansify Apps & Services",
             subtitle = "Show quick access to Mail, Drive, Accounts, Notes, Pay, and Files",
             checked = settings.showNtpBansifyServices,
@@ -162,6 +163,20 @@ internal fun LazyListScope.settingsHomepageItems(
             testTag = "settings_ntp_services_switch",
             onCheckedChange = { v ->
                 onUpdateSettings { it.copy(showNtpBansifyServices = v) }
+            }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSwitchCard(
+            index = 2,
+            totalCount = 3,
+            title = stringResource(R.string.settings_ntp_discover_title),
+            subtitle = stringResource(R.string.settings_ntp_discover_subtitle),
+            checked = settings.showNtpDiscover,
+            icon = Icons.Outlined.Newspaper,
+            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
+            testTag = "settings_ntp_discover_switch",
+            onCheckedChange = { v ->
+                onUpdateSettings { it.copy(showNtpDiscover = v) }
             }
         )
     }

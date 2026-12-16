@@ -1021,6 +1021,19 @@
     <string name="browser_alerts_status_section">Browser status</string>
     <string name="browser_alerts_website_notif_link">Website &amp; download notification settings</string>
     <string name="browser_alerts_website_notif_sub">Manage site push alerts separately from browser updates</string>
+
+    <!-- Home Discover Daily News Section -->
+    <string name="home_discover_section">Discover</string>
+    <string name="home_discover_refresh_label">Refresh</string>
+    <string name="home_discover_refresh_cd">Refresh Discover stories</string>
+    <string name="home_discover_loading_short">Loading…</string>
+    <string name="home_discover_tap_retry">Tap to retry</string>
+    <string name="home_discover_pull_more_title">Pull More to refresh</string>
+    <string name="home_discover_release_refresh">Release to load fresh news</string>
+    <string name="home_discover_loading_fresh">Loading fresh stories…</string>
+    <string name="home_discover_pull_more_subtitle">Pull up or tap to load fresh stories &amp; jump back to Discover</string>
+    <string name="settings_ntp_discover_title">Discover daily news</string>
+    <string name="settings_ntp_discover_subtitle">Show daily news below Quick Access (cached daily, loads only when viewed)</string>
 </resources>
 
 

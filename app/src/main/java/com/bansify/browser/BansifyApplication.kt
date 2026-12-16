@@ -11,6 +11,7 @@ class BansifyApplication : Application() {
         if (!BansifyCrashGuardian.isCrashRecoveryProcess(this)) {
             BansifyCrashGuardian.install(this)
             BansifyCrashGuardian.onAppBootStart(this)
+            runCatching { com.bansify.browser.browser.FaviconCache.init(this) }
             runCatching { com.bansify.browser.browser.ExitDataCleaner.runColdStartCleanupIfNeeded(this) }
         }
     }

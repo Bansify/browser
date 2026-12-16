@@ -788,19 +788,12 @@ private fun ShortcutSingleRowPage(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        SiteAvatar(
-                            title = rawLabel,
-                            url = shortcut.url,
-                            accentColor = shortcut.accentColor,
-                            size = 36.dp
-                        )
-                    }
+                    SiteAvatar(
+                        title = rawLabel,
+                        url = shortcut.url,
+                        accentColor = shortcut.accentColor,
+                        size = 40.dp
+                    )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = shortLabel,
@@ -1002,18 +995,11 @@ private fun BookmarkSingleRowPage(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SiteAvatar(
-                        title = bookmark.title,
-                        url = bookmark.url,
-                        size = 36.dp
-                    )
-                }
+                SiteAvatar(
+                    title = bookmark.title,
+                    url = bookmark.url,
+                    size = 40.dp
+                )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = shortLabel,
