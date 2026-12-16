@@ -357,7 +357,7 @@ function Hero({ release, status, platform }) {
           <div className="icon-frame">
             <img
               src="/icon-512.png"
-              alt="Bansify Browser app icon: a white arch and bridge mark on a blue circle"
+              alt="Bansify Browser app icon"
               width="512"
               height="512"
               fetchpriority="high"
