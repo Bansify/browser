@@ -45,7 +45,6 @@ import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserTab
-import com.bansify.browser.data.JsDialogState
 import com.bansify.browser.ui.theme.SecureGreen
 
 import androidx.compose.material.icons.outlined.Shield
@@ -294,56 +293,4 @@ fun BookmarkEditDialog(
             }
         }
     )
-}
-
-@Composable
-fun WebViewJsDialog(dialog: JsDialogState, onDismiss: () -> Unit) {
-    val pageDefault = stringResource(R.string.js_dialog_page_default)
-    when (dialog) {
-        is JsDialogState.Alert -> {
-            val host = UrlUtils.extractDisplayHost(dialog.url).ifBlank { pageDefault }
-            AlertDialog(
-                onDismissRequest = { dialog.result.cancel(); onDismiss() },
-                title = { Text(stringResource(R.string.js_dialog_host_says_fmt, host)) },
-                text = { Text(dialog.message) },
-                confirmButton = {
-                    TextButton(onClick = { dialog.result.confirm(); onDismiss() }) { Text(stringResource(R.string.ok)) }
-                }
-            )
-        }
-        is JsDialogState.Confirm -> {
-            val host = UrlUtils.extractDisplayHost(dialog.url).ifBlank { pageDefault }
-            AlertDialog(
-                onDismissRequest = { dialog.result.cancel(); onDismiss() },
-                title = { Text(stringResource(R.string.js_dialog_host_says_fmt, host)) },
-                text = { Text(dialog.message) },
-                confirmButton = {
-                    TextButton(onClick = { dialog.result.confirm(); onDismiss() }) { Text(stringResource(R.string.ok)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { dialog.result.cancel(); onDismiss() }) { Text(stringResource(R.string.cancel)) }
-                }
-            )
-        }
-        is JsDialogState.Prompt -> {
-            var input by remember(dialog) { mutableStateOf(dialog.defaultValue) }
-            val host = UrlUtils.extractDisplayHost(dialog.url).ifBlank { pageDefault }
-            AlertDialog(
-                onDismissRequest = { dialog.result.cancel(); onDismiss() },
-                title = { Text(stringResource(R.string.js_dialog_host_says_fmt, host)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(dialog.message)
-                        OutlinedTextField(value = input, onValueChange = { input = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { dialog.result.confirm(input); onDismiss() }) { Text(stringResource(R.string.ok)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { dialog.result.cancel(); onDismiss() }) { Text(stringResource(R.string.cancel)) }
-                }
-            )
-        }
-    }
 }

@@ -1,6 +1,5 @@
 package com.bansify.browser.ui.screens
 
-import android.content.pm.PackageInfo
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,8 +46,8 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.updater.UpdateState
 
 internal fun LazyListScope.settingsAboutItems(
-    webViewPkg: PackageInfo?,
-    webViewEngineDisplay: String,
+    geckoEngineVersion: String,
+    geckoEngineDisplay: String,
     updateState: UpdateState,
     autoCheckUpdates: Boolean,
     showUpdatePopup: Boolean,
@@ -73,9 +72,6 @@ internal fun LazyListScope.settingsAboutItems(
 
     // 2. 2x2 Pastel Bento Stat Grid
     item(key = "about_bento_stats_grid") {
-        val shortWebViewVer = remember(webViewPkg) {
-            webViewPkg?.versionName?.substringBefore(' ')?.take(14) ?: "System"
-        }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -92,8 +88,8 @@ internal fun LazyListScope.settingsAboutItems(
                 AboutPastelStatCard(
                     icon = Icons.Outlined.Language,
                     badge = "ENGINE",
-                    value = shortWebViewVer,
-                    label = "Android System WebView",
+                    value = "Gecko $geckoEngineVersion",
+                    label = "Mozilla GeckoView",
                     pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
                     modifier = Modifier.weight(1f)
                 )
@@ -159,8 +155,8 @@ internal fun LazyListScope.settingsAboutItems(
                 true
             ),
             Triple(
-                stringResource(R.string.about_webview_engine_label),
-                webViewEngineDisplay,
+                "Browser engine",
+                geckoEngineDisplay,
                 true
             ),
             Triple(

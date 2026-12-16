@@ -3,11 +3,8 @@ package com.bansify.browser.ui
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.speech.RecognizerIntent
 import android.view.WindowManager
-import android.webkit.MimeTypeMap
-import android.webkit.ValueCallback
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -93,7 +90,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
     val pageError by viewModel.pageError.collectAsStateWithLifecycle()
     val pendingPermission by viewModel.pendingPermission.collectAsStateWithLifecycle()
-    val safeBrowsingWarning by viewModel.safeBrowsingWarning.collectAsStateWithLifecycle()
     val sitePermissionDecisions by viewModel.sitePermissionDecisions.collectAsStateWithLifecycle()
     val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
     val downloadChipSavedVisible by viewModel.downloadChipSavedVisible.collectAsStateWithLifecycle()
@@ -105,7 +101,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
     val overlay by viewModel.overlay.collectAsStateWithLifecycle()
     val findInPage by viewModel.findInPage.collectAsStateWithLifecycle()
-    val jsDialog by viewModel.jsDialog.collectAsStateWithLifecycle()
     val showPageInfo by viewModel.showPageInfoSheet.collectAsStateWithLifecycle()
     val showQrScanner by viewModel.showQrScannerSheet.collectAsStateWithLifecycle()
     val readingMode by viewModel.readingModeContent.collectAsStateWithLifecycle()
@@ -119,31 +114,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val devErrorEntries by viewModel.devErrorEntries.collectAsStateWithLifecycle()
 
     var overflowMenuExpanded by remember { mutableStateOf(false) }
-    var pendingFileChooserCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
-
-    val fileChooserLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val callback = pendingFileChooserCallback
-        pendingFileChooserCallback = null
-        if (callback == null) return@rememberLauncherForActivityResult
-        if (result.resultCode != Activity.RESULT_OK || result.data == null) {
-            callback.onReceiveValue(null)
-            return@rememberLauncherForActivityResult
-        }
-        val intentData = result.data
-        val uris = buildList {
-            val clip = intentData?.clipData
-            if (clip != null && clip.itemCount > 0) {
-                for (i in 0 until clip.itemCount) {
-                    clip.getItemAt(i)?.uri?.let { add(it) }
-                }
-            } else {
-                intentData?.data?.let { add(it) }
-            }
-        }
-        callback.onReceiveValue(uris.takeIf { it.isNotEmpty() }?.toTypedArray())
-    }
 
     var pendingOsPermission by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val osPermissionLauncher = rememberLauncherForActivityResult(
@@ -180,60 +150,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             voiceSearchLauncher.launch(intent)
         } catch (_: ActivityNotFoundException) {
             viewModel.showSnackbar(context.getString(R.string.snackbar_voice_search_unavailable))
-        }
-    }
-
-    fun handleFileChooser(
-        filePathCallback: ValueCallback<Array<Uri>>,
-        acceptTypes: Array<String>,
-        allowMultiple: Boolean
-    ) {
-        pendingFileChooserCallback?.onReceiveValue(null)
-        pendingFileChooserCallback = filePathCallback
-        val mimeMap = MimeTypeMap.getSingleton()
-        val normalizedMimes = linkedSetOf<String>()
-        var hasWildcard = false
-        acceptTypes.forEach { rawEntry ->
-            rawEntry.split(',').forEach { token ->
-                val clean = token.trim().lowercase()
-                when {
-                    clean.isBlank() -> Unit
-                    clean == "*" || clean == "*/*" -> hasWildcard = true
-                    clean.startsWith(".") -> {
-                        val ext = clean.removePrefix(".")
-                        val mapped = mimeMap.getMimeTypeFromExtension(ext)
-                        if (!mapped.isNullOrBlank()) {
-                            normalizedMimes.add(mapped)
-                        } else {
-                            hasWildcard = true
-                        }
-                    }
-                    clean.contains('/') -> normalizedMimes.add(clean)
-                    else -> {
-                        val mapped = mimeMap.getMimeTypeFromExtension(clean)
-                        if (!mapped.isNullOrBlank()) normalizedMimes.add(mapped)
-                    }
-                }
-            }
-        }
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple)
-            when {
-                hasWildcard || normalizedMimes.isEmpty() -> type = "*/*"
-                normalizedMimes.size == 1 -> type = normalizedMimes.first()
-                else -> {
-                    type = "*/*"
-                    putExtra(Intent.EXTRA_MIME_TYPES, normalizedMimes.toTypedArray())
-                }
-            }
-        }
-        try {
-            fileChooserLauncher.launch(intent)
-        } catch (_: ActivityNotFoundException) {
-            pendingFileChooserCallback?.onReceiveValue(null)
-            pendingFileChooserCallback = null
-            viewModel.showSnackbar("No file picker available")
         }
     }
 
@@ -746,8 +662,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 consoleEntries = consoleEntries,
                 devErrorEntries = devErrorEntries,
                 onLaunchVoiceSearch = { launchVoiceSearch() },
-                onAddCurrentPageToReadingList = { addCurrentPageToReadingList() },
-                onFileChooserRequested = ::handleFileChooser
+                onAddCurrentPageToReadingList = { addCurrentPageToReadingList() }
             )
 
             BrowserAppDialogsAndSheetsHost(
@@ -760,15 +675,11 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     pendingOsPermission = perm to rememberDecision
                     osPermissionLauncher.launch(perm)
                 },
-                safeBrowsingWarning = safeBrowsingWarning,
                 signInError = signInError,
                 readingMode = readingMode,
-                customFullscreenView = null,
-                onCloseCustomFullscreen = {},
                 showPageInfo = showPageInfo,
                 showQrScanner = showQrScanner,
                 editingBookmark = editingBookmark,
-                jsDialog = jsDialog,
                 pendingPasswordCapture = pendingPasswordCapture,
                 pendingHomeScreenShortcut = pendingHomeScreenShortcut
             )

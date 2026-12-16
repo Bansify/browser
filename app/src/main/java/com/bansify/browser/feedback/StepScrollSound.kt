@@ -1,6 +1,5 @@
 package com.bansify.browser.feedback
 
-import android.webkit.WebView
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -100,41 +99,4 @@ fun Modifier.horizontalStepScrollSound(
         }
     }
     nestedScroll(connection)
-}
-
-/**
- * Attaches a distance-stepped scroll listener to a [WebView] so scrolling any web page
- * ticks once per [stepDp] of vertical travel without allocating inside the scroll callback.
- */
-fun WebView.attachWebViewStepScrollSound(stepDp: Float = 120f) {
-    val density = resources.displayMetrics.density.coerceAtLeast(1f)
-    val stepPx = (stepDp * density).coerceAtLeast(1f)
-    var accumulatedY = 0f
-    var accumulatedX = 0f
-    setOnScrollChangeListener { _, scrollX, scrollY, oldScrollX, oldScrollY ->
-        val dy = abs(scrollY - oldScrollY).toFloat()
-        val dx = abs(scrollX - oldScrollX).toFloat()
-        if (dy > 0.5f) {
-            accumulatedY += dy
-            if (accumulatedY >= stepPx) {
-                accumulatedY %= stepPx
-                BansifySounds.play(
-                    event = SoundEvent.SCROLL_PAGE,
-                    settings = BansifyFeedback.currentSettings,
-                    isIncognito = BansifyFeedback.isIncognitoActive
-                )
-            }
-        }
-        if (dx > 0.5f && dx > dy) {
-            accumulatedX += dx
-            if (accumulatedX >= stepPx) {
-                accumulatedX %= stepPx
-                BansifySounds.play(
-                    event = SoundEvent.SCROLL_HORIZONTAL,
-                    settings = BansifyFeedback.currentSettings,
-                    isIncognito = BansifyFeedback.isIncognitoActive
-                )
-            }
-        }
-    }
 }

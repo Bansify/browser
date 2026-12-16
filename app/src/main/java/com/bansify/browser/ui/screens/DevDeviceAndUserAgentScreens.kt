@@ -101,17 +101,19 @@ internal fun DevDeviceWebViewInfoScreen(
     )
 
     val engineRows = listOf(
-        DiagnosticRowItem("Dual-Engine Modes", "Android WebView (Blink) + Mozilla GeckoView (${com.bansify.browser.browser.GeckoEngineController.GECKO_RELEASE_VERSION})"),
+        DiagnosticRowItem(
+            "Rendering Engine",
+            "Mozilla GeckoView (${com.bansify.browser.browser.GeckoEngineController.GECKO_RELEASE_VERSION})"
+        ),
         DiagnosticRowItem(
             "GeckoView Runtime",
-            if (com.bansify.browser.browser.GeckoEngineController.isNativeGeckoArtifactPresent) {
-                "Native GeckoRuntime + Quantum Bridge"
+            if (diagnostics.nativeGeckoRuntime) {
+                "Native GeckoRuntime (${diagnostics.runtimeStatus})"
             } else {
-                "GeckoView Quantum Runtime Bridge (rv:${com.bansify.browser.browser.GeckoEngineController.GECKO_RELEASE_VERSION})"
+                "GeckoView Runtime Unavailable"
             }
         ),
-        DiagnosticRowItem(stringResource(R.string.dev_info_webview_package), diagnostics.webViewPackageAndVersion),
-        DiagnosticRowItem(stringResource(R.string.dev_info_chromium_major), diagnostics.chromiumMajorVersion),
+        DiagnosticRowItem("Installed WebExtensions", "${diagnostics.loadedExtensionsCount} active"),
         DiagnosticRowItem(
             stringResource(R.string.dev_info_default_ua),
             deviceDefaultUserAgent.ifBlank { diagnostics.defaultUserAgent }
@@ -142,20 +144,20 @@ internal fun DevDeviceWebViewInfoScreen(
 
     val featureRows = listOf(
         DiagnosticRowItem(
-            stringResource(R.string.dev_info_feature_dark_mode),
+            "Preferred Color Scheme (Dark Mode)",
             if (diagnostics.darkModeSupported) supportedYes else supportedNo
         ),
         DiagnosticRowItem(
-            stringResource(R.string.dev_info_feature_force_dark),
-            if (diagnostics.forceDarkSupported) supportedYes else supportedNo
+            "Enhanced Tracking Protection (ETP)",
+            if (diagnostics.trackingProtectionSupported) supportedYes else supportedNo
         ),
         DiagnosticRowItem(
-            stringResource(R.string.dev_info_feature_service_worker),
-            if (diagnostics.serviceWorkerSupported) supportedYes else supportedNo
+            "WebExtensions API (XPI)",
+            if (diagnostics.webExtensionsSupported) supportedYes else supportedNo
         ),
         DiagnosticRowItem(
-            stringResource(R.string.dev_info_feature_proxy),
-            if (diagnostics.proxyControllerSupported) supportedYes else supportedNo
+            "Native PDF Export (saveAsPdf)",
+            if (diagnostics.saveAsPdfSupported) supportedYes else supportedNo
         )
     )
 

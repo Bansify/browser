@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
-import com.bansify.browser.browser.DeveloperModeTools
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,7 +39,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
+import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.SitePermissionDecision
@@ -94,7 +95,7 @@ fun SettingsSubScreenContent(
     onDeleteAllCredentials: () -> Unit = {},
     onApplicationVersionClick: () -> Unit = {},
     onOpenGeckoDiagnostics: () -> Unit = {},
-    activeWebView: android.webkit.WebView? = null,
+    activeTab: BrowserTab = BrowserTab(),
     onShowSnackbar: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -128,11 +129,8 @@ fun SettingsSubScreenContent(
         credentialsCount = credentials.size
     )
 
-    val webViewPkg = remember {
-        DeveloperModeTools.getCurrentWebViewPackageCompat(context)
-    }
-    val defaultWebViewLabel = stringResource(R.string.about_default_webview)
-    val webViewEngineDisplay = webViewPkg?.let { "${it.packageName} (${it.versionName})" } ?: defaultWebViewLabel
+    val geckoEngineVersion = GeckoEngineController.GECKO_RELEASE_VERSION
+    val geckoEngineDisplay = "Mozilla GeckoView ($geckoEngineVersion)"
 
     val activePastel = heroSpec?.pastel ?: BansifyPastelPalette.Peach
 
@@ -177,7 +175,7 @@ fun SettingsSubScreenContent(
                                             val summary = buildString {
                                                 appendLine("Bansify Browser ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                                                 appendLine("Package: ${BuildConfig.APPLICATION_ID}")
-                                                appendLine("WebView: $webViewEngineDisplay")
+                                                appendLine("Engine: $geckoEngineDisplay")
                                                 appendLine("OS: Android ${Build.VERSION.RELEASE}; ${Build.MODEL}")
                                             }
                                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -268,7 +266,7 @@ fun SettingsSubScreenContent(
                             onSaveCredential = onSaveCredential,
                             onDeleteCredential = onDeleteCredential,
                             onDeleteAllCredentials = onDeleteAllCredentials,
-                            activeWebView = activeWebView,
+                            activeTab = activeTab,
                             onShowSnackbar = onShowSnackbar
                         )
                     }
@@ -349,8 +347,8 @@ fun SettingsSubScreenContent(
 
                     SettingsSubScreen.ABOUT -> {
                         settingsAboutItems(
-                            webViewPkg = webViewPkg,
-                            webViewEngineDisplay = webViewEngineDisplay,
+                            geckoEngineVersion = geckoEngineVersion,
+                            geckoEngineDisplay = geckoEngineDisplay,
                             updateState = updateState,
                             autoCheckUpdates = autoCheckUpdates,
                             showUpdatePopup = showUpdatePopup,

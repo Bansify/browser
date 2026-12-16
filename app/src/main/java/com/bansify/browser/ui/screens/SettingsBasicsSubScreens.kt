@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import android.webkit.WebView
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -53,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.bansify.browser.R
 import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.SafeBrowsingLevel
 import com.bansify.browser.data.SearchBarPosition
@@ -437,7 +437,7 @@ internal fun LazyListScope.settingsAutofillItems(
     onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit,
     onDeleteCredential: (Long) -> Unit,
     onDeleteAllCredentials: () -> Unit,
-    activeWebView: WebView? = null,
+    activeTab: BrowserTab = BrowserTab(),
     onShowSnackbar: (String) -> Unit = {}
 ) {
     val tokens = BansifyTokens
@@ -469,7 +469,7 @@ internal fun LazyListScope.settingsAutofillItems(
         item {
             Spacer(modifier = Modifier.height(12.dp))
             SavedAddressesSection(
-                activeWebView = activeWebView,
+                activeTab = activeTab,
                 onShowSnackbar = onShowSnackbar
             )
         }
@@ -487,7 +487,7 @@ internal fun LazyListScope.settingsAutofillItems(
 
 @Composable
 private fun SavedAddressesSection(
-    activeWebView: WebView?,
+    activeTab: BrowserTab,
     onShowSnackbar: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -535,16 +535,16 @@ private fun SavedAddressesSection(
                                 )
                             }
                         }
-                        if (activeWebView != null) {
+                        if (!activeTab.isNewTab) {
                             TextButton(
                                 onClick = {
-                                    val js = com.bansify.browser.data.SavedAddressStore.buildAutofillJs(addr)
-                                    activeWebView.evaluateJavascript(js) { res ->
-                                        val filled = res?.trim()?.toIntOrNull() ?: 0
-                                        onShowSnackbar(
-                                            if (filled > 0) "Filled $filled address field(s) on current page"
-                                            else "No matching address fields found on this page"
-                                        )
+                                    val session = com.bansify.browser.browser.gecko.GeckoSessionRegistry.getSession(activeTab.id)
+                                    if (session != null) {
+                                        val js = com.bansify.browser.data.SavedAddressStore.buildAutofillJs(addr)
+                                        session.loadUri("javascript:$js")
+                                        onShowSnackbar("Address autofill sent to current page")
+                                    } else {
+                                        onShowSnackbar("Open a webpage first to autofill an address")
                                     }
                                 },
                                 modifier = Modifier.testTag("autofill_address_fill_button")

@@ -4,7 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
-import com.bansify.browser.browser.DeveloperModeTools
+import com.bansify.browser.browser.GeckoEngineController
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -113,10 +113,8 @@ fun HelpSupportScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var expandedFaqId by rememberSaveable { mutableStateOf<String?>("faq_adblock") }
 
-    val webViewVersion = remember {
-        DeveloperModeTools.getCurrentWebViewPackageCompat(context)
-            ?.let { "${it.packageName} (${it.versionName})" }
-            ?: "Android System WebView"
+    val engineVersion = remember {
+        "Mozilla GeckoView (${GeckoEngineController.GECKO_RELEASE_VERSION})"
     }
 
     val faqs = remember {
@@ -161,7 +159,7 @@ fun HelpSupportScreen(
                 id = "faq_captcha",
                 title = "Cloudflare & Google Bot Verification",
                 summary = "Why sites verify cleanly without captcha loops",
-                details = "Bansify normalizes the WebView user agent (removing '; wv' tokens) and aligns viewport & cookie settings so Cloudflare Turnstile and Google reCAPTCHA pass without loops.",
+                details = "Bansify uses Mozilla GeckoView with normalized User-Agent and aligned cookie & tracking settings so Cloudflare Turnstile and Google reCAPTCHA verify cleanly without loops.",
                 pastel = BansifyPastelPalette.Mint,
                 relatedScreen = SettingsSubScreen.PRIVACY_SECURITY,
                 relatedLabel = "Open Privacy & Security"
@@ -469,11 +467,11 @@ fun HelpSupportScreen(
 
             item(key = "help_diagnostics_card") {
                 Spacer(Modifier.height(12.dp))
-                val diagReport = remember(settings, etpBlockedCount, config.densityDpi, webViewVersion) {
+                val diagReport = remember(settings, etpBlockedCount, config.densityDpi, engineVersion) {
                     buildString {
                         appendLine("Bansify Browser v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                         appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
-                        appendLine("WebView: $webViewVersion")
+                        appendLine("Engine: $engineVersion")
                         appendLine("Form Factor: ${settings.deviceFormFactor.displayName} • DPI: ${config.densityDpi}")
                         appendLine("Shields: ETP=${settings.geckoEtpLevel.name} ($etpBlockedCount blocked), HTTPS-First=${settings.httpsFirstEnabled}")
                     }

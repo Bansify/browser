@@ -2,7 +2,6 @@ package com.bansify.browser.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.view.View
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,7 +16,6 @@ import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
-import com.bansify.browser.data.JsDialogState
 import com.bansify.browser.data.PendingPasswordCapture
 import com.bansify.browser.data.ReadingModeContent
 import com.bansify.browser.data.SettingsSubScreen
@@ -29,10 +27,8 @@ import com.bansify.browser.ui.components.PageInfoBottomSheet
 import com.bansify.browser.ui.components.QrAction
 import com.bansify.browser.ui.components.QrScannerBottomSheet
 import com.bansify.browser.ui.components.ReadingModeOverlay
-import com.bansify.browser.ui.components.SafeBrowsingDialog
 import com.bansify.browser.ui.components.SavePasswordBottomSheet
 import com.bansify.browser.ui.components.SitePermissionDialog
-import com.bansify.browser.ui.components.WebViewJsDialog
 import com.bansify.browser.viewmodel.*
 
 @Composable
@@ -43,15 +39,11 @@ internal fun BrowserAppDialogsAndSheetsHost(
     isDarkNow: Boolean,
     pendingPermission: PendingSitePermission?,
     onRequestOsPermission: (String, Boolean) -> Unit,
-    safeBrowsingWarning: SafeBrowsingWarning?,
     signInError: String?,
     readingMode: ReadingModeContent?,
-    customFullscreenView: View?,
-    onCloseCustomFullscreen: () -> Unit = {},
     showPageInfo: Boolean,
     showQrScanner: Boolean,
     editingBookmark: BookmarkEntity?,
-    jsDialog: JsDialogState?,
     pendingPasswordCapture: PendingPasswordCapture?,
     pendingHomeScreenShortcut: WebAppManifestInfo?
 ) {
@@ -83,13 +75,6 @@ internal fun BrowserAppDialogsAndSheetsHost(
         )
     }
 
-    safeBrowsingWarning?.let { warning ->
-        SafeBrowsingDialog(
-            warning = warning,
-            onResolve = { proceed -> viewModel.resolveSafeBrowsing(proceed) }
-        )
-    }
-
     signInError?.let { detail ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissSignInError() },
@@ -114,17 +99,14 @@ internal fun BrowserAppDialogsAndSheetsHost(
     }
 
     val activeNativeVideo = viewModel.activeNativeVideoPlayer.collectAsState().value
-    if (customFullscreenView != null || activeNativeVideo != null) {
+    if (activeNativeVideo != null) {
         com.bansify.browser.ui.components.NativeVideoPlayerOverlay(
-            title = activeNativeVideo?.title?.ifBlank { activeTab.title } ?: activeTab.title,
-            directVideoUrl = activeNativeVideo?.videoUrl,
-            customFullscreenView = customFullscreenView,
-            activeWebView = null,
+            title = activeNativeVideo.title.ifBlank { activeTab.title },
+            directVideoUrl = activeNativeVideo.videoUrl,
+            activeTabId = activeNativeVideo.tabId.ifBlank { activeTab.id },
             userAgent = com.bansify.browser.browser.GeckoEngineController.buildGeckoUserAgent(isDesktop = activeTab.isDesktopSite),
-            isIncognito = activeTab.isIncognito,
             onClose = {
                 viewModel.closeNativeVideoPlayer()
-                onCloseCustomFullscreen()
             }
         )
     }
@@ -254,13 +236,6 @@ internal fun BrowserAppDialogsAndSheetsHost(
                 viewModel.saveBookmark(id, title, url, folder)
             },
             onDelete = { id -> viewModel.deleteBookmark(id) }
-        )
-    }
-
-    jsDialog?.let { dialog ->
-        WebViewJsDialog(
-            dialog = dialog,
-            onDismiss = { viewModel.showJsDialog(null) }
         )
     }
 

@@ -1,6 +1,5 @@
 package com.bansify.browser.ui.screens
 
-import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +78,6 @@ fun DeveloperOptionsScreenContent(
     subScreen: SettingsSubScreen,
     settings: BrowserSettings,
     activeTab: BrowserTab,
-    activeWebView: WebView?,
     deviceDefaultUserAgent: String,
     effectiveUserAgent: String,
     consoleEntries: List<DeveloperModeTools.ConsoleEntry>,
@@ -94,7 +92,6 @@ fun DeveloperOptionsScreenContent(
     onClearConsole: () -> Unit,
     onClearDevErrors: () -> Unit,
     onApplyUserAgent: (UserAgentPreset, String) -> Unit,
-    onClearWebViewCache: () -> Unit,
     onShowSnackbar: (String) -> Unit
 ) {
     when (subScreen) {
@@ -128,7 +125,6 @@ fun DeveloperOptionsScreenContent(
         SettingsSubScreen.DEV_PAGE_SOURCE -> {
             DevPageSourceScreen(
                 activeTab = activeTab,
-                activeWebView = activeWebView,
                 onBack = onBack,
                 onShowSnackbar = onShowSnackbar
             )
@@ -153,9 +149,7 @@ fun DeveloperOptionsScreenContent(
         SettingsSubScreen.DEV_SITE_DATA -> {
             DevSiteDataScreen(
                 activeTab = activeTab,
-                activeWebView = activeWebView,
                 onBack = onBack,
-                onClearWebViewCache = onClearWebViewCache,
                 onShowSnackbar = onShowSnackbar
             )
         }

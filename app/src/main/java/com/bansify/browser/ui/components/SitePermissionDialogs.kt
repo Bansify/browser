@@ -8,7 +8,6 @@ import androidx.compose.ui.res.stringResource
 import com.bansify.browser.R
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.viewmodel.PendingSitePermission
-import com.bansify.browser.viewmodel.SafeBrowsingWarning
 
 @Composable
 fun SitePermissionDialog(
@@ -45,37 +44,6 @@ fun SitePermissionDialog(
         dismissButton = {
             TextButton(onClick = { onAnswer(false, true) }) {
                 Text(stringResource(R.string.block))
-            }
-        }
-    )
-}
-
-@Composable
-fun SafeBrowsingDialog(
-    warning: SafeBrowsingWarning,
-    onResolve: (proceed: Boolean) -> Unit
-) {
-    val titleText = when (warning.threatType) {
-        2 -> stringResource(R.string.safe_browsing_threat_phishing)
-        3 -> stringResource(R.string.safe_browsing_threat_unwanted_host)
-        4 -> stringResource(R.string.safe_browsing_threat_malware)
-        5 -> stringResource(R.string.safe_browsing_threat_unwanted)
-        else -> stringResource(R.string.safe_browsing_threat_dangerous)
-    }
-    AlertDialog(
-        onDismissRequest = { onResolve(false) },
-        title = { Text(titleText) },
-        text = {
-            Text(stringResource(R.string.safe_browsing_warning_body_fmt, warning.url))
-        },
-        confirmButton = {
-            TextButton(onClick = { onResolve(false) }) {
-                Text(stringResource(R.string.safe_browsing_back_to_safety))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { onResolve(true) }) {
-                Text(stringResource(R.string.safe_browsing_continue_anyway))
             }
         }
     )

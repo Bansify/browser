@@ -31,7 +31,7 @@ class BrowserProfileStore(context: Context) {
 
     /**
      * Emits the previous tab ids when the active profile changes, so the ViewModel can
-     * destroy that profile's WebViews instead of leaking them in the pool.
+     * destroy that profile's GeckoSessions instead of leaking them in the registry.
      */
     private val _switchedAwayTabIds = MutableStateFlow<List<String>>(emptyList())
     val switchedAwayTabIds: StateFlow<List<String>> = _switchedAwayTabIds.asStateFlow()
@@ -219,98 +219,17 @@ class BrowserProfileStore(context: Context) {
     }
 
     /**
-     * Snapshots current WebView cookies (plus any cached security attributes from
-     * [com.bansify.browser.browser.gecko.EngineCookieSyncBridge]) for [urls] into an Android
-     * Keystore AES-GCM encrypted per-profile store so switching profiles isolates website sessions.
+     * Retains signature compatibility; Mozilla GeckoView manages active cookies natively via
+     * [com.bansify.browser.browser.gecko.GeckoRuntimeProvider] and [GeckoSession] context IDs.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun saveCookiesForProfile(profileId: String, urls: Collection<String>) {
-        runCatching {
-            val cm = android.webkit.CookieManager.getInstance()
-            val allCandidateUrls = LinkedHashSet<String>(urls.size + 64).apply {
-                addAll(urls)
-            }
-            val origins = allCandidateUrls.mapNotNull { raw ->
-                val uri = runCatching { android.net.Uri.parse(raw) }.getOrNull() ?: return@mapNotNull null
-                val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val scheme = uri.scheme?.lowercase()?.takeIf { it == "http" || it == "https" } ?: "https"
-                "$scheme://$host/"
-            }.distinct()
-
-            val entries = JSONArray()
-            origins.forEach { origin ->
-                val cookieHeader = cm.getCookie(origin)
-                if (cookieHeader.isNullOrBlank()) return@forEach
-                val isHttps = origin.startsWith("https://", ignoreCase = true)
-                val cookiesArr = JSONArray()
-                cookieHeader.split(';').forEach { pair ->
-                    val trimmed = pair.trim()
-                    val eqIdx = trimmed.indexOf('=')
-                    if (eqIdx <= 0) return@forEach
-                    val name = trimmed.substring(0, eqIdx).trim()
-                    val value = trimmed.substring(eqIdx + 1).trim()
-                    if (name.isEmpty()) return@forEach
-                    cookiesArr.put(
-                        JSONObject().apply {
-                            put("name", name)
-                            put("value", value)
-                            put("path", "/")
-                            put("secure", isHttps || name.startsWith("__Secure-") || name.startsWith("__Host-"))
-                            put("httpOnly", false)
-                            put("sameSite", inferDefaultSameSite(name, isHttps))
-                            put("hostOnly", name.startsWith("__Host-"))
-                        }
-                    )
-                }
-                if (cookiesArr.length() > 0) {
-                    entries.put(
-                        JSONObject().apply {
-                            put("origin", origin)
-                            put("cookies", cookiesArr)
-                        }
-                    )
-                }
-            }
-            if (entries.length() > 0) {
-                val root = JSONObject().apply {
-                    put("__v", 2)
-                    put("entries", entries)
-                }
-                val enc = PasswordCrypto.encrypt(root.toString())
-                prefs.edit()
-                    .putString("profile_cookies_cipher_$profileId", enc.cipherBase64)
-                    .putString("profile_cookies_iv_$profileId", enc.ivBase64)
-                    .apply()
-            } else {
-                prefs.edit()
-                    .remove("profile_cookies_cipher_$profileId")
-                    .remove("profile_cookies_iv_$profileId")
-                    .apply()
-            }
-        }
-    }
-
-    private fun inferDefaultSameSite(cookieName: String, isHttps: Boolean): String {
-        if (!isHttps) return "lax"
-        if (cookieName.startsWith("__Secure-3P") ||
-            cookieName.startsWith("__Secure-1P") ||
-            cookieName.startsWith("__Host-1P") ||
-            cookieName.startsWith("__Host-3P") ||
-            cookieName.startsWith("__Secure-") ||
-            cookieName in setOf(
-                "SID", "HSID", "SSID", "APISID", "SAPISID", "SIDCC",
-                "LSID", "OSID", "OTZ", "LSOLH", "ACCOUNT_CHOOSER",
-                "NID", "AEC", "SOCS", "LOGIN_INFO"
-            )
-        ) {
-            return "no_restriction"
-        }
-        return "lax"
+        // Native GeckoView cookies are persisted per-profile/context; no WebView jar snapshot needed.
     }
 
     /**
-     * Deterministically swaps the cookie jar and site storage from [outgoingProfileId] to
-     * [targetProfileId], awaiting GeckoView export, storage clearing, and WebView cookie removal
-     * BEFORE returning so caller tabs never load against a half-cleared or wrong profile's cookies.
+     * Clears transient cookies and site storage in Mozilla GeckoView when switching from
+     * [outgoingProfileId] to [targetProfileId] so tabs load cleanly in the target profile.
      */
     suspend fun swapCookieJarToProfile(
         outgoingProfileId: String?,
@@ -320,7 +239,6 @@ class BrowserProfileStore(context: Context) {
         if (!outgoingProfileId.isNullOrBlank()) {
             saveCookiesForProfile(outgoingProfileId, knownUrls)
         }
-        runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
 
         // Await GeckoView cookie + site storage wipe with a safety timeout.
         kotlinx.coroutines.withTimeoutOrNull(2_000L) {
@@ -335,105 +253,12 @@ class BrowserProfileStore(context: Context) {
             }
         }
 
-        // Await WebView removeAllCookies before restoring target profile cookies.
-        kotlinx.coroutines.withTimeoutOrNull(2_000L) {
-            kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
-                runCatching {
-                    val cm = android.webkit.CookieManager.getInstance()
-                    cm.removeAllCookies {
-                        if (cont.isActive) cont.resumeWith(Result.success(Unit))
-                    }
-                    cm.flush()
-                }.onFailure {
-                    if (cont.isActive) cont.resumeWith(Result.success(Unit))
-                }
-            }
-        }
-
         restoreCookiesForProfile(targetProfileId)
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun restoreCookiesForProfile(profileId: String) {
-        runCatching {
-            val cipher = prefs.getString("profile_cookies_cipher_$profileId", null)
-            val iv = prefs.getString("profile_cookies_iv_$profileId", null)
-            if (cipher == null || iv == null) return
-            val raw = PasswordCrypto.decrypt(cipher, iv) ?: return
-            val obj = JSONObject(raw)
-            val cm = android.webkit.CookieManager.getInstance()
-            val restoredUrls = mutableListOf<String>()
-
-            if (obj.optInt("__v", 1) >= 2 && obj.has("entries")) {
-                val entries = obj.optJSONArray("entries")
-                if (entries != null) {
-                    for (i in 0 until entries.length()) {
-                        val entry = entries.optJSONObject(i) ?: continue
-                        val origin = entry.optString("origin").trim()
-                        val cookies = entry.optJSONArray("cookies") ?: continue
-                        if (origin.isBlank()) continue
-                        restoredUrls.add(origin)
-                        val isHttps = origin.startsWith("https://", ignoreCase = true)
-                        for (j in 0 until cookies.length()) {
-                            val c = cookies.optJSONObject(j) ?: continue
-                            val name = c.optString("name").trim()
-                            val value = c.optString("value", "")
-                            if (name.isEmpty()) continue
-                            val path = c.optString("path", "/").ifBlank { "/" }
-                            val sameSite = c.optString("sameSite", "lax").lowercase()
-                            val isSameSiteNone = sameSite == "no_restriction"
-                            val secure = c.optBoolean("secure", isHttps) || isSameSiteNone ||
-                                name.startsWith("__Secure-") || name.startsWith("__Host-")
-                            val httpOnly = c.optBoolean("httpOnly", false)
-                            val hostOnly = c.optBoolean("hostOnly", name.startsWith("__Host-"))
-                            val domain = c.optString("domain", "").trim()
-                            val header = buildString {
-                                append("$name=$value; Path=$path")
-                                if (!hostOnly && domain.startsWith(".") && !name.startsWith("__Host-")) {
-                                    append("; Domain=$domain")
-                                }
-                                when (sameSite) {
-                                    "no_restriction" -> append("; SameSite=None")
-                                    "lax" -> append("; SameSite=Lax")
-                                    "strict" -> append("; SameSite=Strict")
-                                }
-                                if (secure) append("; Secure")
-                                if (httpOnly) append("; HttpOnly")
-                            }
-                            cm.setCookie(origin, header)
-                        }
-                    }
-                }
-            } else {
-                // Backwards-compatible legacy format: { "https://host/": "k=v; k2=v2" }
-                val keys = obj.keys()
-                while (keys.hasNext()) {
-                    val origin = keys.next()
-                    val cookieHeader = obj.optString(origin)
-                    if (cookieHeader.isBlank()) continue
-                    restoredUrls.add(origin)
-                    val isHttps = origin.startsWith("https://", ignoreCase = true)
-                    cookieHeader.split(';').forEach { pair ->
-                        val trimmed = pair.trim()
-                        val eqIdx = trimmed.indexOf('=')
-                        if (eqIdx > 0) {
-                            val name = trimmed.substring(0, eqIdx).trim()
-                            val sameSite = inferDefaultSameSite(name, isHttps)
-                            val needSecure = isHttps || sameSite == "no_restriction" ||
-                                name.startsWith("__Secure-") || name.startsWith("__Host-")
-                            val header = buildString {
-                                append("$trimmed; Path=/")
-                                if (sameSite == "no_restriction") append("; SameSite=None")
-                                else append("; SameSite=Lax")
-                                if (needSecure) append("; Secure")
-                            }
-                            cm.setCookie(origin, header)
-                        }
-                    }
-                }
-            }
-
-            cm.flush()
-        }
+        // Native GeckoView cookie restore handled per session context.
     }
 
     fun saveTabsForProfile(profileId: String, tabs: List<BrowserTab>) {

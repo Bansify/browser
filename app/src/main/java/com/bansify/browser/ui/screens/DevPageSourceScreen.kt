@@ -1,6 +1,5 @@
 package com.bansify.browser.ui.screens
 
-import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,16 +50,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.browser.DeveloperModeTools
+import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.expressiveCanvasColor
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DevPageSourceScreen(
     activeTab: BrowserTab,
-    activeWebView: WebView?,
     onBack: () -> Unit,
     onShowSnackbar: (String) -> Unit
 ) {
@@ -96,19 +99,15 @@ internal fun DevPageSourceScreen(
         }
     }
 
-    LaunchedEffect(activeTab.id, activeTab.url, activeWebView) {
-        if (activeTab.isNewTab || activeWebView == null) {
+    LaunchedEffect(activeTab.id, activeTab.url) {
+        if (activeTab.isNewTab || activeTab.url.isBlank()) {
             truncatedSource = null
             isLoading = false
         } else {
             isLoading = true
-            val raw = runCatching {
-                DeveloperModeTools.evaluateJs(
-                    activeWebView,
-                    "(function(){ return document.documentElement ? document.documentElement.outerHTML : ''; })();"
-                )
-            }.getOrNull()
-            val html = DeveloperModeTools.decodeJsEvalResult(raw)
+            val html = withContext(Dispatchers.IO) {
+                fetchPageSourceHtml(activeTab.url, activeTab.isDesktopSite)
+            }
             truncatedSource = DeveloperModeTools.truncateSource(html)
             isLoading = false
         }
@@ -147,7 +146,7 @@ internal fun DevPageSourceScreen(
                 .padding(innerPadding)
         ) {
             when {
-                activeTab.isNewTab || activeWebView == null -> {
+                activeTab.isNewTab -> {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -332,3 +331,43 @@ internal fun DevPageSourceScreen(
         }
     }
 }
+
+private fun fetchPageSourceHtml(url: String, isDesktop: Boolean): String {
+    val trimmed = url.trim()
+    if (!trimmed.startsWith("http://", ignoreCase = true) &&
+        !trimmed.startsWith("https://", ignoreCase = true)
+    ) {
+        return "<!-- Page source inspection is available for http:// and https:// URLs. Current URL: $trimmed -->"
+    }
+    return runCatching {
+        val conn = (URL(trimmed).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8_000
+            readTimeout = 10_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", GeckoEngineController.buildGeckoUserAgent(isDesktop))
+            setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        }
+        try {
+            val code = conn.responseCode
+            val stream = if (code in 200..399) conn.inputStream else (conn.errorStream ?: conn.inputStream)
+            val maxBytes = 512 * 1024
+            val buffer = ByteArray(16 * 1024)
+            val out = java.io.ByteArrayOutputStream()
+            stream.use { input ->
+                var total = 0
+                while (total < maxBytes) {
+                    val read = input.read(buffer, 0, minOf(buffer.size, maxBytes - total))
+                    if (read <= 0) break
+                    out.write(buffer, 0, read)
+                    total += read
+                }
+            }
+            out.toString(Charsets.UTF_8.name())
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrElse { err ->
+        "<!-- Unable to fetch page source for $trimmed: ${err.message ?: err.javaClass.simpleName} -->"
+    }
+}
+

@@ -1,7 +1,6 @@
 package com.bansify.browser.viewmodel
 
 import android.app.Application
-import android.webkit.SafeBrowsingResponse
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.browser.DeveloperModeTools
@@ -22,7 +21,6 @@ import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.HistoryEntity
-import com.bansify.browser.data.JsDialogState
 import com.bansify.browser.data.PendingPasswordCapture
 import com.bansify.browser.data.ReadingListEntity
 import com.bansify.browser.data.ReadingModeContent
@@ -275,9 +273,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _findInPage = MutableStateFlow(FindInPageState())
     val findInPage: StateFlow<FindInPageState> = _findInPage.asStateFlow()
 
-    internal val _jsDialog = MutableStateFlow<JsDialogState?>(null)
-    val jsDialog: StateFlow<JsDialogState?> = _jsDialog.asStateFlow()
-
     internal val _showPageInfoSheet = MutableStateFlow(false)
     val showPageInfoSheet: StateFlow<Boolean> = _showPageInfoSheet.asStateFlow()
 
@@ -468,9 +463,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _pendingPermission = MutableStateFlow<PendingSitePermission?>(null)
     val pendingPermission: StateFlow<PendingSitePermission?> = _pendingPermission.asStateFlow()
 
-    internal val _safeBrowsingWarning = MutableStateFlow<SafeBrowsingWarning?>(null)
-    val safeBrowsingWarning: StateFlow<SafeBrowsingWarning?> = _safeBrowsingWarning.asStateFlow()
-
     internal var groupCounter = 1
     val groupColors = listOf(
         0xFF8AB4F8L,
@@ -649,14 +641,6 @@ data class PendingSitePermission(
     val origin: String,
     val permission: SitePermission,
     val onResult: (Boolean) -> Unit
-)
-
-/** Safe Browsing flagged a page; the user decides whether to continue. */
-data class SafeBrowsingWarning(
-    val tabId: String,
-    val url: String,
-    val threatType: Int,
-    val response: SafeBrowsingResponse
 )
 
 /** A download awaiting user filename confirmation when "Ask where to save" is enabled. */
