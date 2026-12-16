@@ -395,7 +395,7 @@ object GeckoMediaSessionController {
         }
 
         builder
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification_logo)
             .setContentTitle(st.title)
             .setContentText(st.artist)
             .setContentIntent(contentIntent)

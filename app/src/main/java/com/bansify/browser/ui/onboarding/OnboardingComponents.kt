@@ -232,7 +232,7 @@ internal fun OnboardingScallopEmblem(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .scale(1.36f)
+                        .scale(1.48f)
                 )
             }
         } else {
