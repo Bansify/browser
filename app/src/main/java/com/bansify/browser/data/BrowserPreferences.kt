@@ -59,7 +59,6 @@ class BrowserPreferences(private val context: Context) {
         runCatching {
             bootCache.edit()
                 .putBoolean("onboarding_completed", settings.onboardingCompleted)
-                .putString("browser_engine", settings.browserEngine.name)
                 .putString("theme_mode", settings.themeMode.name)
                 .putString("theme_style", settings.themeStyle.name)
                 .putString("accent_palette", settings.accentPalette.name)
@@ -87,9 +86,6 @@ class BrowserPreferences(private val context: Context) {
 
     fun readFastBootSettings(): BrowserSettings = runCatching {
         val onboarding = runCatching { bootCache.getBoolean("onboarding_completed", false) }.getOrDefault(false)
-        val browserEngine = runCatching { bootCache.getString("browser_engine", null) }.getOrNull()
-            ?.let { runCatching { BrowserEngine.valueOf(it) }.getOrNull() }
-            ?: BrowserEngine.WEBVIEW
         val themeMode = runCatching { bootCache.getString("theme_mode", null) }.getOrNull()
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM
@@ -137,7 +133,6 @@ class BrowserPreferences(private val context: Context) {
 
         BrowserSettings(
             onboardingCompleted = onboarding,
-            browserEngine = browserEngine,
             themeMode = themeMode,
             themeStyle = themeStyle,
             accentPalette = accentPalette,
@@ -162,7 +157,6 @@ class BrowserPreferences(private val context: Context) {
     }.getOrDefault(BrowserSettings())
 
     private object Keys {
-        val BROWSER_ENGINE = stringPreferencesKey("browser_engine")
         val GECKO_ETP_LEVEL = stringPreferencesKey("gecko_etp_level")
         val GECKO_TOTAL_COOKIE_PROTECTION = booleanPreferencesKey("gecko_total_cookie_protection")
         val GECKO_HTTPS_ONLY_MODE = booleanPreferencesKey("gecko_https_only_mode")
@@ -221,7 +215,6 @@ class BrowserPreferences(private val context: Context) {
         val SHOW_NTP_BANSIFY_SERVICES = booleanPreferencesKey("show_ntp_bansify_services")
         val SHOW_NTP_DISCOVER = booleanPreferencesKey("show_ntp_discover")
         val NTP_DEFAULTS_V2_MIGRATED = booleanPreferencesKey("ntp_defaults_v2_migrated")
-        val SITE_ENGINE_RULES = stringPreferencesKey("site_engine_rules")
         val BACKGROUND_MEDIA_PLAYBACK = booleanPreferencesKey("background_media_playback")
         val PIP_VIDEO_ENABLED = booleanPreferencesKey("pip_video_enabled")
         val DEVELOPER_MODE_UNLOCKED = booleanPreferencesKey("developer_mode_unlocked")
@@ -259,33 +252,8 @@ class BrowserPreferences(private val context: Context) {
         val SHORTCUTS_SEEDED = booleanPreferencesKey("shortcuts_seeded")
     }
 
-    private fun decodeSiteEngineRules(raw: String?): Map<String, BrowserEngine> {
-        if (raw.isNullOrBlank()) return emptyMap()
-        val result = linkedMapOf<String, BrowserEngine>()
-        raw.split(';').forEach { pair ->
-            val idx = pair.indexOf('=')
-            if (idx > 0 && idx < pair.lastIndex) {
-                val host = BrowserSettings.normalizeRuleHost(pair.substring(0, idx))
-                val engineName = pair.substring(idx + 1).trim()
-                val engine = runCatching { BrowserEngine.valueOf(engineName) }.getOrNull()
-                if (host.isNotBlank() && engine != null) {
-                    result[host] = engine
-                }
-            }
-        }
-        return result
-    }
-
-    private fun encodeSiteEngineRules(rules: Map<String, BrowserEngine>): String =
-        rules.entries.joinToString(";") { (host, engine) ->
-            "${BrowserSettings.normalizeRuleHost(host)}=${engine.name}"
-        }
-
     internal fun readSettings(prefs: Preferences): BrowserSettings = runCatching {
         BrowserSettings(
-            browserEngine = prefs[Keys.BROWSER_ENGINE]
-                ?.let { runCatching { BrowserEngine.valueOf(it) }.getOrNull() }
-                ?: BrowserEngine.WEBVIEW,
             geckoEtpLevel = prefs[Keys.GECKO_ETP_LEVEL]
                 ?.let { runCatching { GeckoEtpLevel.valueOf(it) }.getOrNull() }
                 ?: GeckoEtpLevel.STANDARD,
@@ -375,7 +343,6 @@ class BrowserPreferences(private val context: Context) {
             } else {
                 false
             },
-            siteEngineRules = decodeSiteEngineRules(prefs[Keys.SITE_ENGINE_RULES]),
             backgroundMediaPlaybackEnabled = prefs[Keys.BACKGROUND_MEDIA_PLAYBACK] ?: true,
             pipVideoEnabled = prefs[Keys.PIP_VIDEO_ENABLED] ?: true,
             developerModeUnlocked = prefs[Keys.DEVELOPER_MODE_UNLOCKED] ?: false,
@@ -461,7 +428,6 @@ class BrowserPreferences(private val context: Context) {
     }
 
     internal fun writeSettings(prefs: MutablePreferences, updated: BrowserSettings) {
-        prefs[Keys.BROWSER_ENGINE] = updated.browserEngine.name
         prefs[Keys.GECKO_ETP_LEVEL] = updated.geckoEtpLevel.name
         prefs[Keys.GECKO_TOTAL_COOKIE_PROTECTION] = updated.geckoTotalCookieProtection
         prefs[Keys.GECKO_HTTPS_ONLY_MODE] = updated.geckoHttpsOnlyMode
@@ -520,7 +486,6 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.SHOW_NTP_BANSIFY_SERVICES] = updated.showNtpBansifyServices
         prefs[Keys.SHOW_NTP_DISCOVER] = updated.showNtpDiscover
         prefs[Keys.NTP_DEFAULTS_V2_MIGRATED] = true
-        prefs[Keys.SITE_ENGINE_RULES] = encodeSiteEngineRules(updated.siteEngineRules)
         prefs[Keys.BACKGROUND_MEDIA_PLAYBACK] = updated.backgroundMediaPlaybackEnabled
         prefs[Keys.PIP_VIDEO_ENABLED] = updated.pipVideoEnabled
         prefs[Keys.DEVELOPER_MODE_UNLOCKED] = updated.developerModeUnlocked

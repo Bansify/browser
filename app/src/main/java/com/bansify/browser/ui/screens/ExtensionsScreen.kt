@@ -36,7 +36,6 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
@@ -71,7 +70,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.browser.gecko.ExtensionActionController
 import com.bansify.browser.browser.gecko.ExtensionManager
-import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.stepScrollSound
@@ -97,6 +95,7 @@ import org.mozilla.geckoview.WebExtension
  * 3. View installed extensions, open their Dashboard/Settings or Popup Panel, inspect permissions,
  *    toggle enable/disable, toggle Private Browsing (Incognito) access, or uninstall cleanly.
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun ExtensionsScreen(
     settings: BrowserSettings,
@@ -145,8 +144,6 @@ fun ExtensionsScreen(
         }
     }
 
-    val isGeckoDefault = settings.browserEngine == BrowserEngine.GECKOVIEW
-
     Scaffold(
         containerColor = canvasBg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
@@ -179,56 +176,6 @@ fun ExtensionsScreen(
                     backButtonTestTag = "extensions_back_btn",
                     inScrollableList = true
                 )
-            }
-
-            // Engine prompt card if user currently has WebView selected as default
-            if (!isGeckoDefault) {
-                item(key = "extensions_engine_prompt") {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("extensions_enable_gecko_card")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ExpressivePastelIconBadge(
-                                icon = Icons.Outlined.Security,
-                                pastel = BansifyPastelPalette.Peach
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "GeckoView Engine Required for Extensions",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Switch default rendering engine to GeckoView so installed extensions run on all new tabs.",
-                                    fontSize = 12.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            FilledTonalButton(
-                                onClick = {
-                                    BansifyFeedback.selection()
-                                    onUpdateSettings { it.copy(browserEngine = BrowserEngine.GECKOVIEW) }
-                                    onShowSnackbar("Switched default engine to Mozilla GeckoView")
-                                },
-                                modifier = Modifier.testTag("extensions_switch_to_gecko_btn")
-                            ) {
-                                Text("Enable")
-                            }
-                        }
-                    }
-                }
             }
 
             // Top Action Buttons: Browse Mozilla Add-ons Store + Import .xpi file

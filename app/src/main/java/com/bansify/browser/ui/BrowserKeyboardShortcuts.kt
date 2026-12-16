@@ -1,15 +1,12 @@
 package com.bansify.browser.ui
 
 import android.content.Context
-import android.print.PrintAttributes
-import android.print.PrintManager
 import android.view.KeyEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalContext
 import com.bansify.browser.R
-import com.bansify.browser.browser.*
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.SettingsSubScreen
@@ -20,7 +17,7 @@ import com.bansify.browser.viewmodel.*
  * Activity-level hardware keyboard shortcut dispatcher for Bansify Browser.
  *
  * Intercepted inside [com.bansify.browser.MainActivity.dispatchKeyEvent] BEFORE the focused
- * [android.webkit.WebView] consumes key events, so all standard Chrome/Desktop browser
+ * browser view consumes key events, so all standard Chrome/Desktop browser
  * keyboard shortcuts work reliably across phones, tablets, Chromebooks, and DeX.
  */
 object BrowserShortcutDispatcher {
@@ -31,7 +28,6 @@ object BrowserShortcutDispatcher {
 @Composable
 internal fun BindBrowserKeyboardShortcuts(
     viewModel: BrowserViewModel,
-    webViewPool: WebViewPool,
     overflowMenuExpanded: Boolean,
     onOverflowMenuChange: (Boolean) -> Unit,
     onNavigateBackInCurrentTab: () -> Unit
@@ -44,7 +40,6 @@ internal fun BindBrowserKeyboardShortcuts(
                 event = event,
                 context = context,
                 viewModel = viewModel,
-                webViewPool = webViewPool,
                 overflowMenuExpanded = overflowMenuExpanded,
                 onOverflowMenuChange = onOverflowMenuChange,
                 onNavigateBackInCurrentTab = onNavigateBackInCurrentTab
@@ -63,7 +58,6 @@ private fun handleBrowserKeyEvent(
     event: KeyEvent,
     context: Context,
     viewModel: BrowserViewModel,
-    webViewPool: WebViewPool,
     overflowMenuExpanded: Boolean,
     onOverflowMenuChange: (Boolean) -> Unit,
     onNavigateBackInCurrentTab: () -> Unit
@@ -85,13 +79,10 @@ private fun handleBrowserKeyEvent(
         val clamped = targetPercent.coerceIn(50, 200)
         BansifyFeedback.dialTick()
         viewModel.updateSettings { it.copy(textZoomPercent = clamped) }
-        webViewPool.setPageZoomPercent(activeTab.id, clamped)
-        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.setPageZoomPercent(
-                zoomPercent = clamped,
-                settings = settings.copy(textZoomPercent = clamped)
-            )
-        }
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.setPageZoomPercent(
+            zoomPercent = clamped,
+            settings = settings.copy(textZoomPercent = clamped)
+        )
         viewModel.showSnackbar("Zoom: $clamped%")
     }
 
@@ -117,18 +108,9 @@ private fun handleBrowserKeyEvent(
     }
 
     fun triggerPrint() {
-        val wv = webViewPool.getWebViewIfExists(activeTab.id)
-        val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-        if (wv != null && printManager != null && !activeTab.isNewTab) {
-            val jobName = activeTab.title.ifBlank { context.getString(R.string.app_name) }
-            runCatching {
-                printManager.print(
-                    jobName,
-                    wv.createPrintDocumentAdapter(jobName),
-                    PrintAttributes.Builder().build()
-                )
-            }.onFailure {
-                viewModel.showSnackbar(context.getString(R.string.snackbar_printing_unavailable))
+        if (!activeTab.isNewTab) {
+            com.bansify.browser.browser.gecko.GeckoPageHelper.printPage(context, activeTab) { msg ->
+                viewModel.showSnackbar(msg)
             }
         } else {
             viewModel.showSnackbar(context.getString(R.string.snackbar_nothing_to_print))
@@ -148,7 +130,7 @@ private fun handleBrowserKeyEvent(
                     return true
                 }
                 findInPage.isActive -> {
-                    webViewPool.clearFindMatches(activeTab.id)
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearFindMatches(activeTab.id)
                     viewModel.setFindInPageActive(false)
                     return true
                 }
@@ -164,14 +146,14 @@ private fun handleBrowserKeyEvent(
                     return true
                 }
                 keyCode == KeyEvent.KEYCODE_ESCAPE && activeTab.isLoading -> {
-                    webViewPool.stopLoading(activeTab.id)
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.stopLoading(activeTab.id)
                     return true
                 }
             }
         }
         KeyEvent.KEYCODE_F5 -> {
             if (!activeTab.isNewTab) {
-                webViewPool.reload(activeTab.id)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
                 return true
             }
         }
@@ -199,7 +181,7 @@ private fun handleBrowserKeyEvent(
                 return true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                webViewPool.goForward(activeTab.id)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.goForward(activeTab.id)
                 return true
             }
             KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_HOME -> {
@@ -251,9 +233,7 @@ private fun handleBrowserKeyEvent(
             true
         }
         KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_F4 -> {
-            val closedId = activeTab.id
-            viewModel.closeTab(closedId)
-            webViewPool.destroyTab(closedId)
+            viewModel.closeTab(activeTab.id)
             true
         }
         KeyEvent.KEYCODE_TAB -> {
@@ -283,7 +263,7 @@ private fun handleBrowserKeyEvent(
         }
         KeyEvent.KEYCODE_R -> {
             if (!activeTab.isNewTab) {
-                webViewPool.reload(activeTab.id)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
             }
             true
         }
@@ -307,7 +287,7 @@ private fun handleBrowserKeyEvent(
         }
         KeyEvent.KEYCODE_G -> {
             if (findInPage.isActive) {
-                webViewPool.findNext(activeTab.id, forward = !isShift)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.findNext(activeTab.id, forward = !isShift)
             } else if (!activeTab.isNewTab) {
                 viewModel.setFindInPageActive(true)
             }
@@ -349,11 +329,7 @@ private fun handleBrowserKeyEvent(
         }
         KeyEvent.KEYCODE_S -> {
             if (!activeTab.isNewTab) {
-                webViewPool.saveCurrentPageArchive(
-                    tabId = activeTab.id,
-                    title = activeTab.title,
-                    url = activeTab.url
-                )
+                viewModel.saveOfflinePageForActiveTab()
             }
             true
         }

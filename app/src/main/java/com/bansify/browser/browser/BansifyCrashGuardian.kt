@@ -167,7 +167,6 @@ object BansifyCrashGuardian {
 
             if (explicitSafeMode || streak >= 2) {
                 isSafeRecoveryBoot = true
-                WebViewPool.pendingState = null
                 prefs.edit()
                     .putBoolean(KEY_SAFE_MODE_ACTIVE, false)
                     .putLong(KEY_LAST_BOOT_MS, now)

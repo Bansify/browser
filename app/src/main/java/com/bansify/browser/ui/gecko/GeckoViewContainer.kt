@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -288,8 +290,7 @@ internal class PullRefreshGeckoLayout(context: Context) : FrameLayout(context) {
 fun GeckoViewContainer(
     activeTab: BrowserTab,
     settings: BrowserSettings,
-    modifier: Modifier = Modifier,
-    onFallbackToWebView: @Composable () -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val runtimeStatus by GeckoRuntimeProvider.status.collectAsState()
@@ -304,8 +305,6 @@ fun GeckoViewContainer(
     val managedSession = remember(
         activeTab.id,
         activeTab.isIncognito,
-        settings.browserEngine,
-        activeTab.engineOverride,
         liveManaged
     ) {
         GeckoSessionRegistry.getOrCreate(
@@ -316,7 +315,32 @@ fun GeckoViewContainer(
     }
 
     if (managedSession == null) {
-        onFallbackToWebView()
+        Surface(
+            modifier = modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Unable to start GeckoView engine",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Button(
+                        onClick = { GeckoSessionRegistry.reload(activeTab.id) }
+                    ) {
+                        Text("Retry")
+                    }
+                }
+            }
+        }
         return
     }
 

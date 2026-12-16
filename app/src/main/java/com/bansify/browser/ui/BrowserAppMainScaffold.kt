@@ -56,7 +56,6 @@ import com.bansify.browser.viewmodel.*
 @Composable
 internal fun BrowserAppMainScaffold(
     viewModel: BrowserViewModel,
-    webViewPool: WebViewPool,
     snackbarHostState: SnackbarHostState,
     tabs: List<BrowserTab>,
     activeTab: BrowserTab,
@@ -87,11 +86,8 @@ internal fun BrowserAppMainScaffold(
     val activeProfile by viewModel.activeProfile.collectAsState()
     val hasUnreadBrowserAlerts by viewModel.hasUnreadBrowserAlerts.collectAsState()
     val discoverState by viewModel.discoverState.collectAsState()
-    val geckoFullscreenTabId = if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+    val geckoFullscreenTabId =
         com.bansify.browser.browser.gecko.GeckoContextMenuBridge.fullscreenTabId.collectAsState().value
-    } else {
-        null
-    }
 
     val toolbarComposable: @Composable (Boolean) -> Unit = { inScrollableHome ->
         ChromeToolbar(
@@ -127,12 +123,8 @@ internal fun BrowserAppMainScaffold(
             onPageInfoClick = { viewModel.setPageInfoVisible(true) },
             onTabSwitcherClick = {
                 if (!activeTab.isNewTab) {
-                    if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(activeTab.id) { bmp ->
-                            viewModel.onThumbnailCaptured(activeTab.id, bmp)
-                        }
-                    } else {
-                        webViewPool.captureThumbnail(activeTab.id)
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(activeTab.id) { bmp ->
+                        viewModel.onThumbnailCaptured(activeTab.id, bmp)
                     }
                 }
                 viewModel.openOverlay(BrowserOverlay.TabSwitcher(showIncognito = activeTab.isIncognito))
@@ -143,12 +135,8 @@ internal fun BrowserAppMainScaffold(
             onAddTabToNewGroupClick = { viewModel.addActiveTabToNewGroup() },
             onSwipeSwitchTab = { direction ->
                 if (!activeTab.isNewTab) {
-                    if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(activeTab.id) { bmp ->
-                            viewModel.onThumbnailCaptured(activeTab.id, bmp)
-                        }
-                    } else {
-                        webViewPool.captureThumbnail(activeTab.id)
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(activeTab.id) { bmp ->
+                        viewModel.onThumbnailCaptured(activeTab.id, bmp)
                     }
                 }
                 viewModel.switchAdjacentTab(direction)
@@ -185,25 +173,13 @@ internal fun BrowserAppMainScaffold(
             onToggleBookmarkClick = { viewModel.toggleBookmarkForActiveTab() },
             onFindQueryChange = { query ->
                 viewModel.updateFindQuery(query)
-                if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.findInPage(activeTab.id, query)
-                } else {
-                    webViewPool.findInPage(activeTab.id, query)
-                }
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.findInPage(activeTab.id, query)
             },
             onFindNext = { forward ->
-                if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.findNext(activeTab.id, forward)
-                } else {
-                    webViewPool.findNext(activeTab.id, forward)
-                }
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.findNext(activeTab.id, forward)
             },
             onCloseFindInPage = {
-                if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearFindMatches(activeTab.id)
-                } else {
-                    webViewPool.clearFindMatches(activeTab.id)
-                }
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearFindMatches(activeTab.id)
                 viewModel.setFindInPageActive(false)
             },
             onShieldClick = {
@@ -222,12 +198,8 @@ internal fun BrowserAppMainScaffold(
 
     val captureActiveTabThumbnail: () -> Unit = {
         if (!activeTab.isNewTab) {
-            if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(activeTab.id) { bmp ->
-                    viewModel.onThumbnailCaptured(activeTab.id, bmp)
-                }
-            } else {
-                webViewPool.captureThumbnail(activeTab.id)
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(activeTab.id) { bmp ->
+                viewModel.onThumbnailCaptured(activeTab.id, bmp)
             }
         }
     }
@@ -336,15 +308,11 @@ internal fun BrowserAppMainScaffold(
                 PasswordFillSuggestionBar(
                     credentials = activeTabFillableCredentials,
                     onSelectCredential = { username, plainPassword ->
-                        if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                            com.bansify.browser.browser.gecko.GeckoJsBridge.fillCredentialInTab(
-                                activeTab.id,
-                                username,
-                                plainPassword
-                            )
-                        } else {
-                            webViewPool.fillCredentialInTab(activeTab.id, username, plainPassword)
-                        }
+                        com.bansify.browser.browser.gecko.GeckoJsBridge.fillCredentialInTab(
+                            activeTab.id,
+                            username,
+                            plainPassword
+                        )
                         dismissedFillTabId = activeTab.id
                     },
                     onDismiss = {
@@ -438,27 +406,10 @@ internal fun BrowserAppMainScaffold(
                             viewModel.openOverlay(BrowserOverlay.Settings())
                         }
                     )
-                } else if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
+                } else {
                     com.bansify.browser.ui.gecko.GeckoViewContainer(
                         activeTab = activeTab,
                         settings = settings,
-                        modifier = Modifier.fillMaxSize(),
-                        onFallbackToWebView = {
-                            PullRefreshWebViewHost(
-                                activeTab = activeTab,
-                                settings = settings,
-                                webViewPool = webViewPool,
-                                onRefresh = { webViewPool.reload(activeTab.id) },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    )
-                } else {
-                    PullRefreshWebViewHost(
-                        activeTab = activeTab,
-                        settings = settings,
-                        webViewPool = webViewPool,
-                        onRefresh = { webViewPool.reload(activeTab.id) },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -491,11 +442,7 @@ internal fun BrowserAppMainScaffold(
                         error = pageError,
                         onRetry = {
                             viewModel.dismissPageError()
-                            if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(pageError.tabId)
-                            } else {
-                                webViewPool.reload(pageError.tabId)
-                            }
+                            com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(pageError.tabId)
                         },
                         onClose = {
                             viewModel.dismissPageError()

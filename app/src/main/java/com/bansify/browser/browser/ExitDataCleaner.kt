@@ -7,7 +7,6 @@ import android.os.Looper
 import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebStorage
-import com.bansify.browser.BuildConfig
 import com.bansify.browser.data.BrowserDatabase
 import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.BrowserSettings
@@ -375,10 +374,8 @@ object ExitDataCleaner {
         val doTabs = (includeSessionTargets && policy.tabs) || prefs.getBoolean(KEY_PENDING_TABS, false)
         val doWebViewCookies = (includeSessionTargets && policy.cookies) || prefs.getBoolean(KEY_PENDING_WEBVIEW_COOKIES, false)
         val doWebViewCache = (includeSessionTargets && policy.cache) || prefs.getBoolean(KEY_PENDING_WEBVIEW_CACHE, false)
-        val doGeckoCookies = BuildConfig.HAS_GECKOVIEW &&
-            ((includeSessionTargets && policy.cookies) || prefs.getBoolean(KEY_PENDING_GECKO_COOKIES, false))
-        val doGeckoCache = BuildConfig.HAS_GECKOVIEW &&
-            ((includeSessionTargets && policy.cache) || prefs.getBoolean(KEY_PENDING_GECKO_CACHE, false))
+        val doGeckoCookies = (includeSessionTargets && policy.cookies) || prefs.getBoolean(KEY_PENDING_GECKO_COOKIES, false)
+        val doGeckoCache = (includeSessionTargets && policy.cache) || prefs.getBoolean(KEY_PENDING_GECKO_CACHE, false)
 
         val anythingToDo = doHistory || doTabs || doWebViewCookies || doWebViewCache || doGeckoCookies || doGeckoCache
         if (!anythingToDo) {
@@ -412,7 +409,6 @@ object ExitDataCleaner {
                 if (doTabs) {
                     BrowserProfileStore.clearAllSavedTabsSync(appCtx)
                     ThumbnailStore.clearAllSync(appCtx)
-                    WebViewPool.pendingState = null
                 }
                 val roomOk = runCatching {
                     runBlocking(Dispatchers.IO) {
@@ -439,37 +435,23 @@ object ExitDataCleaner {
             // 2. Synchronous encrypted per-profile cookie snapshots wipe.
             if (doWebViewCookies || doGeckoCookies) {
                 BrowserProfileStore.clearAllSavedCookiesSync(appCtx)
-                if (BuildConfig.HAS_GECKOVIEW) {
-                    runCatching {
-                        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.clearSyncedCache()
-                        com.bansify.browser.browser.gecko.EngineCookieSyncBridge.resetForProfileSwitch()
-                    }
-                }
             }
 
-            // 3. Live in-memory ViewModel, WebViewPool & GeckoSessionRegistry teardown.
+            // 3. Live in-memory ViewModel & GeckoSessionRegistry teardown.
             if (!isStartupRecovery) {
                 val liveClear = onInMemoryClear ?: liveInMemoryClearRef?.get()
                 runOnMainSyncOrPost {
                     runCatching { liveClear?.invoke(doHistory, doTabs) }
                     if (doTabs) {
-                        runCatching { WebViewPool.active?.destroyAll() }
-                        if (BuildConfig.HAS_GECKOVIEW) {
-                            runCatching {
-                                com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroyAll()
-                            }
+                        runCatching {
+                            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroyAll()
                         }
-                    } else if (doHistory) {
-                        runCatching { WebViewPool.active?.clearAllHistories() }
                     }
                 }
             }
 
-            // 4. WebView on-disk & live cache clear.
+            // 4. Residual WebView on-disk cache clear (for ServiceScreen container until Phase 3).
             if (doWebViewCache) {
-                runOnMainSyncOrPost {
-                    runCatching { WebViewPool.active?.clearAllCaches() }
-                }
                 runCatching {
                     val webViewCacheDir = File(appCtx.cacheDir, "WebView")
                     if (webViewCacheDir.exists()) {
@@ -489,16 +471,14 @@ object ExitDataCleaner {
             }
 
             val needWebViewCookieAsync = doWebViewCookies
-            val geckoInitialized = if (BuildConfig.HAS_GECKOVIEW && (doGeckoCookies || doGeckoCache)) {
+            val geckoInitialized = if (doGeckoCookies || doGeckoCache) {
                 runCatching {
                     com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized
                 }.getOrDefault(false)
             } else {
                 false
             }
-            val needGeckoRuntimeAsyncNow = BuildConfig.HAS_GECKOVIEW &&
-                (doGeckoCookies || doGeckoCache) &&
-                geckoInitialized
+            val needGeckoRuntimeAsyncNow = (doGeckoCookies || doGeckoCache) && geckoInitialized
 
             var totalAsync = 0
             if (needWebViewCookieAsync) totalAsync++
@@ -537,7 +517,7 @@ object ExitDataCleaner {
                 }
             }
 
-            if (BuildConfig.HAS_GECKOVIEW && (doGeckoCookies || doGeckoCache)) {
+            if (doGeckoCookies || doGeckoCache) {
                 val clearGeckoPendingFlags = {
                     prefs.edit()
                         .putBoolean(KEY_PENDING_GECKO_COOKIES, false)

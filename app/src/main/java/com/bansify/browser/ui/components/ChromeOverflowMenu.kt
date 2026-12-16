@@ -66,7 +66,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.bansify.browser.R
-import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.theme.LocalExpressivePastelCards
@@ -119,9 +118,6 @@ fun ChromeOverflowMenu(
     zoomPercent: Int = 100,
     onZoomChange: (Int) -> Unit = {},
     onToggleDesktopSite: () -> Unit,
-    activeEngine: BrowserEngine = BrowserEngine.WEBVIEW,
-    onSelectEngine: (BrowserEngine) -> Unit = {},
-    onOpenEngineSettings: () -> Unit = {},
     onExtensions: () -> Unit = {},
     activeProfileName: String = "Personal",
     onSwitchProfile: () -> Unit = {},
@@ -421,31 +417,16 @@ fun ChromeOverflowMenu(
 
                     MenuHairlineDivider(dividerColor)
 
-                    // Engine, Extensions, Privacy, optional Developer Tools & Settings
-                    if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                        UnifiedMenuRow(
-                            icon = Icons.Outlined.Memory,
-                            label = "Engine: ${activeEngine.badgeLabel}",
-                            pastel = if (activeEngine == BrowserEngine.GECKOVIEW) BansifyPastelPalette.Peach else BansifyPastelPalette.Cyan,
-                            expressivePastel = expressivePastel,
-                            toggleChecked = activeEngine == BrowserEngine.GECKOVIEW,
-                            testTag = "menu_switch_engine",
-                            onClick = {
-                                val next = if (activeEngine == BrowserEngine.WEBVIEW) BrowserEngine.GECKOVIEW else BrowserEngine.WEBVIEW
-                                onSelectEngine(next)
-                                onDismiss()
-                            }
-                        )
-                        UnifiedMenuRow(
-                            icon = Icons.Outlined.Extension,
-                            label = "Extensions",
-                            pastel = BansifyPastelPalette.Purple,
-                            expressivePastel = expressivePastel,
-                            showChevron = true,
-                            testTag = "menu_extensions",
-                            onClick = { onDismiss(); onExtensions() }
-                        )
-                    }
+                    // Extensions, Privacy, optional Developer Tools & Settings
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.Extension,
+                        label = "Extensions",
+                        pastel = BansifyPastelPalette.Purple,
+                        expressivePastel = expressivePastel,
+                        showChevron = true,
+                        testTag = "menu_extensions",
+                        onClick = { onDismiss(); onExtensions() }
+                    )
                     UnifiedMenuRow(
                         icon = Icons.Outlined.DeleteOutline,
                         label = stringResource(R.string.delete_browsing_data),

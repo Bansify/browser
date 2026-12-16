@@ -1,6 +1,6 @@
 # Bansify Browser — Pure GeckoView Migration Handoff Guide
 
-> **Purpose of this document:** Complete, self-contained technical handoff for continuing the Pure **Mozilla GeckoView** migration across Phases 2, 3, and 4. Phase 1 is **complete and verified compiling**.
+> **Purpose of this document:** Complete, self-contained technical handoff for continuing the Pure **Mozilla GeckoView** migration across Phases 3 and 4. **Phase 1 and Phase 2 are COMPLETE and verified compiling**.
 
 ---
 
@@ -60,58 +60,24 @@ Everything below is **already done and verified with `compile_applet`**:
 
 ---
 
-## 3. Phase 2 — Core Engine Unification (WebView Removal & Direct GeckoView Wiring)
+## 3. Phase 2 Status — COMPLETE & COMPILED
 
-**Goal:** Eliminate the dual-engine abstraction, remove WebView browsing tabs/pools/clients, and remove all Engine Switcher UI & settings.
+Everything below is **already done and verified with `compile_applet`**:
 
-### A. Files to Delete in Phase 2
-1. `/app/src/main/java/com/bansify/browser/browser/WebViewPool.kt`
-2. `/app/src/main/java/com/bansify/browser/browser/WebViewClientFactory.kt`
-3. `/app/src/main/java/com/bansify/browser/browser/WebViewJsScripts.kt`
-4. `/app/src/main/java/com/bansify/browser/browser/PullRefreshWebViewContainer.kt`
-5. `/app/src/main/java/com/bansify/browser/ui/BrowserAppWebViewPoolHost.kt`
-6. `/app/src/main/java/com/bansify/browser/browser/engine/EngineRouter.kt`
-7. `/app/src/main/java/com/bansify/browser/browser/engine/EngineSession.kt`
-8. `/app/src/main/java/com/bansify/browser/browser/engine/WebViewEngineSession.kt`
-9. `/app/src/main/java/com/bansify/browser/browser/engine/GeckoEngineSession.kt`
-10. `/app/src/main/java/com/bansify/browser/browser/gecko/EngineCookieSyncBridge.kt` *(Note: preserve `password_bridge.js` & `page_zoom.js` native port handling if `GeckoRuntimeProvider`/`ExtensionManager` relies on `bansifyCookieBridge` port; extract non-cookie-sync message handling before deleting `EngineCookieSyncBridge.kt`!)*
-11. `/app/src/main/java/com/bansify/browser/ui/screens/settings/BrowserEngineSettingsSection.kt`
-12. `/app/src/main/java/com/bansify/browser/ui/screens/settings/PerSiteEngineRulesCard.kt`
-
-### B. Data & State Layer Simplification (Phase 2)
-- `BrowserModels.kt`:
-  - Remove `enum class BrowserEngine`, `browserEngine`, `siteEngineRules`, `resolveEngineForUrl`, `BrowserTab.engineOverride`, `BrowserTab.effectiveEngine()`, `SettingsSubScreen.BROWSER_ENGINE`.
-  - Keep `GeckoEtpLevel`, `geckoTotalCookieProtection`, `geckoHttpsOnlyMode`, `geckoResistFingerprinting`.
-- `BrowserPreferences.kt`:
-  - Remove `BROWSER_ENGINE`, `SITE_ENGINE_RULES`, `decodeSiteEngineRules`, `encodeSiteEngineRules`.
-- `SyncEngine.kt`:
-  - Remove `browserEngine` JSON serialization/deserialization (ignore if present in remote sync payloads).
-- `CommunityReportApi.kt` & `BugReportContributionScreen.kt`:
-  - Replace `activeEngine: BrowserEngine` and `CommunityReportCategory.WEBVIEW` fallback logic with single GeckoView defaults (`GECKOVIEW` / `GENERAL` / `EXTENSIONS`).
-
-### C. Engine & UI Rewiring (Phase 2)
-- `MainActivity.kt` & `BansifyApplication.kt`:
-  - Remove `WebViewPool` state save/restore/pause/resume and `BuildConfig.HAS_GECKOVIEW` / `EngineCookieSyncBridge` checks; always initialize/pause/resume `GeckoRuntimeProvider` & `GeckoSessionRegistry`.
-  - Remove `android.webkit.CookieManager.getInstance().flush()`.
-- `BrowserViewModel.kt`, `BrowserViewModelTabs.kt`, `BrowserViewModelDownloadsAndData.kt`:
-  - Remove `handoffTabEngineIfRuleMatches`, `setEngineOverrideForActiveTab`, `engineOverride` params on `createNewTab` / `adoptPopupTab`, and `createGeckoTab` (merge into `createNewTab`).
-  - Remove `WebViewPool` references in `selectTab`, `findInPage`, `applyUserAgent`, and `updateSettings`.
-- `BrowserApp.kt`, `BrowserAppMainScaffold.kt`, `BrowserAppOverlaysHost.kt`, `BrowserAppDialogsHost.kt`:
-  - Remove `WebViewPool` composition and `BrowserAppWebViewPoolHost(...)`.
-  - Always host `GeckoViewContainer` for active non-NewTab tabs (wire `GeckoRuntimeProvider` warm-up cleanly at startup so first load has zero blank glitch).
-  - Ensure pull-to-refresh (`PullToRefreshBox` or gesture wrapper around `GeckoViewContainer`) and `stepScrollSound` / TV virtual pointer work smoothly on `GeckoViewContainer`.
-- `ChromeMenuPanel.kt`, `ChromeOverflowMenu.kt`, `TabSwitcherCards.kt`:
-  - Remove `GECKO` / `BLINK` badges on tab cards and engine-switcher dropdown/chips inside the 3-dot overflow menu.
-- `OnboardingFlow.kt` & `OnboardingStepCards.kt`:
-  - Remove the Engine selection step cleanly (reducing Onboarding from 6 steps to 5: Welcome → Theme/Appearance → Privacy & Firefox ETP → Default Browser → Bansify Account).
-- `SettingsHomeScreen.kt`, `SettingsScreen.kt`, `SettingsSubScreens.kt`, `SettingsSubScreenComponents.kt`:
-  - Remove `SettingsSubScreen.BROWSER_ENGINE` navigation row & routing.
-  - Replace `BuildConfig.HAS_GECKOVIEW` conditionals with direct Gecko behavior.
-- `BrowserAlertsScreen.kt` & `GeckoEngineController.kt`:
-  - Replace `"Dual-Engine • Active: ..."` and WebView fallbacks with single `"Mozilla GeckoView (Quantum)"` display.
-
-### D. Phase 2 Exit Gate
-Run `compile_applet` and confirm clean build before starting Phase 3.
+- **Deleted WebView & Dual-Engine Core Files (11 files):**
+  - `browser/WebViewPool.kt`, `browser/WebViewClientFactory.kt`, `browser/WebViewJsScripts.kt`, `browser/PullRefreshWebViewContainer.kt`
+  - `ui/BrowserAppWebViewPoolHost.kt`
+  - `browser/engine/EngineRouter.kt`, `EngineSession.kt`, `WebViewEngineSession.kt`, `GeckoEngineSession.kt`
+  - `ui/screens/settings/BrowserEngineSettingsSection.kt`, `PerSiteEngineRulesCard.kt`
+- **Data, State & Core Rewiring:**
+  - Created `ui/BrowserAppHelpers.kt` (moved share, clipboard, standalone web-app shortcuts, and `PageErrorOverlay`); added `UrlUtils.sanitizeDownloadFileName`, `rewriteMobileHostToDesktop`, and `handleExternalBrowserScheme` in `UrlUtils.kt`.
+  - Removed `BrowserEngine`, `browserEngine`, `siteEngineRules`, `resolveEngineForUrl`, `BrowserTab.engineOverride`, `effectiveEngine()`, `SettingsSubScreen.BROWSER_ENGINE`, and dual-engine preferences/sync fields across `BrowserModels.kt`, `BrowserPreferences.kt`, `BrowserRepository.kt`, `BrowserProfileStore.kt`, `CommunityReportApi.kt`, `SyncEngine.kt`, `UpdateChecker.kt`.
+  - Stripped cookie-sync from `assets/extensions/bansify-cookie-sync/background.js` and `EngineCookieSyncBridge.kt` while **preserving** Gecko native messaging (`pageZoomPercent`, `fillCredentialInGecko`, `gecko_password_field`, `gecko_password_submitted`).
+  - Rewired `MainActivity.kt`, `BansifyApplication.kt`, `BrowserViewModel*.kt`, `GeckoSessionRegistry.kt`, `GeckoRuntimeProvider.kt`, `GeckoDownloadHelper.kt`, `GeckoJsBridge.kt`, `GeckoEngineController.kt`, `BansifyCrashGuardian.kt`, and `ExitDataCleaner.kt` directly to GeckoView.
+- **UI, Onboarding, Settings & Test Compilation Cleanup:**
+  - Rewired `GeckoViewContainer.kt`, `BrowserApp.kt`, `BrowserAppMainScaffold.kt`, `BrowserAppOverlaysHost.kt`, `BrowserAppDialogsHost.kt`, `BrowserKeyboardShortcuts.kt`, `TvPointerOverlay.kt`, and `TvPointerController.kt` directly to `GeckoSessionRegistry` and `GeckoPageHelper`.
+  - Removed engine switchers, `GECKO` badges, `HAS_GECKOVIEW` UI guards, and WebView prompts from `ChromeToolbar.kt`, `ChromeOverflowMenu.kt`, `ChromeDialogsAndSheets.kt`, `ExtensionToolbarBottomSheet.kt`, `OnboardingFlow.kt`, `OnboardingComponents.kt`, `OnboardingStepCards.kt`, `SettingsHomeScreen.kt`, `SettingsScreen.kt`, `SettingsSubScreens.kt`, `SettingsSubScreenComponents.kt`, `SettingsPrivacyAndSiteSubScreens.kt`, `DeveloperOptionsScreens.kt`, `TabSwitcherCards.kt`, `ExtensionsScreen.kt`, `BrowserAlertsScreen.kt`, `FeedbackRatingScreen.kt`, `BugReportContributionScreen.kt`, and `GeckoEngineIntegrationTest.kt`.
+- **Phase 2 Exit Gate:** Verified with `compile_applet` (`Build succeeded`).
 
 ---
 

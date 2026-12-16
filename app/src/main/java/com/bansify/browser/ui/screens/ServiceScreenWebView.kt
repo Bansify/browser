@@ -460,7 +460,7 @@ internal fun configureServiceWebView(
         if (!url.startsWith("http://", ignoreCase = true) &&
             !url.startsWith("https://", ignoreCase = true)
         ) return@setDownloadListener
-        val fileName = com.bansify.browser.browser.WebViewPool.sanitizeDownloadFileName(
+        val fileName = com.bansify.browser.browser.UrlUtils.sanitizeDownloadFileName(
             URLUtil.guessFileName(url, contentDisposition, mimeType)
         )
         val resolvedMime = mimeType.ifBlank { "application/octet-stream" }

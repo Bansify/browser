@@ -19,11 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
@@ -45,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.AddressBarPosition
-import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.data.ThemeMode
@@ -64,7 +59,6 @@ internal fun OnboardingStepContent(
 
     val eyebrow = when (step) {
         OnboardingStep.WELCOME -> stringResource(R.string.onboarding_eyebrow_welcome)
-        OnboardingStep.ENGINE -> stringResource(R.string.onboarding_eyebrow_engine)
         OnboardingStep.CUSTOMIZE -> stringResource(R.string.onboarding_eyebrow_customize)
         OnboardingStep.PRIVACY -> stringResource(R.string.onboarding_eyebrow_privacy)
         OnboardingStep.DEFAULT_BROWSER -> stringResource(R.string.onboarding_eyebrow_default)
@@ -72,7 +66,6 @@ internal fun OnboardingStepContent(
     }
     val headline = when (step) {
         OnboardingStep.WELCOME -> stringResource(R.string.onboarding_welcome_title)
-        OnboardingStep.ENGINE -> stringResource(R.string.onboarding_engine_title)
         OnboardingStep.CUSTOMIZE -> stringResource(R.string.onboarding_customize_title)
         OnboardingStep.PRIVACY -> stringResource(R.string.onboarding_privacy_title)
         OnboardingStep.DEFAULT_BROWSER -> stringResource(R.string.onboarding_default_title)
@@ -80,7 +73,6 @@ internal fun OnboardingStepContent(
     }
     val subtitle = when (step) {
         OnboardingStep.WELCOME -> stringResource(R.string.onboarding_welcome_body)
-        OnboardingStep.ENGINE -> stringResource(R.string.onboarding_engine_body)
         OnboardingStep.CUSTOMIZE -> stringResource(R.string.onboarding_customize_body)
         OnboardingStep.PRIVACY -> stringResource(R.string.onboarding_privacy_body)
         OnboardingStep.DEFAULT_BROWSER -> stringResource(R.string.onboarding_default_body)
@@ -139,15 +131,6 @@ internal fun OnboardingStepContent(
                 OnboardingStatusPill(text = stringResource(R.string.onboarding_welcome_badge))
             }
 
-            OnboardingStep.ENGINE -> {
-                OnboardingEngineStep(
-                    selectedEngine = settings.browserEngine,
-                    onSelectEngine = { engine ->
-                        onUpdateSettings { it.copy(browserEngine = engine) }
-                    }
-                )
-            }
-
             OnboardingStep.CUSTOMIZE -> {
                 OnboardingCustomizeStep(
                     settings = settings,
@@ -175,122 +158,6 @@ internal fun OnboardingStepContent(
             OnboardingStep.ACCOUNT -> {
                 OnboardingStatusPill(text = stringResource(R.string.onboarding_account_badge))
             }
-        }
-    }
-}
-
-@Composable
-private fun OnboardingEngineStep(
-    selectedEngine: BrowserEngine,
-    onSelectEngine: (BrowserEngine) -> Unit
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        EngineOptionCard(
-            icon = Icons.Outlined.Public,
-            title = stringResource(R.string.onboarding_engine_webview_title),
-            subtitle = stringResource(R.string.onboarding_engine_webview_sub),
-            selected = selectedEngine == BrowserEngine.WEBVIEW,
-            testTag = "onboarding_engine_webview",
-            onClick = { onSelectEngine(BrowserEngine.WEBVIEW) }
-        )
-        EngineOptionCard(
-            icon = Icons.Outlined.Extension,
-            title = stringResource(R.string.onboarding_engine_gecko_title),
-            subtitle = stringResource(R.string.onboarding_engine_gecko_sub),
-            selected = selectedEngine == BrowserEngine.GECKOVIEW,
-            testTag = "onboarding_engine_gecko",
-            onClick = { onSelectEngine(BrowserEngine.GECKOVIEW) }
-        )
-    }
-}
-
-@Composable
-private fun EngineOptionCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    testTag: String,
-    onClick: () -> Unit
-) {
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
-    val border = if (selected) {
-        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-    }
-
-    Surface(
-        onClick = {
-            BansifyFeedback.selection()
-            onClick()
-        },
-        shape = RoundedCornerShape(22.dp),
-        color = containerColor,
-        border = border,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(testTag)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (selected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.5.sp,
-                    lineHeight = 17.sp,
-                    maxLines = 2
-                )
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Icon(
-                imageVector = if (selected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(22.dp)
-            )
         }
     }
 }

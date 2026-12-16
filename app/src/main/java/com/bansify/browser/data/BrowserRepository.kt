@@ -242,7 +242,7 @@ class BrowserRepository(
 
     suspend fun deleteShortcut(id: Long) = dao.deleteShortcutById(id)
 
-    // Saved Tabs (including Tab Groups, sortOrder, profileId, and engineOverride)
+    // Saved Tabs (including Tab Groups, sortOrder, and profileId)
     suspend fun loadSavedTabs(profileId: String = activeProfileId()): List<SavedTabEntity> =
         dao.getSavedTabsOnce(profileId)
 
@@ -258,7 +258,7 @@ class BrowserRepository(
                 groupColor = it.groupColor,
                 sortOrder = index,
                 profileId = profileId,
-                engineOverride = it.engineOverride?.name
+                engineOverride = null
             )
         }
         dao.replaceSavedTabs(normalTabs, profileId)

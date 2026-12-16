@@ -50,7 +50,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.bansify.browser.browser.WebViewPool
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.SettingsSubScreen
@@ -74,7 +73,6 @@ internal fun TvRemoteAndPointerHost(
     isTvMode: Boolean,
     settings: BrowserSettings,
     viewModel: BrowserViewModel,
-    webViewPool: WebViewPool,
     overflowMenuExpanded: Boolean,
     onOverflowMenuChange: (Boolean) -> Unit,
     onNavigateBackInCurrentTab: () -> Unit
@@ -83,7 +81,6 @@ internal fun TvRemoteAndPointerHost(
         isTvMode = isTvMode,
         settings = settings,
         viewModel = viewModel,
-        webViewPool = webViewPool,
         overflowMenuExpanded = overflowMenuExpanded,
         onOverflowMenuChange = onOverflowMenuChange,
         onNavigateBackInCurrentTab = onNavigateBackInCurrentTab
@@ -121,11 +118,11 @@ internal fun TvRemoteAndPointerHost(
                 },
                 onScrollUp = {
                     BansifyFeedback.dialTick()
-                    controller.dispatchScroll(activity, webViewPool, viewModel, 0f, -scrollJumpPx)
+                    controller.dispatchScroll(activity, 0f, -scrollJumpPx)
                 },
                 onScrollDown = {
                     BansifyFeedback.dialTick()
-                    controller.dispatchScroll(activity, webViewPool, viewModel, 0f, scrollJumpPx)
+                    controller.dispatchScroll(activity, 0f, scrollJumpPx)
                 },
                 onOpenTvSettings = {
                     BansifyFeedback.click()

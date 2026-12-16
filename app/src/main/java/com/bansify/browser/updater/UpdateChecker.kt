@@ -66,7 +66,7 @@ object UpdateChecker {
         currentVersion: String,
         currentVersionCode: Int = BuildConfig.VERSION_CODE,
         isDebugBuild: Boolean = BuildConfig.DEBUG,
-        isWebViewOnly: Boolean = !BuildConfig.HAS_GECKOVIEW,
+        isWebViewOnly: Boolean = false,
         supportedAbis: List<String> = defaultSupportedAbis()
     ): Result<RemoteRelease?> = withContext(Dispatchers.IO) {
         runCatching {
@@ -169,7 +169,7 @@ object UpdateChecker {
         currentVersion: String,
         currentVersionCode: Int = 0,
         isDebugBuild: Boolean = BuildConfig.DEBUG,
-        isWebViewOnly: Boolean = !BuildConfig.HAS_GECKOVIEW,
+        isWebViewOnly: Boolean = false,
         supportedAbis: List<String> = defaultSupportedAbis()
     ): RemoteRelease? {
         val json = JSONObject(rawJson)

@@ -3,7 +3,6 @@ package com.bansify.browser.browser
 import android.net.Uri
 import android.os.Build
 import android.util.Log
-import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.GeckoEtpLevel
 import java.util.concurrent.ConcurrentHashMap
@@ -176,14 +175,10 @@ object GeckoEngineController {
     )
 
     val isNativeGeckoArtifactPresent: Boolean by lazy {
-        if (!com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-            false
-        } else {
-            runCatching {
-                Class.forName("org.mozilla.geckoview.GeckoRuntime")
-                true
-            }.getOrDefault(false)
-        }
+        runCatching {
+            Class.forName("org.mozilla.geckoview.GeckoRuntime")
+            true
+        }.getOrDefault(false)
     }
 
     fun buildGeckoUserAgent(isDesktop: Boolean): String {
@@ -365,21 +360,9 @@ object GeckoEngineController {
      * that fail in Blink and prevent profile pictures, images, and search cards from rendering.
      */
     fun buildEngineDomBridgeJs(
-        engine: BrowserEngine,
         isDesktop: Boolean,
         resistFingerprinting: Boolean
     ): String {
-        if (engine == BrowserEngine.WEBVIEW) {
-            return """
-                (function() {
-                    try {
-                        window.__bansifyEngine = 'Blink/WebView';
-                    } catch (e) {
-                        if (typeof console !== 'undefined' && console.debug) console.debug('Bansify engine tag failed', e);
-                    }
-                })();
-            """.trimIndent()
-        }
         val oscpuVal = if (isDesktop) "Linux x86_64" else "Linux armv8l"
         return """
             (function() {
@@ -428,18 +411,12 @@ object GeckoEngineController {
      * and Resist Fingerprinting protections.
      */
     fun buildAboutGeckoHtml(
-        activeEngine: BrowserEngine,
         settings: BrowserSettings
     ): String {
         val stats = _etpStats.value
         val nativePresent = isNativeGeckoArtifactPresent
-        val runtimeStatus = if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.status.value.name
-        } else {
-            "NOT_BUNDLED (WebView-Only APK)"
-        }
-        val runtimeReady = com.bansify.browser.BuildConfig.HAS_GECKOVIEW &&
-            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized
+        val runtimeStatus = com.bansify.browser.browser.gecko.GeckoRuntimeProvider.status.value.name
+        val runtimeReady = com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized
         return """
             <!DOCTYPE html>
             <html lang="en">
@@ -519,9 +496,9 @@ object GeckoEngineController {
             </head>
             <body>
                 <div class="hero">
-                    <div class="badge" id="engineBadge">${activeEngine.badgeLabel}</div>
-                    <h1>Bansify Dual-Engine Runtime</h1>
-                    <p>Active mode: <strong>${activeEngine.displayName}</strong> • ETP: <strong>${settings.geckoEtpLevel.label}</strong> • Native GeckoView: <strong>${if (nativePresent) "Linked ($runtimeStatus)" else "Missing"}</strong></p>
+                    <div class="badge" id="engineBadge">GECKO</div>
+                    <h1>Bansify GeckoView Runtime</h1>
+                    <p>Active mode: <strong>Mozilla GeckoView (Quantum)</strong> • ETP: <strong>${settings.geckoEtpLevel.label}</strong> • Native GeckoView: <strong>${if (nativePresent) "Linked ($runtimeStatus)" else "Missing"}</strong></p>
                 </div>
                 <div class="grid">
                     <div class="stat">

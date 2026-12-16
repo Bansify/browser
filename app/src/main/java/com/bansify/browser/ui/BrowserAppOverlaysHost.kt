@@ -1,9 +1,6 @@
 package com.bansify.browser.ui
 
-import android.content.Context
 import android.net.Uri
-import android.print.PrintAttributes
-import android.print.PrintManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
@@ -46,7 +43,6 @@ internal fun BrowserAppOverflowMenuHost(
     isBookmarked: Boolean,
     isBottomAddressBar: Boolean,
     settings: BrowserSettings,
-    webViewPool: WebViewPool,
     viewModel: BrowserViewModel,
     onNavigateBackInCurrentTab: () -> Unit,
     onOpenReadingModeForCurrentTab: () -> Unit,
@@ -63,30 +59,17 @@ internal fun BrowserAppOverflowMenuHost(
         onDismiss = onDismissOverflow,
         onBack = onNavigateBackInCurrentTab,
         onForward = {
-            if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.goForward(activeTab.id)
-            } else {
-                webViewPool.goForward(activeTab.id)
-            }
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.goForward(activeTab.id)
         },
         onToggleBookmark = { viewModel.toggleBookmarkForActiveTab() },
         onDownloadPage = {
-            viewModel.saveOfflinePageForActiveTab(webViewPool)
+            viewModel.saveOfflinePageForActiveTab()
         },
         onReloadOrStop = {
-            val isGecko = activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
             if (activeTab.isLoading) {
-                if (isGecko) {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.stopLoading(activeTab.id)
-                } else {
-                    webViewPool.stopLoading(activeTab.id)
-                }
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.stopLoading(activeTab.id)
             } else {
-                if (isGecko) {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
-                } else {
-                    webViewPool.reload(activeTab.id)
-                }
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
             }
         },
         onNewTab = { viewModel.createNewTab(isIncognito = false) },
@@ -108,26 +91,12 @@ internal fun BrowserAppOverflowMenuHost(
         },
         onFindInPage = { viewModel.setFindInPageActive(true) },
         onPrint = {
-            val isGecko = activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW
-            if (!activeTab.isNewTab && isGecko && com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
+            if (!activeTab.isNewTab) {
                 com.bansify.browser.browser.gecko.GeckoPageHelper.printPage(context, activeTab) { msg ->
                     viewModel.showSnackbar(msg)
                 }
             } else {
-                val wv = webViewPool.getWebViewIfExists(activeTab.id)
-                val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-                if (!activeTab.isNewTab && wv != null && printManager != null) {
-                    val jobName = activeTab.title.ifBlank { context.getString(R.string.app_name) }
-                    runCatching {
-                        printManager.print(
-                            jobName,
-                            wv.createPrintDocumentAdapter(jobName),
-                            PrintAttributes.Builder().build()
-                        )
-                    }.onFailure { viewModel.showSnackbar(context.getString(R.string.snackbar_printing_unavailable)) }
-                } else {
-                    viewModel.showSnackbar(context.getString(R.string.snackbar_nothing_to_print))
-                }
+                viewModel.showSnackbar(context.getString(R.string.snackbar_nothing_to_print))
             }
         },
         onScanQrCode = { viewModel.setQrScannerVisible(true) },
@@ -138,34 +107,19 @@ internal fun BrowserAppOverflowMenuHost(
         onZoomChange = { newZoom ->
             val clamped = newZoom.coerceIn(50, 200)
             viewModel.updateSettings { it.copy(textZoomPercent = clamped) }
-            webViewPool.setPageZoomPercent(activeTab.id, clamped)
-            if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.setPageZoomPercent(
-                    zoomPercent = clamped,
-                    settings = settings.copy(textZoomPercent = clamped)
-                )
-            }
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.setPageZoomPercent(
+                zoomPercent = clamped,
+                settings = settings.copy(textZoomPercent = clamped)
+            )
         },
         onToggleDesktopSite = {
             val enabled = viewModel.toggleDesktopSiteForActiveTab()
-            if (activeTab.effectiveEngine(settings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.setDesktopSite(activeTab.id, enabled)
-            } else {
-                webViewPool.setDesktopSite(activeTab.copy(isDesktopSite = enabled), enabled)
-            }
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.setDesktopSite(activeTab.id, enabled)
             viewModel.showSnackbar(
                 context.getString(
                     if (enabled) R.string.snackbar_desktop_site_enabled else R.string.snackbar_mobile_site_enabled
                 )
             )
-        },
-        activeEngine = activeTab.effectiveEngine(settings),
-        onSelectEngine = { engine ->
-            viewModel.updateSettings { it.copy(browserEngine = engine) }
-            viewModel.showSnackbar("Switched engine to ${engine.displayName} (${engine.badgeLabel})")
-        },
-        onOpenEngineSettings = {
-            viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BROWSER_ENGINE))
         },
         onExtensions = {
             viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.EXTENSIONS))
@@ -191,7 +145,6 @@ internal fun BrowserAppOverflowMenuHost(
 internal fun BrowserAppOverlaysHost(
     overlay: BrowserOverlay,
     viewModel: BrowserViewModel,
-    webViewPool: WebViewPool,
     activeTab: BrowserTab,
     tabs: List<BrowserTab>,
     bookmarks: List<BookmarkEntity>,
@@ -391,7 +344,7 @@ internal fun BrowserAppOverlaysHost(
                         clearCache = clearCache,
                         clearSiteData = clearSiteData,
                         closeOpenTabs = closeTabs,
-                        onClearWebViewCache = { webViewPool.clearAllCaches() }
+                        onClearWebViewCache = {}
                     )
                 }
             )
@@ -442,9 +395,9 @@ internal fun BrowserAppOverlaysHost(
                 onDeleteCredential = { id -> viewModel.deleteCredential(id) },
                 onDeleteAllCredentials = { viewModel.deleteAllCredentials() },
                 activeTab = activeTab,
-                activeWebView = webViewPool.getWebViewIfExists(activeTab.id),
-                deviceDefaultUserAgent = webViewPool.getDeviceDefaultUserAgent(activeTab.id),
-                effectiveUserAgent = webViewPool.getEffectiveUserAgent(activeTab, settings),
+                activeWebView = null,
+                deviceDefaultUserAgent = GeckoEngineController.buildGeckoUserAgent(isDesktop = activeTab.isDesktopSite),
+                effectiveUserAgent = GeckoEngineController.buildGeckoUserAgent(isDesktop = activeTab.isDesktopSite),
                 consoleEntries = consoleEntries,
                 devErrorEntries = devErrorEntries,
                 onApplicationVersionClick = { viewModel.onApplicationVersionTapped() },
@@ -455,60 +408,58 @@ internal fun BrowserAppOverlaysHost(
                     viewModel.setRemoteDebuggingEnabled(enabled)
                 },
                 onResetDeveloperSettings = {
-                    viewModel.resetDeveloperSettings { updatedTabs ->
-                        updatedTabs.forEach { tab ->
-                            webViewPool.applyUserAgentForTab(tab, viewModel.settings.value)
-                        }
-                    }
+                    viewModel.resetDeveloperSettings()
                 },
                 onEvaluateConsoleSnippet = { snippet ->
                     viewModel.evaluateConsoleSnippet(
-                        webView = webViewPool.getWebViewIfExists(activeTab.id),
+                        webView = null,
                         snippet = snippet
                     )
                 },
                 onClearConsole = { viewModel.clearConsole() },
                 onClearDevErrors = { viewModel.clearDevErrors() },
                 onApplyUserAgent = { preset, customUa ->
-                    viewModel.applyUserAgentToActiveTab(preset, customUa) { updatedTab ->
-                        webViewPool.applyUserAgentForTab(updatedTab, settings)
-                    }
+                    viewModel.applyUserAgentToActiveTab(preset, customUa) {}
                 },
-                onClearWebViewCache = { webViewPool.clearAllCaches() },
+                onClearWebViewCache = {
+                    com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+                        clearCookies = false,
+                        clearCache = true,
+                        clearSiteData = false
+                    )
+                },
                 onShowSnackbar = { msg -> viewModel.showSnackbar(msg) },
                 onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) },
                 onOpenGeckoDiagnostics = {
                     viewModel.openUrlInActiveTab(GeckoEngineController.ABOUT_GECKO_URL)
                 },
                 onBrowseAmoInGeckoTab = { amoUrl ->
-                    viewModel.createGeckoTab(
+                    viewModel.createNewTab(
                         url = amoUrl,
-                        showEngineNotice = false,
+                        isIncognito = false,
                         openerTabId = activeTab.id
                     )
                 },
                 onOpenExtensionPage = { extUrl, extTitle ->
-                    viewModel.createGeckoTab(
+                    viewModel.createNewTab(
                         url = extUrl,
+                        isIncognito = false,
                         initialTitle = extTitle,
-                        showEngineNotice = false,
                         openerTabId = activeTab.id
                     )
                 },
                 onOpenExtensionPopupById = { extId ->
-                    if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-                        val ext = com.bansify.browser.browser.gecko.ExtensionManager.extensions.value
-                            .firstOrNull { it.id == extId }
-                        if (ext != null) {
-                            viewModel.closeOverlay()
-                            val opened = com.bansify.browser.browser.gecko.ExtensionActionController.openExtensionPopupOrOptions(
-                                context = context,
-                                extension = ext,
-                                activeTabId = activeTab.id
-                            )
-                            if (!opened) {
-                                viewModel.showSnackbar("This extension does not provide a popup panel or options page")
-                            }
+                    val ext = com.bansify.browser.browser.gecko.ExtensionManager.extensions.value
+                        .firstOrNull { it.id == extId }
+                    if (ext != null) {
+                        viewModel.closeOverlay()
+                        val opened = com.bansify.browser.browser.gecko.ExtensionActionController.openExtensionPopupOrOptions(
+                            context = context,
+                            extension = ext,
+                            activeTabId = activeTab.id
+                        )
+                        if (!opened) {
+                            viewModel.showSnackbar("This extension does not provide a popup panel or options page")
                         }
                     }
                 },

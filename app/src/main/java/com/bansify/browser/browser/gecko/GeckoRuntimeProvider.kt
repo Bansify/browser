@@ -16,13 +16,7 @@ import org.mozilla.geckoview.StorageController
 /**
  * Isolated, thread-safe lazy singleton provider for Mozilla [GeckoRuntime].
  *
- * Architecture & WebView Separation:
- * - Lives strictly inside `com.bansify.browser.browser.gecko` so WebView classes never depend on
- *   Mozilla GeckoView APIs directly.
- * - Lazy initialization: NOT initialized during `BansifyApplication.onCreate()`. Only created
- *   when a user explicitly opens a GeckoView tab, extension, or the Gecko smoke test.
- * - Safe fallback: Never throws on initialization failure; logs the error and returns `null` so
- *   the caller can gracefully fall back to Android System WebView.
+ * - Safe failure handling: logs any initialization error and returns `null` cleanly.
  */
 object GeckoRuntimeProvider {
 
@@ -191,7 +185,7 @@ object GeckoRuntimeProvider {
                 Log.i(TAG, "Real Mozilla GeckoRuntime initialized successfully")
                 runtime
             } catch (t: Throwable) {
-                Log.e(TAG, "GeckoRuntime initialization failed; falling back to WebView", t)
+                Log.e(TAG, "GeckoRuntime initialization failed", t)
                 _lastError.value = "${t.javaClass.simpleName}: ${t.message ?: "unknown error"}"
                 _status.value = RuntimeStatus.FAILED
                 releaseClearGate()
@@ -205,7 +199,6 @@ object GeckoRuntimeProvider {
      * JavaScript, remote debugging) with the active [GeckoRuntimeSettings] when initialized.
      */
     fun syncSettingsIfInitialized(settings: BrowserSettings) {
-        EngineCookieSyncBridge.cookiesEnabled = settings.cookiesEnabled
         val runtime = instance ?: return
         applySettingsToRuntime(runtime, settings)
     }
@@ -245,7 +238,6 @@ object GeckoRuntimeProvider {
         var flags = 0L
         if (clearCookies) {
             flags = flags or StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.AUTH_SESSIONS
-            EngineCookieSyncBridge.clearSyncedCache()
         }
         if (clearCache) {
             flags = flags or StorageController.ClearFlags.ALL_CACHES
@@ -302,7 +294,6 @@ object GeckoRuntimeProvider {
     fun clearSiteDataForHost(host: String) {
         val cleanHost = host.trim().lowercase()
         if (cleanHost.isBlank()) return
-        EngineCookieSyncBridge.clearSyncedCache()
         val runtime = instance ?: return
         val flags = StorageController.ClearFlags.COOKIES or
             StorageController.ClearFlags.SITE_DATA or
@@ -329,7 +320,6 @@ object GeckoRuntimeProvider {
         bindCookieSync: Boolean = true
     ) {
         try {
-            EngineCookieSyncBridge.cookiesEnabled = settings.cookiesEnabled
             GeckoSessionSettingsMapper.applyRuntimeSettings(runtime, settings, isIncognitoModeActive)
             if (bindCookieSync) {
                 EngineCookieSyncBridge.bind(runtime)

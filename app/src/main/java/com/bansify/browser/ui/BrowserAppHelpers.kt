@@ -4,12 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
-import android.view.View
-import android.webkit.SafeBrowsingResponse
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -37,218 +31,11 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.bansify.browser.MainActivity
 import com.bansify.browser.R
-import com.bansify.browser.browser.DeveloperModeTools
-import com.bansify.browser.browser.WebViewPool
 import com.bansify.browser.data.BrowserTab
-import com.bansify.browser.data.JsDialogState
-import com.bansify.browser.data.SitePermission
-import com.bansify.browser.viewmodel.*
-
-@Composable
-internal fun rememberBrowserWebViewPool(
-    context: Context,
-    viewModel: BrowserViewModel,
-    onShowCustomView: (View, WebChromeClient.CustomViewCallback) -> Unit,
-    onHideCustomView: () -> Unit,
-    onFileChooserRequested: (ValueCallback<Array<Uri>>, Array<String>, Boolean) -> Unit
-): WebViewPool {
-    return remember {
-        WebViewPool(
-            context = context,
-            callbacks = object : WebViewPool.Callbacks {
-                override fun onPageStarted(tabId: String, url: String) {
-                    viewModel.onWebPageStarted(tabId, url)
-                }
-
-                override fun onPageFinished(
-                    tabId: String,
-                    url: String,
-                    title: String,
-                    canGoBack: Boolean,
-                    canGoForward: Boolean
-                ) {
-                    viewModel.onWebPageFinished(tabId, url, title, canGoBack, canGoForward)
-                }
-
-                override fun onProgressChanged(tabId: String, progress: Int) {
-                    viewModel.onWebProgressChanged(tabId, progress)
-                }
-
-                override fun onTitleReceived(tabId: String, title: String) {
-                    viewModel.onWebTitleReceived(tabId, title)
-                }
-
-                override fun onFaviconReceived(tabId: String, icon: Bitmap?) {
-                    viewModel.onWebFaviconReceived(tabId, icon)
-                }
-
-                override fun onThumbnailCaptured(tabId: String, bitmap: Bitmap) {
-                    viewModel.onThumbnailCaptured(tabId, bitmap)
-                }
-
-                override fun onDownloadStarted(
-                    fileName: String,
-                    url: String,
-                    mimeType: String,
-                    sizeBytes: Long,
-                    localPath: String,
-                    managerId: Long
-                ) {
-                    viewModel.onDownloadRecorded(fileName, url, mimeType, sizeBytes, localPath, managerId)
-                }
-
-                override fun onJsDialog(dialog: JsDialogState) {
-                    viewModel.showJsDialog(dialog)
-                }
-
-                override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
-                    onShowCustomView(view, callback)
-                }
-
-                override fun onHideCustomView() {
-                    onHideCustomView()
-                }
-
-                override fun onFileChooserRequested(
-                    filePathCallback: ValueCallback<Array<Uri>>,
-                    acceptTypes: Array<String>,
-                    allowMultiple: Boolean
-                ) {
-                    onFileChooserRequested(filePathCallback, acceptTypes, allowMultiple)
-                }
-
-                override fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int) {
-                    viewModel.updateFindResults(activeMatchOrdinal, numberOfMatches)
-                }
-
-                override fun onOpenNewTabRequest(url: String, isIncognito: Boolean) {
-                    viewModel.createNewTab(url = url, isIncognito = isIncognito)
-                }
-
-                override fun onPopupTabCreated(tabId: String, isIncognito: Boolean, openerTabId: String?) {
-                    viewModel.adoptPopupTab(
-                        tabId = tabId,
-                        isIncognito = isIncognito,
-                        openerTabId = openerTabId
-                    )
-                }
-
-                override fun onCloseWindowRequest(tabId: String) {
-                    viewModel.closePopupTab(tabId)
-                }
-
-                override fun onPageError(
-                    tabId: String,
-                    url: String,
-                    message: String,
-                    isSslError: Boolean
-                ) {
-                    viewModel.onPageError(tabId, url, message, isSslError)
-                }
-
-                override fun onRendererGone(tabId: String, didCrash: Boolean) {
-                    viewModel.onRendererGone(tabId, didCrash)
-                }
-
-                override fun onSitePermissionRequest(
-                    tabId: String,
-                    origin: String,
-                    permission: SitePermission,
-                    onResult: (Boolean) -> Unit
-                ) {
-                    viewModel.onSitePermissionRequest(tabId, origin, permission, onResult)
-                }
-
-                override fun onSafeBrowsingHit(
-                    tabId: String,
-                    url: String,
-                    threatType: Int,
-                    response: SafeBrowsingResponse
-                ) {
-                    viewModel.onSafeBrowsingHit(tabId, url, threatType, response)
-                }
-
-                override fun onExternalUrlError(message: String) {
-                    viewModel.showSnackbar(message)
-                }
-
-                override fun onPasswordCaptureSubmitted(
-                    tabId: String,
-                    origin: String,
-                    username: String,
-                    password: String
-                ) {
-                    viewModel.onPasswordCaptureSubmitted(tabId, origin, username, password)
-                }
-
-                override fun onPasswordFieldDetected(
-                    tabId: String,
-                    origin: String,
-                    hasPasswordField: Boolean
-                ) {
-                    viewModel.onPasswordFieldDetected(tabId, origin, hasPasswordField)
-                }
-
-                override fun onConsoleMessage(
-                    tabId: String,
-                    level: DeveloperModeTools.ConsoleLevel,
-                    message: String,
-                    sourceId: String,
-                    lineNumber: Int
-                ) {
-                    viewModel.onConsoleMessage(tabId, level, message, sourceId, lineNumber)
-                }
-
-                override fun onDevErrorLogged(
-                    tabId: String,
-                    type: DeveloperModeTools.DevErrorType,
-                    url: String,
-                    code: String,
-                    description: String,
-                    isMainFrame: Boolean
-                ) {
-                    viewModel.onDevErrorLogged(tabId, type, url, code, description, isMainFrame)
-                }
-
-                override fun onVideoDetected(
-                    tabId: String,
-                    videoUrl: String,
-                    videoTitle: String
-                ) {
-                    viewModel.onWebVideoDetected(tabId, videoUrl, videoTitle)
-                }
-
-                override fun onShouldHandoffToGecko(tabId: String, url: String): Boolean {
-                    return viewModel.handoffTabEngineIfRuleMatches(
-                        tabId = tabId,
-                        url = url,
-                        currentEngine = com.bansify.browser.data.BrowserEngine.WEBVIEW
-                    )
-                }
-
-                override fun onRequestDownloadConfirmation(
-                    suggestedFileName: String,
-                    url: String,
-                    mimeType: String,
-                    sizeBytes: Long,
-                    onConfirm: (String) -> Unit,
-                    onCancel: () -> Unit
-                ) {
-                    viewModel.requestDownloadConfirmation(
-                        PendingDownloadConfirmRequest(
-                            suggestedFileName = suggestedFileName,
-                            url = url,
-                            mimeType = mimeType,
-                            sizeBytes = sizeBytes,
-                            onConfirm = onConfirm,
-                            onCancel = onCancel
-                        )
-                    )
-                }
-            }
-        )
-    }
-}
+import com.bansify.browser.viewmodel.PageError
+import com.bansify.browser.viewmodel.BrowserViewModel
+import com.bansify.browser.viewmodel.addShortcut
+import com.bansify.browser.viewmodel.showSnackbar
 
 internal fun shareBrowserText(context: Context, title: String, text: String) {
     runCatching {

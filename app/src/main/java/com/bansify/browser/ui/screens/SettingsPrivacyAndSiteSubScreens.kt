@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.GeckoEtpLevel
@@ -315,13 +314,7 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
                     index = 2,
                     totalCount = 5,
                     title = stringResource(R.string.privacy_clear_on_exit_cookies_title),
-                    subtitle = stringResource(
-                        if (BuildConfig.HAS_GECKOVIEW) {
-                            R.string.privacy_clear_on_exit_cookies_subtitle_dual
-                        } else {
-                            R.string.privacy_clear_on_exit_cookies_subtitle_webview
-                        }
-                    ),
+                    subtitle = stringResource(R.string.privacy_clear_on_exit_cookies_subtitle_dual),
                     checked = settings.clearOnExitCookies,
                     icon = Icons.Outlined.Cookie,
                     pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),

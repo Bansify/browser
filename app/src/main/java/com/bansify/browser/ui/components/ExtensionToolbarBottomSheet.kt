@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.sp
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.browser.gecko.ExtensionActionController
 import com.bansify.browser.browser.gecko.ExtensionManager
-import com.bansify.browser.data.BrowserEngine
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
@@ -71,15 +70,13 @@ import org.mozilla.geckoview.WebExtension
  * Toolbar Quick Extensions Sheet:
  * Lets the user view installed Firefox WebExtensions on the current tab with live icons & badge
  * counters, open an extension's interactive popup panel or full Dashboard/Options page, toggle
- * extensions on/off, switch the tab to GeckoView if on WebView, or open the Extensions Manager.
+ * extensions on/off, or open the Extensions Manager.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExtensionToolbarBottomSheet(
     activeTab: BrowserTab,
-    effectiveEngine: BrowserEngine,
     onDismiss: () -> Unit,
-    onSwitchTabToGecko: () -> Unit,
     onReloadActiveTab: () -> Unit,
     onOpenExtensionPopup: (WebExtension) -> Unit,
     onOpenExtensionOptions: (url: String, title: String) -> Unit,
@@ -141,7 +138,7 @@ fun ExtensionToolbarBottomSheet(
                     )
                     Text(
                         text = if (host.isNotBlank()) {
-                            "${extensions.count { it.metaData?.enabled != false }} active on $host • ${effectiveEngine.badgeLabel}"
+                            "${extensions.count { it.metaData?.enabled != false }} active on $host"
                         } else {
                             "${extensions.count { it.metaData?.enabled != false }} active extensions"
                         },
@@ -162,54 +159,6 @@ fun ExtensionToolbarBottomSheet(
                     Icon(Icons.Outlined.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Manage")
-                }
-            }
-
-            if (effectiveEngine != BrowserEngine.GECKOVIEW) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Security,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Tab is using WebView (Blink)",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Switch this tab to GeckoView so Firefox extensions can run on $host",
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            onClick = {
-                                BansifyFeedback.selection()
-                                onSwitchTabToGecko()
-                            },
-                            modifier = Modifier.testTag("toolbar_ext_switch_to_gecko_btn")
-                        ) {
-                            Text("Use Gecko", fontSize = 12.sp)
-                        }
-                    }
                 }
             }
 

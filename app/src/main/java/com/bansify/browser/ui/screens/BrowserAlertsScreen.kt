@@ -220,11 +220,7 @@ fun BrowserAlertsScreen(
             }
 
             item(key = "alerts_browser_status_card") {
-                val engineLabel = if (BuildConfig.HAS_GECKOVIEW) {
-                    "Dual-Engine • Active: ${settings.browserEngine.shortLabel}"
-                } else {
-                    "WebView Engine (${settings.browserEngine.shortLabel})"
-                }
+                val engineLabel = "Mozilla GeckoView Engine"
                 val shieldSummary = buildString {
                     append("ETP ${settings.geckoEtpLevel.label}")
                     if (etpBlockedCount > 0L) append(" ($etpBlockedCount blocked)")
