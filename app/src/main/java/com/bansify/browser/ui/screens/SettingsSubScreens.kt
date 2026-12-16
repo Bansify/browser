@@ -72,14 +72,11 @@ fun SettingsSubScreenContent(
     onNavigateSubScreen: (SettingsSubScreen) -> Unit,
     onOpenDeleteBrowsingData: () -> Unit,
     onUpdateSettings: ((BrowserSettings) -> BrowserSettings) -> Unit,
-    adBlockedCount: Long = 0,
+    etpBlockedCount: Long = 0,
     sitePermissionDecisions: List<SitePermissionDecision> = emptyList(),
-    onResetAdBlockCount: () -> Unit = {},
+    onResetEtpBlockedCount: () -> Unit = {},
     onForgetSitePermission: (String) -> Unit = {},
     onForgetAllSitePermissions: () -> Unit = {},
-    adBlockAllowlist: Set<String> = emptySet(),
-    onDisallowAds: (String) -> Unit = {},
-    onClearAdsAllowlist: () -> Unit = {},
     updateState: UpdateState = UpdateState.Idle,
     autoCheckUpdates: Boolean = true,
     showUpdatePopup: Boolean = true,
@@ -127,7 +124,7 @@ fun SettingsSubScreenContent(
         resolvedFormFactor = resolvedFormFactor,
         siteSettingsAllowedCount = siteSettingsAllowedCount,
         siteSettingsBlockedCount = siteSettingsBlockedCount,
-        adBlockedCount = adBlockedCount,
+        etpBlockedCount = etpBlockedCount,
         credentialsCount = credentials.size
     )
 
@@ -322,15 +319,13 @@ fun SettingsSubScreenContent(
                     SettingsSubScreen.BLOCKING_PERMISSIONS -> {
                         settingsBlockingPermissionsItems(
                             settings = settings,
-                            adBlockedCount = adBlockedCount,
+                            etpBlockedCount = etpBlockedCount,
                             sitePermissionDecisions = sitePermissionDecisions,
-                            adBlockAllowlist = adBlockAllowlist,
                             onUpdateSettings = onUpdateSettings,
-                            onResetAdBlockCount = onResetAdBlockCount,
+                            onResetEtpBlockedCount = onResetEtpBlockedCount,
+                            onOpenExtensions = { onNavigateSubScreen(SettingsSubScreen.EXTENSIONS) },
                             onForgetSitePermission = onForgetSitePermission,
-                            onForgetAllSitePermissions = onForgetAllSitePermissions,
-                            onDisallowAds = onDisallowAds,
-                            onClearAdsAllowlist = onClearAdsAllowlist
+                            onForgetAllSitePermissions = onForgetAllSitePermissions
                         )
                     }
 

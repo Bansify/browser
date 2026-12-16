@@ -90,7 +90,7 @@ fun BrowserAlertsScreen(
     isLoadingAnnouncements: Boolean,
     announcementsError: String?,
     settings: BrowserSettings,
-    adBlockedCount: Long,
+    etpBlockedCount: Long,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onMarkAllRead: () -> Unit,
@@ -226,8 +226,8 @@ fun BrowserAlertsScreen(
                     "WebView Engine (${settings.browserEngine.shortLabel})"
                 }
                 val shieldSummary = buildString {
-                    append(if (settings.adBlockEnabled) "Ad & tracker blocker active" else "Ad blocker paused")
-                    if (adBlockedCount > 0L) append(" ($adBlockedCount blocked)")
+                    append("ETP ${settings.geckoEtpLevel.label}")
+                    if (etpBlockedCount > 0L) append(" ($etpBlockedCount blocked)")
                     append(" • ")
                     append(if (settings.httpsFirstEnabled) "HTTPS-First on" else "HTTPS-First off")
                 }

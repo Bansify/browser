@@ -23,28 +23,6 @@ import kotlinx.coroutines.launch
 
 // --- Navigation, Tab Operations, Tab Groups, Permissions, Safe Browsing & WebView Callbacks ---
 
-fun BrowserViewModel.allowAdsForActiveTab() {
-    val host = runCatching { Uri.parse(activeTab.value.url).host }
-        .getOrNull()
-        .orEmpty()
-    if (host.isBlank()) {
-        showSnackbar(getString(R.string.snackbar_no_site_to_allow))
-        return
-    }
-    viewModelScope.launch {
-        sitePermissionStore.allowAds(host)
-        showSnackbar(getString(R.string.snackbar_ads_allowed_fmt, host))
-    }
-}
-
-fun BrowserViewModel.disallowAds(host: String) {
-    viewModelScope.launch { sitePermissionStore.disallowAds(host) }
-}
-
-fun BrowserViewModel.clearAdBlockAllowlist() {
-    viewModelScope.launch { sitePermissionStore.clearAdBlockAllowlist() }
-}
-
 private fun isSecureBrowserUrl(url: String): Boolean {
     return url.startsWith("https://", ignoreCase = true) ||
         com.bansify.browser.browser.GeckoEngineController.isGeckoDiagnosticUrl(url) ||
@@ -109,7 +87,6 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
     if (_pageError.value?.tabId == tab.id) {
         _pageError.value = null
     }
-    clearTranslationState(tab.id)
     if (resolved != BrowserTab.NEW_TAB_URL) {
         _loadUrlCommands.tryEmit(tab.id to resolved)
     }
@@ -589,7 +566,6 @@ fun BrowserViewModel.switchAdjacentTab(direction: Int) {
 }
 
 internal fun BrowserViewModel.cleanupClosedTabState(tabId: String, isIncognito: Boolean) {
-    clearTranslationState(tabId)
     _passwordFieldOrigins.update { it - tabId }
     _detectedVideos.update { it - tabId }
     if (_activeNativeVideoPlayer.value?.tabId == tabId) {
@@ -745,7 +721,6 @@ fun BrowserViewModel.toggleDesktopSiteForActiveTab(): Boolean {
 
 fun BrowserViewModel.onWebPageStarted(tabId: String, url: String) {
     val trimmedUrl = url.trim()
-    clearTranslationState(tabId)
     _detectedVideos.update { it - tabId }
     if (_pageError.value?.tabId == tabId) {
         _pageError.value = null

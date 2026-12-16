@@ -46,7 +46,6 @@ internal fun BrowserAppOverflowMenuHost(
     isBookmarked: Boolean,
     isBottomAddressBar: Boolean,
     settings: BrowserSettings,
-    adBlockAllowlist: Set<String>,
     webViewPool: WebViewPool,
     viewModel: BrowserViewModel,
     onNavigateBackInCurrentTab: () -> Unit,
@@ -132,14 +131,6 @@ internal fun BrowserAppOverflowMenuHost(
             }
         },
         onScanQrCode = { viewModel.setQrScannerVisible(true) },
-        onAllowAdsOnThisSite = { viewModel.allowAdsForActiveTab() },
-        showAllowAds = settings.adBlockEnabled && !activeTab.isNewTab &&
-            !adBlockAllowlist.contains(
-                runCatching { Uri.parse(activeTab.url).host }.getOrNull().orEmpty()
-            ),
-        onTranslate = {
-            viewModel.prepareTranslateSheet(webViewPool.getWebViewIfExists(activeTab.id))
-        },
         onReadingMode = onOpenReadingModeForCurrentTab,
         onAddToReadingList = onAddCurrentPageToReadingList,
         onAddToHomeScreen = onPinCurrentPageToHomeScreen,
@@ -216,9 +207,8 @@ internal fun BrowserAppOverlaysHost(
     autoCheckUpdates: Boolean,
     showUpdatePopup: Boolean,
     downloadProgress: Map<Long, Float>,
-    adBlockedCount: Long,
+    etpBlockedCount: Long,
     sitePermissionDecisions: List<SitePermissionDecision>,
-    adBlockAllowlist: Set<String>,
     credentials: List<CredentialEntity>,
     consoleEntries: List<DeveloperModeTools.ConsoleEntry>,
     devErrorEntries: List<DeveloperModeTools.DevErrorEntry>,
@@ -440,14 +430,11 @@ internal fun BrowserAppOverlaysHost(
                 onSignOutBansify = { viewModel.signOutBansifyAccount() },
                 onUpdateBansifySync = { transform -> viewModel.updateBansifySync(transform) },
                 onSyncNow = { viewModel.triggerManualSync() },
-                adBlockedCount = adBlockedCount,
+                etpBlockedCount = etpBlockedCount,
                 sitePermissionDecisions = sitePermissionDecisions,
-                onResetAdBlockCount = { AdBlocker.resetBlockedCount() },
+                onResetEtpBlockedCount = { GeckoEngineController.resetEtpBlockedCount() },
                 onForgetSitePermission = { origin -> viewModel.forgetSitePermission(origin) },
                 onForgetAllSitePermissions = { viewModel.forgetAllSitePermissions() },
-                adBlockAllowlist = adBlockAllowlist,
-                onDisallowAds = { host -> viewModel.disallowAds(host) },
-                onClearAdsAllowlist = { viewModel.clearAdBlockAllowlist() },
                 credentials = credentials,
                 onSaveCredential = { id, origin, username, plainPassword ->
                     viewModel.saveManualCredential(id, origin, username, plainPassword)
@@ -535,7 +522,6 @@ internal fun BrowserAppOverlaysHost(
             ServiceScreen(
                 serviceId = currentOverlay.id,
                 settings = settings,
-                adBlockAllowlist = adBlockAllowlist,
                 onClose = { viewModel.closeOverlay() },
                 onOpenInRealTab = { url ->
                     viewModel.createNewTab(url = url, isIncognito = false)
@@ -555,7 +541,7 @@ internal fun BrowserAppOverlaysHost(
                 isLoadingAnnouncements = isLoadingAnnouncements,
                 announcementsError = announcementsError,
                 settings = settings,
-                adBlockedCount = adBlockedCount,
+                etpBlockedCount = etpBlockedCount,
                 onBack = { viewModel.closeOverlay() },
                 onRefresh = { viewModel.loadBrowserAnnouncements(forceRefresh = true) },
                 onMarkAllRead = { viewModel.markBrowserAlertsSeen() },

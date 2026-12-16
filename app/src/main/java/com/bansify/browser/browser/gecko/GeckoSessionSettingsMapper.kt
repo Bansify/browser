@@ -27,9 +27,6 @@ object GeckoSessionSettingsMapper {
      * Resolves the GeckoView [ContentBlocking.AntiTracking] bitmask from [BrowserSettings].
      */
     fun resolveAntiTrackingFlags(settings: BrowserSettings): Int {
-        if (!settings.adBlockEnabled) {
-            return ContentBlocking.AntiTracking.NONE
-        }
         return when (settings.geckoEtpLevel) {
             GeckoEtpLevel.STRICT -> ContentBlocking.AntiTracking.STRICT or ContentBlocking.AntiTracking.STP
             GeckoEtpLevel.STANDARD -> ContentBlocking.AntiTracking.DEFAULT or ContentBlocking.AntiTracking.STP
@@ -132,7 +129,7 @@ object GeckoSessionSettingsMapper {
         if (tab.isIncognito && settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO) {
             return true
         }
-        if (!settings.adBlockEnabled || settings.geckoEtpLevel == GeckoEtpLevel.OFF) {
+        if (settings.geckoEtpLevel == GeckoEtpLevel.OFF) {
             return false
         }
         return true

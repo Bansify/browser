@@ -52,7 +52,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bansify.browser.R
 import com.bansify.browser.browser.DeveloperModeTools
-import com.bansify.browser.browser.PageTranslator
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
@@ -117,7 +116,7 @@ internal fun DevSiteDataScreen(
                         }
                     })();
                 """.trimIndent()
-                val rawJson = runCatching { PageTranslator.evaluateJs(activeWebView, js) }.getOrNull()
+                val rawJson = runCatching { DeveloperModeTools.evaluateJs(activeWebView, js) }.getOrNull()
                 val decoded = DeveloperModeTools.decodeJsEvalResult(rawJson)
                 val parsed = runCatching {
                     val arr = JSONArray(decoded)
@@ -172,7 +171,7 @@ internal fun DevSiteDataScreen(
         scope.launch {
             val quoted = JSONObject.quote(key)
             runCatching {
-                PageTranslator.evaluateJs(wv, "(function(){ try { localStorage.removeItem($quoted); } catch(e){} })();")
+                DeveloperModeTools.evaluateJs(wv, "(function(){ try { localStorage.removeItem($quoted); } catch(e){} })();")
             }
             refreshSiteData()
         }
@@ -182,7 +181,7 @@ internal fun DevSiteDataScreen(
         val wv = activeWebView ?: return
         scope.launch {
             runCatching {
-                PageTranslator.evaluateJs(wv, "(function(){ try { localStorage.clear(); } catch(e){} })();")
+                DeveloperModeTools.evaluateJs(wv, "(function(){ try { localStorage.clear(); } catch(e){} })();")
             }
             refreshSiteData()
         }
@@ -198,7 +197,7 @@ internal fun DevSiteDataScreen(
         scope.launch {
             if (wv != null) {
                 runCatching {
-                    PageTranslator.evaluateJs(
+                    DeveloperModeTools.evaluateJs(
                         wv,
                         "(function(){ try { localStorage.clear(); sessionStorage.clear(); } catch(e){} })();"
                     )

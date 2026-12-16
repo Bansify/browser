@@ -15,7 +15,6 @@ import androidx.lifecycle.viewModelScope
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
 import com.bansify.browser.browser.DeveloperModeTools
-import com.bansify.browser.browser.PageTranslator
 import com.bansify.browser.browser.UserAgentUtils
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserTab
@@ -205,7 +204,7 @@ fun BrowserViewModel.evaluateConsoleSnippet(webView: WebView?, snippet: String) 
     """.trimIndent()
 
     viewModelScope.launch {
-        val raw = runCatching { PageTranslator.evaluateJs(webView, wrappedJs) }.getOrNull()
+        val raw = runCatching { DeveloperModeTools.evaluateJs(webView, wrappedJs) }.getOrNull()
         val decoded = DeveloperModeTools.decodeJsEvalResult(raw)
         val isErr = decoded.startsWith("__BANSIFY_JS_ERR__:")
         val text = if (isErr) decoded.removePrefix("__BANSIFY_JS_ERR__:") else "< $decoded"

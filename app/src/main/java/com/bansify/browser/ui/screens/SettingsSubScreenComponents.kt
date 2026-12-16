@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Accessibility
-import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Cookie
 import androidx.compose.material.icons.outlined.Devices
@@ -84,7 +83,7 @@ internal fun resolveSubScreenHeroSpec(
     resolvedFormFactor: DeviceFormFactor,
     siteSettingsAllowedCount: Int,
     siteSettingsBlockedCount: Int,
-    adBlockedCount: Long,
+    etpBlockedCount: Long,
     credentialsCount: Int
 ): SubScreenHeroSpec? {
     val tokens = BansifyTokens
@@ -169,9 +168,9 @@ internal fun resolveSubScreenHeroSpec(
             pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach)
         )
         SettingsSubScreen.BLOCKING_PERMISSIONS -> SubScreenHeroSpec(
-            title = "Ads & blocking",
-            subtitle = "Ad & tracker shield and per-site hardware access",
-            icon = Icons.Outlined.Block,
+            title = "Tracker shield & permissions",
+            subtitle = "Enhanced Tracking Protection, Extensions & site permissions",
+            icon = Icons.Outlined.Shield,
             pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple)
         )
         SettingsSubScreen.SAFETY_CHECK -> SubScreenHeroSpec(
@@ -212,7 +211,7 @@ internal fun resolveSubScreenHeroSpec(
         )
         SettingsSubScreen.LANGUAGES -> SubScreenHeroSpec(
             title = "Languages",
-            subtitle = "Preferred web content language and page translation",
+            subtitle = "Preferred web content language",
             icon = Icons.Outlined.Language,
             pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue)
         )

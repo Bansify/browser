@@ -118,7 +118,6 @@ fun ServiceId.subtitleRes(): Int = when (this) {
 fun ServiceScreen(
     serviceId: ServiceId,
     settings: BrowserSettings,
-    adBlockAllowlist: Set<String> = emptySet(),
     onClose: () -> Unit,
     onOpenInRealTab: (String) -> Unit,
     onFileChooserRequested: ((ValueCallback<Array<Uri>>, Array<String>, Boolean) -> Unit)? = null
@@ -143,7 +142,6 @@ fun ServiceScreen(
                 webView = wv,
                 context = context,
                 settings = settings,
-                adBlockAllowlist = adBlockAllowlist,
                 canvasBgArgb = canvasBg.toArgb(),
                 onUrlChanged = { url -> currentUrl = url },
                 onLoadingStateChange = { loading, progress ->
@@ -168,7 +166,6 @@ fun ServiceScreen(
             wv.loadUrl(serviceId.url)
         }
     }
-    webView.adBlockAllowlist = adBlockAllowlist
 
     fun triggerReload() {
         BansifyFeedback.event(SoundEvent.PULL_REFRESH)

@@ -147,7 +147,7 @@ enum class GeckoEtpLevel(
     ),
     OFF(
         "Off",
-        "Disables Gecko Enhanced Tracking Protection (standard host adblocker still applies if enabled)"
+        "Disables Gecko Enhanced Tracking Protection (use Firefox Extensions like uBlock Origin if desired)"
     )
 }
 
@@ -193,7 +193,6 @@ data class BrowserSettings(
     val notificationsEnabled: Boolean = true,
     val downloadNotificationsEnabled: Boolean = true,
     val preferredLanguage: String = "English (United States)",
-    val offerTranslatePages: Boolean = true,
     val javascriptEnabled: Boolean = true,
     val cookiesEnabled: Boolean = true,
     val popupsAllowed: Boolean = false,
@@ -214,8 +213,6 @@ data class BrowserSettings(
     /** Background audio playback & Picture-in-Picture (PiP) media controls. */
     val backgroundMediaPlaybackEnabled: Boolean = true,
     val pipVideoEnabled: Boolean = true,
-    /** Host-based ad and tracker blocking, on by default, user can turn it off in Settings. */
-    val adBlockEnabled: Boolean = true,
     /** Ask the user before a site gets camera, microphone or location. */
     val sitePermissionPromptsEnabled: Boolean = true,
     /** Name shown for a user-supplied search engine. */

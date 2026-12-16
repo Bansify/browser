@@ -356,7 +356,7 @@ internal fun saveBugContribution(
     attachDiagnostics: Boolean,
     settings: BrowserSettings,
     densityDpi: Int,
-    adBlockedCount: Long,
+    etpBlockedCount: Long,
     serverId: String? = null
 ): SavedBugContribution {
     val id = serverId?.takeIf { it.isNotBlank() } ?: "#BANS-${(1000..9999).random()}"
@@ -378,8 +378,8 @@ internal fun saveBugContribution(
                     put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
                     put("formFactor", settings.deviceFormFactor.name)
                     put("dpi", densityDpi)
-                    put("adBlockEnabled", settings.adBlockEnabled)
-                    put("adsBlockedTotal", adBlockedCount)
+                    put("geckoEtpLevel", settings.geckoEtpLevel.name)
+                    put("etpBlockedTotal", etpBlockedCount)
                 }
             )
         }

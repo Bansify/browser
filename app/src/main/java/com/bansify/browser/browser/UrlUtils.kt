@@ -288,4 +288,31 @@ object UrlUtils {
         val index = kotlin.math.abs(host.hashCode()) % palette.size
         return palette[index]
     }
+
+    private val PROTECTED_SSO_EXACT_HOSTS = setOf(
+        "accounts.youtube.com",
+        "ogs.google.com",
+        "apis.google.com",
+        "myaccount.google.com",
+        "gstatic.com",
+        "googleusercontent.com",
+        "accounts.bansify.com",
+        "login.live.com",
+        "login.microsoftonline.com",
+        "appleid.apple.com"
+    )
+
+    /**
+     * Returns true for Google / SSO / Identity origins and asset hosts that must never have
+     * subresource scripts, cookies, or tracking protection break Sign in with Google / OAuth.
+     */
+    fun isProtectedSsoHost(host: String?): Boolean {
+        if (host.isNullOrBlank()) return false
+        val normalized = host.lowercase(Locale.US).trim().trimEnd('.')
+        if (normalized.startsWith("accounts.google.")) return true
+        return PROTECTED_SSO_EXACT_HOSTS.any { sso ->
+            normalized == sso || normalized.endsWith(".$sso")
+        }
+    }
 }
+

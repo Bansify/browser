@@ -9,10 +9,9 @@ plugins {
 }
 
 val selfUpdateEnabled = (project.findProperty("selfUpdateEnabled") as? String)?.toBooleanStrictOrNull() ?: true
-val webviewOnly = (project.findProperty("webviewOnly") as? String)?.toBooleanStrictOrNull() ?: false
 val splitAbis = (project.findProperty("splitAbis") as? String)?.toBooleanStrictOrNull() ?: false
 val allAbis = (project.findProperty("allAbis") as? String)?.toBooleanStrictOrNull() ?: false
-val universalApk = (project.findProperty("universalApk") as? String)?.toBooleanStrictOrNull() ?: webviewOnly
+val universalApk = (project.findProperty("universalApk") as? String)?.toBooleanStrictOrNull() ?: false
 
 android {
   namespace = "com.bansify.browser"
@@ -26,8 +25,8 @@ android {
     versionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull() ?: 2
     versionName = (project.findProperty("versionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.1.0"
     buildConfigField("boolean", "SELF_UPDATE_ENABLED", selfUpdateEnabled.toString())
-    buildConfigField("boolean", "HAS_GECKOVIEW", (!webviewOnly).toString())
-    buildConfigField("String", "ENGINE_VARIANT", if (webviewOnly) "\"webview\"" else "\"dual\"")
+    buildConfigField("boolean", "HAS_GECKOVIEW", "true")
+    buildConfigField("String", "ENGINE_VARIANT", "\"geckoview\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -175,10 +174,9 @@ if (!selfUpdateEnabled) {
 
 tasks.register("verifyReleaseApkSize") {
   group = "verification"
-  description = "Verifies that built release APKs (per-ABI and WebView-Only universal) stay within their size budgets."
+  description = "Verifies that built release APKs stay within their size budgets."
   mustRunAfter("assembleRelease")
   val releaseDirProvider = layout.buildDirectory.dir("outputs/apk/release")
-  val isWebViewOnlyBuild = webviewOnly
   val expectSplitAbis = splitAbis
   val allowUniversalApk = universalApk
   doLast {
@@ -192,12 +190,7 @@ tasks.register("verifyReleaseApkSize") {
     }
     apks.forEach { apk ->
       val isUniversal = apk.name.contains("universal", ignoreCase = true)
-      val limitMb = when {
-        isWebViewOnlyBuild && isUniversal -> 65L
-        isWebViewOnlyBuild -> 40L
-        isUniversal -> 360L
-        else -> 110L
-      }
+      val limitMb = if (isUniversal) 360L else 110L
       val limitBytes = limitMb * 1024L * 1024L
       val sizeBytes = apk.length()
       val sizeMb = "%.2f".format(sizeBytes / (1024.0 * 1024.0))
@@ -245,14 +238,10 @@ dependencies {
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.mlkit.barcode.scanning)
-  implementation(libs.mlkit.translate)
-  implementation(libs.mlkit.language.id)
-  if (webviewOnly) {
-    // WebView-only build: compile against GeckoView APIs without packaging libxul.so, omni.ja, or GeckoView DEX.
-    compileOnly(libs.geckoview)
-  } else {
-    implementation(libs.geckoview)
-  }
+  // Removed in Phase 1: translation delegated to Firefox WebExtensions
+  // implementation(libs.mlkit.translate)
+  // implementation(libs.mlkit.language.id)
+  implementation(libs.geckoview)
   // implementation(libs.coil.compose) // disabled: it pulled okhttp 4.12 into a minified release and broke startup
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)

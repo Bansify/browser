@@ -108,7 +108,6 @@ fun ChromeToolbar(
     onFindNext: (Boolean) -> Unit,
     onCloseFindInPage: () -> Unit,
     isTabletTabStripVisible: Boolean = false,
-    adBlockedCount: Long = 0L,
     onShieldClick: () -> Unit = {},
     inScrollableHome: Boolean = false,
     activeProfile: com.bansify.browser.data.BrowserProfile? = null,

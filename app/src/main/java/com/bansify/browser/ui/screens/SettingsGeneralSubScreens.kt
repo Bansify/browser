@@ -299,18 +299,6 @@ internal fun LazyListScope.settingsLanguagesItems(
             )
             if (idx < languages.lastIndex) Spacer(modifier = Modifier.height(2.dp))
         }
-        Spacer(modifier = Modifier.height(14.dp))
-        ExpressiveSettingsSectionTitle(stringResource(R.string.languages_translation_section))
-        ExpressiveSwitchCard(
-            index = 0,
-            totalCount = 1,
-            title = stringResource(R.string.languages_offer_translate_title),
-            subtitle = stringResource(R.string.languages_offer_translate_subtitle),
-            checked = settings.offerTranslatePages,
-            icon = Icons.Outlined.Language,
-            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
-            onCheckedChange = { v -> onUpdateSettings { it.copy(offerTranslatePages = v) } }
-        )
     }
 }
 

@@ -32,7 +32,6 @@ class WebViewPool(
     internal val callbacks: Callbacks
 ) {
 
-    internal val adBlocker = AdBlocker(context)
     var isTvModeActive: Boolean = false
 
     init {
@@ -47,8 +46,6 @@ class WebViewPool(
             java.io.File(context.cacheDir, "WebView/Default/HTTP Cache/Code Cache/wasm").mkdirs()
         }
     }
-
-    fun adBlockerInstance(): AdBlocker = adBlocker
 
     fun setRemoteDebuggingEnabled(enabled: Boolean) {
         if (lastRemoteDebuggingState == enabled) return
@@ -240,14 +237,6 @@ class WebViewPool(
     internal val incognitoBaselineCookieNames = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
     internal var popupCounter = 0
     internal var currentSettings: BrowserSettings = BrowserSettings()
-
-    /** Hosts the user allowed ads on; kept in sync by the UI so interception stays synchronous. */
-    @Volatile
-    var adBlockAllowlistHosts: Set<String> = emptySet()
-
-    var adsAllowedFor: (String) -> Boolean = { host ->
-        AdBlocker.matchHost(host, adBlockAllowlistHosts)
-    }
 
     companion object {
         /** Maximum live WebView instances kept in RAM simultaneously before oldest background tabs hibernate. */

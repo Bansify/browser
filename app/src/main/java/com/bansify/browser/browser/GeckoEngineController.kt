@@ -271,7 +271,7 @@ object GeckoEngineController {
     ): Boolean {
         if (isMainFrame || level == GeckoEtpLevel.OFF) return false
         if (!pageHost.isNullOrBlank() &&
-            (AdBlocker.isProtectedSsoHost(pageHost) ||
+            (UrlUtils.isProtectedSsoHost(pageHost) ||
                 isHostEtpBypassed(pageHost) ||
                 isHostAllowlisted(pageHost, allowlistedHosts))
         ) {
@@ -283,7 +283,7 @@ object GeckoEngineController {
             .getOrNull()
             ?: return false
         if (host.isEmpty() ||
-            AdBlocker.isProtectedSsoHost(host) ||
+            UrlUtils.isProtectedSsoHost(host) ||
             isHostEtpBypassed(host) ||
             isHostAllowlisted(host, allowlistedHosts) ||
             matchesDomainSet(host, protectedAssetCdnHosts)

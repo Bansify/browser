@@ -26,7 +26,6 @@ class GeckoEngineIntegrationTest {
     @Test
     fun `GeckoSessionSettingsMapper maps ETP levels to ContentBlocking AntiTracking flags`() {
         val strictSettings = BrowserSettings(
-            adBlockEnabled = true,
             geckoEtpLevel = GeckoEtpLevel.STRICT
         )
         assertEquals(
@@ -35,7 +34,6 @@ class GeckoEngineIntegrationTest {
         )
 
         val standardSettings = BrowserSettings(
-            adBlockEnabled = true,
             geckoEtpLevel = GeckoEtpLevel.STANDARD
         )
         assertEquals(
@@ -44,21 +42,11 @@ class GeckoEngineIntegrationTest {
         )
 
         val offSettings = BrowserSettings(
-            adBlockEnabled = true,
             geckoEtpLevel = GeckoEtpLevel.OFF
         )
         assertEquals(
             ContentBlocking.AntiTracking.NONE,
             GeckoSessionSettingsMapper.resolveAntiTrackingFlags(offSettings)
-        )
-
-        val adBlockDisabled = BrowserSettings(
-            adBlockEnabled = false,
-            geckoEtpLevel = GeckoEtpLevel.STRICT
-        )
-        assertEquals(
-            ContentBlocking.AntiTracking.NONE,
-            GeckoSessionSettingsMapper.resolveAntiTrackingFlags(adBlockDisabled)
         )
     }
 

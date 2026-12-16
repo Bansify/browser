@@ -99,7 +99,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val sitePermissionDecisions by viewModel.sitePermissionDecisions.collectAsStateWithLifecycle()
     val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
     val downloadChipSavedVisible by viewModel.downloadChipSavedVisible.collectAsStateWithLifecycle()
-    val adBlockAllowlist by viewModel.adBlockAllowlist.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
@@ -110,9 +109,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val findInPage by viewModel.findInPage.collectAsStateWithLifecycle()
     val jsDialog by viewModel.jsDialog.collectAsStateWithLifecycle()
     val showPageInfo by viewModel.showPageInfoSheet.collectAsStateWithLifecycle()
-    val showTranslate by viewModel.showTranslateSheet.collectAsStateWithLifecycle()
     val showQrScanner by viewModel.showQrScannerSheet.collectAsStateWithLifecycle()
-    val translationState by viewModel.activeTabTranslationState.collectAsStateWithLifecycle()
     val readingMode by viewModel.readingModeContent.collectAsStateWithLifecycle()
     val editingBookmark by viewModel.editingBookmark.collectAsStateWithLifecycle()
     val credentials by viewModel.credentials.collectAsStateWithLifecycle()
@@ -594,17 +591,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             webViewPool.updateSettingsForAll(tabs, settings)
         }
     }
-    LaunchedEffect(settings.adBlockEnabled, adBlockAllowlist) {
-        val allowed = adBlockAllowlist
-        webViewPool.adBlockAllowlistHosts = allowed
-        webViewPool.adsAllowedFor = { host -> AdBlocker.matchHost(host, allowed) }
-        if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
-            com.bansify.browser.browser.gecko.EngineCookieSyncBridge.updateAdBlockConfig(
-                enabled = settings.adBlockEnabled,
-                allowlist = allowed
-            )
-        }
-    }
     LaunchedEffect(tabs, bookmarks, shortcuts, history) {
         if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
             val knownUrls = buildList {
@@ -854,8 +840,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         DeviceFormFactor.AUTO -> currentConfig.screenWidthDp >= 600
     }
 
-    val adBlockedCount by AdBlocker.blockedCountFlow.collectAsStateWithLifecycle()
-    val adBlockedBytesSaved by AdBlocker.bytesSavedFlow.collectAsStateWithLifecycle()
+    val etpBlockedCount by GeckoEngineController.etpBlockedCount.collectAsStateWithLifecycle()
 
     BindBrowserKeyboardShortcuts(
         viewModel = viewModel,
@@ -905,8 +890,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 overflowMenuExpanded = overflowMenuExpanded,
                 onOverflowMenuChange = { overflowMenuExpanded = it },
                 downloadChipState = downloadChipState,
-                adBlockedCount = adBlockedCount,
-                adBlockedBytesSaved = adBlockedBytesSaved,
                 activeTabFillableCredentials = activeTabFillableCredentials,
                 shortcuts = shortcuts,
                 bookmarks = bookmarks,
@@ -925,7 +908,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 isBookmarked = isBookmarked,
                 isBottomAddressBar = isBottomAddressBar,
                 settings = settings,
-                adBlockAllowlist = adBlockAllowlist,
                 webViewPool = webViewPool,
                 viewModel = viewModel,
                 onNavigateBackInCurrentTab = { navigateBackInCurrentTab() },
@@ -953,9 +935,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 autoCheckUpdates = autoCheckUpdates,
                 showUpdatePopup = showUpdatePopup,
                 downloadProgress = downloadProgress,
-                adBlockedCount = adBlockedCount,
+                etpBlockedCount = etpBlockedCount,
                 sitePermissionDecisions = sitePermissionDecisions,
-                adBlockAllowlist = adBlockAllowlist,
                 credentials = credentials,
                 consoleEntries = consoleEntries,
                 devErrorEntries = devErrorEntries,
@@ -985,8 +966,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     customFullscreenCallback = null
                 },
                 showPageInfo = showPageInfo,
-                showTranslate = showTranslate,
-                translationState = translationState,
                 showQrScanner = showQrScanner,
                 editingBookmark = editingBookmark,
                 jsDialog = jsDialog,

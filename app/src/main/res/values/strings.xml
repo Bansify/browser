@@ -344,7 +344,7 @@
     <string name="privacy_do_not_track_title">Send a \"Do Not Track\" request</string>
     <string name="privacy_do_not_track_subtitle">Include DNT: 1 header with your browsing traffic</string>
     <string name="safety_check_title">Safety check</string>
-    <string name="safety_check_intro">Bansify can check your browser security settings, ad &amp; tracker shield, and connection protection.</string>
+    <string name="safety_check_intro">Bansify can check your browser security settings, tracker shield, and connection protection.</string>
     <string name="safety_check_check_now">Check now</string>
     <string name="safety_check_https_active">HTTPS-First upgrade active</string>
     <string name="safety_check_https_tap_enable">Tap to enable Always use secure connections</string>

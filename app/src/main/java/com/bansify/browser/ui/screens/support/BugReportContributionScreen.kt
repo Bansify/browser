@@ -83,7 +83,7 @@ import kotlinx.coroutines.launch
 fun BugReportContributionScreen(
     settings: BrowserSettings,
     activeTabUrl: String,
-    adBlockedCount: Long,
+    etpBlockedCount: Long,
     onBack: () -> Unit,
     onShowSnackbar: (String) -> Unit,
     onOpenPublicReports: () -> Unit = {}
@@ -138,7 +138,7 @@ fun BugReportContributionScreen(
     var lastSubmitted by remember { mutableStateOf<SavedBugContribution?>(null) }
 
     val contributionTypes = remember {
-        listOf("Bug / Issue Report", "Broken Website", "Adblock Filter Miss", "UI / Layout Glitch", "FOSS / Translation Contribution")
+        listOf("Bug / Issue Report", "Broken Website", "Tracker Shield / Filter Issue", "UI / Layout Glitch", "FOSS / Translation Contribution")
     }
     val severities = remember { listOf("Low", "Medium", "High", "Critical") }
     val titleTooShortMsg = stringResource(R.string.home_report_err_title_short)
@@ -384,7 +384,7 @@ fun BugReportContributionScreen(
                         Column(Modifier.weight(1f)) {
                             Text(text = "Attach anonymous diagnostic metadata", color = onSurface, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
                             Text(
-                                text = "Includes Android ${Build.VERSION.RELEASE}, ${Build.MODEL}, ${config.densityDpi} DPI & AdBlock ($adBlockedCount blocked). No personal data.",
+                                text = "Includes Android ${Build.VERSION.RELEASE}, ${Build.MODEL}, ${config.densityDpi} DPI & ETP ${settings.geckoEtpLevel.label} ($etpBlockedCount blocked). No personal data.",
                                 color = onVariant,
                                 fontSize = 12.sp
                             )
@@ -457,7 +457,7 @@ fun BugReportContributionScreen(
                                     append("\nURL: $cleanUrl")
                                 }
                                 if (attachDiagnostics) {
-                                    append("\nDevice: ${Build.MODEL} • ${config.densityDpi} DPI • AdBlock=${settings.adBlockEnabled}")
+                                    append("\nDevice: ${Build.MODEL} • ${config.densityDpi} DPI • ETP=${settings.geckoEtpLevel.name}")
                                 }
                                 append("\n\n")
                                 append(cleanSteps)
@@ -483,7 +483,7 @@ fun BugReportContributionScreen(
                                         attachDiagnostics = attachDiagnostics,
                                         settings = settings,
                                         densityDpi = config.densityDpi,
-                                        adBlockedCount = adBlockedCount,
+                                        etpBlockedCount = etpBlockedCount,
                                         serverId = reportId
                                     )
                                     contributions.add(0, entry)

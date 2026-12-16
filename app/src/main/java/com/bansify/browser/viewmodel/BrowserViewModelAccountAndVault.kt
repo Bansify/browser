@@ -506,7 +506,6 @@ fun BrowserViewModel.switchBrowserProfile(
     _pageError.value = null
     _findInPage.value = com.bansify.browser.data.FindInPageState()
     _readingModeContent.value = null
-    _translationStates.value = emptyMap()
     _passwordFieldOrigins.value = emptyMap()
 
     val target = profileStore.selectProfile(profileId)
@@ -576,7 +575,6 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
             _pageError.value = null
             _findInPage.value = com.bansify.browser.data.FindInPageState()
             _readingModeContent.value = null
-            _translationStates.value = emptyMap()
             _passwordFieldOrigins.value = emptyMap()
             val fallback = activeProfile.value
             repository.setActiveProfile(fallback.id)

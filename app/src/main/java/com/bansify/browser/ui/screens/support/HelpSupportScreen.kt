@@ -94,7 +94,7 @@ private data class FaqGuideTopic(
 @Composable
 fun HelpSupportScreen(
     settings: BrowserSettings,
-    adBlockedCount: Long,
+    etpBlockedCount: Long,
     onBack: () -> Unit,
     onNavigateSubScreen: (SettingsSubScreen) -> Unit,
     onShowSnackbar: (String) -> Unit,
@@ -123,12 +123,12 @@ fun HelpSupportScreen(
         listOf(
             FaqGuideTopic(
                 id = "faq_adblock",
-                title = "Ad Blocker & Data Saver",
-                summary = "How subresource blocking works & how to allowlist trusted sites",
-                details = "Bansify Browser blocks intrusive ad and tracker subresources while never blocking the main page frame you requested. If a site needs ads enabled, open the 3-dot browser menu or Blocking & Permissions settings to allowlist that host.",
+                title = "Tracker Shield & Ad-Block Extensions",
+                summary = "How Gecko Enhanced Tracking Protection & uBlock Origin work together",
+                details = "Bansify uses Mozilla GeckoView's Enhanced Tracking Protection (ETP) to block cross-site trackers, cryptominers, and fingerprinters without breaking pages. For full ad blocking, install uBlock Origin directly from Extensions.",
                 pastel = BansifyPastelPalette.Rose,
                 relatedScreen = SettingsSubScreen.BLOCKING_PERMISSIONS,
-                relatedLabel = "Open Blocking & Permissions"
+                relatedLabel = "Open Tracker Shield & Permissions"
             ),
             FaqGuideTopic(
                 id = "faq_sync",
@@ -234,7 +234,7 @@ fun HelpSupportScreen(
                         icon = Icons.Outlined.BugReport,
                         badge = "CONTRIBUTE",
                         title = "Report a Bug",
-                        subtitle = "Broken site, adblock miss or issue",
+                        subtitle = "Broken site, tracker issue or bug",
                         pastel = BansifyPastelPalette.Rose,
                         isDark = isDark,
                         modifier = Modifier
@@ -315,7 +315,7 @@ fun HelpSupportScreen(
                         decorationBox = { inner ->
                             if (searchQuery.isEmpty()) {
                                 Text(
-                                    text = "Search help topics, DPI, sync, adblock...",
+                                    text = "Search help topics, DPI, sync, extensions...",
                                     color = onVariant,
                                     fontSize = 14.sp
                                 )
@@ -428,7 +428,7 @@ fun HelpSupportScreen(
 
             item(key = "help_quick_links_group") {
                 val quickLinks = listOf(
-                    Triple("Run Safety Check", "Verify HTTPS, Safe Browsing & adblock shields", SettingsSubScreen.SAFETY_CHECK to Icons.Outlined.CheckCircle),
+                    Triple("Run Safety Check", "Verify HTTPS, Safe Browsing & tracker shields", SettingsSubScreen.SAFETY_CHECK to Icons.Outlined.CheckCircle),
                     Triple("Device & Display DPI", "Form factor (${settings.deviceFormFactor.displayName}) & DPI (${config.densityDpi})", SettingsSubScreen.DEVICE_DISPLAY to Icons.Outlined.Devices),
                     Triple("Sound & Vibration", "Volume ${(settings.soundVolume * 100).toInt()}% • Haptics ${(settings.hapticIntensity * 100).toInt()}%", SettingsSubScreen.SOUND_VIBRATION to Icons.Outlined.VolumeUp),
                     Triple("About Bansify Browser", "Version ${BuildConfig.VERSION_NAME}, updates & build info", SettingsSubScreen.ABOUT to Icons.Outlined.Info)
@@ -469,13 +469,13 @@ fun HelpSupportScreen(
 
             item(key = "help_diagnostics_card") {
                 Spacer(Modifier.height(12.dp))
-                val diagReport = remember(settings, adBlockedCount, config.densityDpi, webViewVersion) {
+                val diagReport = remember(settings, etpBlockedCount, config.densityDpi, webViewVersion) {
                     buildString {
                         appendLine("Bansify Browser v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                         appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
                         appendLine("WebView: $webViewVersion")
                         appendLine("Form Factor: ${settings.deviceFormFactor.displayName} • DPI: ${config.densityDpi}")
-                        appendLine("Shields: AdBlock=${settings.adBlockEnabled} ($adBlockedCount blocked), HTTPS-First=${settings.httpsFirstEnabled}")
+                        appendLine("Shields: ETP=${settings.geckoEtpLevel.name} ($etpBlockedCount blocked), HTTPS-First=${settings.httpsFirstEnabled}")
                     }
                 }
                 ExpressiveGroupedCard(index = 0, totalCount = 1, pastel = BansifyPastelPalette.Mint) {

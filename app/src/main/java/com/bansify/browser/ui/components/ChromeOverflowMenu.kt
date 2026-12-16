@@ -52,7 +52,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -114,9 +113,6 @@ fun ChromeOverflowMenu(
     onFindInPage: () -> Unit,
     onPrint: () -> Unit = {},
     onScanQrCode: () -> Unit = {},
-    onAllowAdsOnThisSite: () -> Unit = {},
-    showAllowAds: Boolean = false,
-    onTranslate: () -> Unit,
     onReadingMode: () -> Unit,
     onAddToReadingList: () -> Unit = {},
     onAddToHomeScreen: () -> Unit,
@@ -353,15 +349,6 @@ fun ChromeOverflowMenu(
                         onClick = { onDismiss(); onFindInPage() }
                     )
                     UnifiedMenuRow(
-                        icon = Icons.Outlined.Translate,
-                        label = stringResource(R.string.translate),
-                        pastel = BansifyPastelPalette.Mint,
-                        expressivePastel = expressivePastel,
-                        enabled = isWebPage,
-                        testTag = "menu_translate",
-                        onClick = { onDismiss(); onTranslate() }
-                    )
-                    UnifiedMenuRow(
                         icon = Icons.Outlined.ChromeReaderMode,
                         label = stringResource(R.string.reading_mode_title),
                         pastel = BansifyPastelPalette.Peach,
@@ -421,16 +408,6 @@ fun ChromeOverflowMenu(
                         testTag = "menu_scan_qr",
                         onClick = { onDismiss(); onScanQrCode() }
                     )
-                    if (showAllowAds) {
-                        UnifiedMenuRow(
-                            icon = Icons.Outlined.Shield,
-                            label = stringResource(R.string.menu_allow_ads_on_this_site),
-                            pastel = BansifyPastelPalette.Rose,
-                            expressivePastel = expressivePastel,
-                            testTag = "menu_allow_ads",
-                            onClick = { onDismiss(); onAllowAdsOnThisSite() }
-                        )
-                    }
                     if (isWebPage) {
                         UnifiedMenuRow(
                             icon = Icons.Outlined.Tune,
