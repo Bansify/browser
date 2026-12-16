@@ -199,6 +199,9 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             val pageHost = activePageHosts[tabId].orEmpty().ifBlank {
                 runCatching { Uri.parse(liveUrl).host?.lowercase() }.getOrNull().orEmpty()
             }
+            val emptyResp = {
+                WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+            }
             // Prevent stray localhost widget scripts embedded on remote pages (e.g. localhost:3000/widget/account-menu.js)
             // from triggering net::ERR_CONNECTION_REFUSED in WebView.
             if (!isMain &&
@@ -207,38 +210,22 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                 pageHost != "localhost" &&
                 pageHost != "127.0.0.1"
             ) {
-                return adBlocker.emptyResponse()
+                return emptyResp()
             }
-            if ((lowerHost.isNotBlank() && AdBlocker.isProtectedSsoHost(lowerHost)) ||
-                (pageHost.isNotBlank() && AdBlocker.isProtectedSsoHost(pageHost))
+            if ((lowerHost.isNotBlank() && UrlUtils.isProtectedSsoHost(lowerHost)) ||
+                (pageHost.isNotBlank() && UrlUtils.isProtectedSsoHost(pageHost))
             ) {
                 return null
-            }
-            if ((lowerHost.isNotBlank() && adsAllowedFor(lowerHost)) ||
-                (pageHost.isNotBlank() && adsAllowedFor(pageHost))
-            ) {
-                return null
-            }
-            if (currentSettings.adBlockEnabled &&
-                adBlocker.shouldBlock(
-                    url = url,
-                    isForMainFrame = isMain,
-                    allowlistedHosts = adBlockAllowlistHosts,
-                    pageHost = pageHost
-                )
-            ) {
-                return adBlocker.emptyResponse()
             }
             if (resolveEffectiveEngine(tab.id, currentSettings) == com.bansify.browser.data.BrowserEngine.GECKOVIEW &&
                 GeckoEngineController.shouldBlockWithGeckoEtp(
                     url = url,
                     isMainFrame = isMain,
                     level = currentSettings.geckoEtpLevel,
-                    pageHost = pageHost,
-                    allowlistedHosts = adBlockAllowlistHosts
+                    pageHost = pageHost
                 )
             ) {
-                return adBlocker.emptyResponse()
+                return emptyResp()
             }
             return null
         }
@@ -316,7 +303,7 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
             if (parsedHost != null) {
                 val lowerParsed = parsedHost.lowercase()
                 activePageHosts[tabId] = lowerParsed
-                if (!isIncognito && AdBlocker.isProtectedSsoHost(lowerParsed)) {
+                if (!isIncognito && UrlUtils.isProtectedSsoHost(lowerParsed)) {
                     runCatching { CookieManager.getInstance().flush() }
                 }
             }
@@ -347,13 +334,6 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                     null
                 )
             }
-            val pageHost = activePageHosts[tab.id].orEmpty()
-            if (currentSettings.adBlockEnabled &&
-                currentSettings.javascriptEnabled &&
-                (pageHost.isBlank() || !adsAllowedFor(pageHost))
-            ) {
-                wv.evaluateJavascript(AdBlocker.YOUTUBE_AND_COSMETIC_ADBLOCK_JS, null)
-            }
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
@@ -379,10 +359,6 @@ private fun WebViewPool.buildBansifyWebViewClient(tab: BrowserTab): WebViewClien
                     ),
                     null
                 )
-                val pageHost = activePageHosts[tab.id].orEmpty()
-                if (currentSettings.adBlockEnabled && (pageHost.isBlank() || !adsAllowedFor(pageHost))) {
-                    wv.evaluateJavascript(AdBlocker.YOUTUBE_AND_COSMETIC_ADBLOCK_JS, null)
-                }
                 wv.evaluateJavascript(VIDEO_DETECTION_JS, null)
             }
             val lowerActual = actualUrl.lowercase()

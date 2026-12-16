@@ -37,17 +37,6 @@
         "https://*/*"
       ],
       "js": [
-        "adblock_cosmetic.js"
-      ],
-      "run_at": "document_idle",
-      "all_frames": false
-    },
-    {
-      "matches": [
-        "http://*/*",
-        "https://*/*"
-      ],
-      "js": [
         "page_zoom.js"
       ],
       "run_at": "document_start",

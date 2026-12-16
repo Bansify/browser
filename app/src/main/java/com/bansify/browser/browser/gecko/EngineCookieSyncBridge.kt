@@ -42,12 +42,6 @@ object EngineCookieSyncBridge {
     var cookiesEnabled: Boolean = true
 
     @Volatile
-    private var adBlockEnabled: Boolean = true
-
-    @Volatile
-    private var adBlockAllowlist: Set<String> = emptySet()
-
-    @Volatile
     private var pageZoomPercent: Int = 100
 
     val isPortConnected: Boolean
@@ -357,11 +351,10 @@ object EngineCookieSyncBridge {
                     }
                 })
                 portConnectedDeferred?.complete(port)
-                // Push AdBlocker config, page zoom, and existing WebView cookies into GeckoView upon initial port connection.
+                // Push page zoom and existing WebView cookies into GeckoView upon initial port connection.
                 // Skip exporting stale Gecko cookies before import finishes if switching WebView -> GeckoView.
                 val exportAfter = !preferWebViewOverInitialGeckoDump
                 preferWebViewOverInitialGeckoDump = false
-                pushAdBlockConfigToPort(port)
                 pushPageZoomToPort(port)
                 pushAllWebViewCookiesToGecko(
                     isInitialBootstrap = true,
@@ -390,32 +383,6 @@ object EngineCookieSyncBridge {
                 JSONObject().apply {
                     put("type", "update_zoom_percent")
                     put("zoomPercent", pageZoomPercent)
-                }
-            )
-        }
-    }
-
-    /**
-     * Pushes the current AdBlocker enabled state and per-site allowlist to the GeckoView
-     * built-in extension so cosmetic & YouTube ad-blocking stays in sync with WebView.
-     */
-    fun updateAdBlockConfig(enabled: Boolean, allowlist: Set<String>) {
-        adBlockEnabled = enabled
-        adBlockAllowlist = allowlist.toSet()
-        activePort?.let { pushAdBlockConfigToPort(it) }
-    }
-
-    private fun pushAdBlockConfigToPort(port: WebExtension.Port) {
-        runCatching {
-            val allowlistJson = JSONArray()
-            adBlockAllowlist.forEach { host ->
-                if (host.isNotBlank()) allowlistJson.put(host)
-            }
-            port.postMessage(
-                JSONObject().apply {
-                    put("type", "update_adblock_config")
-                    put("enabled", adBlockEnabled)
-                    put("allowlist", allowlistJson)
                 }
             )
         }

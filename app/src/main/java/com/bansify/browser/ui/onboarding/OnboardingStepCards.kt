@@ -18,13 +18,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -499,13 +499,21 @@ private fun OnboardingPrivacyStep(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         PrivacyToggleRow(
-            icon = Icons.Outlined.Block,
-            title = stringResource(R.string.onboarding_privacy_adblock_title),
-            subtitle = stringResource(R.string.onboarding_privacy_adblock_sub),
-            checked = settings.adBlockEnabled,
-            testTag = "onboarding_switch_adblock",
+            icon = Icons.Outlined.Shield,
+            title = "Enhanced Tracking Protection",
+            subtitle = "Blocks cross-site trackers, fingerprinters & cryptominers via GeckoView",
+            checked = settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF,
+            testTag = "onboarding_switch_etp",
             onCheckedChange = { enabled ->
-                onUpdateSettings { it.copy(adBlockEnabled = enabled) }
+                onUpdateSettings {
+                    it.copy(
+                        geckoEtpLevel = if (enabled) {
+                            com.bansify.browser.data.GeckoEtpLevel.STANDARD
+                        } else {
+                            com.bansify.browser.data.GeckoEtpLevel.OFF
+                        }
+                    )
+                }
             }
         )
         PrivacyToggleRow(

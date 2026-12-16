@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.browser.DeveloperModeTools
-import com.bansify.browser.browser.PageTranslator
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.expressiveCanvasColor
@@ -104,7 +103,7 @@ internal fun DevPageSourceScreen(
         } else {
             isLoading = true
             val raw = runCatching {
-                PageTranslator.evaluateJs(
+                DeveloperModeTools.evaluateJs(
                     activeWebView,
                     "(function(){ return document.documentElement ? document.documentElement.outerHTML : ''; })();"
                 )

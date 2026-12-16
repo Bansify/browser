@@ -11,12 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoDelete
-import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Cached
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Cookie
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Key
@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.GeckoEtpLevel
 import com.bansify.browser.data.SafeBrowsingLevel
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.SitePermission
@@ -47,37 +48,52 @@ import com.bansify.browser.ui.screens.settings.BansifyTokens
 
 internal fun LazyListScope.settingsBlockingPermissionsItems(
     settings: BrowserSettings,
-    adBlockedCount: Long,
+    etpBlockedCount: Long,
     sitePermissionDecisions: List<SitePermissionDecision>,
-    adBlockAllowlist: Set<String>,
     onUpdateSettings: ((BrowserSettings) -> BrowserSettings) -> Unit,
-    onResetAdBlockCount: () -> Unit,
+    onResetEtpBlockedCount: () -> Unit,
+    onOpenExtensions: () -> Unit,
     onForgetSitePermission: (String) -> Unit,
-    onForgetAllSitePermissions: () -> Unit,
-    onDisallowAds: (String) -> Unit,
-    onClearAdsAllowlist: () -> Unit
+    onForgetAllSitePermissions: () -> Unit
 ) {
     val tokens = BansifyTokens
+    val isEtpEnabled = settings.geckoEtpLevel != GeckoEtpLevel.OFF
     item {
-        ExpressiveSettingsSectionTitle(stringResource(R.string.blocking_ads_trackers_section))
+        ExpressiveSettingsSectionTitle("Tracker & content blocking")
         ExpressiveSwitchCard(
             index = 0,
-            totalCount = 2,
-            title = stringResource(R.string.blocking_ads_title),
-            subtitle = if (settings.adBlockEnabled) {
-                stringResource(R.string.blocking_ads_on_subtitle_fmt, adBlockedCount)
+            totalCount = 3,
+            title = "Enhanced Tracking Protection",
+            subtitle = if (isEtpEnabled) {
+                "${settings.geckoEtpLevel.label} • $etpBlockedCount trackers blocked"
             } else {
-                stringResource(R.string.blocking_ads_off_subtitle)
+                "Off — trackers and fingerprinters are allowed"
             },
-            checked = settings.adBlockEnabled,
-            icon = Icons.Outlined.Block,
+            checked = isEtpEnabled,
+            icon = Icons.Outlined.Shield,
             pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
-            onCheckedChange = { v -> onUpdateSettings { it.copy(adBlockEnabled = v) } }
+            testTag = "settings_blocking_etp_switch",
+            onCheckedChange = { enabled ->
+                onUpdateSettings {
+                    it.copy(geckoEtpLevel = if (enabled) GeckoEtpLevel.STANDARD else GeckoEtpLevel.OFF)
+                }
+            }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSettingsCardRow(
+            index = 1,
+            totalCount = 3,
+            title = "Ad blocking via Firefox Extensions",
+            subtitle = "Install uBlock Origin or privacy add-ons for full ad blocking",
+            icon = Icons.Outlined.Extension,
+            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
+            testTag = "settings_blocking_extensions_row",
+            onClick = onOpenExtensions
         )
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
-            index = 1,
-            totalCount = 2,
+            index = 2,
+            totalCount = 3,
             title = stringResource(R.string.blocking_site_permissions_title),
             subtitle = stringResource(
                 if (settings.sitePermissionPromptsEnabled) {
@@ -92,20 +108,20 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
             onCheckedChange = { v -> onUpdateSettings { it.copy(sitePermissionPromptsEnabled = v) } }
         )
 
-        if (adBlockedCount > 0) {
-            TextButton(onClick = onResetAdBlockCount) {
-                Text(stringResource(R.string.blocking_reset_counter))
+        if (etpBlockedCount > 0) {
+            TextButton(onClick = onResetEtpBlockedCount) {
+                Text("Reset tracker counter")
             }
         }
     }
 
     item {
         Spacer(modifier = Modifier.height(14.dp))
-        ExpressiveSettingsSectionTitle(stringResource(R.string.blocking_sites_allowed_section))
+        ExpressiveSettingsSectionTitle("Remembered site permissions")
         Column(modifier = Modifier.fillMaxWidth()) {
             if (sitePermissionDecisions.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.blocking_no_sites_allowed),
+                    text = "No site hardware or notification permissions remembered yet.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
@@ -145,45 +161,6 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
                     modifier = Modifier.padding(start = 12.dp)
                 ) {
                     Text(stringResource(R.string.clear_all))
-                }
-            }
-        }
-    }
-
-    item {
-        Spacer(modifier = Modifier.height(14.dp))
-        ExpressiveSettingsSectionTitle(stringResource(R.string.blocking_ads_allowlist_section))
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (adBlockAllowlist.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.blocking_ads_allowlist_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                )
-            } else {
-                adBlockAllowlist.sorted().forEach { host ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = host,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = { onDisallowAds(host) }) {
-                            Text(stringResource(R.string.blocking_block_again))
-                        }
-                    }
-                }
-                TextButton(
-                    onClick = onClearAdsAllowlist,
-                    modifier = Modifier.padding(start = 12.dp)
-                ) {
-                    Text(stringResource(R.string.blocking_block_ads_everywhere))
                 }
             }
         }

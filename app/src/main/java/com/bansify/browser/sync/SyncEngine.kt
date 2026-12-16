@@ -766,7 +766,6 @@ class SyncEngine(
                                 obj.optString("customHomepageUrl", cur.customHomepageUrl),
                                 cur.customHomepageUrl
                             ),
-                            adBlockEnabled = obj.optBoolean("adBlockEnabled", cur.adBlockEnabled),
                             doNotTrackEnabled = obj.optBoolean("doNotTrackEnabled", cur.doNotTrackEnabled),
                             httpsFirstEnabled = obj.optBoolean("httpsFirstEnabled", cur.httpsFirstEnabled),
                             geckoHttpsOnlyMode = obj.optBoolean("geckoHttpsOnlyMode", cur.geckoHttpsOnlyMode),
@@ -793,7 +792,6 @@ class SyncEngine(
             put("searchBarPosition", current.searchBarPosition.name)
             put("useCustomHomepage", current.useCustomHomepage)
             put("customHomepageUrl", current.customHomepageUrl)
-            put("adBlockEnabled", current.adBlockEnabled)
             put("doNotTrackEnabled", current.doNotTrackEnabled)
             put("httpsFirstEnabled", current.httpsFirstEnabled)
             put("geckoHttpsOnlyMode", current.geckoHttpsOnlyMode)

@@ -27,7 +27,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
-import com.bansify.browser.browser.PageTranslationState
 import com.bansify.browser.browser.WebViewPool
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserOverlay
@@ -48,7 +47,6 @@ import com.bansify.browser.ui.components.ReadingModeOverlay
 import com.bansify.browser.ui.components.SafeBrowsingDialog
 import com.bansify.browser.ui.components.SavePasswordBottomSheet
 import com.bansify.browser.ui.components.SitePermissionDialog
-import com.bansify.browser.ui.components.TranslatePageBottomSheet
 import com.bansify.browser.ui.components.WebViewJsDialog
 import com.bansify.browser.viewmodel.*
 import kotlinx.coroutines.launch
@@ -68,8 +66,6 @@ internal fun BrowserAppDialogsAndSheetsHost(
     customFullscreenView: View?,
     onCloseCustomFullscreen: () -> Unit = {},
     showPageInfo: Boolean,
-    showTranslate: Boolean,
-    translationState: PageTranslationState,
     showQrScanner: Boolean,
     editingBookmark: BookmarkEntity?,
     jsDialog: JsDialogState?,
@@ -387,28 +383,6 @@ internal fun BrowserAppDialogsAndSheetsHost(
         com.bansify.browser.ui.components.InAppDocumentViewerOverlay(
             document = activeInAppDoc,
             onClose = { viewModel.closeInAppDocument() }
-        )
-    }
-
-    if (showTranslate && !activeTab.isNewTab) {
-        TranslatePageBottomSheet(
-            state = translationState,
-            javascriptEnabled = settings.javascriptEnabled,
-            onDismiss = { viewModel.setTranslateSheetVisible(false) },
-            onSelectTargetLanguage = { code ->
-                viewModel.selectTranslationTargetLanguage(code)
-            },
-            onTranslateClick = { code ->
-                viewModel.translateActivePageOnDevice(
-                    webView = webViewPool.getWebViewIfExists(activeTab.id),
-                    targetLangCode = code
-                )
-            },
-            onShowOriginalClick = {
-                viewModel.restoreOriginalPage(
-                    webView = webViewPool.getWebViewIfExists(activeTab.id)
-                )
-            }
         )
     }
 

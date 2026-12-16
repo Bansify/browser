@@ -10,7 +10,6 @@
   const NATIVE_APP = "bansifyCookieBridge";
   let port = null;
   let importDepth = 0;
-  let adBlockConfig = { enabled: true, allowlist: [] };
   let pageZoomPercent = 100;
   const recentImportKeys = new Map();
   const IMPORT_ECHO_TTL_MS = 2500;
@@ -375,11 +374,6 @@
           dumpAllGeckoCookies(msg.domain || null, msg.reason || "manual", msg.requestId || null);
         } else if (msg.type === "fill_gecko_credential") {
           fillGeckoCredential(msg);
-        } else if (msg.type === "update_adblock_config") {
-          adBlockConfig = {
-            enabled: Boolean(msg.enabled),
-            allowlist: Array.isArray(msg.allowlist) ? msg.allowlist.map((h) => String(h || "")) : []
-          };
         } else if (msg.type === "update_zoom_percent") {
           broadcastPageZoom(msg.zoomPercent);
         }
@@ -395,9 +389,6 @@
 
   browser.runtime.onMessage.addListener((msg, sender) => {
     if (!msg || typeof msg !== "object") return undefined;
-    if (msg.type === "get_adblock_config") {
-      return Promise.resolve(adBlockConfig);
-    }
     if (msg.type === "get_zoom_percent") {
       return Promise.resolve({ zoomPercent: pageZoomPercent });
     }

@@ -351,8 +351,7 @@ object GeckoSessionRegistry {
             val sessionSettings = GeckoSessionSettings.Builder()
                 .usePrivateMode(isIncognito)
                 .useTrackingProtection(
-                    settings.adBlockEnabled &&
-                        settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
+                    settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
                 )
                 .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
                 .userAgentMode(
@@ -679,10 +678,8 @@ object GeckoSessionRegistry {
                             val forceIncognitoCookieBlock = managed.isIncognito &&
                                 currentSettings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO
                             val shouldUseEtp = !isBypassedOrSso && (
-                                forceIncognitoCookieBlock || (
-                                    currentSettings.adBlockEnabled &&
-                                        currentSettings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
-                                    )
+                                forceIncognitoCookieBlock ||
+                                    currentSettings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
                                 )
                             session.settings.useTrackingProtection = shouldUseEtp
                         }
@@ -735,10 +732,8 @@ object GeckoSessionRegistry {
                     val forceIncognitoCookieBlock = managed.isIncognito &&
                         currentSettings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO
                     val useEtp = !isBypassedOrSso && (
-                        forceIncognitoCookieBlock || (
-                            currentSettings.adBlockEnabled &&
-                                currentSettings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
-                            )
+                        forceIncognitoCookieBlock ||
+                            currentSettings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
                         )
                     val popupSessionSettings = GeckoSessionSettings.Builder()
                         .usePrivateMode(managed.isIncognito)
@@ -1119,10 +1114,8 @@ object GeckoSessionRegistry {
                 val forceIncognitoCookieBlock = managed.isIncognito &&
                     settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO
                 managed.session.settings.useTrackingProtection = !isBypassedOrSso && (
-                    forceIncognitoCookieBlock || (
-                        settings.adBlockEnabled &&
-                            settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
-                        )
+                    forceIncognitoCookieBlock ||
+                        settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
                     )
             }
             val now = System.currentTimeMillis()

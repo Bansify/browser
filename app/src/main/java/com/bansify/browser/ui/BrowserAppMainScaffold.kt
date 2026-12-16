@@ -70,8 +70,6 @@ internal fun BrowserAppMainScaffold(
     overflowMenuExpanded: Boolean,
     onOverflowMenuChange: (Boolean) -> Unit,
     downloadChipState: ToolbarDownloadChipState,
-    adBlockedCount: Long,
-    adBlockedBytesSaved: Long,
     activeTabFillableCredentials: List<CredentialEntity>,
     shortcuts: List<ShortcutEntity>,
     bookmarks: List<BookmarkEntity>,
@@ -208,7 +206,6 @@ internal fun BrowserAppMainScaffold(
                 }
                 viewModel.setFindInPageActive(false)
             },
-            adBlockedCount = adBlockedCount,
             onShieldClick = {
                 viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BLOCKING_PERMISSIONS))
             },

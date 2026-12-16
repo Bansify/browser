@@ -17,6 +17,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import org.json.JSONTokener
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 /**
  * Pure logic and inspection utilities for Developer Mode.
@@ -454,4 +458,13 @@ object DeveloperModeTools {
             "Unavailable"
         }
     }
+
+    suspend fun evaluateJs(webView: WebView, script: String): String? =
+        withContext(Dispatchers.Main) {
+            suspendCancellableCoroutine { cont ->
+                webView.evaluateJavascript(script) { result ->
+                    if (cont.isActive) cont.resume(result)
+                }
+            }
+        }
 }

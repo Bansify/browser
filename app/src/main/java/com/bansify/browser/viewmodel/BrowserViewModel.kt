@@ -5,7 +5,6 @@ import android.webkit.SafeBrowsingResponse
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.browser.DeveloperModeTools
-import com.bansify.browser.browser.PageTranslationState
 import com.bansify.browser.browser.ThumbnailStore
 import com.bansify.browser.data.BansifyAccountProvider
 import com.bansify.browser.data.BansifyAccountState
@@ -282,9 +281,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _showPageInfoSheet = MutableStateFlow(false)
     val showPageInfoSheet: StateFlow<Boolean> = _showPageInfoSheet.asStateFlow()
 
-    internal val _showTranslateSheet = MutableStateFlow(false)
-    val showTranslateSheet: StateFlow<Boolean> = _showTranslateSheet.asStateFlow()
-
     internal val _showQrScannerSheet = MutableStateFlow(false)
     val showQrScannerSheet: StateFlow<Boolean> = _showQrScannerSheet.asStateFlow()
 
@@ -362,19 +358,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun setStandaloneWebAppMode(enabled: Boolean) {
         _isStandaloneWebAppMode.value = enabled
     }
-
-    internal val _translationStates = MutableStateFlow<Map<String, PageTranslationState>>(emptyMap())
-
-    val activeTabTranslationState: StateFlow<PageTranslationState> = combine(
-        _translationStates,
-        _activeTabId
-    ) { states, tabId ->
-        states[tabId] ?: PageTranslationState(tabId = tabId)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = PageTranslationState(tabId = initialTab.id)
-    )
 
     internal val _readingModeContent = MutableStateFlow<ReadingModeContent?>(null)
     val readingModeContent: StateFlow<ReadingModeContent?> = _readingModeContent.asStateFlow()
@@ -480,12 +463,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         sitePermissionStore.decisions
             .catch { emit(emptyList()) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    /** Hosts where the user turned ad blocking off. */
-    val adBlockAllowlist: StateFlow<Set<String>> =
-        sitePermissionStore.adBlockAllowlist
-            .catch { emit(emptySet()) }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     internal val pendingPermissionQueue = ArrayDeque<PendingSitePermission>()
     internal val _pendingPermission = MutableStateFlow<PendingSitePermission?>(null)
