@@ -31,7 +31,7 @@ object EngineCookieSyncBridge {
     val isPortConnected: Boolean
         get() = activePort != null
 
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     @Volatile
     private var lastGeckoPasswordSubmitMs: Long = 0L
