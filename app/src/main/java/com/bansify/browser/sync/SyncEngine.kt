@@ -773,6 +773,7 @@ class SyncEngine(
                             textZoomPercent = obj.optInt("textZoomPercent", cur.textZoomPercent).coerceIn(50, 200),
                             showNtpShortcuts = obj.optBoolean("showNtpShortcuts", cur.showNtpShortcuts),
                             showNtpBansifyServices = obj.optBoolean("showNtpBansifyServices", cur.showNtpBansifyServices),
+                            showNtpDiscover = obj.optBoolean("showNtpDiscover", cur.showNtpDiscover),
                             browserEngine = runCatching {
                                 BrowserEngine.valueOf(obj.optString("browserEngine", cur.browserEngine.name))
                             }.getOrDefault(cur.browserEngine)
@@ -798,6 +799,7 @@ class SyncEngine(
             put("textZoomPercent", current.textZoomPercent)
             put("showNtpShortcuts", current.showNtpShortcuts)
             put("showNtpBansifyServices", current.showNtpBansifyServices)
+            put("showNtpDiscover", current.showNtpDiscover)
             put("browserEngine", current.browserEngine.name)
         }
         val payloadStr = payload.toString()

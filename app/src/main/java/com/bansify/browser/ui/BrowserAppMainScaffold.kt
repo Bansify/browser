@@ -88,6 +88,7 @@ internal fun BrowserAppMainScaffold(
 
     val activeProfile by viewModel.activeProfile.collectAsState()
     val hasUnreadBrowserAlerts by viewModel.hasUnreadBrowserAlerts.collectAsState()
+    val discoverState by viewModel.discoverState.collectAsState()
     val geckoFullscreenTabId = if (com.bansify.browser.BuildConfig.HAS_GECKOVIEW) {
         com.bansify.browser.browser.gecko.GeckoContextMenuBridge.fullscreenTabId.collectAsState().value
     } else {
@@ -424,6 +425,10 @@ internal fun BrowserAppMainScaffold(
                             viewModel.openOverlay(BrowserOverlay.BrowserAlerts)
                         },
                         hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
+                        discoverState = discoverState,
+                        onHydrateDiscoverCache = { viewModel.hydrateDiscoverCacheIfPresent() },
+                        onDiscoverVisible = { viewModel.onDiscoverVisible() },
+                        onRefreshDiscoverMore = { scrollBack -> viewModel.refreshDiscoverMore(scrollBack) },
                         onOpenHelpSupport = {
                             viewModel.openOverlay(
                                 BrowserOverlay.Settings(
