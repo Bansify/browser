@@ -162,11 +162,10 @@ fun BugReportContributionScreen(
         ) {
             item(key = "bug_report_header") {
                 ExpressivePastelHeroHeader(
-                    title = "Report bug & contribute",
+                    title = "Report bug",
                     subtitle = "Submit anonymously with no sign-in required. All reports are tracked live by category on browser.bansify.com/reports.",
                     icon = Icons.Outlined.BugReport,
                     pastel = activePastel,
-                    badgeText = "ANONYMOUS",
                     onBack = onBack,
                     inScrollableList = true
                 )

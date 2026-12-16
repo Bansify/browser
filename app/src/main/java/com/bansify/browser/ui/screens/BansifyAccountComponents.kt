@@ -233,12 +233,11 @@ fun BansifyServicesScreen(
             ) {
                 item(key = "services_header") {
                     ExpressivePastelHeroHeader(
-                        title = stringResource(R.string.bansify_services_title),
+                        title = "Bansify services",
                         subtitle = "Bansify apps, cloud sync & search",
                         icon = Icons.Outlined.CloudDone,
                         pastel = BansifyPastelPalette.Cyan,
                         onBack = onBack,
-                        onHelpClick = onHelpClick,
                         inScrollableList = true
                     )
                 }

@@ -184,7 +184,7 @@ internal fun DevDeviceWebViewInfoScreen(
         containerColor = canvasBg,
         topBar = {
             ExpressiveTopHeader(
-                title = stringResource(R.string.dev_row_device_info_title),
+                title = "Device info",
                 onBack = onBack,
                 actions = {
                     com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
@@ -264,7 +264,6 @@ internal fun DevUserAgentScreen(
     deviceDefaultUserAgent: String,
     effectiveUserAgent: String,
     onBack: () -> Unit,
-    onHelpClick: () -> Unit,
     onApplyUserAgent: (UserAgentPreset, String) -> Unit,
     onShowSnackbar: (String) -> Unit
 ) {
@@ -316,12 +315,11 @@ internal fun DevUserAgentScreen(
         ) {
             item(key = "ua_header") {
                 ExpressivePastelHeroHeader(
-                    title = stringResource(R.string.dev_row_user_agent_title),
+                    title = "User agent",
                     subtitle = stringResource(R.string.dev_row_user_agent_desc),
                     icon = Icons.Outlined.Public,
                     pastel = BansifyPastelPalette.Cyan,
                     onBack = onBack,
-                    onHelpClick = onHelpClick,
                     inScrollableList = true
                 )
             }

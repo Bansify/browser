@@ -153,8 +153,7 @@ fun SettingsScreen(
                 onUpdateSync = onUpdateBansifySync,
                 onSyncNow = onSyncNow,
                 hasSyncPassphrase = hasSyncPassphrase,
-                onSetSyncPassphrase = onSetSyncPassphrase,
-                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.HELP_SUPPORT) }
+                onSetSyncPassphrase = onSetSyncPassphrase
             )
         }
 
@@ -163,8 +162,7 @@ fun SettingsScreen(
                 accountState = accountState,
                 onBack = onBack,
                 onUpdateSync = onUpdateBansifySync,
-                onOpenService = onOpenService,
-                onHelpClick = { onNavigateSubScreen(SettingsSubScreen.HELP_SUPPORT) }
+                onOpenService = onOpenService
             )
         }
 

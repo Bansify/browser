@@ -206,9 +206,7 @@ fun HelpSupportScreen(
                     subtitle = "Troubleshooting guides, 5-star app feedback, and bug & FOSS contribution reporting.",
                     icon = Icons.Outlined.HelpOutline,
                     pastel = activePastel,
-                    badgeText = "v${BuildConfig.VERSION_NAME}",
                     onBack = onBack,
-                    onHelpClick = { onNavigateSubScreen(SettingsSubScreen.ABOUT) },
                     inScrollableList = true
                 )
                 Spacer(Modifier.height(10.dp))

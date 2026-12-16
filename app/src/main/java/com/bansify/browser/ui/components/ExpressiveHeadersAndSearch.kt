@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +31,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,9 +79,10 @@ fun ExpressivePastelHeroHeader(
 /**
  * Standard Bansify Pill Top Header matching Pill 1 of SettingsHomeScreen (`SettingsHomeHeaderRow`):
  * - Left: 52.dp 12-petal scallop flower Back button
- * - Middle: 52.dp full-rounded pill container with title + optional baseline-aligned badgeText + wave ribbon & 12-petal flower artwork
- * - Right: optional custom actions OR 52.dp 12-petal scallop flower Help button
+ * - Middle: 52.dp full-rounded pill container with concise single-line title + wave ribbon & 12-petal flower artwork
+ * - Right: optional explicit action buttons (`actions`); no automatic Help `?` icon on sub-screens
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun ExpressiveTopHeader(
     title: String,
@@ -202,37 +201,24 @@ fun ExpressiveTopHeader(
                                     style = Stroke(width = 1.dp.toPx())
                                 )
                             }
-                            .padding(horizontal = 22.dp)
+                            .padding(
+                                start = if (actions != null) 18.dp else 20.dp,
+                                end = if (actions != null) 34.dp else 40.dp
+                            )
                     }
                 ),
             contentAlignment = Alignment.CenterStart
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    color = onSurface,
-                    fontSize = 22.sp,
-                    fontWeight = if (isSimple) FontWeight.SemiBold else FontWeight.Medium,
-                    letterSpacing = (-0.3).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .alignByBaseline()
-                )
-                if (!badgeText.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = badgeText,
-                        color = onVariant,
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.alignByBaseline()
-                    )
-                }
-            }
+            Text(
+                text = title,
+                color = onSurface,
+                fontSize = if (actions != null) 17.5.sp else 19.sp,
+                fontWeight = if (isSimple) FontWeight.SemiBold else FontWeight.Medium,
+                letterSpacing = (-0.25).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         if (actions != null) {
@@ -240,13 +226,6 @@ fun ExpressiveTopHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 content = actions
-            )
-        } else if (onHelpClick != null) {
-            ExpressiveHeaderScallopAction(
-                icon = Icons.Outlined.HelpOutline,
-                contentDescription = stringResource(R.string.cd_help_and_about),
-                onClick = onHelpClick,
-                pastel = companion
             )
         }
     }

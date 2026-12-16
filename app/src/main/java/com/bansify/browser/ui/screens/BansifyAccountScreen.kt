@@ -117,20 +117,12 @@ fun BansifyAccountScreen(
             ) {
                 item(key = "account_header") {
                     ExpressivePastelHeroHeader(
-                        title = stringResource(
-                            if (accountState.isSignedIn) {
-                                R.string.account_sync_title
-                            } else {
-                                R.string.account_sign_in_title
-                            }
-                        ),
+                        title = "Bansify account",
                         subtitle = stringResource(R.string.account_sign_in_subtitle),
                         icon = Icons.Outlined.Sync,
                         pastel = BansifyPastelPalette.Blue,
-                        badgeText = if (accountState.isSignedIn) syncingBadge else notSyncingBadge,
                         onBack = onBack,
                         backButtonTestTag = "bansify_account_back",
-                        onHelpClick = onHelpClick,
                         inScrollableList = true
                     )
                 }
