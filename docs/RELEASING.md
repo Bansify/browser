@@ -1,49 +1,58 @@
 # Releasing Bansify Browser
 
-The CI/CD pipeline is split into three focused workflows under `.github/workflows/`:
+The CI/CD pipeline under `.github/workflows/` is split into focused workflows with strict path filters so `web/` and `server/` changes never trigger Android Gradle builds:
 
-1. **`quality.yml` (Quality Gate — PRs & Code Pushes)**
-   - Triggered on `pull_request` and `push` to `main`/`master` whenever code changes (automatically skipped for `docs/**`, `**.md`, `web/**`, and `server/**`).
+1. **`quality.yml` (Android Quality Gate — PRs & Pushes)**
+   - Triggered on `pull_request` and `push` to `main`/`master` **only** when Android files (`app/**`, Gradle configs, or `quality.yml`) change.
    - Cancels superseded runs on the same branch (`concurrency`).
-   - Uses `gradle/actions/setup-gradle@v4` caching.
    - Runs:
      - **`rules`**: Fast `AGENTS.md` grep gate (fixed identity `com.bansify.browser`, no destructive Room migrations, no tracked keystores, main-frame adblock rule, no history in sync).
      - **`test`**: JVM unit & Robolectric tests (`./gradlew :app:testDebugUnitTest`).
-     - **`build`**: Compiles Debug and Release (R8) without uploading APK artifacts on PRs.
+     - **`build`**: Compiles Dual-Engine and WebView-Only builds on PRs without uploading release assets.
      - **`lint`**: Parallel non-blocking Android Lint job (`continue-on-error: true`).
 
-2. **`build_apk.yml` (Push APK Builder — Every Code Push to `main`/`master`)**
-   - Triggered automatically on pushes to `main`/`master` (never on tags) and via `workflow_dispatch`.
-   - Runs the `AGENTS.md` safety gate first, then builds and uploads **2 workflow artifacts only**:
-     - `BansifyBrowser-v{version}-Debug.apk`
-     - `BansifyBrowser-v{version}-Release.apk` (signed with the release keystore)
-   - Does **not** build an AAB and does **not** publish a GitHub Release.
+2. **`build_apk.yml` + `build_webview_apk.yml` (Push Release Pre-Releases — Android Pushes & Manual Dispatch)**
+   - Triggered automatically on pushes to `main`/`master` **only** when Android runtime/build files (`app/src/main/**`, `app/build.gradle.kts`, Gradle files, or these two workflows) change, and via `workflow_dispatch`.
+   - Runs the `AGENTS.md` safety gate, then builds and signs **Release APKs only** (`arm64-v8a`, `armeabi-v7a`, `universal`) for both **Dual-Engine** and **WebView-Only** in parallel.
+   - Publishes **12 assets** (6 signed `*-Release.apk` + 6 matching `*.apk.sha256` checksums required by `UpdateInstaller.kt`) as a **GitHub Pre-release (`prerelease: true`)**.
+   - Because it is a pre-release, end users' in-app `UpdateChecker`, `browser.bansify.com`, Obtainium, and Zapstore are **not** spammed on every commit.
+   - **1-Click Promotion to Stable:** If a pre-release tests cleanly, open it on GitHub → **Edit** → uncheck **Set as a pre-release** → check **Set as the latest release** → **Update release**. No rebuild is required because the APKs are already R8-minified and signed with the production release keystore.
 
-3. **`release.yml` (Manual Release — `workflow_dispatch` Only)**
-   - Triggered manually from **Actions → Publish Release (Manual Dispatch) → Run workflow**.
-   - Required inputs:
+3. **`release.yml` (Manual Stable Release — `workflow_dispatch` Only)**
+   - Triggered manually from **Actions → Publish Release (Manual Dispatch) → Run workflow** when you want a custom version tag/notes directly.
+   - Inputs:
      - `version_name`: e.g. `v1.0.221` (or `1.0.221`)
      - `version_code`: e.g. `221`
      - `notes`: Markdown release notes for the GitHub Release body (optional; falls back to auto-generated notes if blank)
-   - Runs the `AGENTS.md` grep gate and `./gradlew :app:testDebugUnitTest` before building.
-   - Creates and pushes the git tag `v{version_name}`.
-   - Builds, signs, checksums, and attaches all **3 release assets** to the GitHub Release:
-     - `BansifyBrowser-v{version}-Debug.apk` (+ `.sha256`)
-     - `BansifyBrowser-v{version}-Release.apk` (+ `.sha256`)
-     - `BansifyBrowser-v{version}-PlayStore.aab` (+ `.sha256`)
+   - Runs the `AGENTS.md` gate and `./gradlew :app:testDebugUnitTest`, creates and pushes git tag `v{version_name}`, and publishes the **12 signed Release APK + `.apk.sha256` assets** as a stable GitHub Release (`prerelease: false`).
+
+4. **`build_playstore_aab.yml` (Manual Play Store AAB — `workflow_dispatch` Only)**
+   - Triggered manually when preparing a Google Play upload.
+   - Inputs (all optional):
+     - `version_name` & `version_code`: pass the matching release version/code (or leave blank for automatic `100 + run_number` / `1.0.<code>`).
+     - `self_update_enabled`: defaults to `false`, stripping `REQUEST_INSTALL_PACKAGES` for Google Play policy compliance.
+   - Builds and signs **one** Dual-Engine Multi-ABI `BansifyBrowser-v{version}-DualEngine-PlayStore.aab` (+ `.sha256`) and uploads it as a **GitHub Actions artifact only** (never attached to public GitHub Releases).
+
+5. **`build_debug_apks.yml` (Manual Debug APKs — `workflow_dispatch` Only)**
+   - Triggered manually when debug builds are needed for testing.
+   - Builds Dual-Engine and WebView-Only Debug APKs (`arm64-v8a`, `armeabi-v7a`, `universal`), signs them with the org/repo release keystore (when configured, allowing seamless Debug → Debug and Debug → Release upgrades without uninstalling), and uploads them as **GitHub Actions artifacts only** (never published to GitHub Releases).
+
+6. **`web_server_ci.yml` (Web & Worker CI — `web/` & `server/` Changes Only)**
+   - Triggered on `push` and `pull_request` when `web/**` or `server/**` change.
+   - Runs `node --check server/worker.js` and `npm --prefix web run build` to catch syntax or Vite build errors before Cloudflare Pages / Workers deploys.
 
 ---
 
 ## Required GitHub Secrets
 
-All four secrets must be set in **Settings → Secrets and variables → Actions**. Both `build_apk.yml` and `release.yml` refuse to fall back to a temporary keystore when any of them is missing, so a release is never signed with the wrong key.
+Set the signing secrets at the org or repository level in **Settings → Secrets and variables → Actions** (workflows accept either `ANDROID_KEYSTORE_*` or `RELEASE_KEYSTORE_*` names):
 
-| Secret | Value |
-|---|---|
-| `RELEASE_KEYSTORE_BASE64` | `base64 -w0 release.keystore` |
-| `RELEASE_KEYSTORE_PASSWORD` | Keystore password |
-| `RELEASE_KEY_ALIAS` | Key alias inside the keystore |
-| `RELEASE_KEY_PASSWORD` | Password for that key alias |
+| Secret | Fallback Name | Value |
+|---|---|---|
+| `ANDROID_KEYSTORE_BASE64` | `RELEASE_KEYSTORE_BASE64` | `base64 -w0 release.keystore` |
+| `ANDROID_KEYSTORE_PASSWORD` | `RELEASE_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | `RELEASE_KEY_ALIAS` | Key alias inside the keystore |
+| `ANDROID_KEY_PASSWORD` | `RELEASE_KEY_PASSWORD` | Password for that key alias |
 
 Generate the keystore once, on a trusted machine, and back it up outside git:
 
@@ -59,15 +68,21 @@ Never commit `release.keystore` or `release.keystore.b64` (`AGENTS.md` §6).
 
 ---
 
-## Publishing a Release
+## Publishing a Stable Release
 
-1. Ensure `Quality Gate` and `Build APKs` are green on `main`.
+**Option A — 1-Click Promote from an automatic Pre-release (fastest):**
+1. Verify the latest pre-release built by `build_apk.yml` on `main`.
+2. Open that Pre-release on GitHub → **Edit** → uncheck **Set as a pre-release** → check **Set as the latest release** → **Update release**.
+
+**Option B — Manual Release with custom version/notes:**
+1. Ensure `Quality Gate` is green on `main`.
 2. Open **Actions → Publish Release (Manual Dispatch) → Run workflow**.
-3. Enter:
-   - `version_name`: e.g. `v1.0.221`
-   - `version_code`: e.g. `221`
-   - `notes`: What changed in this release.
-4. Click **Run workflow**.
+3. Enter `version_name`, `version_code`, and optional `notes`, then click **Run workflow**.
+
+**Uploading to Google Play:**
+1. Open **Actions → Build Play Store AAB (Manual) → Run workflow**.
+2. Enter the matching `version_name` and `version_code` (keep `self_update_enabled` unchecked/`false`).
+3. Download the signed `.aab` from the workflow run's **Artifacts** and upload it to Play Console.
 
 ---
 

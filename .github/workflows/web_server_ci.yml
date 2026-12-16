@@ -1,0 +1,43 @@
+name: Web & Worker CI
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    paths:
+      - "web/**"
+      - "server/**"
+      - ".github/workflows/web_server_ci.yml"
+  pull_request:
+    paths:
+      - "web/**"
+      - "server/**"
+      - ".github/workflows/web_server_ci.yml"
+
+concurrency:
+  group: web-server-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check_web_and_server:
+    name: Build web/ & Syntax-Check server/worker.js
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Syntax-check Cloudflare Worker (server/worker.js)
+        run: node --check server/worker.js
+
+      - name: Install web dependencies & verify Vite production build
+        run: |
+          npm --prefix web install
+          npm --prefix web run build

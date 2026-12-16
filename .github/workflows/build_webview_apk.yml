@@ -1,4 +1,4 @@
-name: Build WebView-Only APKs & AAB
+name: Build WebView-Only Release APKs
 
 on:
   workflow_call:
@@ -22,7 +22,7 @@ on:
         required: false
         type: string
       publish_release:
-        description: "Attach WebView-Only APKs & AAB to the matching GitHub Release tag"
+        description: "Attach WebView-Only Release APKs to the matching GitHub Release tag"
         required: false
         default: true
         type: boolean
@@ -32,7 +32,7 @@ permissions:
 
 jobs:
   build_webview_apks:
-    name: Build WebView-Only Per-ABI APKs, Universal APK & PlayStore AAB
+    name: Build WebView-Only Per-ABI & Universal Release APKs
     runs-on: ubuntu-latest
 
     steps:
@@ -96,27 +96,17 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
-      - name: Build WebView-Only Per-ABI & Universal APKs (Debug + Release)
+      - name: Build WebView-Only Per-ABI & Universal Release APKs
         run: |
           rm -rf app/build/outputs/apk
-          ./gradlew assembleDebug assembleRelease verifyReleaseApkSize \
+          ./gradlew assembleRelease verifyReleaseApkSize \
             -PwebviewOnly=true \
             -PsplitAbis=true \
             -PversionCode=${{ steps.version.outputs.code }} \
             -PversionName=${{ steps.version.outputs.name }} \
             --no-daemon --stacktrace
 
-      - name: Build WebView-Only Multi-ABI PlayStore AAB
-        run: |
-          rm -rf app/build/outputs/bundle
-          ./gradlew bundleRelease \
-            -PwebviewOnly=true \
-            -PallAbis=true \
-            -PversionCode=${{ steps.version.outputs.code }} \
-            -PversionName=${{ steps.version.outputs.name }} \
-            --no-daemon --stacktrace
-
-      - name: Sign WebView-Only Per-ABI & Universal Release APKs, AAB & Collect Debug APKs
+      - name: Sign WebView-Only Per-ABI & Universal Release APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -152,7 +142,7 @@ jobs:
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
           echo "Using Android build-tools: $BUILD_TOOLS_DIR"
 
-          for ABI in arm64-v8a armeabi-v7a x86_64 x86 universal; do
+          for ABI in arm64-v8a armeabi-v7a universal; do
             UNSIGNED_APK=$(find app/build/outputs/apk/release -maxdepth 2 -name "*-${ABI}-release*.apk" | head -n 1)
             if [ -z "$UNSIGNED_APK" ]; then
               echo "::error::Missing WebView-Only Release APK for ABI: ${ABI}"
@@ -169,34 +159,11 @@ jobs:
               "aligned-webview-${ABI}.apk"
             "$BUILD_TOOLS_DIR/apksigner" verify -v "output_apks/BansifyBrowser-v${V_NAME}-WebView-${ABI}-Release.apk"
             rm -f "aligned-webview-${ABI}.apk"
-
-            DEBUG_APK=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*-${ABI}-debug*.apk" | head -n 1)
-            if [ -z "$DEBUG_APK" ]; then
-              echo "::error::Missing WebView-Only Debug APK for ABI: ${ABI}"
-              ls -la app/build/outputs/apk/debug
-              exit 1
-            fi
-            cp "$DEBUG_APK" "output_apks/BansifyBrowser-v${V_NAME}-WebView-${ABI}-Debug.apk"
           done
-
-          UNSIGNED_AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1)
-          if [ -z "$UNSIGNED_AAB" ]; then
-            echo "::error::Missing WebView-Only Release AAB"
-            exit 1
-          fi
-          cp "$UNSIGNED_AAB" "output_apks/BansifyBrowser-v${V_NAME}-WebView-PlayStore.aab"
-          jarsigner -verbose \
-            -sigalg SHA256withRSA \
-            -digestalg SHA-256 \
-            -keystore release.keystore \
-            -storepass "$KS_PASS" \
-            -keypass "$KEY_PASS" \
-            "output_apks/BansifyBrowser-v${V_NAME}-WebView-PlayStore.aab" \
-            "$KEY_ALIAS"
 
           (
             cd output_apks
-            for f in *.apk *.aab; do
+            for f in *.apk; do
               sha256sum "$f" > "${f}.sha256"
             done
           )
@@ -204,15 +171,15 @@ jobs:
           rm -f release.keystore output_apks/*.idsig
           ls -lh output_apks/
 
-      - name: Upload WebView-Only Per-ABI APKs, Universal APK & AAB Artifacts
+      - name: Upload WebView-Only Per-ABI & Universal Release APK Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: BansifyBrowser-v${{ steps.version.outputs.name }}-WebView-Builds
           path: output_apks/*
           if-no-files-found: error
 
-      - name: Attach WebView-Only APKs & AAB to GitHub Release (Standalone Dispatch)
-        if: ${{ github.event_name == 'workflow_dispatch' && github.workflow == 'Build WebView-Only APKs & AAB' && inputs.publish_release }}
+      - name: Attach WebView-Only Release APKs to GitHub Release (Standalone Dispatch)
+        if: ${{ github.event_name == 'workflow_dispatch' && github.workflow == 'Build WebView-Only Release APKs' && inputs.publish_release }}
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -222,6 +189,5 @@ jobs:
           draft: false
           prerelease: false
           files: |
-            output_apks/*.apk
-            output_apks/*.aab
-            output_apks/*.sha256
+            output_apks/*-Release.apk
+            output_apks/*-Release.apk.sha256

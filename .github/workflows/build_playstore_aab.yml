@@ -1,0 +1,165 @@
+name: Build Play Store AAB (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Optional version name (e.g. 1.0.250). Leave blank for automatic version."
+        required: false
+        type: string
+      version_code:
+        description: "Optional numeric Android versionCode (e.g. 250). Leave blank for automatic version."
+        required: false
+        type: string
+      self_update_enabled:
+        description: "Include in-app self-updater permission (keep false for Google Play compliance)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build_playstore_aab:
+    name: Build Dual-Engine Multi-ABI Play Store AAB
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: AGENTS.md Safety Gate
+        run: |
+          grep -q 'namespace = "com.bansify.browser"' app/build.gradle.kts
+          grep -q 'applicationId = "com.bansify.browser"' app/build.gradle.kts
+          grep -q 'const val CLIENT_ID = "browser"' app/src/main/java/com/bansify/browser/data/BansifyOAuth.kt
+          grep -q "if (isForMainFrame) return false" app/src/main/java/com/bansify/browser/browser/AdBlocker.kt
+          if grep -rn "fallbackToDestructiveMigration" app/src/main/; then
+            echo "::error::fallbackToDestructiveMigration is forbidden (AGENTS.md §5)"
+            exit 1
+          fi
+          if git ls-files | grep -E '\.(jks|keystore)$'; then
+            echo "::error::A keystore file is tracked in git (AGENTS.md §6)"
+            exit 1
+          fi
+          if grep -rn "history" app/src/main/java/com/bansify/browser/sync/; then
+            echo "::error::History reference found in sync package (AGENTS.md §9)"
+            exit 1
+          fi
+
+      - name: Compute Version Numbers
+        id: version
+        env:
+          SELF_RUN_NUMBER: ${{ github.run_number }}
+          INPUT_NAME: ${{ inputs.version_name }}
+          INPUT_CODE: ${{ inputs.version_code }}
+        run: |
+          set -e
+          AUTO_CODE=$((100 + SELF_RUN_NUMBER))
+          if [ -n "$INPUT_CODE" ]; then
+            if ! echo "$INPUT_CODE" | grep -Eq '^[0-9]+$'; then
+              echo "::error::version_code must be a positive integer (got '$INPUT_CODE')"
+              exit 1
+            fi
+            V_CODE="$INPUT_CODE"
+          else
+            V_CODE="$AUTO_CODE"
+          fi
+
+          if [ -n "$INPUT_NAME" ]; then
+            V_NAME="${INPUT_NAME#v}"
+          else
+            V_NAME="1.0.${V_CODE}"
+          fi
+
+          echo "code=${V_CODE}" >> "$GITHUB_OUTPUT"
+          echo "name=${V_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Building Bansify Browser Dual-Engine Play Store AAB v${V_NAME} (versionCode=${V_CODE})"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Build Dual-Engine Multi-ABI Play Store AAB
+        run: |
+          rm -rf app/build/outputs/bundle
+          ./gradlew bundleRelease \
+            -PwebviewOnly=false \
+            -PallAbis=true \
+            -PselfUpdateEnabled=${{ inputs.self_update_enabled }} \
+            -PversionCode=${{ steps.version.outputs.code }} \
+            -PversionName=${{ steps.version.outputs.name }} \
+            --no-daemon --stacktrace
+
+      - name: Sign Dual-Engine Play Store AAB & Generate Checksum
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD }}
+          V_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -e
+          mkdir -p output_aab
+
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KS_PASS" ]; then
+            echo "::error::Release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) are required to sign a Play Store AAB."
+            exit 1
+          fi
+
+          echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > release.keystore
+          KEY_PASS="${KEY_PASS:-$KS_PASS}"
+          if [ -z "$KEY_ALIAS" ]; then
+            KEY_ALIAS=$(keytool -list -keystore release.keystore -storepass "$KS_PASS" 2>/dev/null \
+              | grep -i "PrivateKeyEntry" | head -n 1 | sed 's/,.*//' | xargs)
+          fi
+          KEY_ALIAS="${KEY_ALIAS:-bansify_key}"
+          echo "Using keystore alias: $KEY_ALIAS"
+
+          UNSIGNED_AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1)
+          if [ -z "$UNSIGNED_AAB" ]; then
+            echo "::error::Missing Dual-Engine Release AAB"
+            exit 1
+          fi
+
+          AAB_OUT="output_aab/BansifyBrowser-v${V_NAME}-DualEngine-PlayStore.aab"
+          cp "$UNSIGNED_AAB" "$AAB_OUT"
+          jarsigner -verbose \
+            -sigalg SHA256withRSA \
+            -digestalg SHA-256 \
+            -keystore release.keystore \
+            -storepass "$KS_PASS" \
+            -keypass "$KEY_PASS" \
+            "$AAB_OUT" \
+            "$KEY_ALIAS"
+
+          (
+            cd output_aab
+            sha256sum "BansifyBrowser-v${V_NAME}-DualEngine-PlayStore.aab" > "BansifyBrowser-v${V_NAME}-DualEngine-PlayStore.aab.sha256"
+          )
+
+          rm -f release.keystore
+          ls -lh output_aab/
+
+      - name: Upload Play Store AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BansifyBrowser-v${{ steps.version.outputs.name }}-DualEngine-PlayStore-AAB
+          path: output_aab/*
+          if-no-files-found: error

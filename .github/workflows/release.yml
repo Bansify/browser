@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   release:
-    name: Gate, Test, Build Dual-Engine & WebView-Only Per-ABI APKs, Universal APKs & AABs
+    name: Gate, Test, Build Dual-Engine & WebView-Only Release APKs
     runs-on: ubuntu-latest
 
     steps:
@@ -93,27 +93,17 @@ jobs:
       - name: Run Unit Tests Gate Before Release
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
-      - name: Build Dual-Engine Per-ABI & Universal APKs (Debug + Release)
+      - name: Build Dual-Engine Per-ABI & Universal Release APKs
         run: |
           rm -rf app/build/outputs/apk
-          ./gradlew assembleDebug assembleRelease verifyReleaseApkSize \
+          ./gradlew assembleRelease verifyReleaseApkSize \
             -PwebviewOnly=false \
             -PsplitAbis=true \
             -PversionCode=${{ steps.version.outputs.code }} \
             -PversionName=${{ steps.version.outputs.name }} \
             --no-daemon --stacktrace
 
-      - name: Build Dual-Engine Multi-ABI PlayStore AAB
-        run: |
-          rm -rf app/build/outputs/bundle
-          ./gradlew bundleRelease \
-            -PwebviewOnly=false \
-            -PallAbis=true \
-            -PversionCode=${{ steps.version.outputs.code }} \
-            -PversionName=${{ steps.version.outputs.name }} \
-            --no-daemon --stacktrace
-
-      - name: Sign Dual-Engine APKs & AAB and Collect Debug APKs
+      - name: Sign Dual-Engine Release APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -140,7 +130,7 @@ jobs:
 
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
 
-          for ABI in arm64-v8a armeabi-v7a x86_64 x86 universal; do
+          for ABI in arm64-v8a armeabi-v7a universal; do
             UNSIGNED_APK=$(find app/build/outputs/apk/release -maxdepth 2 -name "*-${ABI}-release*.apk" | head -n 1)
             if [ -z "$UNSIGNED_APK" ]; then
               echo "::error::Missing Dual-Engine Release APK for ABI: ${ABI}"
@@ -156,47 +146,19 @@ jobs:
               "aligned-dual-${ABI}.apk"
             "$BUILD_TOOLS_DIR/apksigner" verify -v "output_release/BansifyBrowser-v${V_NAME}-DualEngine-${ABI}-Release.apk"
             rm -f "aligned-dual-${ABI}.apk"
-
-            DEBUG_APK=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*-${ABI}-debug*.apk" | head -n 1)
-            if [ -z "$DEBUG_APK" ]; then
-              echo "::error::Missing Dual-Engine Debug APK for ABI: ${ABI}"
-              exit 1
-            fi
-            cp "$DEBUG_APK" "output_release/BansifyBrowser-v${V_NAME}-DualEngine-${ABI}-Debug.apk"
           done
 
-          UNSIGNED_AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1)
-          cp "$UNSIGNED_AAB" "output_release/BansifyBrowser-v${V_NAME}-DualEngine-PlayStore.aab"
-          jarsigner -verbose \
-            -sigalg SHA256withRSA \
-            -digestalg SHA-256 \
-            -keystore release.keystore \
-            -storepass "$KS_PASS" \
-            -keypass "$KEY_PASS" \
-            "output_release/BansifyBrowser-v${V_NAME}-DualEngine-PlayStore.aab" \
-            "$KEY_ALIAS"
-
-      - name: Build WebView-Only Per-ABI & Universal APKs (Debug + Release)
+      - name: Build WebView-Only Per-ABI & Universal Release APKs
         run: |
           rm -rf app/build/outputs/apk
-          ./gradlew assembleDebug assembleRelease verifyReleaseApkSize \
+          ./gradlew assembleRelease verifyReleaseApkSize \
             -PwebviewOnly=true \
             -PsplitAbis=true \
             -PversionCode=${{ steps.version.outputs.code }} \
             -PversionName=${{ steps.version.outputs.name }} \
             --no-daemon --stacktrace
 
-      - name: Build WebView-Only Multi-ABI PlayStore AAB
-        run: |
-          rm -rf app/build/outputs/bundle
-          ./gradlew bundleRelease \
-            -PwebviewOnly=true \
-            -PallAbis=true \
-            -PversionCode=${{ steps.version.outputs.code }} \
-            -PversionName=${{ steps.version.outputs.name }} \
-            --no-daemon --stacktrace
-
-      - name: Sign WebView-Only APKs & AAB, Collect Debug APKs & Generate Checksums
+      - name: Sign WebView-Only Release APKs & Generate Checksums
         env:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.RELEASE_KEY_ALIAS }}
@@ -212,7 +174,7 @@ jobs:
 
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
 
-          for ABI in arm64-v8a armeabi-v7a x86_64 x86 universal; do
+          for ABI in arm64-v8a armeabi-v7a universal; do
             UNSIGNED_APK=$(find app/build/outputs/apk/release -maxdepth 2 -name "*-${ABI}-release*.apk" | head -n 1)
             if [ -z "$UNSIGNED_APK" ]; then
               echo "::error::Missing WebView-Only Release APK for ABI: ${ABI}"
@@ -228,34 +190,16 @@ jobs:
               "aligned-webview-${ABI}.apk"
             "$BUILD_TOOLS_DIR/apksigner" verify -v "output_release/BansifyBrowser-v${V_NAME}-WebView-${ABI}-Release.apk"
             rm -f "aligned-webview-${ABI}.apk"
-
-            DEBUG_APK=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*-${ABI}-debug*.apk" | head -n 1)
-            if [ -z "$DEBUG_APK" ]; then
-              echo "::error::Missing WebView-Only Debug APK for ABI: ${ABI}"
-              exit 1
-            fi
-            cp "$DEBUG_APK" "output_release/BansifyBrowser-v${V_NAME}-WebView-${ABI}-Debug.apk"
           done
-
-          UNSIGNED_AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1)
-          cp "$UNSIGNED_AAB" "output_release/BansifyBrowser-v${V_NAME}-WebView-PlayStore.aab"
-          jarsigner -verbose \
-            -sigalg SHA256withRSA \
-            -digestalg SHA-256 \
-            -keystore release.keystore \
-            -storepass "$KS_PASS" \
-            -keypass "$KEY_PASS" \
-            "output_release/BansifyBrowser-v${V_NAME}-WebView-PlayStore.aab" \
-            "$KEY_ALIAS"
 
           (
             cd output_release
-            for f in *.apk *.aab; do
+            for f in *.apk; do
               sha256sum "$f" > "${f}.sha256"
             done
           )
 
-          rm -f release.keystore
+          rm -f release.keystore output_release/*.idsig
           ls -lh output_release/
 
       - name: Create & Push Git Tag
@@ -286,8 +230,7 @@ jobs:
           body: ${{ inputs.notes }}
           generate_release_notes: ${{ inputs.notes == '' }}
           files: |
-            output_release/*.apk
-            output_release/*.aab
-            output_release/*.sha256
+            output_release/*-Release.apk
+            output_release/*-Release.apk.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

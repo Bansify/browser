@@ -20,8 +20,9 @@ deploys separately through Pages.
 
 ## 2. Never edit `.github/workflows/*` without explicit permission
 
-Three workflows exist: `build_apk.yml`, `quality.yml`, `release.yml`. Adapt them; do not add
-new workflow files and do not restructure them without being asked.
+Seven workflows exist: `quality.yml`, `build_apk.yml`, `build_webview_apk.yml`, `release.yml`,
+`build_debug_apks.yml`, `build_playstore_aab.yml`, and `web_server_ci.yml`. Adapt them; do not
+add new workflow files and do not restructure them without being asked.
 
 ## 3. Identity is fixed
 
@@ -60,3 +61,20 @@ Blocking subresources is the feature. Blocking the page the user asked for is a 
 
 Bookmarks, open tabs and encrypted credentials sync. History does not, for privacy and
 storage cost. Do not add it because a schema makes it convenient.
+
+## 10. Monorepo layout — keep Android at the root; preview `web/` via Cloudflare Pages branches
+
+This repository's primary build target at the root is the **Android app** (`app/`,
+`build.gradle.kts`). `web/` (Cloudflare Pages, root directory `web`) and `server/` (Cloudflare
+Workers Builds, root directory `server`) are self-contained subfolders.
+
+- Do **not** add a root `package.json` or alter the Android root layout to try to run a web dev
+  server in Android-mode workspaces (such as AI Studio), and do not touch Android files when
+  working only on `web/` or `server/`.
+- Validate `web/` and `server/` changes with `npm --prefix web run build` and
+  `node --check server/worker.js` (also run automatically by `.github/workflows/web_server_ci.yml`
+  without triggering Android Gradle builds).
+- To preview `web/` UI changes live before merging to `main`, push to a feature branch (e.g.
+  `web-preview`): Cloudflare Pages (`browserweb`) automatically generates a live preview URL at
+  `https://<branch>.browserweb.pages.dev` without affecting `main` or Android. Locally, run
+  `cd web && npm install && npm run dev`.

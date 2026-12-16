@@ -3,25 +3,23 @@ name: Quality Gate
 on:
   push:
     branches: [ "main", "master" ]
-    paths-ignore:
-      - "docs/**"
-      - "**.md"
-      - "web/**"
-      - "server/**"
-      - "metadata.json"
-      - ".github/workflows/build_apk.yml"
-      - ".github/workflows/build_webview_apk.yml"
-      - ".github/workflows/release.yml"
+    paths:
+      - "app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradle/**"
+      - "gradlew"
+      - ".github/workflows/quality.yml"
   pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "**.md"
-      - "web/**"
-      - "server/**"
-      - "metadata.json"
-      - ".github/workflows/build_apk.yml"
-      - ".github/workflows/build_webview_apk.yml"
-      - ".github/workflows/release.yml"
+    paths:
+      - "app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradle/**"
+      - "gradlew"
+      - ".github/workflows/quality.yml"
 
 concurrency:
   group: quality-${{ github.workflow }}-${{ github.ref }}
