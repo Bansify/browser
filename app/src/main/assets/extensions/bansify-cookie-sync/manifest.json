@@ -37,7 +37,8 @@
         "https://*/*"
       ],
       "js": [
-        "page_zoom.js"
+        "page_zoom.js",
+        "dark_mode.js"
       ],
       "run_at": "document_start",
       "all_frames": false

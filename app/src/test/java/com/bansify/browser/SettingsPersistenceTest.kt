@@ -9,6 +9,8 @@ import com.bansify.browser.data.BrowserPreferences
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.DeviceFormFactor
+import com.bansify.browser.browser.gecko.ExtensionManager
+import com.bansify.browser.data.GeckoEtpLevel
 import com.bansify.browser.data.SafeBrowsingLevel
 import com.bansify.browser.data.SearchBarPosition
 import com.bansify.browser.data.SearchEngine
@@ -22,7 +24,9 @@ import com.bansify.browser.ui.screens.resolveTabDropTarget
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -42,12 +46,18 @@ class SettingsPersistenceTest {
         val browserPreferences = BrowserPreferences(context)
 
         assertEquals(SearchBarPosition.TOP, BrowserSettings().searchBarPosition)
+        assertFalse(BrowserSettings().forceDarkWebsites)
 
         val custom = BrowserSettings(
+            geckoEtpLevel = GeckoEtpLevel.STRICT,
+            geckoTotalCookieProtection = false,
+            geckoHttpsOnlyMode = false,
+            geckoResistFingerprinting = true,
             searchEngine = SearchEngine.DUCKDUCKGO,
             addressBarPosition = AddressBarPosition.BOTTOM,
             searchBarPosition = SearchBarPosition.BOTTOM,
             themeMode = ThemeMode.DARK,
+            forceDarkWebsites = true,
             accentPalette = AccentPalette.MINT,
             expressivePastelCards = false,
             compactDensity = true,
@@ -117,6 +127,18 @@ class SettingsPersistenceTest {
         val restored = browserPreferences.readSettings(prefs)
 
         assertEquals(custom, restored)
+    }
+
+    @Test
+    fun `ExtensionManager defaults uBlock Origin on first install and respects manual removal`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        ExtensionManager.markUserRemovedDefaultUblock(context, false)
+        ExtensionManager.initCachedCount(context)
+        assertTrue(ExtensionManager.shouldSeedDefaultUblock(context))
+        assertTrue(ExtensionManager.cachedExtensionCount.value >= 1)
+
+        ExtensionManager.markUserRemovedDefaultUblock(context, true)
+        assertFalse(ExtensionManager.shouldSeedDefaultUblock(context))
     }
 
     @Test

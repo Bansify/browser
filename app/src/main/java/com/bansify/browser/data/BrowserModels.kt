@@ -136,6 +136,7 @@ data class BrowserSettings(
     val homeToolbarPosition: AddressBarPosition = AddressBarPosition.TOP,
     val searchBarPosition: SearchBarPosition = SearchBarPosition.TOP,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val forceDarkWebsites: Boolean = false,
     val themeStyle: BrowserThemeStyle = BrowserThemeStyle.EXPRESSIVE,
     val accentPalette: AccentPalette = AccentPalette.INDIGO,
     val expressivePastelCards: Boolean = true,

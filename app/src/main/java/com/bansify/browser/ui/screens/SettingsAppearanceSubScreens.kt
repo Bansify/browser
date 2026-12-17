@@ -129,6 +129,31 @@ internal fun LazyListScope.settingsAppearanceItems(
             }
         }
 
+        Spacer(modifier = Modifier.height(10.dp))
+
+        val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
+        val isWebsiteDarkActive = settings.themeMode == ThemeMode.DARK ||
+            (settings.themeMode == ThemeMode.SYSTEM && isSystemDark)
+        ExpressiveSwitchCard(
+            index = 0,
+            totalCount = 1,
+            title = stringResource(R.string.theme_force_dark_websites_title),
+            subtitle = stringResource(
+                when {
+                    !isWebsiteDarkActive -> R.string.theme_force_dark_websites_light_sub
+                    settings.forceDarkWebsites -> R.string.theme_force_dark_websites_on_sub
+                    else -> R.string.theme_force_dark_websites_off_sub
+                }
+            ),
+            checked = settings.forceDarkWebsites,
+            icon = Icons.Outlined.DarkMode,
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+            testTag = "settings_force_dark_websites_switch",
+            onCheckedChange = { enabled ->
+                onUpdateSettings { it.copy(forceDarkWebsites = enabled) }
+            }
+        )
+
         Spacer(modifier = Modifier.height(16.dp))
 
         // 2. Browser Theme Style — divided cleanly into 2 parts: Bansify Expressive & Bansify Simple
@@ -783,6 +808,31 @@ internal fun LazyListScope.settingsThemeItems(
             ),
             selected = settings.themeMode == mode,
             onSelect = { onUpdateSettings { it.copy(themeMode = mode) } }
+        )
+    }
+    item(key = "theme_force_dark_websites") {
+        val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
+        val isWebsiteDarkActive = settings.themeMode == ThemeMode.DARK ||
+            (settings.themeMode == ThemeMode.SYSTEM && isSystemDark)
+        Spacer(modifier = Modifier.height(10.dp))
+        ExpressiveSwitchCard(
+            index = 0,
+            totalCount = 1,
+            title = stringResource(R.string.theme_force_dark_websites_title),
+            subtitle = stringResource(
+                when {
+                    !isWebsiteDarkActive -> R.string.theme_force_dark_websites_light_sub
+                    settings.forceDarkWebsites -> R.string.theme_force_dark_websites_on_sub
+                    else -> R.string.theme_force_dark_websites_off_sub
+                }
+            ),
+            checked = settings.forceDarkWebsites,
+            icon = Icons.Outlined.DarkMode,
+            pastel = BansifyPastelPair(BansifyTokens.CardPurple, BansifyTokens.OnCardPurple),
+            testTag = "settings_theme_force_dark_websites_switch",
+            onCheckedChange = { enabled ->
+                onUpdateSettings { it.copy(forceDarkWebsites = enabled) }
+            }
         )
     }
 }

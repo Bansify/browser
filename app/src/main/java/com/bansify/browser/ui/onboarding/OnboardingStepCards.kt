@@ -387,10 +387,10 @@ private fun OnboardingPrivacyStep(
             icon = Icons.Outlined.Lock,
             title = stringResource(R.string.onboarding_privacy_https_title),
             subtitle = stringResource(R.string.onboarding_privacy_https_sub),
-            checked = settings.httpsFirstEnabled,
+            checked = settings.httpsFirstEnabled && settings.geckoHttpsOnlyMode,
             testTag = "onboarding_switch_https",
             onCheckedChange = { enabled ->
-                onUpdateSettings { it.copy(httpsFirstEnabled = enabled) }
+                onUpdateSettings { it.copy(httpsFirstEnabled = enabled, geckoHttpsOnlyMode = enabled) }
             }
         )
         PrivacyToggleRow(

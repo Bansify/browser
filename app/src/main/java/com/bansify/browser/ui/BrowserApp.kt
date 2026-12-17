@@ -405,6 +405,16 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     LaunchedEffect(settings) {
         com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(tabs, settings)
     }
+    val systemDarkTheme = androidx.compose.foundation.isSystemInDarkTheme()
+    val websiteDarkModeActive = com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
+        .isWebsiteDarkModeActive(settings, systemDarkTheme)
+    LaunchedEffect(websiteDarkModeActive, settings.forceDarkWebsites, settings.javascriptEnabled) {
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.setDarkModeState(
+            isDark = websiteDarkModeActive,
+            forceDark = settings.forceDarkWebsites,
+            settings = settings
+        )
+    }
     LaunchedEffect(activeTab.id, activeTab.isIncognito, settings.cookiesEnabled, settings.thirdPartyCookiePolicy, settings.geckoTotalCookieProtection) {
         com.bansify.browser.browser.gecko.GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(
             settings = settings,

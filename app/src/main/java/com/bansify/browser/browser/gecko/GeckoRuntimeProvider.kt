@@ -155,7 +155,7 @@ object GeckoRuntimeProvider {
                 instance = runtime
                 _lastError.value = null
                 _status.value = RuntimeStatus.READY
-                runCatching { ExtensionManager.bind(runtime) }
+                runCatching { ExtensionManager.bind(runtime, appContext) }
 
                 if (deferredFlags != 0L) {
                     val completed = java.util.concurrent.atomic.AtomicBoolean(false)

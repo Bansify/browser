@@ -125,6 +125,7 @@ open at the moment, so there is nothing to submit yet. Worth revisiting.
 
 ## What we do not claim
 
-Built-in tracking/ad protection combines Gecko Enhanced Tracking Protection with a curated host
-list (`res/raw/adblock_hosts.txt`). For full cosmetic and EasyList filtering, users install
-Firefox add-ons such as **uBlock Origin** directly in the browser.
+Tracking protection combines **Mozilla GeckoView Enhanced Tracking Protection** (`Standard` /
+`Strict`) and **Total Cookie Protection (dFPI)**. For full ad and cosmetic filtering, Bansify
+Browser pre-installs **uBlock Origin** (`uBlock0@raymondhill.net`) as a default Firefox add-on
+rather than embedding a custom in-engine ad-blocking engine.

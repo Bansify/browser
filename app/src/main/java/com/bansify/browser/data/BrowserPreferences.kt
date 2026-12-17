@@ -60,6 +60,7 @@ class BrowserPreferences(private val context: Context) {
             bootCache.edit()
                 .putBoolean("onboarding_completed", settings.onboardingCompleted)
                 .putString("theme_mode", settings.themeMode.name)
+                .putBoolean("force_dark_websites", settings.forceDarkWebsites)
                 .putString("theme_style", settings.themeStyle.name)
                 .putString("accent_palette", settings.accentPalette.name)
                 .putString("address_bar_position", settings.addressBarPosition.name)
@@ -89,6 +90,7 @@ class BrowserPreferences(private val context: Context) {
         val themeMode = runCatching { bootCache.getString("theme_mode", null) }.getOrNull()
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM
+        val forceDarkWebsites = runCatching { bootCache.getBoolean("force_dark_websites", false) }.getOrDefault(false)
         val rawAccentPalette = runCatching { bootCache.getString("accent_palette", null) }.getOrNull()
         val themeStyle = runCatching { bootCache.getString("theme_style", null) }.getOrNull()
             ?.let { runCatching { BrowserThemeStyle.valueOf(it) }.getOrNull() }
@@ -134,6 +136,7 @@ class BrowserPreferences(private val context: Context) {
         BrowserSettings(
             onboardingCompleted = onboarding,
             themeMode = themeMode,
+            forceDarkWebsites = forceDarkWebsites,
             themeStyle = themeStyle,
             accentPalette = accentPalette,
             addressBarPosition = addressBarPos,
@@ -166,6 +169,7 @@ class BrowserPreferences(private val context: Context) {
         val HOME_TOOLBAR_POSITION = stringPreferencesKey("home_toolbar_position")
         val SEARCH_BAR_POSITION = stringPreferencesKey("search_bar_position")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val FORCE_DARK_WEBSITES = booleanPreferencesKey("force_dark_websites")
         val THEME_STYLE = stringPreferencesKey("theme_style")
         val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
         val EXPRESSIVE_PASTEL_CARDS = booleanPreferencesKey("expressive_pastel_cards")
@@ -275,6 +279,7 @@ class BrowserPreferences(private val context: Context) {
             themeMode = prefs[Keys.THEME_MODE]
                 ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.SYSTEM,
+            forceDarkWebsites = prefs[Keys.FORCE_DARK_WEBSITES] ?: false,
             themeStyle = prefs[Keys.THEME_STYLE]
                 ?.let { runCatching { BrowserThemeStyle.valueOf(it) }.getOrNull() }
                 ?: if (prefs[Keys.ACCENT_PALETTE] == "SIMPLE") BrowserThemeStyle.SIMPLE else BrowserThemeStyle.EXPRESSIVE,
@@ -437,6 +442,7 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.HOME_TOOLBAR_POSITION] = updated.homeToolbarPosition.name
         prefs[Keys.SEARCH_BAR_POSITION] = updated.searchBarPosition.name
         prefs[Keys.THEME_MODE] = updated.themeMode.name
+        prefs[Keys.FORCE_DARK_WEBSITES] = updated.forceDarkWebsites
         prefs[Keys.THEME_STYLE] = updated.themeStyle.name
         prefs[Keys.ACCENT_PALETTE] = updated.accentPalette.name
         prefs[Keys.EXPRESSIVE_PASTEL_CARDS] = updated.expressivePastelCards

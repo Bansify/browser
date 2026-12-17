@@ -48,15 +48,17 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
   isolates Incognito tabs via `usePrivateMode(true)`.
 - **`browser/gecko/GeckoSessionSettingsMapper.kt` & `browser/GeckoEngineController.kt`**:
   Maps `BrowserSettings` to live Gecko `ContentBlocking` (Enhanced Tracking Protection
-  Strict/Standard/Off, Total Cookie Protection dFPI, third-party cookie policies, SafeBrowsing,
-  host-list subresource blocking, HTTPS-Only mode, per-host ETP bypasses, text/page zoom,
-  desktop mode, and User-Agent presets/overrides).
+  Strict/Standard/Off, Total Cookie Protection dFPI, third-party cookie policies, SafeBrowsing),
+  `prefers-color-scheme` dark-mode mapping, HTTPS-Only mode, per-host ETP bypasses, text/page zoom,
+  desktop mode, User-Agent presets/overrides, and `GeckoJsBridge` DOM privacy hardening (`Sec-GPC` + RFP).
 - **`browser/gecko/EngineCookieSyncBridge.kt` & `assets/extensions/bansify-cookie-sync/`**:
   Built-in system WebExtension connected via `WebExtension.Port` native messaging for smooth
-  real-time page zoom scaling (`page_zoom.js`) and HTTPS login-form detection/autofill without
+  real-time page zoom scaling (`page_zoom.js`), optional adaptive website force-dark styling
+  (`dark_mode.js`), and HTTPS login-form detection/autofill (`password_bridge.js`) without
   legacy script bridges.
 - **`browser/gecko/ExtensionManager.kt` & `ui/screens/ExtensionsScreen.kt`**: Wraps
-  `GeckoRuntime.webExtensionController` to support browsing and one-tap installation from
+  `GeckoRuntime.webExtensionController` to pre-install **uBlock Origin** (`assets/extensions/ublock_origin.xpi`)
+  by default (respecting user removal/disable choices), support browsing and one-tap installation from
   `addons.mozilla.org` (AMO), local `.xpi` package import with ZIP + `manifest.json`
   validation, install permission prompt (`ExtensionInstallDialog`), extension action popups,
   enable/disable toggles, private-browsing allowance, and removal.
@@ -114,9 +116,10 @@ logic:
 | `reading_list` | title, url, domain, extracted offline `articleText`, `thumbnailBase64`, `isRead`, `savedAt`, `profileId` |
 
 **DataStore / Preferences** (`BrowserPreferences`) — search engine, address-bar position, theme mode,
-dynamic color (`useDynamicColor`), homepage, New Tab Page feed section switches
-(`showFeedRecentlyVisited`, `showFeedBookmarks`, `showFeedDownloads`, `showFeedReadingList`, `showDiscoverFeed`),
-ETP level, HTTPS-Only mode, Do Not Track, Resist Fingerprinting, third-party cookie policy,
+optional website force dark (`forceDarkWebsites`), dynamic color (`useDynamicColor`), homepage, New Tab Page feed section switches
+(`showNtpShortcuts`, `showNtpBookmarks`, `showNtpBansifyServices`, `showNtpDiscover`),
+ETP level (`geckoEtpLevel`), Total Cookie Protection (`geckoTotalCookieProtection`), HTTPS-Only mode (`geckoHttpsOnlyMode`),
+Do Not Track, Resist Fingerprinting (`geckoResistFingerprinting`), third-party cookie policy,
 JavaScript/cookies/pop-ups switches, desktop-site default, media autoplay, text zoom,
 download notifications, preferred language, Clear-on-Exit selections, and incognito lock.
 

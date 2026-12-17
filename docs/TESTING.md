@@ -15,9 +15,9 @@ Thirteen JVM test classes ship today (the two `Example*` files remain as templat
 |---|---|
 | `UrlUtilsTest` | search-vs-URL detection, scheme handling, extension/internal URL guards, display URL |
 | `UserAgentUtilsTest` | Gecko/Android UA normalisation (no `; wv`, no `Version/4.0`), desktop UA transformation |
-| `GeckoEngineIntegrationTest` | ETP blocker (`GeckoEngineController`), main-frame bypass, allowlists, AMO `.xpi` detection |
+| `GeckoEngineIntegrationTest` | ETP mapping (`GeckoSessionSettingsMapper` & `GeckoEngineController`), website dark mode, HTTPS-Only, DOM bridge, AMO & default `.xpi` validation |
 | `SyncMergeTest` | bookmark/credential merge plans, tombstones, last-write-wins |
-| `SettingsPersistenceTest` | DataStore defaults, migration helpers, and round-trips |
+| `SettingsPersistenceTest` | DataStore defaults, `forceDarkWebsites` + privacy round-trips, default uBlock Origin seeding prefs |
 | `Phase1FeaturesTest` / `Phase2FeaturesTest` | dynamic colour, tab groups, password vault, reading list |
 | `SoundThrottleTest` | download/notification sound throttling |
 | `UpdateCheckerTest` | release-feed parsing, ABI asset matching, and version comparison |
@@ -48,8 +48,9 @@ Run this on a phone and, where possible, on a TV/tablet before a release.
 - [ ] Video plays inline and in fullscreen; media notification stops when the tab closes
 
 **Extensions & Privacy**
+- [ ] **uBlock Origin** is installed and active by default on first run; uninstalling it respects the user's choice across restarts
 - [ ] Install an add-on from `addons.mozilla.org` or local `.xpi` and open its extension action
-- [ ] ETP Strict/Standard/Off & custom allowlist persist and update live
+- [ ] ETP Standard/Strict/Off, Total Cookie Protection (dFPI), Resist Fingerprinting (RFP), & custom allowlist persist and update live
 - [ ] Clear browsing data on exit removes selected history, cookies, and cache reliably
 
 **Tabs**
@@ -65,7 +66,8 @@ Run this on a phone and, where possible, on a TV/tablet before a release.
 
 **Settings**
 - [ ] Address bar position switches top/bottom and survives a restart
-- [ ] Theme mode (system/light/dark) applies immediately
+- [ ] Theme mode (system/light/dark) applies immediately to browser chrome & dark-capable websites (`prefers-color-scheme: dark`)
+- [ ] Force dark theme on websites (off by default) toggles darkening on light-only sites without breaking already-dark websites
 - [ ] JavaScript, pop-ups, HTTPS-Only, and third-party cookie switches take effect on live sessions
 - [ ] Page zoom scale (50%–200%) updates open GeckoView tabs immediately
 

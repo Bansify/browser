@@ -979,6 +979,21 @@
     <string name="settings_ntp_services_subtitle">Show quick access to Mail, Drive, Accounts, Notes, Pay, and Files</string>
     <string name="settings_ntp_discover_title">Discover daily news</string>
     <string name="settings_ntp_discover_subtitle">Show daily news below Quick Access (cached daily, loads only when viewed)</string>
+
+    <!-- Website Dark Mode & Optional Force Dark + Privacy & Default uBlock Origin -->
+    <string name="theme_force_dark_websites_title">Force dark theme on websites</string>
+    <string name="theme_force_dark_websites_on_sub">Supported sites use native dark mode; light-only websites are also darkened automatically</string>
+    <string name="theme_force_dark_websites_off_sub">Supported sites automatically open in dark mode; turn on to force dark mode on light-only sites</string>
+    <string name="theme_force_dark_websites_light_sub">Active whenever Dark mode or System dark theme is enabled</string>
+    <string name="blocking_etp_title">Enhanced Tracking Protection</string>
+    <string name="blocking_etp_level_standard">Standard</string>
+    <string name="blocking_etp_level_strict">Strict</string>
+    <string name="blocking_tcp_title">Total Cookie Protection (dFPI)</string>
+    <string name="blocking_tcp_subtitle">Isolates third-party cookies per site so trackers cannot follow you across websites</string>
+    <string name="blocking_rfp_title">Resist Fingerprinting (RFP)</string>
+    <string name="blocking_rfp_subtitle">Normalizes hardware &amp; screen properties to reduce cross-site browser fingerprinting</string>
+    <string name="blocking_ublock_row_title">Ad blocking via uBlock Origin &amp; Extensions</string>
+    <string name="blocking_ublock_row_subtitle">uBlock Origin ships installed by default; tap to configure filter lists or add Firefox extensions</string>
 </resources>
 
 
