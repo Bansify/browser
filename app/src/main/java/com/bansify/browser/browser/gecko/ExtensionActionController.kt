@@ -63,7 +63,7 @@ object ExtensionActionController {
             openerTabId: String?
         ): GeckoSession?
 
-        fun onOpenOptionsPage(url: String, title: String?)
+        fun onOpenOptionsPage(url: String, title: String?, isIncognito: Boolean = false)
         fun onSelectTab(tabId: String)
         fun onCloseTab(tabId: String)
         fun isActiveTabIncognito(): Boolean
@@ -241,7 +241,10 @@ object ExtensionActionController {
             val selectTab = createDetails.active ?: true
             val targetUrl = createDetails.url?.trim().orEmpty().ifBlank { "about:blank" }
             val extName = source.metaData?.name?.takeIf { it.isNotBlank() }
-            val isIncognito = false
+            val isExtensionInternal = targetUrl.startsWith("moz-extension://", ignoreCase = true)
+            val allowPrivateExt = source.metaData?.allowedInPrivateBrowsing == true
+            val isIncognito = (tabBridge?.isActiveTabIncognito() == true) &&
+                (!isExtensionInternal || allowPrivateExt)
             val openerId = activeGeckoTabId ?: tabBridge?.activeTabId()
 
             if (selectTab) {
@@ -541,6 +544,7 @@ object ExtensionActionController {
             _activePopup.value = null
             prev
         }
+        GeckoPromptBridge.dismissPromptsForSession(current.session)
         runOnMain {
             runCatching {
                 val attachedView = attachedPopupViewRef?.get()
@@ -572,6 +576,10 @@ object ExtensionActionController {
             val optionsUrl = extension.metaData?.optionsPageUrl?.takeIf { it.isNotBlank() }
             val usePrivate = (tabBridge?.isActiveTabIncognito() == true) &&
                 (extension.metaData?.allowedInPrivateBrowsing == true)
+            val contextId = GeckoSessionSettingsMapper.resolveSessionContextId(
+                profileId = GeckoSessionRegistry.activeProfileId,
+                isIncognito = usePrivate
+            )
 
             val popupSettings = GeckoSessionSettings.Builder()
                 .usePrivateMode(usePrivate)
@@ -579,6 +587,9 @@ object ExtensionActionController {
                 .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
                 .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
                 .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+                .apply {
+                    if (contextId != null) contextId(contextId)
+                }
                 .build()
             val popupSession = GeckoSession(popupSettings)
             wirePopupSessionDelegates(popupSession, extName, usePrivate)
@@ -705,7 +716,7 @@ object ExtensionActionController {
                 val url = response.uri
                 if (url.isNotBlank()) {
                     dismissPopup()
-                    runOnMain { tabBridge?.onOpenOptionsPage(url, extName) }
+                    runOnMain { tabBridge?.onOpenOptionsPage(url, extName, isIncognito) }
                 }
             }
         }
@@ -774,7 +785,7 @@ object ExtensionActionController {
                 ) {
                     dismissPopup()
                     runOnMain {
-                        tabBridge?.onOpenOptionsPage(targetUri, null)
+                        tabBridge?.onOpenOptionsPage(targetUri, null, isIncognito)
                     }
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }

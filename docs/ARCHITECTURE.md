@@ -37,27 +37,30 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
 
 - **`browser/gecko/GeckoRuntimeProvider.kt`**: Thread-safe singleton managing Mozilla
   `GeckoRuntime` (`org.mozilla.geckoview:geckoview`). Applies runtime privacy defaults
-  (`remoteDebuggingEnabled`, `autoplayDefault`, Safe Browsing, `ContentBlocking` levels) and
+  (`remoteDebuggingEnabled`, `autoplayDefault`, Safe Browsing, `ContentBlocking` levels,
+  BCP-47 `locales`), handles scoped profile context clearing (`clearDataForSessionContext`), and
   binds the built-in `bansify-cookie-sync` WebExtension bridge on startup.
 - **`browser/gecko/GeckoSessionRegistry.kt` & `ui/gecko/GeckoViewContainer.kt`**: Manages
   per-tab `GeckoSession` lifecycles (`NavigationDelegate`, `ContentDelegate`,
   `ProgressDelegate`, `ContentBlocking.Delegate`, `PermissionDelegate` including
   `PERMISSION_STORAGE_ACCESS`/`PERMISSION_TRACKING`/`PERMISSION_AUTOPLAY_*`, `HistoryDelegate`,
-  `PromptDelegate`, `MediaSession.Delegate`, and `SessionFinder`), gates session restore and
-  navigation on `GeckoRuntimeProvider.whenClearComplete`, pauses background
-  rendering via `session.setActive(false)` on hidden tabs, enforces an 8-session LRU
-  background cap, releases unattached background sessions on `Application.onTrimMemory`, and
-  isolates Incognito tabs via `usePrivateMode(true)`.
+  FIFO-queued `PromptDelegate` with `popupsAllowed` support, `MediaSession.Delegate`, and
+  `SessionFinder`), gates session restore and navigation on `GeckoRuntimeProvider.whenClearComplete`,
+  pauses background rendering via `session.setActive(false)` on hidden tabs, preserves
+  `SessionState` across LRU background eviction and `Application.onTrimMemory` cleanup, isolates
+  secondary profiles via GeckoView `contextId` (`BrowserProfileStore`), and isolates Incognito
+  tabs via `usePrivateMode(true)`.
 - **`browser/gecko/GeckoSessionSettingsMapper.kt` & `browser/GeckoEngineController.kt`**:
   Maps `BrowserSettings` to live Gecko `ContentBlocking` (native `EtpLevel` Strict/Standard/Off
   with Firefox WebCompat shims, Total Cookie Protection dFPI, independent normal and private-mode
   cookie behaviors, cookie purging, strict social tracking protection, SafeBrowsing), explicit
   `prefers-color-scheme` dark-mode resolution (`resolveEffectivePreferredColorScheme` + live `uiMode`
   `configurationChanged` forwarding), native `setGlobalPrivacyControl` (`Sec-GPC` + DOM),
-  native `setFingerprintingProtection`, opt-in Strict HTTPS-Only mode (`geckoHttpsOnlyMode`, off
-  by default alongside top-level `httpsFirstEnabled`), user-toggled per-host ETP shield bypasses
-  and uniform `PERMISSION_STORAGE_ACCESS` / `PERMISSION_TRACKING` handling across all sites,
-  text/page zoom, desktop mode, User-Agent presets/overrides, and RFP-only `GeckoJsBridge`.
+  native `setFingerprintingProtection`, runtime `locales`, per-session `allowJavascript`, opt-in Strict
+  HTTPS-Only mode (`geckoHttpsOnlyMode`, off by default alongside top-level `httpsFirstEnabled`),
+  user-toggled per-host ETP shield bypasses and uniform `PERMISSION_STORAGE_ACCESS` /
+  `PERMISSION_TRACKING` handling across all sites, text/page zoom, desktop mode, User-Agent
+  presets/overrides, and RFP-only `GeckoJsBridge`.
 - **`browser/gecko/EngineCookieSyncBridge.kt` & `assets/extensions/bansify-cookie-sync/`**:
   Built-in system WebExtension connected via `WebExtension.Port` native messaging for smooth
   real-time page zoom scaling (`page_zoom.js`), `browserSettings.overrideContentColorScheme`

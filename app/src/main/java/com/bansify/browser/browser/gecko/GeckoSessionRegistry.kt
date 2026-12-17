@@ -66,6 +66,7 @@ object GeckoSessionRegistry {
         fun onExternalUrlError(message: String) {}
         fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int) {}
         fun onDownloadStarted(fileName: String, url: String, mimeType: String, sizeBytes: Long, localPath: String, managerId: Long) {}
+        fun onDownloadFailed(fileName: String, url: String, mimeType: String, sizeBytes: Long) {}
         suspend fun onStreamDownloadStarted(fileName: String, url: String, mimeType: String, totalBytes: Long): Long = -1L
         fun onStreamDownloadProgress(downloadId: Long, progress: Float) {}
         fun onStreamDownloadFinished(downloadId: Long, fileName: String, success: Boolean, cancelled: Boolean, sizeBytes: Long, localPath: String) {}
@@ -111,12 +112,16 @@ object GeckoSessionRegistry {
 
     private const val MAX_SAVED_STATE_BYTES = 180 * 1024
     private const val MAX_SAVED_STATE_TABS = 3
+    private const val MAX_PENDING_SESSION_STATES = 24
     private const val STATE_KEY_PREFIX = "gecko_state_"
 
     private val managedSessions = ConcurrentHashMap<String, ManagedGeckoSession>()
     private val pendingSessionStates = ConcurrentHashMap<String, GeckoSession.SessionState>()
     private val lock = Any()
     private val popupCounter = java.util.concurrent.atomic.AtomicInteger(0)
+
+    @Volatile
+    var activeProfileId: String = com.bansify.browser.data.BrowserProfileStore.DEFAULT_PROFILE_ID
 
     @Volatile
     var callbacks: SessionCallbacks? = null
@@ -217,31 +222,53 @@ object GeckoSessionRegistry {
         if (active.attachedView != null) {
             runCatching {
                 val rt = GeckoRuntimeProvider.currentOrNull
-                if (active.session.isOpen) {
+                if (rt != null) {
+                    reopenManagedSessionIfNeeded(active, rt)
+                } else if (active.session.isOpen) {
                     active.awaitingExternalOpen = false
-                } else if (!active.awaitingExternalOpen && rt != null && !active.isDestroyed) {
-                    active.session.open(rt)
-                    val pending = active.lastSavedSessionState
-                    if (pending != null) {
-                        GeckoRuntimeProvider.whenClearComplete {
-                            if (!active.isDestroyed && active.session.isOpen) {
-                                runCatching { active.session.restoreState(pending) }
-                            }
-                        }
-                    } else {
-                        val lastUrl = active._url.value
-                        if (lastUrl.isNotBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
-                            GeckoRuntimeProvider.whenClearComplete {
-                                if (!active.isDestroyed && active.session.isOpen) {
-                                    runCatching { active.session.loadUri(lastUrl) }
-                                }
-                            }
-                        }
-                    }
                 }
                 if (!active.isDestroyed && active.session.isOpen) {
                     active.session.setActive(true)
                     ExtensionActionController.setTabActive(active.tabId, active.session, true)
+                }
+            }
+        }
+    }
+
+    private fun reopenManagedSessionIfNeeded(
+        managed: ManagedGeckoSession,
+        runtime: org.mozilla.geckoview.GeckoRuntime
+    ) {
+        if (managed.session.isOpen) {
+            managed.awaitingExternalOpen = false
+            return
+        }
+        if (managed.awaitingExternalOpen || managed.isDestroyed) return
+        managed.session.open(runtime)
+        val pending = if (!managed.isIncognito) {
+            managed.lastSavedSessionState ?: pendingSessionStates.remove(managed.tabId)
+        } else {
+            null
+        }
+        if (pending != null) {
+            GeckoRuntimeProvider.whenClearComplete {
+                if (!managed.isDestroyed && managed.session.isOpen) {
+                    runCatching { managed.session.restoreState(pending) }
+                        .onFailure {
+                            val lastUrl = managed._url.value
+                            if (lastUrl.isNotBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
+                                runCatching { managed.session.loadUri(lastUrl) }
+                            }
+                        }
+                }
+            }
+        } else {
+            val lastUrl = managed._url.value
+            if (lastUrl.isNotBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
+                GeckoRuntimeProvider.whenClearComplete {
+                    if (!managed.isDestroyed && managed.session.isOpen) {
+                        runCatching { managed.session.loadUri(lastUrl) }
+                    }
                 }
             }
         }
@@ -283,18 +310,10 @@ object GeckoSessionRegistry {
             if (managed.isDestroyed) return
             if (view.session !== managed.session) {
                 val rt = GeckoRuntimeProvider.currentOrNull
-                if (managed.session.isOpen) {
+                if (rt != null) {
+                    reopenManagedSessionIfNeeded(managed, rt)
+                } else if (managed.session.isOpen) {
                     managed.awaitingExternalOpen = false
-                } else if (!managed.awaitingExternalOpen && rt != null && !managed.isDestroyed) {
-                    managed.session.open(rt)
-                    val lastUrl = managed._url.value
-                    if (lastUrl.isNotBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
-                        GeckoRuntimeProvider.whenClearComplete {
-                            if (!managed.isDestroyed && managed.session.isOpen) {
-                                runCatching { managed.session.loadUri(lastUrl) }
-                            }
-                        }
-                    }
                 }
                 if (managed.isDestroyed) return
                 if (managed.session.isOpen) {
@@ -367,7 +386,8 @@ object GeckoSessionRegistry {
         context: Context,
         initialUrl: String,
         isIncognito: Boolean,
-        settings: BrowserSettings
+        settings: BrowserSettings,
+        profileId: String = activeProfileId
     ): Pair<String, GeckoSession>? {
         val appContext = context.applicationContext
         appContextRef = appContext
@@ -376,8 +396,10 @@ object GeckoSessionRegistry {
         return try {
             val tabId = "gecko_ext_${System.currentTimeMillis()}_${popupCounter.incrementAndGet()}"
             val cleanUrl = initialUrl.trim().ifBlank { "about:blank" }
+            val expectedContextId = GeckoSessionSettingsMapper.resolveSessionContextId(profileId, isIncognito)
             val sessionSettings = GeckoSessionSettings.Builder()
                 .usePrivateMode(isIncognito)
+                .allowJavascript(settings.javascriptEnabled)
                 .useTrackingProtection(
                     settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
                 )
@@ -396,6 +418,11 @@ object GeckoSessionRegistry {
                         GeckoSessionSettings.VIEWPORT_MODE_MOBILE
                     }
                 )
+                .apply {
+                    if (!expectedContextId.isNullOrBlank()) {
+                        contextId(expectedContextId)
+                    }
+                }
                 .build()
             val session = GeckoSession(sessionSettings)
             val managed = ManagedGeckoSession(
@@ -444,45 +471,58 @@ object GeckoSessionRegistry {
         context: Context,
         tab: BrowserTab,
         settings: BrowserSettings,
-        autoLoadInitialUrl: Boolean = true
+        autoLoadInitialUrl: Boolean = true,
+        profileId: String = activeProfileId
     ): ManagedGeckoSession? {
         appContextRef = context.applicationContext
         latestSettings = settings
+        GeckoPromptBridge.popupsAllowed = settings.popupsAllowed
         GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(settings, tab.isIncognito)
+        val expectedContextId = GeckoSessionSettingsMapper.resolveSessionContextId(profileId, tab.isIncognito)
         managedSessions[tab.id]?.let { existing ->
-            if (existing.session.isOpen) {
-                existing.awaitingExternalOpen = false
-                existing.lastAccessedAt = System.currentTimeMillis()
-                applyTabAndSettings(existing, tab, settings)
-                return existing
-            }
-            if (existing.awaitingExternalOpen) {
-                existing.lastAccessedAt = System.currentTimeMillis()
-                return existing
+            val contextMismatch = !tab.isIncognito && existing.session.settings.contextId != expectedContextId
+            if (contextMismatch) {
+                destroy(tab.id, preserveState = false)
+            } else {
+                if (existing.session.isOpen) {
+                    existing.awaitingExternalOpen = false
+                    existing.lastAccessedAt = System.currentTimeMillis()
+                    applyTabAndSettings(existing, tab, settings)
+                    return existing
+                }
+                if (existing.awaitingExternalOpen) {
+                    existing.lastAccessedAt = System.currentTimeMillis()
+                    return existing
+                }
             }
         }
         val runtime = GeckoRuntimeProvider.get(context, settings) ?: return null
         GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(settings, tab.isIncognito)
         synchronized(lock) {
             managedSessions[tab.id]?.let { existing ->
-                if (existing.awaitingExternalOpen && !existing.session.isOpen) {
-                    existing.lastAccessedAt = System.currentTimeMillis()
-                    return existing
-                }
-                if (!existing.session.isOpen) {
-                    val reopened = runCatching {
-                        existing.session.open(runtime)
-                        true
-                    }.getOrDefault(false)
-                    if (!reopened) {
-                        managedSessions.remove(tab.id)
+                val contextMismatch = !tab.isIncognito && existing.session.settings.contextId != expectedContextId
+                if (contextMismatch) {
+                    destroy(tab.id, preserveState = false)
+                } else {
+                    if (existing.awaitingExternalOpen && !existing.session.isOpen) {
+                        existing.lastAccessedAt = System.currentTimeMillis()
+                        return existing
                     }
-                }
-                if (existing.session.isOpen && managedSessions[tab.id] === existing) {
-                    existing.awaitingExternalOpen = false
-                    existing.lastAccessedAt = System.currentTimeMillis()
-                    applyTabAndSettings(existing, tab, settings)
-                    return existing
+                    if (!existing.session.isOpen) {
+                        val reopened = runCatching {
+                            existing.session.open(runtime)
+                            true
+                        }.getOrDefault(false)
+                        if (!reopened) {
+                            managedSessions.remove(tab.id)
+                        }
+                    }
+                    if (existing.session.isOpen && managedSessions[tab.id] === existing) {
+                        existing.awaitingExternalOpen = false
+                        existing.lastAccessedAt = System.currentTimeMillis()
+                        applyTabAndSettings(existing, tab, settings)
+                        return existing
+                    }
                 }
             }
             evictLruBackgroundSessionIfNeeded(keepTabId = tab.id)
@@ -494,6 +534,7 @@ object GeckoSessionRegistry {
                 val uaOverride = GeckoSessionSettingsMapper.resolveUserAgentOverride(tab)
                 val sessionSettings = GeckoSessionSettings.Builder()
                     .usePrivateMode(tab.isIncognito)
+                    .allowJavascript(settings.javascriptEnabled)
                     .useTrackingProtection(useEtp)
                     .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
                     .userAgentMode(
@@ -511,6 +552,9 @@ object GeckoSessionRegistry {
                         }
                     )
                     .apply {
+                        if (!expectedContextId.isNullOrBlank()) {
+                            contextId(expectedContextId)
+                        }
                         if (!uaOverride.isNullOrBlank()) {
                             userAgentOverride(uaOverride)
                         }
@@ -564,7 +608,7 @@ object GeckoSessionRegistry {
                 .minByOrNull { it.lastAccessedAt }
         if (candidate != null) {
             Log.i(TAG, "LRU evicting background GeckoSession for tab=${candidate.tabId} (limit=$MAX_CONCURRENT_SESSIONS)")
-            destroy(candidate.tabId)
+            destroy(candidate.tabId, preserveState = true)
         }
     }
 
@@ -581,7 +625,7 @@ object GeckoSessionRegistry {
                 .map { it.tabId }
             backgroundTabIds.forEach { tabId ->
                 Log.i(TAG, "onTrimMemory($level): closing background GeckoSession tab=$tabId")
-                destroy(tabId)
+                destroy(tabId, preserveState = true)
             }
         }
     }
@@ -761,12 +805,23 @@ object GeckoSessionRegistry {
                         isIncognito = managed.isIncognito,
                         settings = currentSettings
                     )
+                    val parentContextId = if (!managed.isIncognito) {
+                        managed.session.settings.contextId
+                    } else {
+                        null
+                    }
                     val popupSessionSettings = GeckoSessionSettings.Builder()
                         .usePrivateMode(managed.isIncognito)
+                        .allowJavascript(currentSettings.javascriptEnabled)
                         .useTrackingProtection(useEtp)
                         .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
                         .userAgentMode(managed.session.settings.userAgentMode)
                         .viewportMode(managed.session.settings.viewportMode)
+                        .apply {
+                            if (!parentContextId.isNullOrBlank()) {
+                                contextId(parentContextId)
+                            }
+                        }
                         .build()
                     // Return an UNOPENED GeckoSession so GeckoView opens and links it to the
                     // opener (preserving window.opener, OAuth postMessage, and dFPI login heuristics).
@@ -784,8 +839,11 @@ object GeckoSessionRegistry {
                                 initialUrl.startsWith("moz-extension://", ignoreCase = true)
                         }
                     }
-                    wireDelegates(appContext, popupManaged)
-                    managedSessions[popupTabId] = popupManaged
+                    synchronized(lock) {
+                        evictLruBackgroundSessionIfNeeded(keepTabId = popupTabId)
+                        wireDelegates(appContext, popupManaged)
+                        managedSessions[popupTabId] = popupManaged
+                    }
                     ExtensionActionController.attachSessionDelegates(popupManaged)
                     callbacks?.onPopupTabCreated(
                         tabId = popupTabId,
@@ -866,6 +924,9 @@ object GeckoSessionRegistry {
                     },
                     onDownloadRecorded = { fileName, url, mimeType, sizeBytes, localPath, managerId ->
                         callbacks?.onDownloadStarted(fileName, url, mimeType, sizeBytes, localPath, managerId)
+                    },
+                    onDownloadFailed = { fileName, url, mimeType, sizeBytes ->
+                        callbacks?.onDownloadFailed(fileName, url, mimeType, sizeBytes)
                     },
                     onStreamStarted = { fileName, url, mimeType, totalBytes ->
                         callbacks?.onStreamDownloadStarted(fileName, url, mimeType, totalBytes) ?: -1L
@@ -1404,27 +1465,42 @@ object GeckoSessionRegistry {
         }
     }
 
-    fun destroy(tabId: String) {
+    fun destroy(tabId: String, preserveState: Boolean = false) {
         if (GeckoContextMenuBridge.fullscreenTabId.value == tabId) {
             GeckoContextMenuBridge.setFullscreen(tabId, false)
         }
         GeckoMediaSessionController.clearIfMatches(tabId)
-        pendingSessionStates.remove(tabId)
         synchronized(lock) {
-            managedSessions.remove(tabId)?.let { managed ->
-                managed.isDestroyed = true
-                ExtensionActionController.detachSessionDelegates(tabId, managed.session)
-                val view = managed.attachedView
-                managed.attachedView = null
-                if (view != null && view.session === managed.session) {
+            val managed = managedSessions.remove(tabId)
+            if (preserveState && managed != null && !managed.isIncognito) {
+                val saved = managed.lastSavedSessionState
+                if (saved != null) {
+                    if (pendingSessionStates.size >= MAX_PENDING_SESSION_STATES &&
+                        !pendingSessionStates.containsKey(tabId)
+                    ) {
+                        val oldestKey = pendingSessionStates.keys.firstOrNull { it != tabId }
+                        if (oldestKey != null) pendingSessionStates.remove(oldestKey)
+                    }
+                    pendingSessionStates[tabId] = saved
+                }
+            } else {
+                pendingSessionStates.remove(tabId)
+            }
+            managed?.let { target ->
+                target.isDestroyed = true
+                GeckoPromptBridge.dismissPromptsForSession(target.session)
+                ExtensionActionController.detachSessionDelegates(tabId, target.session)
+                val view = target.attachedView
+                target.attachedView = null
+                if (view != null && view.session === target.session) {
                     runCatching { view.releaseSession() }
                 }
-                if (managed.session.isOpen) {
-                    runCatching { managed.session.setActive(false) }
+                if (target.session.isOpen) {
+                    runCatching { target.session.setActive(false) }
                 }
-                runCatching { managed.session.close() }
+                runCatching { target.session.close() }
                     .onFailure { Log.w(TAG, "Error closing GeckoSession for tab=$tabId", it) }
-                Log.i(TAG, "Destroyed GeckoSession for tab=$tabId")
+                Log.i(TAG, "Destroyed GeckoSession for tab=$tabId (preserveState=$preserveState)")
             }
         }
     }

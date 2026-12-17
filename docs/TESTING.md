@@ -15,7 +15,7 @@ Fourteen JVM test classes ship today (the two `Example*` files remain as templat
 |---|---|
 | `UrlUtilsTest` | search-vs-URL detection, scheme handling, extension/internal URL guards, display URL |
 | `UserAgentUtilsTest` | Gecko/Android UA normalisation (no `; wv`, no `Version/4.0`), desktop UA transformation |
-| `GeckoEngineIntegrationTest` | Native ETP level & `AntiTracking` mapping, cookie purging, separate normal/private cookie behavior, native GPC & RFP-only DOM bridge, website dark mode, HTTPS-Only default off, uniform `StorageAccess` & per-site ETP shield bypasses, AMO & default `.xpi` validation |
+| `GeckoEngineIntegrationTest` | Native ETP level & `AntiTracking` mapping, cookie purging, separate normal/private cookie behavior, per-profile `contextId` isolation & `locales` resolution, `GeckoPromptBridge` popup/queue handling, `GeckoPageHelper` full-stream/charset/manifest parsing, native GPC & RFP-only DOM bridge, website dark mode, HTTPS-Only default off, uniform `StorageAccess` & per-site ETP shield bypasses, AMO & default `.xpi` validation |
 | `ExitDataCleanerTest` | Opt-in Clear-on-Exit defaults, warm-relaunch cleanup after `onStop`, durable pending flags, config-change safety |
 | `SyncMergeTest` | bookmark/credential merge plans, tombstones, last-write-wins |
 | `SettingsPersistenceTest` | DataStore defaults, `forceDarkWebsites` + privacy round-trips, default uBlock Origin seeding prefs |

@@ -3,8 +3,11 @@ package com.bansify.browser
 import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.browser.gecko.ExtensionManager
 import com.bansify.browser.browser.gecko.GeckoJsBridge
+import com.bansify.browser.browser.gecko.GeckoPageHelper
+import com.bansify.browser.browser.gecko.GeckoPromptBridge
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
+import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.GeckoEtpLevel
@@ -12,8 +15,10 @@ import com.bansify.browser.data.SafeBrowsingLevel
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import java.io.File
 import java.io.FileOutputStream
+import java.io.StringReader
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -483,5 +488,94 @@ class GeckoEngineIntegrationTest {
         assertFalse("Must not inject #121212 inside inverted root", darkModeJs.contains("background-color: #121212"))
         assertFalse("Must not blindly counter-invert gradients via [style*=\"background-image\"]", darkModeJs.contains("[style*=\"background-image\"]"))
         assertTrue("Expected selective surface darkening support for mixed pages", darkModeJs.contains("selective"))
+    }
+
+    @Test
+    fun `resolveSessionContextId isolates secondary profiles while preserving default and private modes`() {
+        assertNull(GeckoSessionSettingsMapper.resolveSessionContextId(BrowserProfileStore.DEFAULT_PROFILE_ID, isIncognito = false))
+        assertNull(GeckoSessionSettingsMapper.resolveSessionContextId("", isIncognito = false))
+        assertNull(GeckoSessionSettingsMapper.resolveSessionContextId(null, isIncognito = false))
+        assertNull(GeckoSessionSettingsMapper.resolveSessionContextId("profile_work_123", isIncognito = true))
+        assertEquals(
+            "profile_work_123",
+            GeckoSessionSettingsMapper.resolveSessionContextId("  profile_work_123  ", isIncognito = false)
+        )
+    }
+
+    @Test
+    fun `resolveLocales maps preferredLanguage to ordered BCP-47 fallback lists`() {
+        assertArrayEquals(
+            arrayOf("en-US", "en"),
+            GeckoSessionSettingsMapper.resolveLocales(BrowserSettings(preferredLanguage = "English (US)"))
+        )
+        assertArrayEquals(
+            arrayOf("hi-IN", "hi", "en-US", "en"),
+            GeckoSessionSettingsMapper.resolveLocales(BrowserSettings(preferredLanguage = "Hindi (India)"))
+        )
+        assertArrayEquals(
+            arrayOf("mr-IN", "mr", "en-US", "en"),
+            GeckoSessionSettingsMapper.resolveLocales(BrowserSettings(preferredLanguage = "Marathi (India)"))
+        )
+        assertArrayEquals(
+            arrayOf("ja-JP", "ja", "en-US", "en"),
+            GeckoSessionSettingsMapper.resolveLocales(BrowserSettings(preferredLanguage = "Japanese (Japan)"))
+        )
+    }
+
+    @Test
+    fun `GeckoPromptBridge honors popupsAllowed toggle and clears pending queue cleanly`() {
+        try {
+            GeckoPromptBridge.popupsAllowed = false
+            assertFalse(GeckoPromptBridge.shouldAutoAllowPopup())
+            GeckoPromptBridge.popupsAllowed = true
+            assertTrue(GeckoPromptBridge.shouldAutoAllowPopup())
+            GeckoPromptBridge.dismissAllPrompts()
+            assertNull(GeckoPromptBridge.activePrompt.value)
+            assertEquals(0, GeckoPromptBridge.pendingQueueCount())
+        } finally {
+            GeckoPromptBridge.popupsAllowed = false
+            GeckoPromptBridge.dismissAllPrompts()
+        }
+    }
+
+    @Test
+    fun `GeckoPageHelper reads full multi-chunk HTML, detects charset, and parses manifest and article blocks`() {
+        assertEquals(
+            Charsets.ISO_8859_1,
+            GeckoPageHelper.resolveCharsetFromContentType("text/html; charset=\"ISO-8859-1\"")
+        )
+        assertEquals(
+            Charsets.UTF_8,
+            GeckoPageHelper.resolveCharsetFromContentType("text/html; charset=unknown-encoding-xyz")
+        )
+
+        val largeHtml = buildString {
+            append("<html><head><title>Long Article</title>")
+            append("<link data-x=\"1\" href=\"/app/manifest.webmanifest?a=1&amp;b=2\" rel=\"apple-touch manifest\">")
+            append("</head><body>")
+            repeat(400) { idx ->
+                append("<p>Paragraph number $idx with meaningful body copy that exceeds twenty-four characters.</p>")
+            }
+            append("<p>Final tail paragraph after 16KB mark that must never be truncated.</p>")
+            append("</body></html>")
+        }
+        assertTrue(largeHtml.length > 25_000)
+
+        val readBack = GeckoPageHelper.readFullyUpTo(StringReader(largeHtml))
+        assertEquals(largeHtml.length, readBack.length)
+        assertTrue(readBack.contains("Final tail paragraph after 16KB mark"))
+
+        assertEquals(
+            "/app/manifest.webmanifest?a=1&b=2",
+            GeckoPageHelper.extractManifestHrefFromHtml(readBack)
+        )
+
+        val (title, paragraphs) = GeckoPageHelper.extractReadableParagraphsFromHtml(
+            html = readBack,
+            fallbackTitle = "Fallback"
+        )
+        assertEquals("Long Article", title)
+        assertEquals(80, paragraphs.size)
+        assertTrue(paragraphs.first().contains("Paragraph number 0"))
     }
 }

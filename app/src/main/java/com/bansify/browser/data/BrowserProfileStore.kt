@@ -228,8 +228,9 @@ class BrowserProfileStore(context: Context) {
     }
 
     /**
-     * Clears transient cookies and site storage in Mozilla GeckoView when switching from
-     * [outgoingProfileId] to [targetProfileId] so tabs load cleanly in the target profile.
+     * Prepares native GeckoView contextual storage for [targetProfileId] without clearing
+     * cookies/logins belonging to other profiles (isolation is enforced natively per
+     * `GeckoSessionSettings.contextId`).
      */
     suspend fun swapCookieJarToProfile(
         outgoingProfileId: String?,
@@ -239,20 +240,8 @@ class BrowserProfileStore(context: Context) {
         if (!outgoingProfileId.isNullOrBlank()) {
             saveCookiesForProfile(outgoingProfileId, knownUrls)
         }
-
-        // Await GeckoView cookie + site storage wipe with a safety timeout.
-        kotlinx.coroutines.withTimeoutOrNull(2_000L) {
-            kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
-                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
-                    clearCookies = true,
-                    clearCache = false,
-                    clearSiteData = true
-                ) {
-                    if (cont.isActive) cont.resumeWith(Result.success(Unit))
-                }
-            }
-        }
-
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.activeProfileId =
+            targetProfileId.trim().ifBlank { DEFAULT_PROFILE_ID }
         restoreCookiesForProfile(targetProfileId)
     }
 

@@ -25,6 +25,8 @@ import org.mozilla.geckoview.GeckoSessionSettings
  * - Rule 7: Cookie acceptance is driven strictly by user settings.
  * - Rule 8: Never block main-frame navigation; GeckoView ETP only blocks subresource trackers.
  * - Incognito tabs always run with `usePrivateMode(true)` in an ephemeral cookie/storage store.
+ * - Non-default browser profiles run with an isolated `contextId` so cookies and logins persist
+ *   independently per profile without wiping other profiles on switch.
  */
 object GeckoSessionSettingsMapper {
 
@@ -271,6 +273,38 @@ object GeckoSessionSettingsMapper {
     }
 
     /**
+     * Resolves the GeckoSession contextual cookie/storage jar ID for [profileId].
+     * - Incognito tabs always return `null` so `usePrivateMode(true)` handles ephemeral isolation.
+     * - The default profile (`profile_personal`) returns `null` so existing default-profile
+     *   cookies and logins remain intact across upgrades.
+     * - Additional profiles receive their own dedicated `contextId` matching [profileId].
+     */
+    fun resolveSessionContextId(profileId: String?, isIncognito: Boolean): String? {
+        if (isIncognito) return null
+        val clean = profileId?.trim().orEmpty()
+        if (clean.isBlank() || clean == com.bansify.browser.data.BrowserProfileStore.DEFAULT_PROFILE_ID) {
+            return null
+        }
+        return clean
+    }
+
+    /**
+     * Maps [BrowserSettings.preferredLanguage] to BCP-47 locale preference order for
+     * `GeckoRuntimeSettings.setLocales` (`Accept-Language` & `navigator.languages`).
+     */
+    fun resolveLocales(settings: BrowserSettings): Array<String> {
+        return when (settings.preferredLanguage) {
+            "Hindi (India)" -> arrayOf("hi-IN", "hi", "en-US", "en")
+            "Marathi (India)" -> arrayOf("mr-IN", "mr", "en-US", "en")
+            "Spanish (Spain)" -> arrayOf("es-ES", "es", "en-US", "en")
+            "French (France)" -> arrayOf("fr-FR", "fr", "en-US", "en")
+            "German (Germany)" -> arrayOf("de-DE", "de", "en-US", "en")
+            "Japanese (Japan)" -> arrayOf("ja-JP", "ja", "en-US", "en")
+            else -> arrayOf("en-US", "en")
+        }
+    }
+
+    /**
      * Applies runtime-wide [BrowserSettings] to an initialized [GeckoRuntime].
      */
     fun applyRuntimeSettings(
@@ -305,8 +339,10 @@ object GeckoSessionSettingsMapper {
             resolvePreferredColorScheme(settings)
         }
         runCatching { rs.setPreferredColorScheme(colorScheme) }
+        runCatching { rs.setLocales(resolveLocales(settings)) }
         runCatching { rs.setGlobalPrivacyControl(resolveGlobalPrivacyControl(settings)) }
         runCatching { rs.setFingerprintingProtection(settings.geckoResistFingerprinting) }
+        GeckoPromptBridge.popupsAllowed = settings.popupsAllowed
         runCatching { rs.contentBlocking.setEnhancedTrackingProtectionLevel(resolveEtpLevel(settings)) }
         runCatching { rs.contentBlocking.setAntiTracking(resolveAntiTrackingFlags(settings)) }
         runCatching { rs.contentBlocking.setStrictSocialTrackingProtection(resolveStrictSocialTrackingProtection(settings)) }
@@ -356,6 +392,7 @@ object GeckoSessionSettingsMapper {
     ) {
         runCatching {
             val s = session.settings
+            s.allowJavascript = settings.javascriptEnabled
             s.useTrackingProtection = shouldUseTrackingProtectionForTab(tab, settings, currentUrl)
             val wantDesktop = tab.isDesktopSite ||
                 tab.userAgentPreset == UserAgentPreset.DESKTOP_CHROME ||

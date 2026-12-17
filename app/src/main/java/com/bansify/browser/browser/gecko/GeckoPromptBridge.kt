@@ -18,14 +18,20 @@ import org.mozilla.geckoview.GeckoSession.PromptDelegate
  */
 object GeckoPromptBridge {
 
+    @Volatile
+    var popupsAllowed: Boolean = false
+
+    fun shouldAutoAllowPopup(allowed: Boolean = popupsAllowed): Boolean = allowed
+
     sealed class PendingPrompt {
+        internal abstract val result: GeckoResult<PromptDelegate.PromptResponse>
         abstract fun dismiss()
 
         data class Alert(
             val title: String,
             val message: String,
             private val prompt: PromptDelegate.AlertPrompt,
-            private val result: GeckoResult<PromptDelegate.PromptResponse>
+            override val result: GeckoResult<PromptDelegate.PromptResponse>
         ) : PendingPrompt() {
             override fun dismiss() {
                 completeOnce(result) { prompt.dismiss() }
@@ -36,7 +42,7 @@ object GeckoPromptBridge {
             val title: String,
             val message: String,
             private val prompt: PromptDelegate.ButtonPrompt,
-            private val result: GeckoResult<PromptDelegate.PromptResponse>
+            override val result: GeckoResult<PromptDelegate.PromptResponse>
         ) : PendingPrompt() {
             fun confirm(positive: Boolean) {
                 completeOnce(result) {
@@ -57,7 +63,7 @@ object GeckoPromptBridge {
             val message: String,
             val defaultValue: String,
             private val prompt: PromptDelegate.TextPrompt,
-            private val result: GeckoResult<PromptDelegate.PromptResponse>
+            override val result: GeckoResult<PromptDelegate.PromptResponse>
         ) : PendingPrompt() {
             fun confirm(text: String) {
                 completeOnce(result) { prompt.confirm(text) }
@@ -81,7 +87,7 @@ object GeckoPromptBridge {
             val isMultiple: Boolean,
             val items: List<ChoiceItem>,
             private val prompt: PromptDelegate.ChoicePrompt,
-            private val result: GeckoResult<PromptDelegate.PromptResponse>
+            override val result: GeckoResult<PromptDelegate.PromptResponse>
         ) : PendingPrompt() {
             fun confirmSingle(id: String) {
                 completeOnce(result) { prompt.confirm(id) }
@@ -101,7 +107,7 @@ object GeckoPromptBridge {
             val allowMultiple: Boolean,
             val mimeTypes: Array<String>,
             private val prompt: PromptDelegate.FilePrompt,
-            private val result: GeckoResult<PromptDelegate.PromptResponse>
+            override val result: GeckoResult<PromptDelegate.PromptResponse>
         ) : PendingPrompt() {
             fun confirm(context: Context, uris: List<Uri>) {
                 if (uris.isEmpty()) {
@@ -128,7 +134,7 @@ object GeckoPromptBridge {
             val defaultUsername: String,
             val passwordOnly: Boolean,
             private val prompt: PromptDelegate.AuthPrompt,
-            private val result: GeckoResult<PromptDelegate.PromptResponse>
+            override val result: GeckoResult<PromptDelegate.PromptResponse>
         ) : PendingPrompt() {
             fun confirm(username: String, password: String) {
                 completeOnce(result) {
@@ -149,7 +155,7 @@ object GeckoPromptBridge {
             val minValue: String,
             val maxValue: String,
             private val prompt: PromptDelegate.DateTimePrompt,
-            private val result: GeckoResult<PromptDelegate.PromptResponse>
+            override val result: GeckoResult<PromptDelegate.PromptResponse>
         ) : PendingPrompt() {
             fun confirm(value: String) {
                 completeOnce(result) { prompt.confirm(value) }
@@ -164,7 +170,7 @@ object GeckoPromptBridge {
             val title: String,
             val defaultHex: String,
             private val prompt: PromptDelegate.ColorPrompt,
-            private val result: GeckoResult<PromptDelegate.PromptResponse>
+            override val result: GeckoResult<PromptDelegate.PromptResponse>
         ) : PendingPrompt() {
             fun confirm(hexColor: String) {
                 completeOnce(result) { prompt.confirm(hexColor) }
@@ -178,7 +184,7 @@ object GeckoPromptBridge {
         data class BeforeUnload(
             val title: String,
             private val prompt: PromptDelegate.BeforeUnloadPrompt,
-            private val result: GeckoResult<PromptDelegate.PromptResponse>
+            override val result: GeckoResult<PromptDelegate.PromptResponse>
         ) : PendingPrompt() {
             fun confirm(leave: Boolean) {
                 completeOnce(result) {
@@ -194,7 +200,7 @@ object GeckoPromptBridge {
         data class RepostConfirm(
             val title: String,
             private val prompt: PromptDelegate.RepostConfirmPrompt,
-            private val result: GeckoResult<PromptDelegate.PromptResponse>
+            override val result: GeckoResult<PromptDelegate.PromptResponse>
         ) : PendingPrompt() {
             fun confirm(resend: Boolean) {
                 completeOnce(result) {
@@ -211,7 +217,7 @@ object GeckoPromptBridge {
             val title: String,
             val targetUri: String,
             private val prompt: PromptDelegate.PopupPrompt,
-            private val result: GeckoResult<PromptDelegate.PromptResponse>
+            override val result: GeckoResult<PromptDelegate.PromptResponse>
         ) : PendingPrompt() {
             fun confirm(allow: Boolean) {
                 completeOnce(result) {
@@ -225,6 +231,18 @@ object GeckoPromptBridge {
         }
     }
 
+    private data class QueuedEntry(
+        val session: GeckoSession?,
+        val prompt: PendingPrompt
+    )
+
+    private val promptLock = Any()
+    private val promptQueue = ArrayDeque<QueuedEntry>()
+    private var currentEntry: QueuedEntry? = null
+    private val completedResults = java.util.Collections.newSetFromMap(
+        java.util.IdentityHashMap<GeckoResult<PromptDelegate.PromptResponse>, Boolean>()
+    )
+
     private val _activePrompt = MutableStateFlow<PendingPrompt?>(null)
     val activePrompt: StateFlow<PendingPrompt?> = _activePrompt.asStateFlow()
 
@@ -232,13 +250,86 @@ object GeckoPromptBridge {
         result: GeckoResult<PromptDelegate.PromptResponse>,
         buildResponse: () -> PromptDelegate.PromptResponse
     ) {
-        _activePrompt.value = null
-        runCatching { result.complete(buildResponse()) }
+        var shouldComplete = false
+        synchronized(promptLock) {
+            if (!completedResults.contains(result)) {
+                completedResults.add(result)
+                shouldComplete = true
+                if (currentEntry?.prompt?.result === result) {
+                    val next = promptQueue.removeFirstOrNull()
+                    currentEntry = next
+                    _activePrompt.value = next?.prompt
+                } else {
+                    val iter = promptQueue.iterator()
+                    while (iter.hasNext()) {
+                        if (iter.next().prompt.result === result) {
+                            iter.remove()
+                            break
+                        }
+                    }
+                }
+                if (completedResults.size > 64) {
+                    completedResults.clear()
+                }
+            }
+        }
+        if (shouldComplete) {
+            runCatching { result.complete(buildResponse()) }
+        }
     }
 
-    private fun present(prompt: PendingPrompt) {
-        _activePrompt.value?.dismiss()
-        _activePrompt.value = prompt
+    private fun present(session: GeckoSession?, prompt: PendingPrompt) {
+        synchronized(promptLock) {
+            val entry = QueuedEntry(session, prompt)
+            if (currentEntry == null) {
+                currentEntry = entry
+                _activePrompt.value = prompt
+            } else {
+                promptQueue.addLast(entry)
+            }
+        }
+    }
+
+    /**
+     * Dismisses and removes all active and queued prompts belonging to [session] when its tab or
+     * popup closes, advancing the prompt queue cleanly for any remaining open tabs.
+     */
+    fun dismissPromptsForSession(session: GeckoSession) {
+        val toDismiss = mutableListOf<PendingPrompt>()
+        synchronized(promptLock) {
+            val iter = promptQueue.iterator()
+            while (iter.hasNext()) {
+                val entry = iter.next()
+                if (entry.session === session) {
+                    toDismiss.add(entry.prompt)
+                    iter.remove()
+                }
+            }
+            val current = currentEntry
+            if (current != null && current.session === session) {
+                toDismiss.add(current.prompt)
+                val next = promptQueue.removeFirstOrNull()
+                currentEntry = next
+                _activePrompt.value = next?.prompt
+            }
+        }
+        toDismiss.forEach { runCatching { it.dismiss() } }
+    }
+
+    fun dismissAllPrompts() {
+        val toDismiss = mutableListOf<PendingPrompt>()
+        synchronized(promptLock) {
+            currentEntry?.let { toDismiss.add(it.prompt) }
+            promptQueue.forEach { toDismiss.add(it.prompt) }
+            promptQueue.clear()
+            currentEntry = null
+            _activePrompt.value = null
+        }
+        toDismiss.forEach { runCatching { it.dismiss() } }
+    }
+
+    internal fun pendingQueueCount(): Int = synchronized(promptLock) {
+        (if (currentEntry != null) 1 else 0) + promptQueue.size
     }
 
     fun createDelegate(): PromptDelegate = object : PromptDelegate {
@@ -249,6 +340,7 @@ object GeckoPromptBridge {
         ): GeckoResult<PromptDelegate.PromptResponse> {
             val res = GeckoResult<PromptDelegate.PromptResponse>()
             present(
+                session,
                 PendingPrompt.Alert(
                     title = prompt.title.orEmpty().ifBlank { "Page message" },
                     message = prompt.message.orEmpty(),
@@ -265,6 +357,7 @@ object GeckoPromptBridge {
         ): GeckoResult<PromptDelegate.PromptResponse> {
             val res = GeckoResult<PromptDelegate.PromptResponse>()
             present(
+                session,
                 PendingPrompt.Confirm(
                     title = prompt.title.orEmpty().ifBlank { "Confirm" },
                     message = prompt.message.orEmpty(),
@@ -281,6 +374,7 @@ object GeckoPromptBridge {
         ): GeckoResult<PromptDelegate.PromptResponse> {
             val res = GeckoResult<PromptDelegate.PromptResponse>()
             present(
+                session,
                 PendingPrompt.TextInput(
                     title = prompt.title.orEmpty().ifBlank { "Input required" },
                     message = prompt.message.orEmpty(),
@@ -316,6 +410,7 @@ object GeckoPromptBridge {
             }
             collect(prompt.choices)
             present(
+                session,
                 PendingPrompt.Choice(
                     title = prompt.title.orEmpty().ifBlank { "Choose an option" },
                     message = prompt.message.orEmpty(),
@@ -334,6 +429,7 @@ object GeckoPromptBridge {
         ): GeckoResult<PromptDelegate.PromptResponse> {
             val res = GeckoResult<PromptDelegate.PromptResponse>()
             present(
+                session,
                 PendingPrompt.FilePicker(
                     title = prompt.title.orEmpty().ifBlank { "Select file" },
                     allowMultiple = prompt.type == PromptDelegate.FilePrompt.Type.MULTIPLE,
@@ -353,6 +449,7 @@ object GeckoPromptBridge {
             val opts = prompt.authOptions
             val isPasswordOnly = (opts.flags and PromptDelegate.AuthPrompt.AuthOptions.Flags.ONLY_PASSWORD) != 0
             present(
+                session,
                 PendingPrompt.Auth(
                     title = prompt.title.orEmpty().ifBlank { "Authentication required" },
                     message = prompt.message.orEmpty(),
@@ -371,6 +468,7 @@ object GeckoPromptBridge {
         ): GeckoResult<PromptDelegate.PromptResponse> {
             val res = GeckoResult<PromptDelegate.PromptResponse>()
             present(
+                session,
                 PendingPrompt.DateTime(
                     title = prompt.title.orEmpty().ifBlank {
                         when (prompt.type) {
@@ -399,6 +497,7 @@ object GeckoPromptBridge {
         ): GeckoResult<PromptDelegate.PromptResponse> {
             val res = GeckoResult<PromptDelegate.PromptResponse>()
             present(
+                session,
                 PendingPrompt.ColorPicker(
                     title = prompt.title.orEmpty().ifBlank { "Choose color" },
                     defaultHex = prompt.defaultValue.orEmpty().ifBlank { "#3B82F6" },
@@ -415,6 +514,7 @@ object GeckoPromptBridge {
         ): GeckoResult<PromptDelegate.PromptResponse> {
             val res = GeckoResult<PromptDelegate.PromptResponse>()
             present(
+                session,
                 PendingPrompt.BeforeUnload(
                     title = prompt.title.orEmpty().ifBlank { "Leave site?" },
                     prompt = prompt,
@@ -430,6 +530,7 @@ object GeckoPromptBridge {
         ): GeckoResult<PromptDelegate.PromptResponse> {
             val res = GeckoResult<PromptDelegate.PromptResponse>()
             present(
+                session,
                 PendingPrompt.RepostConfirm(
                     title = prompt.title.orEmpty().ifBlank { "Confirm form resubmission" },
                     prompt = prompt,
@@ -443,8 +544,12 @@ object GeckoPromptBridge {
             session: GeckoSession,
             prompt: PromptDelegate.PopupPrompt
         ): GeckoResult<PromptDelegate.PromptResponse> {
+            if (shouldAutoAllowPopup()) {
+                return GeckoResult.fromValue(prompt.confirm(AllowOrDeny.ALLOW))
+            }
             val res = GeckoResult<PromptDelegate.PromptResponse>()
             present(
+                session,
                 PendingPrompt.PopupRequest(
                     title = prompt.title.orEmpty().ifBlank { "Pop-up blocked" },
                     targetUri = prompt.targetUri.orEmpty(),

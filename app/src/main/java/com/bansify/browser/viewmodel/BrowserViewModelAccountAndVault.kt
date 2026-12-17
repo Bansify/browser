@@ -509,12 +509,12 @@ fun BrowserViewModel.switchBrowserProfile(
     _passwordFieldOrigins.value = emptyMap()
 
     val target = profileStore.selectProfile(profileId)
+    com.bansify.browser.browser.gecko.GeckoSessionRegistry.activeProfileId = target.id
     repository.setActiveProfile(target.id)
     (accountProvider as? RealBansifyAccountProvider)?.setActiveProfile(target.id)
 
     viewModelScope.launch {
-        // Wait for outgoing cookies to snapshot, jars to wipe, and target cookies to restore
-        // BEFORE creating/loading the new profile's tabs.
+        // Sync contextual profile state BEFORE creating/loading the target profile's tabs.
         profileStore.swapCookieJarToProfile(
             outgoingProfileId = currentProfile.id,
             targetProfileId = target.id,
@@ -565,7 +565,11 @@ fun BrowserViewModel.renameBrowserProfile(profileId: String, newName: String) {
 fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
     val wasActive = activeProfile.value.id == profileId
     val outgoingTabs = _tabs.value
-    profileStore.deleteProfile(profileId)
+    val fallback = profileStore.deleteProfile(profileId)
+    if (wasActive) {
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.activeProfileId = fallback.id
+    }
+    com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearDataForSessionContext(profileId)
     val provider = accountProvider as? RealBansifyAccountProvider
     viewModelScope.launch {
         runCatching { provider?.clearProfileAccount(profileId) }
@@ -576,7 +580,6 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
             _findInPage.value = com.bansify.browser.data.FindInPageState()
             _readingModeContent.value = null
             _passwordFieldOrigins.value = emptyMap()
-            val fallback = activeProfile.value
             repository.setActiveProfile(fallback.id)
             provider?.setActiveProfile(fallback.id)
             runCatching { syncEngine.clearRemoteTabs() }

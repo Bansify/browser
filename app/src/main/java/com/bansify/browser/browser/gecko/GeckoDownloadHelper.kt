@@ -42,6 +42,7 @@ object GeckoDownloadHelper {
     private const val PROGRESS_EMIT_INTERVAL_MS = 150L
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeStreamJobs = ConcurrentHashMap<Long, Job>()
+    private val activeStreamInputs = ConcurrentHashMap<Long, InputStream>()
 
     init {
         com.bansify.browser.browser.StreamDownloadForegroundService.onCancelDownloadHandler = { id ->
@@ -50,7 +51,11 @@ object GeckoDownloadHelper {
     }
 
     fun cancelStreamDownload(downloadId: Long): Boolean {
-        val job = activeStreamJobs.remove(downloadId) ?: return false
+        val input = activeStreamInputs.remove(downloadId)
+        if (input != null) {
+            ioScope.launch { runCatching { input.close() } }
+        }
+        val job = activeStreamJobs.remove(downloadId) ?: return input != null
         job.cancel()
         return true
     }
@@ -71,6 +76,12 @@ object GeckoDownloadHelper {
             localPath: String,
             managerId: Long
         ) -> Unit,
+        onDownloadFailed: ((
+            fileName: String,
+            url: String,
+            mimeType: String,
+            sizeBytes: Long
+        ) -> Unit)? = null,
         onStreamStarted: (suspend (fileName: String, url: String, mimeType: String, totalBytes: Long) -> Long)? = null,
         onStreamProgress: ((downloadId: Long, progress: Float) -> Unit)? = null,
         onStreamFinished: ((downloadId: Long, fileName: String, success: Boolean, cancelled: Boolean, sizeBytes: Long, localPath: String) -> Unit)? = null
@@ -120,7 +131,8 @@ object GeckoDownloadHelper {
                     isIncognito = isIncognito,
                     isDesktopSite = isDesktopSite,
                     notificationsEnabled = notificationsEnabled,
-                    onDownloadRecorded = onDownloadRecorded
+                    onDownloadRecorded = onDownloadRecorded,
+                    onDownloadFailed = onDownloadFailed
                 )
             }
         }
@@ -164,6 +176,22 @@ object GeckoDownloadHelper {
         }
     }
 
+    private fun queryMediaStoreDisplayName(context: Context, uri: Uri): String? {
+        return runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    cursor.getString(0)?.takeIf { it.isNotBlank() }
+                } else null
+            }
+        }.getOrNull()
+    }
+
     private fun streamBodyToDownloads(
         context: Context,
         inputStream: InputStream,
@@ -200,6 +228,7 @@ object GeckoDownloadHelper {
                         coroutineContext[Job]?.let { activeStreamJobs[downloadRowId] = it }
                     }
                 }
+                activeStreamInputs[fgsTrackingId] = inputStream
                 com.bansify.browser.browser.StreamDownloadForegroundService.onDownloadStarted(
                     context = context,
                     downloadId = fgsTrackingId,
@@ -216,7 +245,8 @@ object GeckoDownloadHelper {
                         while (true) {
                             coroutineContext.ensureActive()
                             val read = input.read(buffer)
-                            if (read <= 0) break
+                            if (read < 0) break
+                            if (read == 0) continue
                             out.write(buffer, 0, read)
                             bytesWritten += read
                             val now = System.currentTimeMillis()
@@ -260,6 +290,7 @@ object GeckoDownloadHelper {
                         values.put(MediaStore.Downloads.IS_PENDING, 0)
                         resolver.update(uri, values, null, null)
                         pendingMediaStoreUri = null
+                        finalFileName = queryMediaStoreDisplayName(context, uri) ?: finalFileName
                         savedPathOrUri = uri.toString()
                     }
                 }
@@ -328,6 +359,7 @@ object GeckoDownloadHelper {
                     }
                 }
             } finally {
+                activeStreamInputs.remove(fgsTrackingId)
                 if (downloadRowId > 0L) {
                     activeStreamJobs.remove(downloadRowId)
                 }
@@ -349,14 +381,16 @@ object GeckoDownloadHelper {
         fileName: String,
         mimeType: String,
         contentLength: Long,
-        isIncognito: Boolean,
+        @Suppress("UNUSED_PARAMETER") isIncognito: Boolean,
         isDesktopSite: Boolean,
         notificationsEnabled: Boolean,
-        onDownloadRecorded: (String, String, String, Long, String, Long) -> Unit
+        onDownloadRecorded: (String, String, String, Long, String, Long) -> Unit,
+        onDownloadFailed: ((String, String, String, Long) -> Unit)?
     ) {
         if (!url.startsWith("http://", ignoreCase = true) &&
             !url.startsWith("https://", ignoreCase = true)
         ) {
+            onDownloadFailed?.invoke(fileName, url, mimeType, contentLength)
             return
         }
         var managerId = -1L
@@ -380,14 +414,30 @@ object GeckoDownloadHelper {
         }.onFailure { t ->
             Log.w(TAG, "Failed to enqueue GeckoView download for $url", t)
         }
-        onDownloadRecorded(
-            fileName,
-            url,
-            mimeType,
-            contentLength,
-            "",
-            managerId
-        )
+        if (managerId >= 0L) {
+            onDownloadRecorded(
+                fileName,
+                url,
+                mimeType,
+                contentLength,
+                "",
+                managerId
+            )
+        } else {
+            if (onDownloadFailed != null) {
+                onDownloadFailed(fileName, url, mimeType, contentLength)
+            } else {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    runCatching {
+                        android.widget.Toast.makeText(
+                            context,
+                            "Download failed: $fileName",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        }
     }
 }
 
