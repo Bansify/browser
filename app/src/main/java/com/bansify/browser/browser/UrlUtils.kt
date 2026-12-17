@@ -292,39 +292,6 @@ object UrlUtils {
         return palette[index]
     }
 
-    private val PROTECTED_SSO_EXACT_HOSTS = setOf(
-        "accounts.google.com",
-        "accounts.youtube.com",
-        "ogs.google.com",
-        "apis.google.com",
-        "myaccount.google.com",
-        "gstatic.com",
-        "googleusercontent.com",
-        "accounts.bansify.com",
-        "login.live.com",
-        "login.microsoftonline.com",
-        "appleid.apple.com",
-        "github.com",
-        "api.github.com",
-        "gist.github.com",
-        "github.githubassets.com",
-        "githubusercontent.com",
-        "ghcr.io"
-    )
-
-    /**
-     * Returns true for Google / GitHub / SSO / Identity origins and asset hosts that must never have
-     * subresource scripts, cookies, or tracking protection break OAuth or authentication flows.
-     */
-    fun isProtectedSsoHost(host: String?): Boolean {
-        if (host.isNullOrBlank()) return false
-        val normalized = host.lowercase(Locale.US).trim().trimEnd('.')
-        if (normalized.startsWith("accounts.google.")) return true
-        return PROTECTED_SSO_EXACT_HOSTS.any { sso ->
-            normalized == sso || normalized.endsWith(".$sso")
-        }
-    }
-
     fun sanitizeDownloadFileName(raw: String): String {
         val cleaned = raw
             .substringAfterLast('/')

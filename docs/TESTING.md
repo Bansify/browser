@@ -13,9 +13,9 @@ Fourteen JVM test classes ship today (the two `Example*` files remain as templat
 
 | Test | Covers |
 |---|---|
-| `UrlUtilsTest` | search-vs-URL detection, scheme handling, protected SSO hosts, extension/internal URL guards, display URL |
+| `UrlUtilsTest` | search-vs-URL detection, scheme handling, extension/internal URL guards, display URL |
 | `UserAgentUtilsTest` | Gecko/Android UA normalisation (no `; wv`, no `Version/4.0`), desktop UA transformation |
-| `GeckoEngineIntegrationTest` | ETP mapping (`GeckoSessionSettingsMapper` & `GeckoEngineController`), native GPC & RFP-only DOM bridge, website dark mode, HTTPS-Only default off, GitHub SSO/StorageAccess protection, AMO & default `.xpi` validation |
+| `GeckoEngineIntegrationTest` | Native ETP level & `AntiTracking` mapping, cookie purging, separate normal/private cookie behavior, native GPC & RFP-only DOM bridge, website dark mode, HTTPS-Only default off, uniform `StorageAccess` & per-site ETP shield bypasses, AMO & default `.xpi` validation |
 | `ExitDataCleanerTest` | Opt-in Clear-on-Exit defaults, warm-relaunch cleanup after `onStop`, durable pending flags, config-change safety |
 | `SyncMergeTest` | bookmark/credential merge plans, tombstones, last-write-wins |
 | `SettingsPersistenceTest` | DataStore defaults, `forceDarkWebsites` + privacy round-trips, default uBlock Origin seeding prefs |
@@ -53,7 +53,7 @@ Run this on a phone and, where possible, on a TV/tablet before a release.
 - [ ] Install an add-on from `addons.mozilla.org` or local `.xpi` and open its extension action
 - [ ] ETP Standard/Strict/Off, Total Cookie Protection (dFPI), Resist Fingerprinting (RFP), & custom allowlist persist and update live
 - [ ] Pages containing embedded `http://` images on HTTPS sites render all images cleanly with default settings (Strict HTTPS-Only off)
-- [ ] GitHub login (`github.com/login` + 2FA / OAuth) completes without redirect loops or blocked challenge scripts
+- [ ] Cross-site OAuth/SSO logins (popups, redirects, and embedded `requestStorageAccess()` frames) complete cleanly across any provider without hardcoded domain allowlists
 - [ ] Clear browsing data on exit (opt-in) removes selected history, cookies, and cache reliably across Back-exit, Recents swipe, and background kill + relaunch
 
 **Tabs**

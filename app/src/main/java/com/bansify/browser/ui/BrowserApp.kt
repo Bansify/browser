@@ -82,6 +82,24 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         }
     }
 
+    val systemDarkTheme = androidx.compose.foundation.isSystemInDarkTheme()
+    val websiteDarkModeActive = com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
+        .isWebsiteDarkModeActive(settings, systemDarkTheme)
+    LaunchedEffect(isSettingsLoaded, websiteDarkModeActive, settings.forceDarkWebsites, settings.javascriptEnabled, systemDarkTheme) {
+        if (isSettingsLoaded) {
+            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.syncDarkMode(
+                context = context,
+                settings = settings,
+                isSystemDark = systemDarkTheme
+            )
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.setDarkModeState(
+                isDark = websiteDarkModeActive,
+                forceDark = settings.forceDarkWebsites,
+                settings = settings
+            )
+        }
+    }
+
     if (!isSettingsLoaded || !settings.onboardingCompleted) {
         BansifyBrowserTheme(
             themeMode = settings.themeMode,
@@ -404,15 +422,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     LaunchedEffect(settings) {
         com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(tabs, settings)
-    }
-    val systemDarkTheme = androidx.compose.foundation.isSystemInDarkTheme()
-    val websiteDarkModeActive = com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
-        .isWebsiteDarkModeActive(settings, systemDarkTheme)
-    LaunchedEffect(websiteDarkModeActive, settings.forceDarkWebsites, settings.javascriptEnabled) {
-        com.bansify.browser.browser.gecko.GeckoSessionRegistry.setDarkModeState(
-            isDark = websiteDarkModeActive,
-            forceDark = settings.forceDarkWebsites,
-            settings = settings
+        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.syncDarkMode(
+            context = context,
+            settings = settings,
+            isSystemDark = systemDarkTheme
         )
     }
     LaunchedEffect(activeTab.id, activeTab.isIncognito, settings.cookiesEnabled, settings.thirdPartyCookiePolicy, settings.geckoTotalCookieProtection) {

@@ -12,7 +12,6 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.SitePermission
-import com.bansify.browser.data.ThirdPartyCookiePolicy
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -707,21 +706,14 @@ object GeckoSessionRegistry {
                         cleanUrl.startsWith("moz-extension://", ignoreCase = true) ||
                         cleanUrl.startsWith("about:", ignoreCase = true) ||
                         GeckoEngineController.isGeckoDiagnosticUrl(cleanUrl)
-                    // Dynamically update ETP based on per-domain bypasses, SSO/OAuth hosts, and Incognito cookie policy
+                    // Dynamically update ETP from user settings & per-site ETP bypasses
                     runCatching {
-                        val host = Uri.parse(cleanUrl).host?.lowercase().orEmpty()
-                        if (host.isNotBlank()) {
-                            val currentSettings = latestSettings
-                            val isBypassedOrSso = GeckoEngineController.isHostEtpBypassed(host) ||
-                                GeckoSessionSettingsMapper.isSsoIdentityHost(host)
-                            val forceIncognitoCookieBlock = managed.isIncognito &&
-                                currentSettings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO
-                            val shouldUseEtp = !isBypassedOrSso && (
-                                forceIncognitoCookieBlock ||
-                                    currentSettings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
-                                )
-                            session.settings.useTrackingProtection = shouldUseEtp
-                        }
+                        session.settings.useTrackingProtection =
+                            GeckoSessionSettingsMapper.shouldUseTrackingProtection(
+                                url = cleanUrl,
+                                isIncognito = managed.isIncognito,
+                                settings = latestSettings
+                            )
                     }
                     callbacks?.onLocationChanged(
                         tabId = tabId,
@@ -764,16 +756,11 @@ object GeckoSessionRegistry {
                     val popupTabId = "gecko_popup_${System.currentTimeMillis()}_${popupCounter.incrementAndGet()}"
                     val currentSettings = latestSettings
                     val initialUrl = uri.ifBlank { "about:blank" }
-                    val popupHost = runCatching { Uri.parse(initialUrl).host?.lowercase() }.getOrNull().orEmpty()
-                    val isBypassedOrSso = popupHost.isNotBlank() &&
-                        (GeckoEngineController.isHostEtpBypassed(popupHost) ||
-                            GeckoSessionSettingsMapper.isSsoIdentityHost(popupHost))
-                    val forceIncognitoCookieBlock = managed.isIncognito &&
-                        currentSettings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO
-                    val useEtp = !isBypassedOrSso && (
-                        forceIncognitoCookieBlock ||
-                            currentSettings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
-                        )
+                    val useEtp = GeckoSessionSettingsMapper.shouldUseTrackingProtection(
+                        url = initialUrl,
+                        isIncognito = managed.isIncognito,
+                        settings = currentSettings
+                    )
                     val popupSessionSettings = GeckoSessionSettings.Builder()
                         .usePrivateMode(managed.isIncognito)
                         .useTrackingProtection(useEtp)
@@ -1167,16 +1154,12 @@ object GeckoSessionRegistry {
                 managed.session.loadUri("data:text/html;charset=utf-8;base64,$encoded")
                 return
             }
-            val cleanHost = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull().orEmpty()
             if (settings != null) {
-                val isBypassedOrSso = cleanHost.isNotBlank() &&
-                    (GeckoEngineController.isHostEtpBypassed(cleanHost) ||
-                        GeckoSessionSettingsMapper.isSsoIdentityHost(cleanHost))
-                val forceIncognitoCookieBlock = managed.isIncognito &&
-                    settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO
-                managed.session.settings.useTrackingProtection = !isBypassedOrSso && (
-                    forceIncognitoCookieBlock ||
-                        settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
+                managed.session.settings.useTrackingProtection =
+                    GeckoSessionSettingsMapper.shouldUseTrackingProtection(
+                        url = url,
+                        isIncognito = managed.isIncognito,
+                        settings = settings
                     )
             }
             val now = System.currentTimeMillis()
@@ -1357,7 +1340,8 @@ object GeckoSessionRegistry {
 
     /**
      * Synchronizes website dark mode and optional force-dark CSS darkening across open tabs.
-     * Native `prefers-color-scheme: dark` is handled by GeckoRuntimeSettings.preferredColorScheme;
+     * Native `prefers-color-scheme: dark` is handled by GeckoRuntimeSettings.preferredColorScheme
+     * plus the built-in extension's `browserSettings.overrideContentColorScheme`;
      * force-dark only activates when BOTH [isDark] and [forceDark] are enabled.
      */
     fun setDarkModeState(
@@ -1372,9 +1356,9 @@ object GeckoSessionRegistry {
         if (portReady) return
 
         val jsUri = if (!isDark || !forceDark) {
-            "javascript:(function(){try{var s=document.getElementById('__bansify_force_dark__');if(s&&s.parentNode)s.parentNode.removeChild(s);}catch(_){}})();"
+            "javascript:(function(){try{document.documentElement&&document.documentElement.removeAttribute('data-bansify-fd');var s=document.getElementById('__bansify_force_dark__');if(s&&s.parentNode)s.parentNode.removeChild(s);}catch(_){}})();"
         } else {
-            "javascript:(function(){try{var id='__bansify_force_dark__';var parse=function(c){var m=String(c||'').match(/rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)(?:\\s*,\\s*([0-9.]+))?\\s*\\)/i);if(!m)return null;var a=m[4]!==undefined?Number(m[4]):1;if(!isFinite(a)||a<=0.05)return null;return(0.2126*Number(m[1])+0.7152*Number(m[2])+0.0722*Number(m[3]))/255;};var bg=(document.body&&parse(getComputedStyle(document.body).backgroundColor))??parse(getComputedStyle(document.documentElement).backgroundColor);if(bg!==null&&bg<0.42){var ex=document.getElementById(id);if(ex&&ex.parentNode)ex.parentNode.removeChild(ex);return;}var css='html{filter:invert(0.92) hue-rotate(180deg)!important;background-color:#121212!important;color-scheme:dark!important;}img,video,picture,canvas,iframe,embed,object,svg:not(svg svg),[style*=\"background-image\"]{filter:invert(1) hue-rotate(180deg)!important;}picture>img,svg image,video img,[style*=\"background-image\"] img,[style*=\"background-image\"] video,[style*=\"background-image\"] svg{filter:none!important;}';var el=document.getElementById(id);if(el){el.textContent=css;}else{el=document.createElement('style');el.id=id;el.textContent=css;(document.head||document.documentElement).appendChild(el);}}catch(_){}})();"
+            "javascript:(function(){try{var id='__bansify_force_dark__';var parse=function(c){var m=String(c||'').match(/rgba?\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)/i);if(!m)return null;var a=m[4]!==undefined?Number(m[4]):1;if(!isFinite(a)||a<=0.08)return null;return(0.2126*Number(m[1])+0.7152*Number(m[2])+0.0722*Number(m[3]))/255;};var bg=(document.body&&parse(getComputedStyle(document.body).backgroundColor))??parse(getComputedStyle(document.documentElement).backgroundColor);if(bg!==null&&bg<0.44){document.documentElement&&document.documentElement.removeAttribute('data-bansify-fd');var ex=document.getElementById(id);if(ex&&ex.parentNode)ex.parentNode.removeChild(ex);return;}document.documentElement&&document.documentElement.setAttribute('data-bansify-fd','root');var css='html[data-bansify-fd=\"root\"]{filter:invert(0.92) hue-rotate(180deg) contrast(0.96)!important;background-color:#ffffff!important;color-scheme:light!important;min-height:100vh!important;}html[data-bansify-fd=\"root\"] img,html[data-bansify-fd=\"root\"] video,html[data-bansify-fd=\"root\"] picture,html[data-bansify-fd=\"root\"] canvas,html[data-bansify-fd=\"root\"] embed,html[data-bansify-fd=\"root\"] object,html[data-bansify-fd=\"root\"] svg:has(image){filter:invert(1) hue-rotate(180deg)!important;}html[data-bansify-fd=\"root\"] picture>img,html[data-bansify-fd=\"root\"] video img,html[data-bansify-fd=\"root\"] svg image{filter:none!important;}';var el=document.getElementById(id);if(el){el.textContent=css;}else{el=document.createElement('style');el.id=id;el.textContent=css;(document.head||document.documentElement).appendChild(el);}}catch(_){}})();"
         }
 
         managedSessions.values.forEach { managed ->
