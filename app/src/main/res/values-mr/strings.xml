@@ -318,6 +318,8 @@
     <string name="cookies_block_all_third_party_summary">साइट तृतीय-पक्ष कुकीज वापरू शकत नाहीत. काही साइटवरील वैशिष्ट्ये कदाचित काम करणार नाहीत.</string>
     <string name="privacy_always_secure_connections">नेहमी सुरक्षित कनेक्शन वापरा</string>
     <string name="privacy_always_secure_connections_subtitle">नेव्हिगेशन HTTPS वर अपग्रेड करा आणि त्याला समर्थन न देणाऱ्या साइट लोड करण्यापूर्वी चेतावणी द्या</string>
+    <string name="privacy_gecko_https_only_title">कठोर फक्त-HTTPS मोड</string>
+    <string name="privacy_gecko_https_only_subtitle">एम्बेडेड चित्रे आणि मीडियासह सर्व HTTP विनंत्या अपग्रेड किंवा ब्लॉक करा</string>
     <string name="privacy_lock_incognito_title">तुम्ही Bansify सोडता तेव्हा गुप्त टॅब लॉक करा</string>
     <string name="privacy_lock_incognito_subtitle">उघडे गुप्त टॅब पाहण्यासाठी प्रमाणीकरण आवश्यक करा</string>
     <string name="privacy_do_not_track_title">\"मागोवा घेऊ नका\" (Do Not Track) विनंती पाठवा</string>
@@ -389,9 +391,6 @@
     <string name="site_settings_popups_title">पॉप-अप आणि रीडायरेक्ट</string>
     <string name="site_settings_blocked_recommended">ब्लॉक केले आहे (शिफारस केलेले)</string>
     <string name="site_settings_allowed">परवानगी आहे</string>
-    <string name="site_settings_images_title">चित्रे</string>
-    <string name="site_settings_images_allowed_subtitle">वेब पेजवर चित्रे दाखवा</string>
-    <string name="site_settings_images_blocked_subtitle">डेटा वाचवण्यासाठी चित्रे लपवा</string>
     <string name="site_settings_autoplay_title">मीडिया ऑटोप्ले</string>
     <string name="site_settings_autoplay_off_subtitle">ऑडिओ/व्हिडिओ प्ले करण्यासाठी वापरकर्त्याच्या टॅपची आवश्यकता ठेवा</string>
     <string name="site_settings_desktop_on_subtitle">डिफॉल्टनुसार डेस्कटॉप दृश्याची विनंती करा</string>

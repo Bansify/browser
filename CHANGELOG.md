@@ -23,19 +23,27 @@ All notable changes to this project are recorded here. The format follows
   `GeckoEngineController`), removing engine-switching UI and Android System WebView fallback.
 - **Privacy Controls End-to-End Wiring:** Exposed Gecko ETP level selector (`Standard` /
   `Strict`), Total Cookie Protection (dFPI), and Resist Fingerprinting (RFP) under
-  `Settings → Blocking & permissions`, synced `httpsFirstEnabled` with `geckoHttpsOnlyMode`,
-  and wired `GeckoJsBridge.injectPrivacyDomHardeningIfEnabled` into `GeckoSessionRegistry` page
-  completion (`Sec-GPC` and RFP DOM properties).
+  `Settings → Blocking & permissions`; separated `httpsFirstEnabled` ("Always use secure
+  connections" for top-level navigations) from opt-in `geckoHttpsOnlyMode` ("Strict
+  HTTPS-Only mode", off by default so passive `http://` images on HTTPS pages display);
+  switched Global Privacy Control (`Sec-GPC` + `navigator.globalPrivacyControl`) to native
+  `GeckoRuntimeSettings.setGlobalPrivacyControl`; restricted `GeckoJsBridge` DOM overrides to
+  explicit RFP mode; and exempted GitHub/SSO identity hosts with real `PERMISSION_STORAGE_ACCESS`
+  handling.
 - **Desktop Site, Page Zoom & Exit Cleanup Fixes:** Improved GeckoView Desktop Site mode with
   custom desktop UA preset support, real-time page zoom sync across open tabs via
-  `bansify-cookie-sync`, and reliable Clear-browsing-data-on-Exit cleanup.
+  `bansify-cookie-sync`, and durable Clear-browsing-data-on-Exit cleanup (tracks
+  `MainActivity.onStop()` background state for warm-process relaunches, closes live
+  `GeckoSession`s when wiping cookies/cache, gates tab restore/load on `whenClearComplete`, and
+  retains durable pending flags until `storageController.clearData()` confirms completion).
 - **Unified Release & CI Pipelines:** Consolidated release APK builds to per-ABI GeckoView builds
   (`arm64-v8a` and `armeabi-v7a`) in `.github/workflows/build_apk.yml` and `release.yml`,
   removed the separate WebView workflow, and updated GitHub & docs to match pure GeckoView.
 
 ### Removed
 - Android System `WebView` plumbing (`WebViewPool`, `EngineRouter`, dual-engine settings/selectors,
-  and legacy WebView JavaScript interfaces).
+  legacy WebView JavaScript interfaces, dead `loadImagesEnabled` site toggle, and unused
+  `GeckoEngineController.buildGeckoRequestHeaders`).
 
 ## [1.1.0] — 2026-12-09
 

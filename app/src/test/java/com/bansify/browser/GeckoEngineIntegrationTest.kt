@@ -1,9 +1,13 @@
 package com.bansify.browser
 
 import com.bansify.browser.browser.GeckoEngineController
+import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.browser.gecko.ExtensionManager
+import com.bansify.browser.browser.gecko.GeckoJsBridge
+import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.GeckoEtpLevel
 import com.bansify.browser.data.SafeBrowsingLevel
 import com.bansify.browser.data.ThirdPartyCookiePolicy
@@ -252,5 +256,114 @@ class GeckoEngineIntegrationTest {
             ?: File("app/src/main/assets/extensions/ublock_origin.xpi")
         assertTrue("Expected bundled ublock_origin.xpi asset at ${assetFile.path}", assetFile.exists())
         assertNull(ExtensionManager.validateXpiPackage(assetFile, "uBlock Origin"))
+    }
+
+    @Test
+    fun `default BrowserSettings leaves strict Gecko HTTPS-Only off so passive http images load`() {
+        val defaults = BrowserSettings()
+        assertFalse(defaults.geckoHttpsOnlyMode)
+        assertTrue(defaults.httpsFirstEnabled)
+        assertEquals(
+            org.mozilla.geckoview.GeckoRuntimeSettings.ALLOW_ALL,
+            GeckoSessionSettingsMapper.resolveAllowInsecureConnections(defaults)
+        )
+    }
+
+    @Test
+    fun `native GlobalPrivacyControl resolves from DNT or ETP and GeckoJsBridge skips non-RFP pages`() {
+        val defaults = BrowserSettings()
+        assertTrue(GeckoSessionSettingsMapper.resolveGlobalPrivacyControl(defaults))
+        assertFalse(GeckoJsBridge.shouldInjectPrivacyDomBridge(defaults))
+
+        val dntOffEtpOff = BrowserSettings(doNotTrackEnabled = false, geckoEtpLevel = GeckoEtpLevel.OFF)
+        assertFalse(GeckoSessionSettingsMapper.resolveGlobalPrivacyControl(dntOffEtpOff))
+        assertFalse(GeckoJsBridge.shouldInjectPrivacyDomBridge(dntOffEtpOff))
+
+        val rfpEnabled = BrowserSettings(geckoResistFingerprinting = true, javascriptEnabled = true)
+        assertTrue(GeckoJsBridge.shouldInjectPrivacyDomBridge(rfpEnabled))
+
+        val rfpJsOff = BrowserSettings(geckoResistFingerprinting = true, javascriptEnabled = false)
+        assertFalse(GeckoJsBridge.shouldInjectPrivacyDomBridge(rfpJsOff))
+
+        // Verify GeckoRuntimeProvider static object can be safely referenced on JVM without Looper crash.
+        assertFalse(GeckoRuntimeProvider.isInitialized)
+    }
+
+    @Test
+    fun `GitHub login and asset hosts are protected from ETP breakage and storage access denial`() {
+        val defaults = BrowserSettings()
+        assertTrue(UrlUtils.isProtectedSsoHost("github.com"))
+        assertTrue(UrlUtils.isProtectedSsoHost("gist.github.com"))
+        assertTrue(UrlUtils.isProtectedSsoHost("accounts.google.com"))
+        assertTrue(GeckoSessionSettingsMapper.isSsoIdentityHost("github.com"))
+        assertTrue(GeckoSessionSettingsMapper.isProtectedAssetCdnHost("avatars.githubusercontent.com"))
+
+        val githubTab = BrowserTab(id = "gh1", url = "https://github.com/login")
+        assertFalse(
+            GeckoSessionSettingsMapper.shouldUseTrackingProtectionForTab(githubTab, defaults)
+        )
+
+        val newsTab = BrowserTab(id = "n1", url = "https://example.org/article")
+        assertTrue(
+            GeckoSessionSettingsMapper.shouldUseTrackingProtectionForTab(newsTab, defaults)
+        )
+
+        val allowVal = org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+        val denyVal = org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+
+        // Cross-origin SSO/CDN storage access on GitHub normal tab -> ALLOW
+        assertEquals(
+            allowVal,
+            GeckoSessionSettingsMapper.resolveContentPermissionValue(
+                permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS,
+                pageUri = "https://github.com/login",
+                thirdPartyOrigin = "https://accounts.google.com",
+                privateMode = false,
+                settings = defaults
+            )
+        )
+        // Third-party cookies blocked globally -> DENY
+        assertEquals(
+            denyVal,
+            GeckoSessionSettingsMapper.resolveContentPermissionValue(
+                permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS,
+                pageUri = "https://example.com",
+                thirdPartyOrigin = "https://cdn.example.net",
+                privateMode = false,
+                settings = BrowserSettings(thirdPartyCookiePolicy = ThirdPartyCookiePolicy.BLOCK_ALL)
+            )
+        )
+        // Non-SSO third-party storage access in Incognito with BLOCK_INCOGNITO -> DENY
+        assertEquals(
+            denyVal,
+            GeckoSessionSettingsMapper.resolveContentPermissionValue(
+                permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS,
+                pageUri = "https://example.com",
+                thirdPartyOrigin = "https://tracker.example.net",
+                privateMode = true,
+                settings = defaults
+            )
+        )
+        // Tracking permission allowed on protected SSO hosts and denied elsewhere when ETP active
+        assertEquals(
+            allowVal,
+            GeckoSessionSettingsMapper.resolveContentPermissionValue(
+                permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_TRACKING,
+                pageUri = "https://github.com/login",
+                thirdPartyOrigin = null,
+                privateMode = false,
+                settings = defaults
+            )
+        )
+        assertEquals(
+            denyVal,
+            GeckoSessionSettingsMapper.resolveContentPermissionValue(
+                permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_TRACKING,
+                pageUri = "https://example.org",
+                thirdPartyOrigin = null,
+                privateMode = false,
+                settings = defaults
+            )
+        )
     }
 }

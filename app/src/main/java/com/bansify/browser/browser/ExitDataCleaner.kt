@@ -156,6 +156,16 @@ object ExitDataCleaner {
     }
 
     /**
+     * Clears the live foreground-activity marker when `MainActivity` stops (not for configuration
+     * changes). Returning directly to the existing activity via Recents keeps RAM state intact,
+     * whereas if the OS kills the background service/activity and the user later launches a fresh
+     * activity (`isFreshLaunch == true`) in a warm process, startup cleanup will run reliably.
+     */
+    fun markSessionBackgrounded() {
+        hasActiveForegroundSession.set(false)
+    }
+
+    /**
      * Runs once at the very start of `BansifyApplication.onCreate()` BEFORE `MainActivity`,
      * `BrowserViewModel`, or `GeckoRuntime` exist.
      */
@@ -244,7 +254,7 @@ object ExitDataCleaner {
                 mainHandler.post { onComplete() }
             }
         }
-        mainHandler.postDelayed(finishNow, 650L)
+        mainHandler.postDelayed(finishNow, 1_500L)
         executePendingOrDirtyCleanup(
             context = appCtx,
             treatDirtyAsExit = true,
@@ -272,7 +282,7 @@ object ExitDataCleaner {
                 mainHandler.post { onFinished() }
             }
         }
-        mainHandler.postDelayed(finishNow, 450L)
+        mainHandler.postDelayed(finishNow, 1_500L)
         executePendingOrDirtyCleanup(
             context = appCtx,
             treatDirtyAsExit = true,
@@ -388,11 +398,14 @@ object ExitDataCleaner {
             }
 
             // 3. Live in-memory ViewModel & GeckoSessionRegistry teardown.
+            // Close live GeckoSessions when clearing tabs, cookies, or cache so open content
+            // processes cannot flush stale cookies/storage back to disk (saved tab URLs stay
+            // intact in Room/ProfileStore whenever doTabs == false).
             if (!isStartupRecovery) {
                 val liveClear = onInMemoryClear ?: liveInMemoryClearRef?.get()
                 runOnMainSyncOrPost {
                     runCatching { liveClear?.invoke(doHistory, doTabs) }
-                    if (doTabs) {
+                    if (doTabs || doGeckoCookies || doGeckoCache) {
                         runCatching {
                             com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroyAll()
                         }
@@ -444,7 +457,8 @@ object ExitDataCleaner {
                             clearCookies = doGeckoCookies,
                             clearCache = doGeckoCache,
                             clearSiteData = doGeckoCookies,
-                            deferCallbackUntilApplied = false
+                            deferCallbackUntilApplied = false,
+                            onTimeoutWithoutConfirm = { notifyOneAsyncFinished() }
                         ) {
                             clearGeckoPendingFlags()
                             notifyOneAsyncFinished()

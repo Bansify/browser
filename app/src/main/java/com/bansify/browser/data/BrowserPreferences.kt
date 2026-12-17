@@ -204,7 +204,6 @@ class BrowserPreferences(private val context: Context) {
         val JAVASCRIPT_ENABLED = booleanPreferencesKey("javascript_enabled")
         val COOKIES_ENABLED = booleanPreferencesKey("cookies_enabled")
         val POPUPS_ALLOWED = booleanPreferencesKey("popups_allowed")
-        val LOAD_IMAGES = booleanPreferencesKey("load_images")
         val SITE_PERMISSION_PROMPTS = booleanPreferencesKey("site_permission_prompts")
         val CUSTOM_SEARCH_NAME = stringPreferencesKey("custom_search_name")
         val CUSTOM_SEARCH_TEMPLATE = stringPreferencesKey("custom_search_template")
@@ -262,7 +261,7 @@ class BrowserPreferences(private val context: Context) {
                 ?.let { runCatching { GeckoEtpLevel.valueOf(it) }.getOrNull() }
                 ?: GeckoEtpLevel.STANDARD,
             geckoTotalCookieProtection = prefs[Keys.GECKO_TOTAL_COOKIE_PROTECTION] ?: true,
-            geckoHttpsOnlyMode = prefs[Keys.GECKO_HTTPS_ONLY_MODE] ?: true,
+            geckoHttpsOnlyMode = prefs[Keys.GECKO_HTTPS_ONLY_MODE] ?: false,
             geckoResistFingerprinting = prefs[Keys.GECKO_RESIST_FINGERPRINTING] ?: false,
             searchEngine = prefs[Keys.SEARCH_ENGINE]
                 ?.let { runCatching { SearchEngine.valueOf(it) }.getOrNull() }
@@ -326,7 +325,6 @@ class BrowserPreferences(private val context: Context) {
             javascriptEnabled = prefs[Keys.JAVASCRIPT_ENABLED] ?: true,
             cookiesEnabled = prefs[Keys.COOKIES_ENABLED] ?: true,
             popupsAllowed = prefs[Keys.POPUPS_ALLOWED] ?: false,
-            loadImagesEnabled = prefs[Keys.LOAD_IMAGES] ?: true,
             sitePermissionPromptsEnabled = prefs[Keys.SITE_PERMISSION_PROMPTS] ?: true,
             customSearchName = prefs[Keys.CUSTOM_SEARCH_NAME] ?: "",
             customSearchTemplate = prefs[Keys.CUSTOM_SEARCH_TEMPLATE] ?: "",
@@ -477,7 +475,6 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.JAVASCRIPT_ENABLED] = updated.javascriptEnabled
         prefs[Keys.COOKIES_ENABLED] = updated.cookiesEnabled
         prefs[Keys.POPUPS_ALLOWED] = updated.popupsAllowed
-        prefs[Keys.LOAD_IMAGES] = updated.loadImagesEnabled
         prefs[Keys.SITE_PERMISSION_PROMPTS] = updated.sitePermissionPromptsEnabled
         prefs[Keys.CUSTOM_SEARCH_NAME] = updated.customSearchName
         prefs[Keys.CUSTOM_SEARCH_TEMPLATE] = updated.customSearchTemplate

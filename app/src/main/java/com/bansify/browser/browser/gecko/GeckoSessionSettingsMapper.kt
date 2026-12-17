@@ -2,6 +2,7 @@ package com.bansify.browser.browser.gecko
 
 import android.net.Uri
 import com.bansify.browser.browser.GeckoEngineController
+import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.browser.UserAgentUtils
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
@@ -79,27 +80,102 @@ object GeckoSessionSettingsMapper {
         }
     }
 
-    private val ssoIdentityHosts = setOf(
-        "accounts.google.com",
-        "accounts.google.co.uk",
-        "accounts.google.co.in",
-        "accounts.youtube.com",
-        "ogs.google.com",
-        "apis.google.com",
-        "myaccount.google.com",
-        "accounts.bansify.com",
-        "login.microsoftonline.com",
-        "login.live.com",
-        "appleid.apple.com"
+    private val protectedAssetCdnHosts = setOf(
+        "github.com",
+        "githubusercontent.com",
+        "githubassets.com",
+        "ghcr.io",
+        "googleusercontent.com",
+        "gstatic.com",
+        "ggpht.com",
+        "ytimg.com",
+        "googleapis.com",
+        "cloudflare.com",
+        "fastly.net",
+        "jsdelivr.net",
+        "unpkg.com",
+        "akamaihd.net",
+        "bansify.com"
     )
 
-    fun isSsoIdentityHost(host: String): Boolean {
+    fun isSsoIdentityHost(host: String): Boolean = UrlUtils.isProtectedSsoHost(host)
+
+    fun isProtectedAssetCdnHost(host: String?): Boolean {
+        if (host.isNullOrBlank()) return false
         val clean = host.trim().lowercase().trimEnd('.')
-        if (clean.isEmpty()) return false
-        if (clean.startsWith("accounts.google.")) return true
-        return ssoIdentityHosts.any { sso ->
-            clean == sso || clean.endsWith(".$sso")
+        return protectedAssetCdnHosts.any { cdn ->
+            clean == cdn || clean.endsWith(".$cdn")
         }
+    }
+
+    /**
+     * Resolves whether GeckoView should natively send `Sec-GPC: 1` and expose
+     * `navigator.globalPrivacyControl = true`.
+     */
+    fun resolveGlobalPrivacyControl(settings: BrowserSettings): Boolean =
+        settings.doNotTrackEnabled || settings.geckoEtpLevel != GeckoEtpLevel.OFF
+
+    /**
+     * Resolves GeckoView `PermissionDelegate.onContentPermissionRequest` outcomes for non-hardware
+     * permissions (`PERMISSION_STORAGE_ACCESS`, `PERMISSION_TRACKING`, `PERMISSION_AUTOPLAY_*`)
+     * instead of returning unhandled `VALUE_PROMPT`.
+     */
+    fun resolveContentPermissionValue(
+        permission: Int,
+        pageUri: String?,
+        thirdPartyOrigin: String?,
+        privateMode: Boolean,
+        settings: BrowserSettings
+    ): Int {
+        val pageHost = extractHost(pageUri)
+        val thirdPartyHost = extractHost(thirdPartyOrigin)
+        val allowValue = GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+        val denyValue = GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+        val promptValue = GeckoSession.PermissionDelegate.ContentPermission.VALUE_PROMPT
+
+        return when (permission) {
+            GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS -> {
+                if (!settings.cookiesEnabled || settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_ALL) {
+                    return denyValue
+                }
+                val ssoOrBypassed = isSsoIdentityHost(pageHost) ||
+                    isSsoIdentityHost(thirdPartyHost) ||
+                    GeckoEngineController.isHostEtpBypassed(pageHost)
+                if (privateMode && settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO) {
+                    return if (ssoOrBypassed) allowValue else denyValue
+                }
+                if (ssoOrBypassed ||
+                    isProtectedAssetCdnHost(thirdPartyHost) ||
+                    settings.geckoEtpLevel != GeckoEtpLevel.STRICT
+                ) {
+                    allowValue
+                } else {
+                    denyValue
+                }
+            }
+            GeckoSession.PermissionDelegate.PERMISSION_TRACKING -> {
+                if (settings.geckoEtpLevel == GeckoEtpLevel.OFF ||
+                    isSsoIdentityHost(pageHost) ||
+                    GeckoEngineController.isHostEtpBypassed(pageHost)
+                ) {
+                    allowValue
+                } else {
+                    denyValue
+                }
+            }
+            GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE -> allowValue
+            GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE ->
+                if (settings.mediaAutoplayEnabled) allowValue else denyValue
+            else -> promptValue
+        }
+    }
+
+    private fun extractHost(rawUrl: String?): String {
+        if (rawUrl.isNullOrBlank()) return ""
+        return (
+            runCatching { java.net.URI(rawUrl.trim()).host }.getOrNull()
+                ?: runCatching { Uri.parse(rawUrl.trim())?.host }.getOrNull()
+            )?.lowercase().orEmpty().trimEnd('.')
     }
 
     /**
@@ -200,6 +276,8 @@ object GeckoSessionSettingsMapper {
         }
         runCatching { rs.setAllowInsecureConnections(resolveAllowInsecureConnections(settings)) }
         runCatching { rs.setPreferredColorScheme(resolvePreferredColorScheme(settings)) }
+        runCatching { rs.setGlobalPrivacyControl(resolveGlobalPrivacyControl(settings)) }
+        runCatching { rs.setFingerprintingProtection(settings.geckoResistFingerprinting) }
         runCatching { rs.contentBlocking.setAntiTracking(resolveAntiTrackingFlags(settings)) }
         runCatching { rs.contentBlocking.setCookieBehavior(resolveCookieBehavior(settings, isIncognitoActive)) }
         runCatching { rs.contentBlocking.setSafeBrowsing(resolveSafeBrowsingFlags(settings.safeBrowsingLevel)) }

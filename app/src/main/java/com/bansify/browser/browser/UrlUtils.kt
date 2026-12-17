@@ -293,6 +293,7 @@ object UrlUtils {
     }
 
     private val PROTECTED_SSO_EXACT_HOSTS = setOf(
+        "accounts.google.com",
         "accounts.youtube.com",
         "ogs.google.com",
         "apis.google.com",
@@ -302,12 +303,18 @@ object UrlUtils {
         "accounts.bansify.com",
         "login.live.com",
         "login.microsoftonline.com",
-        "appleid.apple.com"
+        "appleid.apple.com",
+        "github.com",
+        "api.github.com",
+        "gist.github.com",
+        "github.githubassets.com",
+        "githubusercontent.com",
+        "ghcr.io"
     )
 
     /**
-     * Returns true for Google / SSO / Identity origins and asset hosts that must never have
-     * subresource scripts, cookies, or tracking protection break Sign in with Google / OAuth.
+     * Returns true for Google / GitHub / SSO / Identity origins and asset hosts that must never have
+     * subresource scripts, cookies, or tracking protection break OAuth or authentication flows.
      */
     fun isProtectedSsoHost(host: String?): Boolean {
         if (host.isNullOrBlank()) return false

@@ -9,13 +9,14 @@
 | Instrumented | `app/src/androidTest/java/com/bansify/browser/` | `./gradlew :app:connectedDebugAndroidTest` (device needed) |
 | CI | `.github/workflows/quality.yml` | rules gate, unit tests, debug + release ABI assemble, lint |
 
-Thirteen JVM test classes ship today (the two `Example*` files remain as templates):
+Fourteen JVM test classes ship today (the two `Example*` files remain as templates):
 
 | Test | Covers |
 |---|---|
-| `UrlUtilsTest` | search-vs-URL detection, scheme handling, extension/internal URL guards, display URL |
+| `UrlUtilsTest` | search-vs-URL detection, scheme handling, protected SSO hosts, extension/internal URL guards, display URL |
 | `UserAgentUtilsTest` | Gecko/Android UA normalisation (no `; wv`, no `Version/4.0`), desktop UA transformation |
-| `GeckoEngineIntegrationTest` | ETP mapping (`GeckoSessionSettingsMapper` & `GeckoEngineController`), website dark mode, HTTPS-Only, DOM bridge, AMO & default `.xpi` validation |
+| `GeckoEngineIntegrationTest` | ETP mapping (`GeckoSessionSettingsMapper` & `GeckoEngineController`), native GPC & RFP-only DOM bridge, website dark mode, HTTPS-Only default off, GitHub SSO/StorageAccess protection, AMO & default `.xpi` validation |
+| `ExitDataCleanerTest` | Opt-in Clear-on-Exit defaults, warm-relaunch cleanup after `onStop`, durable pending flags, config-change safety |
 | `SyncMergeTest` | bookmark/credential merge plans, tombstones, last-write-wins |
 | `SettingsPersistenceTest` | DataStore defaults, `forceDarkWebsites` + privacy round-trips, default uBlock Origin seeding prefs |
 | `Phase1FeaturesTest` / `Phase2FeaturesTest` | dynamic colour, tab groups, password vault, reading list |
@@ -51,7 +52,9 @@ Run this on a phone and, where possible, on a TV/tablet before a release.
 - [ ] **uBlock Origin** is installed and active by default on first run; uninstalling it respects the user's choice across restarts
 - [ ] Install an add-on from `addons.mozilla.org` or local `.xpi` and open its extension action
 - [ ] ETP Standard/Strict/Off, Total Cookie Protection (dFPI), Resist Fingerprinting (RFP), & custom allowlist persist and update live
-- [ ] Clear browsing data on exit removes selected history, cookies, and cache reliably
+- [ ] Pages containing embedded `http://` images on HTTPS sites render all images cleanly with default settings (Strict HTTPS-Only off)
+- [ ] GitHub login (`github.com/login` + 2FA / OAuth) completes without redirect loops or blocked challenge scripts
+- [ ] Clear browsing data on exit (opt-in) removes selected history, cookies, and cache reliably across Back-exit, Recents swipe, and background kill + relaunch
 
 **Tabs**
 - [ ] Open several tabs, switch, close; the correct tab stays active

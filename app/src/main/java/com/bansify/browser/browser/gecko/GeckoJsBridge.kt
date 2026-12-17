@@ -45,22 +45,29 @@ object GeckoJsBridge {
     }
 
     /**
-     * Applies the Bansify privacy hardening DOM script (Sec-GPC, Resist Fingerprinting when enabled)
-     * to a GeckoView session after page load when JavaScript is enabled.
+     * Returns true when the Resist Fingerprinting DOM normalization script should be evaluated
+     * on page completion. Normal browsing relies on native `GeckoRuntimeSettings.setGlobalPrivacyControl`
+     * instead of `javascript:` injection so auth flows (such as GitHub login) are not disrupted.
+     */
+    fun shouldInjectPrivacyDomBridge(settings: BrowserSettings): Boolean =
+        settings.javascriptEnabled && settings.geckoResistFingerprinting
+
+    /**
+     * Applies the Bansify Resist Fingerprinting DOM hardening script when `geckoResistFingerprinting`
+     * and JavaScript are enabled.
      */
     fun injectPrivacyDomHardeningIfEnabled(
         tabId: String,
         isDesktop: Boolean,
         settings: BrowserSettings
     ) {
-        if (!settings.javascriptEnabled) return
-        val enableGpc = settings.doNotTrackEnabled || settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
-        if (!settings.geckoResistFingerprinting && !enableGpc) return
+        if (!shouldInjectPrivacyDomBridge(settings)) return
+        val enableGpc = GeckoSessionSettingsMapper.resolveGlobalPrivacyControl(settings)
         val session = GeckoSessionRegistry.getSession(tabId) ?: return
         runCatching {
             val script = GeckoEngineController.buildEngineDomBridgeJs(
                 isDesktop = isDesktop,
-                resistFingerprinting = settings.geckoResistFingerprinting,
+                resistFingerprinting = true,
                 globalPrivacyControl = enableGpc
             ).trim()
             if (script.isNotEmpty()) {

@@ -47,11 +47,18 @@ class SettingsPersistenceTest {
 
         assertEquals(SearchBarPosition.TOP, BrowserSettings().searchBarPosition)
         assertFalse(BrowserSettings().forceDarkWebsites)
+        assertFalse(BrowserSettings().geckoHttpsOnlyMode)
+        assertTrue(BrowserSettings().httpsFirstEnabled)
+        assertFalse(BrowserSettings().clearDataOnExitEnabled)
+        assertTrue(BrowserSettings().clearOnExitHistory)
+        assertTrue(BrowserSettings().clearOnExitCookies)
+        assertTrue(BrowserSettings().clearOnExitCache)
+        assertFalse(BrowserSettings().clearOnExitTabs)
 
         val custom = BrowserSettings(
             geckoEtpLevel = GeckoEtpLevel.STRICT,
             geckoTotalCookieProtection = false,
-            geckoHttpsOnlyMode = false,
+            geckoHttpsOnlyMode = true,
             geckoResistFingerprinting = true,
             searchEngine = SearchEngine.DUCKDUCKGO,
             addressBarPosition = AddressBarPosition.BOTTOM,
@@ -91,7 +98,6 @@ class SettingsPersistenceTest {
             javascriptEnabled = false,
             cookiesEnabled = false,
             popupsAllowed = true,
-            loadImagesEnabled = false,
             defaultDesktopSite = true,
             mediaAutoplayEnabled = false,
             textZoomPercent = 135,

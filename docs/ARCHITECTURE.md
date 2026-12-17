@@ -41,21 +41,30 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
   binds the built-in `bansify-cookie-sync` WebExtension bridge on startup.
 - **`browser/gecko/GeckoSessionRegistry.kt` & `ui/gecko/GeckoViewContainer.kt`**: Manages
   per-tab `GeckoSession` lifecycles (`NavigationDelegate`, `ContentDelegate`,
-  `ProgressDelegate`, `ContentBlocking.Delegate`, `PermissionDelegate`, `HistoryDelegate`,
-  `PromptDelegate`, `MediaSession.Delegate`, and `SessionFinder`), pauses background
+  `ProgressDelegate`, `ContentBlocking.Delegate`, `PermissionDelegate` including
+  `PERMISSION_STORAGE_ACCESS`/`PERMISSION_TRACKING`/`PERMISSION_AUTOPLAY_*`, `HistoryDelegate`,
+  `PromptDelegate`, `MediaSession.Delegate`, and `SessionFinder`), gates session restore and
+  navigation on `GeckoRuntimeProvider.whenClearComplete`, pauses background
   rendering via `session.setActive(false)` on hidden tabs, enforces an 8-session LRU
   background cap, releases unattached background sessions on `Application.onTrimMemory`, and
   isolates Incognito tabs via `usePrivateMode(true)`.
 - **`browser/gecko/GeckoSessionSettingsMapper.kt` & `browser/GeckoEngineController.kt`**:
   Maps `BrowserSettings` to live Gecko `ContentBlocking` (Enhanced Tracking Protection
   Strict/Standard/Off, Total Cookie Protection dFPI, third-party cookie policies, SafeBrowsing),
-  `prefers-color-scheme` dark-mode mapping, HTTPS-Only mode, per-host ETP bypasses, text/page zoom,
-  desktop mode, User-Agent presets/overrides, and `GeckoJsBridge` DOM privacy hardening (`Sec-GPC` + RFP).
+  `prefers-color-scheme` dark-mode mapping, native `setGlobalPrivacyControl` (`Sec-GPC` + DOM),
+  native `setFingerprintingProtection`, opt-in Strict HTTPS-Only mode (`geckoHttpsOnlyMode`, off
+  by default alongside top-level `httpsFirstEnabled`), per-host ETP & `UrlUtils.isProtectedSsoHost`
+  exemptions, text/page zoom, desktop mode, User-Agent presets/overrides, and RFP-only `GeckoJsBridge`.
 - **`browser/gecko/EngineCookieSyncBridge.kt` & `assets/extensions/bansify-cookie-sync/`**:
   Built-in system WebExtension connected via `WebExtension.Port` native messaging for smooth
   real-time page zoom scaling (`page_zoom.js`), optional adaptive website force-dark styling
   (`dark_mode.js`), and HTTPS login-form detection/autofill (`password_bridge.js`) without
   legacy script bridges.
+- **`browser/ExitDataCleaner.kt` & `browser/ExitCleanupService.kt`**: Opt-in Clear Data on Exit
+  across Back-exit, Recents swipe-away, `MainActivity.onDestroy()`, cold boot, and warm-process
+  fresh relaunch after `MainActivity.onStop()` background reclaim; closes active `GeckoSession`s
+  on cookie/cache exit wipes and keeps disk pending flags durable until `storageController.clearData()`
+  confirms completion.
 - **`browser/gecko/ExtensionManager.kt` & `ui/screens/ExtensionsScreen.kt`**: Wraps
   `GeckoRuntime.webExtensionController` to pre-install **uBlock Origin** (`assets/extensions/ublock_origin.xpi`)
   by default (respecting user removal/disable choices), support browsing and one-tap installation from
