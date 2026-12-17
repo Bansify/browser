@@ -993,6 +993,23 @@
     <string name="blocking_rfp_subtitle">Normalizes hardware &amp; screen properties to reduce cross-site browser fingerprinting</string>
     <string name="blocking_ublock_row_title">Ad blocking via uBlock Origin &amp; Extensions</string>
     <string name="blocking_ublock_row_subtitle">uBlock Origin ships installed by default; tap to configure filter lists or add Firefox extensions</string>
+
+    <!-- Site Permission Status & Expanded Safety Check Audit -->
+    <string name="site_permission_status_allowed">Allowed</string>
+    <string name="site_permission_status_blocked">Blocked</string>
+    <string name="safety_check_running">Running safety check…</string>
+    <string name="safety_check_all_good">Everything looks protected</string>
+    <string name="safety_check_issues_found_fmt">%1$d item(s) need attention</string>
+    <string name="safety_check_check_again">Check again</string>
+    <string name="safety_check_last_checked_fmt">Last checked at %1$s</string>
+    <string name="safety_check_tracking_title">Tracking &amp; cookie protection</string>
+    <string name="safety_check_passwords_title">Saved passwords</string>
+    <string name="safety_check_passwords_none">No saved passwords to audit</string>
+    <string name="safety_check_passwords_ok_fmt">All %1$d saved passwords look strong and unique</string>
+    <string name="safety_check_extensions_title">Extensions &amp; private browsing</string>
+    <string name="safety_check_extensions_none">No Firefox extensions installed</string>
+    <string name="safety_check_extensions_ok_fmt">%1$d active extension(s) • private access off</string>
+    <string name="safety_check_extensions_private_fmt">%1$d active • %2$d allowed in Private Browsing</string>
 </resources>
 
 

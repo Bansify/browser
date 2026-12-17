@@ -202,8 +202,12 @@ object GeckoSessionRegistry {
      * media playback is enabled for the active tab) to reduce CPU/battery drain.
      */
     fun onActivityPaused(activeTabId: String?, allowBackgroundMedia: Boolean) {
+        if (!allowBackgroundMedia) {
+            GeckoMediaSessionController.pausePlayingSessionsOnBackground()
+        }
         managedSessions.values.forEach { managed ->
-            val keepActive = allowBackgroundMedia && managed.tabId == activeTabId
+            val keepActive = allowBackgroundMedia &&
+                (managed.tabId == activeTabId || GeckoMediaSessionController.isTabPlaying(managed.tabId))
             if (!keepActive && !managed.isDestroyed && managed.session.isOpen) {
                 runCatching { managed.session.setActive(false) }
             }
@@ -454,10 +458,16 @@ object GeckoSessionRegistry {
      * Resolves the best matching non-incognito tab ID currently displaying [origin] (preferring
      * the foreground attached view, then the most recently accessed session).
      */
-    fun findNonIncognitoTabIdForOrigin(origin: String): String? {
+    fun findNonIncognitoTabIdForOrigin(origin: String, preferredUrl: String = ""): String? {
         if (origin.isBlank()) return null
         val matches = managedSessions.values.filter { managed ->
             !managed.isIncognito && PasswordCrypto.extractOrigin(managed._url.value) == origin
+        }
+        if (matches.isEmpty()) return null
+        val cleanPreferred = preferredUrl.trim()
+        if (cleanPreferred.isNotBlank()) {
+            matches.firstOrNull { it.attachedView != null && it._url.value.trim() == cleanPreferred }?.let { return it.tabId }
+            matches.firstOrNull { it._url.value.trim() == cleanPreferred }?.let { return it.tabId }
         }
         return matches.firstOrNull { it.attachedView != null }?.tabId
             ?: matches.maxByOrNull { it.lastAccessedAt }?.tabId
@@ -1469,6 +1479,7 @@ object GeckoSessionRegistry {
         if (GeckoContextMenuBridge.fullscreenTabId.value == tabId) {
             GeckoContextMenuBridge.setFullscreen(tabId, false)
         }
+        EngineCookieSyncBridge.clearTabMapping(tabId)
         GeckoMediaSessionController.clearIfMatches(tabId)
         synchronized(lock) {
             val managed = managedSessions.remove(tabId)

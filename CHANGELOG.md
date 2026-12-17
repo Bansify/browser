@@ -71,6 +71,37 @@ All notable changes to this project are recorded here. The format follows
   into per-session `GeckoSessionSettings`, `popupsAllowed` auto-confirmation into
   `GeckoPromptBridge.onPopupPrompt`, and `preferredLanguage` BCP-47 locale fallback lists into
   `GeckoRuntimeSettings.setLocales()`.
+- **Profile-Scoped Cloud Sync & Portable Settings:** Replaced hardcoded `"profile_personal"` cloud
+  sync calls with active-profile routing (`SyncEngine.syncForProfile`) and added encrypted/scoped
+  settings sync alongside per-profile bookmarks, open tabs, and passwords.
+- **Tab-Scoped Credential Autofill, Capture & Video Player Bridge:** Scoped `password_bridge.js`
+  detection, form fill, and capture strictly to the requesting `geckoTabId`, rejected non-HTTPS and
+  Incognito events in `EngineCookieSyncBridge` / `GeckoJsBridge`, and synchronized
+  `NativeVideoPlayerOverlay` controls & live scrub progress over `EngineCookieSyncBridge` (`dom_video_query`
+  / `dom_video_command`).
+- **Multi-Tab Media Session & Background Audio Foreground Service:** Upgraded
+  `GeckoMediaSessionController` from single-session tracking to multi-tab state with
+  `MediaPlaybackForegroundService` (`mediaPlayback` FGS type + notification controls for Play/Pause,
+  Seek, and Stop) respecting `backgroundMediaPlaybackEnabled`.
+- **Incognito Downloads, Sub-Second FGS Suppression & Partial Site Data Clearing:** Preserved
+  case-insensitive `Referer` / same-host `Cookie` headers on incognito stream downloads without
+  `CookieHandler` persistence, suppressed the 250ms FGS notification flash on sub-second downloads,
+  tracked non-incognito URLs in volatile memory (`sessionVisitedUrls`) when history saving is off,
+  and cleared eTLD+1 registrable parent domains in `GeckoRuntimeProvider.clearSiteDataForHost`.
+- **Service View Isolation, Offline Snapshots & HTML Charset Reader:** Bound `ServiceScreenGecko` to
+  the active profile `contextId`, privacy settings, desktop mode, and hardware permission prompts;
+  preserved Incognito mode on AMO & extension pages when private access is enabled; captured live
+  rendered DOM snapshots cleanly for offline pages and added BOM/meta charset decoding + sandboxed
+  offline Full-Page preview in `InAppDocumentViewerOverlay`.
+- **Site Permissions, Safe Browsing Distinction & Real Safety Check Audit:** Persisted both
+  `Allowed` and `Blocked` site permission decisions per permission, differentiated Safe Browsing
+  `Standard` (`MALWARE|UNWANTED|PHISHING`) from `Enhanced` (`DEFAULT` + strict anti-tracking/social
+  protection), and upgraded Safety Check to run a real asynchronous Password Vault (weak, reused,
+  HTTP-only), tracking, and extension privacy audit.
+- **Crash Safe-Mode Tab Cleanup & Extension Install Hardening:** Added durable Safe Mode tab wipe
+  flags (`BansifyCrashGuardian`) clearing both `BrowserProfileStore` and Room `saved_tabs`, pinned
+  default uBlock Origin auto-approval strictly to its expected seed URI, and ensured `ExtensionManager`
+  callbacks always settle cleanly.
 
 ### Removed
 - Android System `WebView` plumbing (`WebViewPool`, `EngineRouter`, dual-engine settings/selectors,

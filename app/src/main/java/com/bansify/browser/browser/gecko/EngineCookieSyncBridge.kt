@@ -4,13 +4,18 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.bansify.browser.data.PasswordCrypto
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.WebExtension
 
 /**
  * Native messaging bridge between Mozilla [GeckoRuntime] and the built-in system WebExtension
- * (`bansify-cookie-sync`) for live page zoom scaling and HTTPS credential detection/autofill.
+ * (`bansify-cookie-sync`) for live page zoom scaling, dark mode sync, tab-scoped credential
+ * detection/autofill, DOM snapshot extraction, and live HTML5 DOM video playback sync.
  */
 object EngineCookieSyncBridge {
 
@@ -18,6 +23,15 @@ object EngineCookieSyncBridge {
     const val BUILTIN_COOKIE_SYNC_ID = "cookie-sync@bansify.com"
     const val BUILTIN_COOKIE_SYNC_URI = "resource://android/assets/extensions/bansify-cookie-sync/"
     private const val NATIVE_APP_NAME = "bansifyCookieBridge"
+
+    data class DomVideoState(
+        val found: Boolean,
+        val currentTimeMs: Long = 0L,
+        val durationMs: Long = 0L,
+        val paused: Boolean = true,
+        val muted: Boolean = false,
+        val playbackRate: Float = 1f
+    )
 
     @Volatile
     private var boundRuntime: GeckoRuntime? = null
@@ -38,9 +52,18 @@ object EngineCookieSyncBridge {
         get() = activePort != null
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private val geckoTabIdByTabId = ConcurrentHashMap<String, Int>()
+    private val lastSubmitMsByTabAndOrigin = ConcurrentHashMap<String, Long>()
+    private val pendingDomSnapshots = ConcurrentHashMap<String, CompletableDeferred<String?>>()
+    private val pendingVideoQueries = ConcurrentHashMap<String, CompletableDeferred<DomVideoState>>()
 
-    @Volatile
-    private var lastGeckoPasswordSubmitMs: Long = 0L
+    fun clearTabMapping(tabId: String) {
+        geckoTabIdByTabId.remove(tabId)
+        val prefix = "$tabId|"
+        lastSubmitMsByTabAndOrigin.keys.filter { it.startsWith(prefix) }.forEach {
+            lastSubmitMsByTabAndOrigin.remove(it)
+        }
+    }
 
     /**
      * Installs and binds the built-in system bridge WebExtension on [runtime].
@@ -81,6 +104,7 @@ object EngineCookieSyncBridge {
                         if (activePort === port) {
                             activePort = null
                         }
+                        geckoTabIdByTabId.clear()
                     }
                 })
                 pushPageZoomToPort(port)
@@ -90,20 +114,12 @@ object EngineCookieSyncBridge {
         extension.setMessageDelegate(messageDelegate, NATIVE_APP_NAME)
     }
 
-    /**
-     * Pushes the user's page zoom percentage (50% - 200%) to the built-in GeckoView extension
-     * so all open and future GeckoView tabs scale smoothly in real time.
-     */
     fun updatePageZoomPercent(zoomPercent: Int) {
         val clamped = zoomPercent.coerceIn(50, 200)
         pageZoomPercent = clamped
         activePort?.let { pushPageZoomToPort(it) }
     }
 
-    /**
-     * Pushes website dark mode & optional force-dark preference to the built-in GeckoView
-     * extension so native dark-capable sites and optional light-page darkening stay synchronized.
-     */
     fun updateDarkModeState(isDark: Boolean, forceDark: Boolean) {
         websiteDarkMode = isDark
         forceDarkWebsites = forceDark
@@ -134,27 +150,152 @@ object EngineCookieSyncBridge {
     }
 
     /**
-     * Requests the built-in GeckoView content script to fill a saved credential on the matching
-     * non-incognito HTTPS tab without using `javascript:` URIs.
+     * Requests the built-in GeckoView content script to fill a saved credential on the exact
+     * target non-incognito HTTPS tab without broadcasting across sibling tabs.
      */
     fun fillCredentialInGecko(
+        tabId: String,
         origin: String,
+        tabUrl: String,
         username: String,
         plainPassword: String
     ): Boolean {
         if (!origin.startsWith("https://", ignoreCase = true)) return false
         val port = activePort ?: return false
+        val geckoTabId = geckoTabIdByTabId[tabId] ?: -1
         return runCatching {
             port.postMessage(
                 JSONObject().apply {
                     put("type", "fill_gecko_credential")
                     put("origin", origin)
+                    put("geckoTabId", geckoTabId)
+                    put("tabUrl", tabUrl)
                     put("username", username)
                     put("password", plainPassword)
                 }
             )
             true
         }.getOrDefault(false)
+    }
+
+    suspend fun captureDomSnapshot(
+        tabId: String,
+        targetUrl: String,
+        isIncognito: Boolean
+    ): String? {
+        val port = activePort ?: return null
+        val requestId = UUID.randomUUID().toString()
+        val deferred = CompletableDeferred<String?>()
+        pendingDomSnapshots[requestId] = deferred
+        return try {
+            val sent = runCatching {
+                port.postMessage(
+                    JSONObject().apply {
+                        put("type", "capture_dom_snapshot")
+                        put("requestId", requestId)
+                        put("geckoTabId", geckoTabIdByTabId[tabId] ?: -1)
+                        put("targetUrl", targetUrl)
+                        put("incognito", isIncognito)
+                    }
+                )
+                true
+            }.getOrDefault(false)
+            if (!sent) return null
+            withTimeoutOrNull(2_500L) { deferred.await() }
+        } finally {
+            pendingDomSnapshots.remove(requestId)
+        }
+    }
+
+    suspend fun queryDomVideoState(
+        tabId: String,
+        targetUrl: String,
+        isIncognito: Boolean
+    ): DomVideoState? {
+        val port = activePort ?: return null
+        val requestId = UUID.randomUUID().toString()
+        val deferred = CompletableDeferred<DomVideoState>()
+        pendingVideoQueries[requestId] = deferred
+        return try {
+            val sent = runCatching {
+                port.postMessage(
+                    JSONObject().apply {
+                        put("type", "dom_video_query")
+                        put("requestId", requestId)
+                        put("geckoTabId", geckoTabIdByTabId[tabId] ?: -1)
+                        put("targetUrl", targetUrl)
+                        put("incognito", isIncognito)
+                    }
+                )
+                true
+            }.getOrDefault(false)
+            if (!sent) return null
+            withTimeoutOrNull(900L) { deferred.await() }
+        } finally {
+            pendingVideoQueries.remove(requestId)
+        }
+    }
+
+    suspend fun controlDomVideo(
+        tabId: String,
+        targetUrl: String,
+        isIncognito: Boolean,
+        command: String,
+        deltaMs: Long = 0L,
+        positionMs: Long = 0L,
+        muted: Boolean = false,
+        speed: Float = 1f
+    ): DomVideoState? {
+        val port = activePort ?: return null
+        val requestId = UUID.randomUUID().toString()
+        val deferred = CompletableDeferred<DomVideoState>()
+        pendingVideoQueries[requestId] = deferred
+        return try {
+            val sent = runCatching {
+                port.postMessage(
+                    JSONObject().apply {
+                        put("type", "dom_video_command")
+                        put("requestId", requestId)
+                        put("geckoTabId", geckoTabIdByTabId[tabId] ?: -1)
+                        put("targetUrl", targetUrl)
+                        put("incognito", isIncognito)
+                        put("command", command)
+                        put("deltaMs", deltaMs)
+                        put("positionMs", positionMs)
+                        put("muted", muted)
+                        put("speed", speed.toDouble())
+                    }
+                )
+                true
+            }.getOrDefault(false)
+            if (!sent) return null
+            withTimeoutOrNull(900L) { deferred.await() }
+        } finally {
+            pendingVideoQueries.remove(requestId)
+        }
+    }
+
+    private fun resolveTabIdForExtensionEvent(
+        geckoTabId: Int,
+        origin: String,
+        tabUrl: String
+    ): String? {
+        if (geckoTabId >= 0) {
+            val mappedTabId = geckoTabIdByTabId.entries.firstOrNull { it.value == geckoTabId }?.key
+            if (mappedTabId != null) {
+                val managed = GeckoSessionRegistry.getManaged(mappedTabId)
+                if (managed != null && !managed.isIncognito &&
+                    PasswordCrypto.extractOrigin(managed._url.value) == origin
+                ) {
+                    return mappedTabId
+                }
+            }
+        }
+        val resolved = GeckoSessionRegistry.findNonIncognitoTabIdForOrigin(origin, tabUrl) ?: return null
+        if (geckoTabId >= 0) {
+            geckoTabIdByTabId[resolved] = geckoTabId
+        }
+        return resolved
     }
 
     private fun handleExtensionMessage(message: Any) {
@@ -170,8 +311,10 @@ object EngineCookieSyncBridge {
                 if (!rawOrigin.startsWith("https://", ignoreCase = true)) return
                 val origin = PasswordCrypto.extractOrigin(rawOrigin)
                 if (origin.isBlank()) return
+                val geckoTabId = json.optInt("geckoTabId", -1)
+                val tabUrl = json.optString("tabUrl").trim()
                 val hasField = json.optBoolean("hasPasswordField", false)
-                val tabId = GeckoSessionRegistry.findNonIncognitoTabIdForOrigin(origin) ?: return
+                val tabId = resolveTabIdForExtensionEvent(geckoTabId, origin, tabUrl) ?: return
                 mainHandler.post {
                     GeckoSessionRegistry.callbacks?.onPasswordFieldDetected(tabId, origin, hasField)
                 }
@@ -183,13 +326,38 @@ object EngineCookieSyncBridge {
                 val username = json.optString("username").trim()
                 val password = json.optString("password")
                 if (origin.isBlank() || password.isBlank() || username.length > 256 || password.length > 512) return
+                val geckoTabId = json.optInt("geckoTabId", -1)
+                val tabUrl = json.optString("tabUrl").trim()
+                val tabId = resolveTabIdForExtensionEvent(geckoTabId, origin, tabUrl) ?: return
                 val now = System.currentTimeMillis()
-                if (now - lastGeckoPasswordSubmitMs < 1_500L) return
-                lastGeckoPasswordSubmitMs = now
-                val tabId = GeckoSessionRegistry.findNonIncognitoTabIdForOrigin(origin) ?: return
+                val debounceKey = "$tabId|$origin"
+                val prevMs = lastSubmitMsByTabAndOrigin[debounceKey] ?: 0L
+                if (now - prevMs < 1_500L) return
+                lastSubmitMsByTabAndOrigin[debounceKey] = now
                 mainHandler.post {
                     GeckoSessionRegistry.callbacks?.onPasswordCaptureSubmitted(tabId, origin, username, password)
                 }
+            }
+            "dom_snapshot_result" -> {
+                val requestId = json.optString("requestId")
+                val deferred = pendingDomSnapshots.remove(requestId) ?: return
+                val ok = json.optBoolean("ok", false)
+                val html = json.optString("html")
+                deferred.complete(if (ok && html.isNotBlank()) html else null)
+            }
+            "dom_video_result" -> {
+                val requestId = json.optString("requestId")
+                val deferred = pendingVideoQueries.remove(requestId) ?: return
+                val found = json.optBoolean("found", false)
+                val state = DomVideoState(
+                    found = found,
+                    currentTimeMs = json.optLong("currentTimeMs", 0L).coerceAtLeast(0L),
+                    durationMs = json.optLong("durationMs", 0L).coerceAtLeast(0L),
+                    paused = json.optBoolean("paused", true),
+                    muted = json.optBoolean("muted", false),
+                    playbackRate = json.optDouble("playbackRate", 1.0).toFloat().coerceIn(0.25f, 4f)
+                )
+                deferred.complete(state)
             }
         }
     }

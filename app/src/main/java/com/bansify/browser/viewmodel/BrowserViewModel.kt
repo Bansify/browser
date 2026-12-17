@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -145,13 +146,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     internal val _isSyncing = MutableStateFlow(false)
 
-    val remoteTabs: StateFlow<List<com.bansify.browser.sync.SyncedRemoteTab>> = syncEngine.remoteTabs
-        .catch { emit(emptyList()) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val remoteTabs: StateFlow<List<com.bansify.browser.sync.SyncedRemoteTab>> =
+        repository.activeProfileIdFlow
+            .flatMapLatest { pid -> syncEngine.remoteTabsForProfile(pid) }
+            .catch { emit(emptyList()) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = emptyList()
+            )
 
     val hasSyncPassphrase: StateFlow<Boolean> =
         ((accountProvider as? RealBansifyAccountProvider)?.hasSyncPassphrase
@@ -269,6 +273,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     internal val _recentSearches = MutableStateFlow<List<String>>(emptyList())
     val recentSearches: StateFlow<List<String>> = _recentSearches.asStateFlow()
+
+    /**
+     * Volatile in-memory log of non-incognito URLs visited during this process session so partial
+     * time-range "Clear browsing data" still knows which hosts to clear even when
+     * `saveBrowsingHistory` is disabled. Never persisted to disk or synced.
+     */
+    internal val sessionVisitedUrls = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     internal val _overlay = MutableStateFlow<BrowserOverlay>(BrowserOverlay.None)
     val overlay: StateFlow<BrowserOverlay> = _overlay.asStateFlow()
@@ -518,6 +529,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("SEED_SHORTCUTS", it, application) }
 
             val safeBootActive = com.bansify.browser.browser.BansifyCrashGuardian.consumeSafeRecoveryBootFlag()
+            val wipeSavedTabsAfterCrash = com.bansify.browser.browser.BansifyCrashGuardian.consumeSafeModeWipeTabsFlag(application)
+            if (safeBootActive || wipeSavedTabsAfterCrash) {
+                com.bansify.browser.data.BrowserProfileStore.clearAllSavedTabsSync(application)
+                runCatching { database.browserDao().clearAllSavedTabsEveryProfile() }
+                    .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("SAFE_MODE_WIPE_TABS", it, application) }
+            }
             if (safeBootActive) {
                 isInitialTabsRestored = true
                 showSnackbar("Safe Recovery Mode: started with a clean tab after previous crash")

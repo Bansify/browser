@@ -23,9 +23,10 @@ object GeckoJsBridge {
     ): Boolean {
         val managed = GeckoSessionRegistry.getManaged(tabId) ?: return false
         if (!managed.isIncognito) {
-            val currentOrigin = PasswordCrypto.extractOrigin(managed._url.value)
+            val tabUrl = managed._url.value
+            val currentOrigin = PasswordCrypto.extractOrigin(tabUrl)
             if (currentOrigin.startsWith("https://", ignoreCase = true) &&
-                EngineCookieSyncBridge.fillCredentialInGecko(currentOrigin, username, plainPassword)
+                EngineCookieSyncBridge.fillCredentialInGecko(tabId, currentOrigin, tabUrl, username, plainPassword)
             ) {
                 return true
             }

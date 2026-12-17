@@ -33,6 +33,11 @@ class StreamDownloadForegroundService : Service() {
 
     override fun onDestroy() {
         hasCalledStartForeground = false
+        synchronized(serviceStartLock) {
+            pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
+            pendingStartRunnable = null
+            serviceStartRequested = false
+        }
         pendingStartCount.set(0)
         super.onDestroy()
     }
@@ -131,6 +136,7 @@ class StreamDownloadForegroundService : Service() {
         private const val CHANNEL_ID = "bansify_stream_downloads"
         private const val FOREGROUND_NOTIF_ID = 4201
         private const val COMPLETION_NOTIF_BASE = 4300
+        private const val FGS_PROMOTION_DELAY_MS = 250L
 
         private const val ACTION_SYNC = "com.bansify.browser.download.SYNC"
         private const val ACTION_CANCEL = "com.bansify.browser.download.CANCEL"
@@ -146,6 +152,12 @@ class StreamDownloadForegroundService : Service() {
 
         private val activeDownloads = ConcurrentHashMap<Long, ActiveEntry>()
         private val pendingStartCount = java.util.concurrent.atomic.AtomicInteger(0)
+        private val serviceStartLock = Any()
+        private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        private var pendingStartRunnable: Runnable? = null
+
+        @Volatile
+        private var serviceStartRequested: Boolean = false
 
         @Volatile
         var onCancelDownloadHandler: ((Long) -> Unit)? = null
@@ -163,17 +175,36 @@ class StreamDownloadForegroundService : Service() {
                 progressPercent = 0,
                 indeterminate = indeterminate
             )
-            ensureChannel(context.applicationContext)
-            runCatching {
-                pendingStartCount.incrementAndGet()
-                val intent = Intent(context.applicationContext, StreamDownloadForegroundService::class.java).apply {
-                    action = ACTION_SYNC
+            val appCtx = context.applicationContext
+            ensureChannel(appCtx)
+            synchronized(serviceStartLock) {
+                if (!serviceStartRequested && pendingStartRunnable == null) {
+                    val runnable = Runnable {
+                        synchronized(serviceStartLock) {
+                            pendingStartRunnable = null
+                            if (activeDownloads.isEmpty() || serviceStartRequested) {
+                                return@Runnable
+                            }
+                            serviceStartRequested = true
+                            pendingStartCount.incrementAndGet()
+                        }
+                        runCatching {
+                            val intent = Intent(appCtx, StreamDownloadForegroundService::class.java).apply {
+                                action = ACTION_SYNC
+                            }
+                            ContextCompat.startForegroundService(appCtx, intent)
+                        }.onFailure { t ->
+                            synchronized(serviceStartLock) {
+                                serviceStartRequested = false
+                            }
+                            pendingStartCount.updateAndGet { c -> if (c > 0) c - 1 else 0 }
+                            Log.w(TAG, "Foreground service start deferred/denied; posting standard notification", t)
+                            postNotificationUpdate(appCtx)
+                        }
+                    }
+                    pendingStartRunnable = runnable
+                    mainHandler.postDelayed(runnable, FGS_PROMOTION_DELAY_MS)
                 }
-                ContextCompat.startForegroundService(context.applicationContext, intent)
-            }.onFailure { t ->
-                pendingStartCount.updateAndGet { c -> if (c > 0) c - 1 else 0 }
-                Log.w(TAG, "Foreground service start deferred/denied; posting standard notification", t)
-                postNotificationUpdate(context.applicationContext)
             }
         }
 
@@ -191,7 +222,9 @@ class StreamDownloadForegroundService : Service() {
                 progressPercent = (progress * 100f).toInt().coerceIn(0, 100),
                 indeterminate = indeterminate
             )
-            postNotificationUpdate(context.applicationContext)
+            if (serviceStartRequested) {
+                postNotificationUpdate(context.applicationContext)
+            }
         }
 
         fun onDownloadFinished(
@@ -206,8 +239,19 @@ class StreamDownloadForegroundService : Service() {
                 activeDownloads.remove(downloadId)
             }
             val appCtx = context.applicationContext
+            var shouldStopService = false
+            synchronized(serviceStartLock) {
+                if (activeDownloads.isEmpty()) {
+                    pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
+                    pendingStartRunnable = null
+                    if (serviceStartRequested && pendingStartCount.get() <= 0) {
+                        serviceStartRequested = false
+                        shouldStopService = true
+                    }
+                }
+            }
             if (activeDownloads.isEmpty()) {
-                if (pendingStartCount.get() <= 0) {
+                if (shouldStopService) {
                     runCatching {
                         val stopIntent = Intent(appCtx, StreamDownloadForegroundService::class.java).apply {
                             action = ACTION_STOP
@@ -217,7 +261,7 @@ class StreamDownloadForegroundService : Service() {
                 }
                 val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 runCatching { nm?.cancel(FOREGROUND_NOTIF_ID) }
-            } else {
+            } else if (serviceStartRequested) {
                 postNotificationUpdate(appCtx)
             }
 

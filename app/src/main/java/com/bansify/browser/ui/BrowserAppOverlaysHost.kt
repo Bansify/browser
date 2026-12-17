@@ -382,7 +382,7 @@ internal fun BrowserAppOverlaysHost(
                 etpBlockedCount = etpBlockedCount,
                 sitePermissionDecisions = sitePermissionDecisions,
                 onResetEtpBlockedCount = { GeckoEngineController.resetEtpBlockedCount() },
-                onForgetSitePermission = { origin -> viewModel.forgetSitePermission(origin) },
+                onForgetSitePermission = { origin, permission -> viewModel.forgetSitePermission(origin, permission) },
                 onForgetAllSitePermissions = { viewModel.forgetAllSitePermissions() },
                 credentials = credentials,
                 onSaveCredential = { id, origin, username, plainPassword ->
@@ -436,14 +436,21 @@ internal fun BrowserAppOverlaysHost(
                 onBrowseAmoInGeckoTab = { amoUrl ->
                     viewModel.createNewTab(
                         url = amoUrl,
-                        isIncognito = false,
+                        isIncognito = activeTab.isIncognito,
                         openerTabId = activeTab.id
                     )
                 },
                 onOpenExtensionPage = { extUrl, extTitle ->
+                    val allowPrivateExt = activeTab.isIncognito &&
+                        com.bansify.browser.browser.gecko.ExtensionManager.extensions.value.any { ext ->
+                            val base = ext.metaData?.baseUrl
+                            !base.isNullOrBlank() &&
+                                extUrl.startsWith(base, ignoreCase = true) &&
+                                ext.metaData?.allowedInPrivateBrowsing == true
+                        }
                     viewModel.createNewTab(
                         url = extUrl,
-                        isIncognito = false,
+                        isIncognito = allowPrivateExt,
                         initialTitle = extTitle,
                         openerTabId = activeTab.id
                     )
@@ -470,13 +477,18 @@ internal fun BrowserAppOverlaysHost(
         }
 
         is BrowserOverlay.Service -> {
+            val activeProfileId = viewModel.activeProfile.collectAsState().value.id
             ServiceScreen(
                 serviceId = currentOverlay.id,
+                activeProfileId = activeProfileId,
                 settings = settings,
                 onClose = { viewModel.closeOverlay() },
                 onOpenInRealTab = { url ->
                     viewModel.createNewTab(url = url, isIncognito = false)
                     viewModel.closeOverlay()
+                },
+                onSitePermissionRequest = { tabId, origin, perm, cb ->
+                    viewModel.onSitePermissionRequest(tabId, origin, perm, cb)
                 }
             )
         }

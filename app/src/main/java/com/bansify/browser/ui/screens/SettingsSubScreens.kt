@@ -76,7 +76,7 @@ fun SettingsSubScreenContent(
     etpBlockedCount: Long = 0,
     sitePermissionDecisions: List<SitePermissionDecision> = emptyList(),
     onResetEtpBlockedCount: () -> Unit = {},
-    onForgetSitePermission: (String) -> Unit = {},
+    onForgetSitePermission: (String, com.bansify.browser.data.SitePermission) -> Unit = { _, _ -> },
     onForgetAllSitePermissions: () -> Unit = {},
     updateState: UpdateState = UpdateState.Idle,
     autoCheckUpdates: Boolean = true,
@@ -250,7 +250,7 @@ fun SettingsSubScreenContent(
                     }
 
                     SettingsSubScreen.SAFETY_CHECK -> {
-                        settingsSafetyCheckItems(settings, onNavigateSubScreen)
+                        settingsSafetyCheckItems(settings, credentials, onNavigateSubScreen)
                     }
 
                     SettingsSubScreen.DEFAULT_BROWSER -> {

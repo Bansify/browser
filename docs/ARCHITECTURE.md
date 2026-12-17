@@ -40,20 +40,21 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
   (`remoteDebuggingEnabled`, `autoplayDefault`, Safe Browsing, `ContentBlocking` levels,
   BCP-47 `locales`), handles scoped profile context clearing (`clearDataForSessionContext`), and
   binds the built-in `bansify-cookie-sync` WebExtension bridge on startup.
-- **`browser/gecko/GeckoSessionRegistry.kt` & `ui/gecko/GeckoViewContainer.kt`**: Manages
+- **`browser/gecko/GeckoSessionRegistry.kt`, `GeckoMediaSessionController.kt` & `ui/gecko/GeckoViewContainer.kt`**: Manages
   per-tab `GeckoSession` lifecycles (`NavigationDelegate`, `ContentDelegate`,
   `ProgressDelegate`, `ContentBlocking.Delegate`, `PermissionDelegate` including
   `PERMISSION_STORAGE_ACCESS`/`PERMISSION_TRACKING`/`PERMISSION_AUTOPLAY_*`, `HistoryDelegate`,
-  FIFO-queued `PromptDelegate` with `popupsAllowed` support, `MediaSession.Delegate`, and
+  FIFO-queued `PromptDelegate` with `popupsAllowed` support, multi-tab `MediaSession.Delegate` +
+  `MediaPlaybackForegroundService` media controls, and
   `SessionFinder`), gates session restore and navigation on `GeckoRuntimeProvider.whenClearComplete`,
   pauses background rendering via `session.setActive(false)` on hidden tabs, preserves
   `SessionState` across LRU background eviction and `Application.onTrimMemory` cleanup, isolates
-  secondary profiles via GeckoView `contextId` (`BrowserProfileStore`), and isolates Incognito
+  secondary profiles via GeckoView `contextId` (`BrowserProfileStore` & `ServiceScreenGecko`), and isolates Incognito
   tabs via `usePrivateMode(true)`.
 - **`browser/gecko/GeckoSessionSettingsMapper.kt` & `browser/GeckoEngineController.kt`**:
   Maps `BrowserSettings` to live Gecko `ContentBlocking` (native `EtpLevel` Strict/Standard/Off
   with Firefox WebCompat shims, Total Cookie Protection dFPI, independent normal and private-mode
-  cookie behaviors, cookie purging, strict social tracking protection, SafeBrowsing), explicit
+  cookie behaviors, cookie purging, strict social tracking protection, SafeBrowsing `Enhanced` vs `Standard`), explicit
   `prefers-color-scheme` dark-mode resolution (`resolveEffectivePreferredColorScheme` + live `uiMode`
   `configurationChanged` forwarding), native `setGlobalPrivacyControl` (`Sec-GPC` + DOM),
   native `setFingerprintingProtection`, runtime `locales`, per-session `allowJavascript`, opt-in Strict
@@ -65,7 +66,8 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
   Built-in system WebExtension connected via `WebExtension.Port` native messaging for smooth
   real-time page zoom scaling (`page_zoom.js`), `browserSettings.overrideContentColorScheme`
   enforcement (`background.js`), all-frame adaptive/selective website force-dark styling
-  (`dark_mode.js`), and HTTPS login-form detection/autofill (`password_bridge.js`) without
+  (`dark_mode.js`), rendered DOM snapshots for offline pages, HTML5 `<video>` bridge telemetry/controls,
+  and tab-scoped HTTPS login-form detection/autofill (`password_bridge.js`) without
   legacy script bridges.
 - **`browser/ExitDataCleaner.kt` & `browser/ExitCleanupService.kt`**: Opt-in Clear Data on Exit
   across Back-exit, Recents swipe-away, `MainActivity.onDestroy()`, cold boot, and warm-process

@@ -1,7 +1,7 @@
 # Security Policy & Architecture
 
 ## 1. HTTPS-First, Opt-in Strict HTTPS-Only & Safe Browsing (Mozilla GeckoView)
-Top-level omnibox/search navigations upgrade to HTTPS via `httpsFirstEnabled` (`true` by default), while optional Strict HTTPS-Only mode (`geckoHttpsOnlyMode`, `false` by default; `GeckoRuntimeSettings.HTTPS_ONLY`) upgrades/blocks all subresource requests when enabled, alongside Gecko Safe Browsing (`PHISHING`, `MALWARE`, `UNWANTED`, `HARMFUL`) and Enhanced Tracking Protection (`Strict`, `Standard`, or `Off` with Total Cookie Protection dFPI). Mixed/insecure requests are governed by Gecko's native transport security without weakening TLS verification.
+Top-level omnibox/search navigations upgrade to HTTPS via `httpsFirstEnabled` (`true` by default), while optional Strict HTTPS-Only mode (`geckoHttpsOnlyMode`, `false` by default; `GeckoRuntimeSettings.HTTPS_ONLY`) upgrades/blocks all subresource requests when enabled, alongside differentiated Gecko Safe Browsing (`Enhanced`: `DEFAULT` including `HARMFUL` + strict anti-tracking/social protection; `Standard`: `MALWARE | UNWANTED | PHISHING`) and Enhanced Tracking Protection (`Strict`, `Standard`, or `Off` with Total Cookie Protection dFPI). Mixed/insecure requests are governed by Gecko's native transport security without weakening TLS verification.
 
 ## 2. Cloud Backup Exclusion for Credentials & OAuth Tokens
 Saved website passwords live in the `credentials` table inside `bansify_browser.db` (encrypted with a 256-bit AES-GCM key in `AndroidKeyStore`), and Bansify Account OAuth tokens live in `datastore/bansify_account_store.preferences_pb` (also encrypted via `AndroidKeyStore`).
@@ -11,9 +11,10 @@ Because Keystore keys are hardware-bound and non-exportable—and because user c
 - `datastore/bansify_account_store.preferences_pb` (`file` domain)
 - `mozilla` and `app_mozilla` (`root` / `file` domains holding Gecko profile state, cookies, and browsing cache)
 
-Non-sensitive user preferences (`datastore/bansify_browser_settings.preferences_pb`) remain eligible for preference backup, while credentials and tokens sync exclusively through end-to-end encrypted Bansify Account sync when the user opts in.
+Non-sensitive user preferences (`datastore/bansify_browser_settings.preferences_pb`) remain eligible for preference backup, while profile-scoped bookmarks, tabs, settings, and encrypted credentials sync exclusively through end-to-end encrypted Bansify Account sync when the user opts in.
 
-## 3. Built-in WebExtension Bridge Origin Isolation
-Credential detection and user-initiated autofill communicate through the built-in system WebExtension (`assets/extensions/bansify-cookie-sync/` → `EngineCookieSyncBridge`) over a private `WebExtension.Port` channel (`bansifyCookieBridge`), never exposing global native interfaces to untrusted third-party scripts:
-- Credential capture messages are accepted strictly for non-incognito `https://` origins.
-- Autofill payloads are dispatched only in response to an explicit user tap in `PasswordFillSuggestionBar` via `EngineCookieSyncBridge.fillCredentialInGecko(...)` and `GeckoJsBridge.fillCredentialInTab(...)`.
+## 3. Built-in WebExtension Bridge Origin & Tab Isolation
+Credential detection, user-initiated autofill, DOM snapshots, and HTML5 media telemetry communicate through the built-in system WebExtension (`assets/extensions/bansify-cookie-sync/` → `EngineCookieSyncBridge`) over a private `WebExtension.Port` channel (`bansifyCookieBridge`), never exposing global native interfaces to untrusted third-party scripts:
+- Credential capture messages are accepted strictly for non-incognito `https://` origins matched to their owning `geckoTabId`.
+- Autofill payloads are dispatched only in response to an explicit user tap in `PasswordFillSuggestionBar` for the exact active tab & origin via `EngineCookieSyncBridge.fillCredentialInGecko(...)` and `GeckoJsBridge.fillCredentialInTab(...)`.
+- Offline HTML documents opened in `InAppDocumentViewerOverlay` Full-Page mode run inside an isolated private, JavaScript-disabled `GeckoSession` that blocks external `http(s)` requests.

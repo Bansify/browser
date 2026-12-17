@@ -49,13 +49,18 @@ object GeckoSessionSettingsMapper {
     fun resolveAntiTrackingFlags(settings: BrowserSettings): Int {
         return when (settings.geckoEtpLevel) {
             GeckoEtpLevel.STRICT -> ContentBlocking.AntiTracking.STRICT or ContentBlocking.AntiTracking.STP
-            GeckoEtpLevel.STANDARD -> ContentBlocking.AntiTracking.DEFAULT or ContentBlocking.AntiTracking.STP
+            GeckoEtpLevel.STANDARD -> if (settings.safeBrowsingLevel == SafeBrowsingLevel.ENHANCED) {
+                ContentBlocking.AntiTracking.STRICT or ContentBlocking.AntiTracking.STP
+            } else {
+                ContentBlocking.AntiTracking.DEFAULT or ContentBlocking.AntiTracking.STP
+            }
             GeckoEtpLevel.OFF -> ContentBlocking.AntiTracking.NONE
         }
     }
 
     fun resolveStrictSocialTrackingProtection(settings: BrowserSettings): Boolean =
-        settings.geckoEtpLevel == GeckoEtpLevel.STRICT
+        settings.geckoEtpLevel == GeckoEtpLevel.STRICT ||
+            (settings.geckoEtpLevel != GeckoEtpLevel.OFF && settings.safeBrowsingLevel == SafeBrowsingLevel.ENHANCED)
 
     fun resolveCookiePurging(settings: BrowserSettings): Boolean =
         settings.geckoEtpLevel != GeckoEtpLevel.OFF
@@ -94,11 +99,18 @@ object GeckoSessionSettingsMapper {
 
     /**
      * Resolves the GeckoView [ContentBlocking.SafeBrowsing] bitmask from [SafeBrowsingLevel].
+     * - [SafeBrowsingLevel.ENHANCED]: Full default bitmask (malware, unwanted, phishing, and
+     *   potentially harmful applications/downloads).
+     * - [SafeBrowsingLevel.STANDARD]: Core malware, unwanted software, and phishing lists without
+     *   aggressive PUA (`HARMFUL`) interstitials.
+     * - [SafeBrowsingLevel.NONE]: Safe Browsing disabled.
      */
     fun resolveSafeBrowsingFlags(level: SafeBrowsingLevel): Int {
         return when (level) {
-            SafeBrowsingLevel.ENHANCED,
-            SafeBrowsingLevel.STANDARD -> ContentBlocking.SafeBrowsing.DEFAULT
+            SafeBrowsingLevel.ENHANCED -> ContentBlocking.SafeBrowsing.DEFAULT
+            SafeBrowsingLevel.STANDARD -> ContentBlocking.SafeBrowsing.MALWARE or
+                ContentBlocking.SafeBrowsing.UNWANTED or
+                ContentBlocking.SafeBrowsing.PHISHING
             SafeBrowsingLevel.NONE -> ContentBlocking.SafeBrowsing.NONE
         }
     }

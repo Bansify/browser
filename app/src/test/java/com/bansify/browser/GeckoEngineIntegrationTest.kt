@@ -132,13 +132,30 @@ class GeckoEngineIntegrationTest {
             GeckoSessionSettingsMapper.resolveSafeBrowsingFlags(SafeBrowsingLevel.ENHANCED)
         )
         assertEquals(
-            ContentBlocking.SafeBrowsing.DEFAULT,
+            ContentBlocking.SafeBrowsing.MALWARE or
+                ContentBlocking.SafeBrowsing.UNWANTED or
+                ContentBlocking.SafeBrowsing.PHISHING,
             GeckoSessionSettingsMapper.resolveSafeBrowsingFlags(SafeBrowsingLevel.STANDARD)
         )
         assertEquals(
             ContentBlocking.SafeBrowsing.NONE,
             GeckoSessionSettingsMapper.resolveSafeBrowsingFlags(SafeBrowsingLevel.NONE)
         )
+        val standardSafe = BrowserSettings(
+            geckoEtpLevel = GeckoEtpLevel.STANDARD,
+            safeBrowsingLevel = SafeBrowsingLevel.STANDARD
+        )
+        val enhancedSafe = standardSafe.copy(safeBrowsingLevel = SafeBrowsingLevel.ENHANCED)
+        assertEquals(
+            ContentBlocking.AntiTracking.DEFAULT or ContentBlocking.AntiTracking.STP,
+            GeckoSessionSettingsMapper.resolveAntiTrackingFlags(standardSafe)
+        )
+        assertEquals(
+            ContentBlocking.AntiTracking.STRICT or ContentBlocking.AntiTracking.STP,
+            GeckoSessionSettingsMapper.resolveAntiTrackingFlags(enhancedSafe)
+        )
+        assertFalse(GeckoSessionSettingsMapper.resolveStrictSocialTrackingProtection(standardSafe))
+        assertTrue(GeckoSessionSettingsMapper.resolveStrictSocialTrackingProtection(enhancedSafe))
     }
 
     @Test

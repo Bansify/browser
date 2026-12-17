@@ -60,6 +60,7 @@
       browser.runtime.sendMessage({
         type: "gecko_password_field",
         origin: ORIGIN,
+        tabUrl: String(window.location.href || ""),
         hasPasswordField: hasField
       });
     } catch (_) {}
@@ -83,6 +84,7 @@
       browser.runtime.sendMessage({
         type: "gecko_password_submitted",
         origin: ORIGIN,
+        tabUrl: String(window.location.href || ""),
         username: username,
         password: password
       });
@@ -117,6 +119,29 @@
             return Boolean(el.value);
           });
         if (pwInput) emitCaptureFromInput(pwInput);
+      } catch (_) {}
+    },
+    true
+  );
+
+  document.addEventListener(
+    "click",
+    function (event) {
+      try {
+        const target = event && event.target;
+        const btn =
+          target && target.closest
+            ? target.closest('button, input[type="submit"], input[type="button"], [role="button"]')
+            : null;
+        if (!btn) return;
+        const pwInput =
+          (btn.form && btn.form.querySelector && btn.form.querySelector('input[type="password"]')) ||
+          findPasswordInputs().find(function (el) {
+            return Boolean(el.value);
+          });
+        if (pwInput && pwInput.value) {
+          emitCaptureFromInput(pwInput);
+        }
       } catch (_) {}
     },
     true

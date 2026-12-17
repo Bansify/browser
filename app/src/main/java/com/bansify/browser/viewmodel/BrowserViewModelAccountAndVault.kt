@@ -108,8 +108,9 @@ fun BrowserViewModel.updateBansifyProfile(displayName: String, email: String, av
 
 fun BrowserViewModel.signOutBansifyAccount() {
     viewModelScope.launch {
+        val pid = activeProfile.value.id
         accountProvider.signOut()
-        syncEngine.clearRemoteTabs()
+        syncEngine.clearRemoteTabs(pid)
         showSnackbar(getString(R.string.snackbar_signed_out_account))
     }
 }
@@ -162,6 +163,7 @@ fun BrowserViewModel.triggerManualSync() {
                 return@launch
             }
             val accountId = state.userId.ifBlank { state.email }
+            val profileId = activeProfile.value.id
             val passphrase = provider?.getSyncPassphrase()
             val deviceName = android.os.Build.MODEL?.takeIf { it.isNotBlank() } ?: "Bansify Browser"
             var summary = syncEngine.sync(
@@ -170,7 +172,8 @@ fun BrowserViewModel.triggerManualSync() {
                 options = options,
                 accountId = accountId,
                 syncPassphrase = passphrase,
-                accountEmail = state.email
+                accountEmail = state.email,
+                profileId = profileId
             ).getOrNull()
             if (summary == null && provider != null) {
                 // Access token may have been rejected server-side — refresh once and retry.
@@ -182,7 +185,8 @@ fun BrowserViewModel.triggerManualSync() {
                         options = options,
                         accountId = accountId,
                         syncPassphrase = passphrase,
-                        accountEmail = state.email
+                        accountEmail = state.email,
+                        profileId = profileId
                     ).getOrNull()
                 }
             }
@@ -280,7 +284,7 @@ fun BrowserViewModel.confirmSavePendingPassword(
                     iv = encrypted.ivBase64
                 )
             )
-            syncEngine.clearPendingCredentialDeletion(pending.origin, finalUsername, accountState.value.userId)
+            syncEngine.clearPendingCredentialDeletion(pending.origin, finalUsername, accountState.value.userId, activeProfile.value.id)
             showSnackbar(getString(R.string.snackbar_password_saved))
         }
     }
@@ -329,15 +333,17 @@ fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: St
                 )
             }
             val accountId = accountState.value.userId
-            syncEngine.clearPendingCredentialDeletion(cleanOrigin, cleanUsername, accountId)
+            val profileId = activeProfile.value.id
+            syncEngine.clearPendingCredentialDeletion(cleanOrigin, cleanUsername, accountId, profileId)
             showSnackbar(getString(R.string.snackbar_password_saved))
         } else {
             val accountId = accountState.value.userId
+            val profileId = activeProfile.value.id
             val previous = repository.credentials.first().firstOrNull { it.id == id }
             if (previous != null && (previous.origin != cleanOrigin || previous.username != cleanUsername)) {
-                syncEngine.recordCredentialDeleted(previous.origin, previous.username, accountId)
+                syncEngine.recordCredentialDeleted(previous.origin, previous.username, accountId, profileId)
             }
-            syncEngine.clearPendingCredentialDeletion(cleanOrigin, cleanUsername, accountId)
+            syncEngine.clearPendingCredentialDeletion(cleanOrigin, cleanUsername, accountId, profileId)
             repository.updateCredential(
                 CredentialEntity(
                     id = id,
@@ -356,10 +362,11 @@ fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: St
 fun BrowserViewModel.deleteCredential(id: Long) {
     viewModelScope.launch {
         val accountId = accountState.value.userId
+        val profileId = activeProfile.value.id
         val existing = repository.credentials.first().firstOrNull { it.id == id }
         repository.deleteCredential(id)
         if (existing != null) {
-            syncEngine.recordCredentialDeleted(existing.origin, existing.username, accountId)
+            syncEngine.recordCredentialDeleted(existing.origin, existing.username, accountId, profileId)
         }
         showSnackbar(getString(R.string.snackbar_password_deleted))
     }
@@ -368,9 +375,10 @@ fun BrowserViewModel.deleteCredential(id: Long) {
 fun BrowserViewModel.deleteAllCredentials() {
     viewModelScope.launch {
         val accountId = accountState.value.userId
+        val profileId = activeProfile.value.id
         val all = repository.credentials.first()
         repository.deleteAllCredentials()
-        all.forEach { c -> syncEngine.recordCredentialDeleted(c.origin, c.username, accountId) }
+        all.forEach { c -> syncEngine.recordCredentialDeleted(c.origin, c.username, accountId, profileId) }
         showSnackbar(getString(R.string.snackbar_all_passwords_deleted))
     }
 }
@@ -530,7 +538,6 @@ fun BrowserViewModel.switchBrowserProfile(
         if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
             emitLoadUrl(nextActive.id, nextActive.url)
         }
-        runCatching { syncEngine.clearRemoteTabs() }
         runCatching { repository.ensureDefaultShortcuts(target.id) }
         runCatching { repository.persistOpenTabs(loadedTabs, target.id) }
 
@@ -574,6 +581,7 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
     viewModelScope.launch {
         runCatching { provider?.clearProfileAccount(profileId) }
         runCatching { repository.clearProfileData(profileId) }
+        runCatching { syncEngine.clearProfileSyncData(profileId) }
         if (wasActive) {
             outgoingTabs.forEach { tab -> emitDestroyedTab(tab.id) }
             _pageError.value = null
@@ -582,7 +590,6 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
             _passwordFieldOrigins.value = emptyMap()
             repository.setActiveProfile(fallback.id)
             provider?.setActiveProfile(fallback.id)
-            runCatching { syncEngine.clearRemoteTabs() }
             profileStore.swapCookieJarToProfile(
                 outgoingProfileId = null,
                 targetProfileId = fallback.id,

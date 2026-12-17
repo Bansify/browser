@@ -80,7 +80,7 @@ internal fun BrowserAppMainScaffold(
     onOpenReadingMode: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    var dismissedFillTabId by remember { mutableStateOf<String?>(null) }
+    var dismissedFillKey by remember { mutableStateOf<Pair<String, String>?>(null) }
     var dismissedSimplifiedUrl by remember { mutableStateOf<String?>(null) }
 
     val activeProfile by viewModel.activeProfile.collectAsState()
@@ -300,10 +300,14 @@ internal fun BrowserAppMainScaffold(
                 )
                 .imePadding()
         ) {
+            val activeOrigin = remember(activeTab.url) {
+                com.bansify.browser.data.PasswordCrypto.extractOrigin(activeTab.url)
+            }
+            val currentFillKey = activeTab.id to activeOrigin
             if (!activeTab.isNewTab &&
                 !activeTab.isIncognito &&
                 activeTabFillableCredentials.isNotEmpty() &&
-                dismissedFillTabId != activeTab.id
+                dismissedFillKey != currentFillKey
             ) {
                 PasswordFillSuggestionBar(
                     credentials = activeTabFillableCredentials,
@@ -313,10 +317,10 @@ internal fun BrowserAppMainScaffold(
                             username,
                             plainPassword
                         )
-                        dismissedFillTabId = activeTab.id
+                        dismissedFillKey = currentFillKey
                     },
                     onDismiss = {
-                        dismissedFillTabId = activeTab.id
+                        dismissedFillKey = currentFillKey
                     }
                 )
             }
