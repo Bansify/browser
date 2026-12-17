@@ -22,7 +22,6 @@ import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.ManageSearch
@@ -242,7 +241,7 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
     item {
         ExpressiveSettingsCardRow(
             index = 0,
-            totalCount = 6,
+            totalCount = 7,
             title = stringResource(R.string.delete_browsing_data),
             subtitle = stringResource(R.string.privacy_delete_browsing_data_subtitle),
             icon = Icons.Outlined.DeleteOutline,
@@ -252,7 +251,7 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSettingsCardRow(
             index = 1,
-            totalCount = 6,
+            totalCount = 7,
             title = stringResource(R.string.safe_browsing_title),
             subtitle = safeBrowsingLevelLabel(settings.safeBrowsingLevel),
             icon = Icons.Outlined.Shield,
@@ -262,21 +261,35 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 2,
-            totalCount = 6,
+            totalCount = 7,
             title = stringResource(R.string.privacy_always_secure_connections),
             subtitle = stringResource(R.string.privacy_always_secure_connections_subtitle),
-            checked = settings.httpsFirstEnabled && settings.geckoHttpsOnlyMode,
+            checked = settings.httpsFirstEnabled,
             icon = Icons.Outlined.Lock,
             pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
             testTag = "settings_privacy_https_switch",
             onCheckedChange = { v ->
-                onUpdateSettings { it.copy(httpsFirstEnabled = v, geckoHttpsOnlyMode = v) }
+                onUpdateSettings { it.copy(httpsFirstEnabled = v) }
             }
         )
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 3,
-            totalCount = 6,
+            totalCount = 7,
+            title = stringResource(R.string.privacy_gecko_https_only_title),
+            subtitle = stringResource(R.string.privacy_gecko_https_only_subtitle),
+            checked = settings.geckoHttpsOnlyMode,
+            icon = Icons.Outlined.Lock,
+            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
+            testTag = "settings_privacy_gecko_https_only_switch",
+            onCheckedChange = { v ->
+                onUpdateSettings { it.copy(geckoHttpsOnlyMode = v) }
+            }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSwitchCard(
+            index = 4,
+            totalCount = 7,
             title = stringResource(R.string.privacy_do_not_track_title),
             subtitle = stringResource(R.string.privacy_do_not_track_subtitle),
             checked = settings.doNotTrackEnabled,
@@ -286,8 +299,8 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSettingsCardRow(
-            index = 4,
-            totalCount = 6,
+            index = 5,
+            totalCount = 7,
             title = stringResource(R.string.third_party_cookies_title),
             subtitle = thirdPartyCookiePolicyLabel(settings.thirdPartyCookiePolicy),
             icon = Icons.Outlined.Cookie,
@@ -296,8 +309,8 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
-            index = 5,
-            totalCount = 6,
+            index = 6,
+            totalCount = 7,
             title = stringResource(R.string.privacy_lock_incognito_title),
             subtitle = stringResource(R.string.privacy_lock_incognito_subtitle),
             checked = settings.lockIncognitoOnLeave,
@@ -464,7 +477,7 @@ internal fun LazyListScope.settingsSiteSettingsItems(
         ExpressiveSettingsSectionTitle(stringResource(R.string.site_settings_content_section))
         ExpressiveSwitchCard(
             index = 0,
-            totalCount = 8,
+            totalCount = 7,
             title = stringResource(R.string.site_settings_javascript_title),
             subtitle = stringResource(
                 if (settings.javascriptEnabled) {
@@ -481,7 +494,7 @@ internal fun LazyListScope.settingsSiteSettingsItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 1,
-            totalCount = 8,
+            totalCount = 7,
             title = stringResource(R.string.site_settings_cookies_title),
             subtitle = stringResource(
                 if (settings.cookiesEnabled) {
@@ -498,7 +511,7 @@ internal fun LazyListScope.settingsSiteSettingsItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 2,
-            totalCount = 8,
+            totalCount = 7,
             title = stringResource(R.string.site_settings_popups_title),
             subtitle = stringResource(
                 if (settings.popupsAllowed) {
@@ -515,24 +528,7 @@ internal fun LazyListScope.settingsSiteSettingsItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 3,
-            totalCount = 8,
-            title = stringResource(R.string.site_settings_images_title),
-            subtitle = stringResource(
-                if (settings.loadImagesEnabled) {
-                    R.string.site_settings_images_allowed_subtitle
-                } else {
-                    R.string.site_settings_images_blocked_subtitle
-                }
-            ),
-            checked = settings.loadImagesEnabled,
-            icon = Icons.Outlined.Image,
-            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
-            onCheckedChange = { v -> onUpdateSettings { it.copy(loadImagesEnabled = v) } }
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        ExpressiveSwitchCard(
-            index = 4,
-            totalCount = 8,
+            totalCount = 7,
             title = stringResource(R.string.desktop_site),
             subtitle = stringResource(
                 if (settings.defaultDesktopSite) {
@@ -548,8 +544,8 @@ internal fun LazyListScope.settingsSiteSettingsItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
-            index = 5,
-            totalCount = 8,
+            index = 4,
+            totalCount = 7,
             title = stringResource(R.string.site_settings_autoplay_title),
             subtitle = stringResource(
                 if (settings.mediaAutoplayEnabled) {
@@ -565,8 +561,8 @@ internal fun LazyListScope.settingsSiteSettingsItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
-            index = 6,
-            totalCount = 8,
+            index = 5,
+            totalCount = 7,
             title = "Background audio playback",
             subtitle = "Keep audio and music playing when switching apps or locking the screen",
             checked = settings.backgroundMediaPlaybackEnabled,
@@ -577,8 +573,8 @@ internal fun LazyListScope.settingsSiteSettingsItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
-            index = 7,
-            totalCount = 8,
+            index = 6,
+            totalCount = 7,
             title = "Picture-in-Picture (PiP) video",
             subtitle = "Allow floating PiP window from Bansify Video Player or when pressing Home",
             checked = settings.pipVideoEnabled,

@@ -42,7 +42,7 @@ object GeckoRuntimeProvider {
     private val clearGateLock = Any()
     private val clearWaiters = mutableListOf<() -> Unit>()
     private val deferredClearCallbacks = mutableListOf<() -> Unit>()
-    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
     @Volatile
     private var isIncognitoModeActive: Boolean = false
@@ -61,9 +61,11 @@ object GeckoRuntimeProvider {
     val currentOrNull: GeckoRuntime?
         get() = instance
 
+    private const val CLEAR_GATE_FALLBACK_TIMEOUT_MS = 8_000L
+
     /**
      * Runs [action] immediately if no GeckoView storage clear is in flight; otherwise queues it
-     * on the main looper to run as soon as the in-flight clear completes (bounded by a 2.5s guard).
+     * on the main looper to run as soon as the in-flight clear completes (bounded by an 8s guard).
      */
     fun whenClearComplete(action: () -> Unit) {
         val runNow = synchronized(clearGateLock) {
@@ -135,6 +137,7 @@ object GeckoRuntimeProvider {
                     runtimeSettingsBuilder
                         .allowInsecureConnections(GeckoSessionSettingsMapper.resolveAllowInsecureConnections(settings))
                         .preferredColorScheme(GeckoSessionSettingsMapper.resolvePreferredColorScheme(settings))
+                        .globalPrivacyControlEnabled(GeckoSessionSettingsMapper.resolveGlobalPrivacyControl(settings))
                 }
 
                 val runtime = GeckoRuntime.create(appContext, runtimeSettingsBuilder.build())
@@ -158,26 +161,29 @@ object GeckoRuntimeProvider {
                 runCatching { ExtensionManager.bind(runtime, appContext) }
 
                 if (deferredFlags != 0L) {
-                    val completed = java.util.concurrent.atomic.AtomicBoolean(false)
-                    val finishDeferredClear = {
-                        if (completed.compareAndSet(false, true)) {
-                            deferredCbs.forEach { cb -> runCatching { cb() } }
+                    val gateReleased = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val callbacksFired = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val finishDeferredClear = { confirmedApplied: Boolean ->
+                        if (gateReleased.compareAndSet(false, true)) {
                             runCatching { EngineCookieSyncBridge.bind(runtime) }
                             releaseClearGate()
                         }
+                        if (confirmedApplied && callbacksFired.compareAndSet(false, true)) {
+                            deferredCbs.forEach { cb -> runCatching { cb() } }
+                        }
                     }
-                    mainHandler.postDelayed(finishDeferredClear, 2_500L)
+                    mainHandler.postDelayed({ finishDeferredClear(false) }, CLEAR_GATE_FALLBACK_TIMEOUT_MS)
                     runCatching {
                         runtime.storageController.clearData(deferredFlags).accept(
-                            { _ -> finishDeferredClear() },
+                            { _ -> finishDeferredClear(true) },
                             { t ->
                                 Log.w(TAG, "Deferred GeckoView clearData failed", t)
-                                finishDeferredClear()
+                                finishDeferredClear(false)
                             }
                         )
                     }.onFailure { t ->
                         Log.w(TAG, "Deferred GeckoView clearData invocation failed", t)
-                        finishDeferredClear()
+                        finishDeferredClear(false)
                     }
                 } else {
                     runCatching { EngineCookieSyncBridge.bind(runtime) }
@@ -233,6 +239,7 @@ object GeckoRuntimeProvider {
         clearCache: Boolean,
         clearSiteData: Boolean,
         deferCallbackUntilApplied: Boolean = false,
+        onTimeoutWithoutConfirm: (() -> Unit)? = null,
         onComplete: (() -> Unit)? = null
     ) {
         var flags = 0L
@@ -265,25 +272,32 @@ object GeckoRuntimeProvider {
         synchronized(clearGateLock) {
             activeClearInFlight = true
         }
-        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
-        val finishClear = {
-            if (completed.compareAndSet(false, true)) {
+        val gateReleased = java.util.concurrent.atomic.AtomicBoolean(false)
+        val callbackFired = java.util.concurrent.atomic.AtomicBoolean(false)
+        val finishClear = { confirmedApplied: Boolean ->
+            if (gateReleased.compareAndSet(false, true)) {
                 releaseClearGate()
-                onComplete?.invoke()
+            }
+            if (confirmedApplied) {
+                if (callbackFired.compareAndSet(false, true)) {
+                    onComplete?.invoke()
+                }
+            } else {
+                onTimeoutWithoutConfirm?.invoke()
             }
         }
-        mainHandler.postDelayed(finishClear, 2_500L)
+        mainHandler.postDelayed({ finishClear(false) }, CLEAR_GATE_FALLBACK_TIMEOUT_MS)
         runCatching {
             runtime.storageController.clearData(flags).accept(
-                { _ -> finishClear() },
+                { _ -> finishClear(true) },
                 { t ->
                     Log.w(TAG, "GeckoView clearData failed", t)
-                    finishClear()
+                    finishClear(false)
                 }
             )
         }.onFailure { t ->
             Log.w(TAG, "GeckoView clearBrowsingData invocation failed", t)
-            finishClear()
+            finishClear(false)
         }
     }
 

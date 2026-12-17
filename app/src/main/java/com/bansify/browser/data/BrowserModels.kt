@@ -129,7 +129,7 @@ enum class GeckoEtpLevel(
 data class BrowserSettings(
     val geckoEtpLevel: GeckoEtpLevel = GeckoEtpLevel.STANDARD,
     val geckoTotalCookieProtection: Boolean = true,
-    val geckoHttpsOnlyMode: Boolean = true,
+    val geckoHttpsOnlyMode: Boolean = false,
     val geckoResistFingerprinting: Boolean = false,
     val searchEngine: SearchEngine = SearchEngine.GOOGLE,
     val addressBarPosition: AddressBarPosition = AddressBarPosition.TOP,
@@ -171,7 +171,6 @@ data class BrowserSettings(
     val javascriptEnabled: Boolean = true,
     val cookiesEnabled: Boolean = true,
     val popupsAllowed: Boolean = false,
-    val loadImagesEnabled: Boolean = true,
     val defaultDesktopSite: Boolean = false,
     val mediaAutoplayEnabled: Boolean = true,
     val textZoomPercent: Int = 100,

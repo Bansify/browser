@@ -151,6 +151,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
+            runCatching { com.bansify.browser.browser.ExitDataCleaner.markSessionBackgrounded() }
             runCatching { viewModel.lockIncognitoTabsIfEnabled() }
         }
     }

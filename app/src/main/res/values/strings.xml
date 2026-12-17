@@ -322,6 +322,8 @@
     <string name="cookies_block_all_third_party_summary">Sites can\'t use third-party cookies. Features on some sites may not work.</string>
     <string name="privacy_always_secure_connections">Always use secure connections</string>
     <string name="privacy_always_secure_connections_subtitle">Upgrade navigations to HTTPS and warn before loading sites that don\'t support it</string>
+    <string name="privacy_gecko_https_only_title">Strict HTTPS-Only mode</string>
+    <string name="privacy_gecko_https_only_subtitle">Upgrade or block all HTTP requests including embedded images and media</string>
     <string name="privacy_lock_incognito_title">Lock Incognito tabs when you leave Bansify</string>
     <string name="privacy_lock_incognito_subtitle">Require authentication to view open Incognito tabs</string>
     <string name="privacy_do_not_track_title">Send a \"Do Not Track\" request</string>
@@ -393,9 +395,6 @@
     <string name="site_settings_popups_title">Pop-ups and redirects</string>
     <string name="site_settings_blocked_recommended">Blocked (recommended)</string>
     <string name="site_settings_allowed">Allowed</string>
-    <string name="site_settings_images_title">Images</string>
-    <string name="site_settings_images_allowed_subtitle">Show images on web pages</string>
-    <string name="site_settings_images_blocked_subtitle">Hide images to save data</string>
     <string name="site_settings_autoplay_title">Autoplay media</string>
     <string name="site_settings_autoplay_off_subtitle">Require user tap to play audio/video</string>
     <string name="site_settings_desktop_on_subtitle">Request desktop view by default</string>

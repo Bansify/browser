@@ -109,12 +109,11 @@ fun SettingsSubScreenContent(
             settings.javascriptEnabled,
             settings.cookiesEnabled,
             settings.popupsAllowed,
-            settings.loadImagesEnabled,
             settings.defaultDesktopSite,
             settings.mediaAutoplayEnabled
         ).count { it }
     }
-    val siteSettingsBlockedCount = 6 - siteSettingsAllowedCount
+    val siteSettingsBlockedCount = 5 - siteSettingsAllowedCount
 
     val config = LocalConfiguration.current
     val resolvedFormFactor = resolveDeviceFormFactor(settings.deviceFormFactor, context, config)

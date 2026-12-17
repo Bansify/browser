@@ -22,8 +22,8 @@ fail, check that `googleServices { missingGoogleServicesStrategy = … }` is sti
 
 ## Runtime
 
-**Blank page or TLS / blocked request error**
-Usually TLS, HTTPS-Only mode, or Enhanced Tracking Protection. Check logcat for
+**Blank page, missing site images, or TLS / blocked request error**
+Usually Strict HTTPS-Only mode (`geckoHttpsOnlyMode`, off by default — check `Settings → Privacy & security → Strict HTTPS-Only mode`), TLS, or Enhanced Tracking Protection (`ETP`). Check logcat for
 `GeckoSessionRegistry` or `GeckoEngineController` entries; the app surfaces SSL and
 navigation errors through the ViewModel.
 
@@ -31,10 +31,11 @@ navigation errors through the ViewModel.
 Android 10+ needs a writable location and, on some OEM builds, the storage permission for
 the chosen folder. Check `GeckoDownloadHelper` and `DownloadManager` in logcat.
 
-**Incognito tab keeps state**
+**Incognito tab keeps state or Clear on Exit skips after background kill**
 Closing the last incognito tab should release its private `GeckoSession` and wipe private
-Gecko storage via `ExitDataCleaner`. If it does not, note the tab id and `GeckoSessionRegistry`
-state in a bug report.
+Gecko storage via `ExitDataCleaner`. On OEM ROMs that kill `ExitCleanupService` in the
+background, `MainActivity.onStop()` marks the foreground flag false so the next fresh launch
+completes pending `ExitDataCleaner` wipes before tabs restore (`whenClearComplete`).
 
 **Settings do not stick**
 Every preference goes through DataStore. If one resets, check that its key exists in

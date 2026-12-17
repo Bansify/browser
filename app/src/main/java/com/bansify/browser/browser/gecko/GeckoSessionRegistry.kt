@@ -224,11 +224,19 @@ object GeckoSessionRegistry {
                     active.session.open(rt)
                     val pending = active.lastSavedSessionState
                     if (pending != null) {
-                        active.session.restoreState(pending)
+                        GeckoRuntimeProvider.whenClearComplete {
+                            if (!active.isDestroyed && active.session.isOpen) {
+                                runCatching { active.session.restoreState(pending) }
+                            }
+                        }
                     } else {
                         val lastUrl = active._url.value
                         if (lastUrl.isNotBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
-                            active.session.loadUri(lastUrl)
+                            GeckoRuntimeProvider.whenClearComplete {
+                                if (!active.isDestroyed && active.session.isOpen) {
+                                    runCatching { active.session.loadUri(lastUrl) }
+                                }
+                            }
                         }
                     }
                 }
@@ -282,7 +290,11 @@ object GeckoSessionRegistry {
                     managed.session.open(rt)
                     val lastUrl = managed._url.value
                     if (lastUrl.isNotBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
-                        managed.session.loadUri(lastUrl)
+                        GeckoRuntimeProvider.whenClearComplete {
+                            if (!managed.isDestroyed && managed.session.isOpen) {
+                                runCatching { managed.session.loadUri(lastUrl) }
+                            }
+                        }
                     }
                 }
                 if (managed.isDestroyed) return
@@ -521,12 +533,16 @@ object GeckoSessionRegistry {
                 if (savedState != null) {
                     managed._url.value = tab.url
                     managed.lastSavedSessionState = savedState
-                    runCatching { geckoSession.restoreState(savedState) }
-                        .onFailure {
-                            if (autoLoadInitialUrl && !tab.isNewTab) {
-                                loadUrl(tab.id, tab.url, settings)
-                            }
+                    GeckoRuntimeProvider.whenClearComplete {
+                        if (!managed.isDestroyed && geckoSession.isOpen) {
+                            runCatching { geckoSession.restoreState(savedState) }
+                                .onFailure {
+                                    if (autoLoadInitialUrl && !tab.isNewTab) {
+                                        loadUrl(tab.id, tab.url, settings)
+                                    }
+                                }
                         }
+                    }
                 } else if (autoLoadInitialUrl && !tab.isNewTab) {
                     loadUrl(tab.id, tab.url, settings)
                 }
@@ -1005,6 +1021,19 @@ object GeckoSessionRegistry {
                 val sitePerm = when (perm.permission) {
                     GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> SitePermission.LOCATION
                     GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> SitePermission.NOTIFICATIONS
+                    GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS,
+                    GeckoSession.PermissionDelegate.PERMISSION_TRACKING,
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE,
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE -> {
+                        val decision = GeckoSessionSettingsMapper.resolveContentPermissionValue(
+                            permission = perm.permission,
+                            pageUri = perm.uri,
+                            thirdPartyOrigin = perm.thirdPartyOrigin,
+                            privateMode = perm.privateMode || managed.isIncognito,
+                            settings = latestSettings
+                        )
+                        return GeckoResult.fromValue(decision)
+                    }
                     else -> return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_PROMPT)
                 }
                 val host = runCatching { Uri.parse(perm.uri).host }.getOrNull().orEmpty().ifBlank { perm.uri }

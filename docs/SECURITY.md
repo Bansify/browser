@@ -1,7 +1,7 @@
 # Security Policy & Architecture
 
-## 1. HTTPS-Only & Safe Browsing (Mozilla GeckoView)
-All Mozilla `GeckoSession` tabs respect `geckoHttpsOnlyMode` (`GeckoRuntimeSettings.HTTPS_ONLY` / `HTTPS_ONLY_PRIVATE`) alongside Gecko Safe Browsing (`PHISHING`, `MALWARE`, `UNWANTED`, `HARMFUL`) and Enhanced Tracking Protection (`Strict`, `Standard`, or `Off` with Total Cookie Protection dFPI). Mixed/insecure requests are governed by Gecko's native transport security without weakening TLS verification.
+## 1. HTTPS-First, Opt-in Strict HTTPS-Only & Safe Browsing (Mozilla GeckoView)
+Top-level omnibox/search navigations upgrade to HTTPS via `httpsFirstEnabled` (`true` by default), while optional Strict HTTPS-Only mode (`geckoHttpsOnlyMode`, `false` by default; `GeckoRuntimeSettings.HTTPS_ONLY`) upgrades/blocks all subresource requests when enabled, alongside Gecko Safe Browsing (`PHISHING`, `MALWARE`, `UNWANTED`, `HARMFUL`) and Enhanced Tracking Protection (`Strict`, `Standard`, or `Off` with Total Cookie Protection dFPI). Mixed/insecure requests are governed by Gecko's native transport security without weakening TLS verification.
 
 ## 2. Cloud Backup Exclusion for Credentials & OAuth Tokens
 Saved website passwords live in the `credentials` table inside `bansify_browser.db` (encrypted with a 256-bit AES-GCM key in `AndroidKeyStore`), and Bansify Account OAuth tokens live in `datastore/bansify_account_store.preferences_pb` (also encrypted via `AndroidKeyStore`).

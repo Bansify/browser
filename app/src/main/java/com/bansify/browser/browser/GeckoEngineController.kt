@@ -253,8 +253,12 @@ object GeckoEngineController {
     }
 
     /**
-     * Evaluates whether a subresource request should be blocked by Gecko Enhanced Tracking
-     * Protection (ETP). Never blocks main-frame navigations (Rule 8).
+     * Legacy domain-list ETP classifier helper.
+     *
+     * Live network tracker blocking runs inside Mozilla GeckoView's native `ContentBlocking`
+     * configured by `GeckoSessionSettingsMapper`; this helper is retained with its explicit
+     * main-frame guard (`Rule 8` / CI gate) and unit-test coverage. Never blocks main-frame
+     * navigations.
      */
     fun shouldBlockWithGeckoEtp(
         url: String,
@@ -322,19 +326,6 @@ object GeckoEngineController {
             dot = host.indexOf('.', dot + 1)
         }
         return false
-    }
-
-    /**
-     * Builds the Gecko HTTP privacy headers.
-     * Avoids sending `Upgrade-Insecure-Requests: 1` unconditionally so passive third-party images
-     * and badges on HTTPS pages (such as GitHub READMEs) are never broken by failed HTTPS upgrades.
-     */
-    fun buildGeckoRequestHeaders(settings: BrowserSettings): Map<String, String> {
-        val headers = mutableMapOf<String, String>()
-        if (settings.geckoEtpLevel != GeckoEtpLevel.OFF || settings.doNotTrackEnabled) {
-            headers["Sec-GPC"] = "1"
-        }
-        return headers
     }
 
     private fun isHostAllowlisted(hostOrUrl: String, allowlistedHosts: Set<String>): Boolean {
