@@ -1,6 +1,7 @@
 package com.bansify.browser
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -187,6 +188,13 @@ class MainActivity : ComponentActivity() {
             }
         }
         super.onSaveInstanceState(outState)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        runCatching {
+            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.onConfigurationChanged(newConfig)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

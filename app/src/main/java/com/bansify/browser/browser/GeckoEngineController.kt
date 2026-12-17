@@ -61,29 +61,6 @@ object GeckoEngineController {
     private val _bypassedHostsFlow = MutableStateFlow<Set<String>>(emptySet())
     val bypassedHostsFlow: StateFlow<Set<String>> = _bypassedHostsFlow.asStateFlow()
 
-    /**
-     * First-party and static asset/avatar CDNs that must never be blocked by ETP in any mode
-     * (ensuring GitHub profile pictures, repo images, Google avatars, and web assets always load).
-     */
-    private val protectedAssetCdnHosts = setOf(
-        "github.com",
-        "githubusercontent.com",
-        "githubassets.com",
-        "ghcr.io",
-        "google.com",
-        "googleusercontent.com",
-        "gstatic.com",
-        "ggpht.com",
-        "ytimg.com",
-        "googleapis.com",
-        "cloudflare.com",
-        "fastly.net",
-        "jsdelivr.net",
-        "unpkg.com",
-        "akamaihd.net",
-        "bansify.com"
-    )
-
     private val cryptominerHosts = setOf(
         "coinhive.com",
         "authedmine.com",
@@ -269,8 +246,7 @@ object GeckoEngineController {
     ): Boolean {
         if (isMainFrame || level == GeckoEtpLevel.OFF) return false
         if (!pageHost.isNullOrBlank() &&
-            (UrlUtils.isProtectedSsoHost(pageHost) ||
-                isHostEtpBypassed(pageHost) ||
+            (isHostEtpBypassed(pageHost) ||
                 isHostAllowlisted(pageHost, allowlistedHosts))
         ) {
             return false
@@ -281,10 +257,8 @@ object GeckoEngineController {
             .getOrNull()
             ?: return false
         if (host.isEmpty() ||
-            UrlUtils.isProtectedSsoHost(host) ||
             isHostEtpBypassed(host) ||
-            isHostAllowlisted(host, allowlistedHosts) ||
-            matchesDomainSet(host, protectedAssetCdnHosts)
+            isHostAllowlisted(host, allowlistedHosts)
         ) {
             return false
         }

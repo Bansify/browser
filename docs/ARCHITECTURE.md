@@ -49,15 +49,19 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
   background cap, releases unattached background sessions on `Application.onTrimMemory`, and
   isolates Incognito tabs via `usePrivateMode(true)`.
 - **`browser/gecko/GeckoSessionSettingsMapper.kt` & `browser/GeckoEngineController.kt`**:
-  Maps `BrowserSettings` to live Gecko `ContentBlocking` (Enhanced Tracking Protection
-  Strict/Standard/Off, Total Cookie Protection dFPI, third-party cookie policies, SafeBrowsing),
-  `prefers-color-scheme` dark-mode mapping, native `setGlobalPrivacyControl` (`Sec-GPC` + DOM),
+  Maps `BrowserSettings` to live Gecko `ContentBlocking` (native `EtpLevel` Strict/Standard/Off
+  with Firefox WebCompat shims, Total Cookie Protection dFPI, independent normal and private-mode
+  cookie behaviors, cookie purging, strict social tracking protection, SafeBrowsing), explicit
+  `prefers-color-scheme` dark-mode resolution (`resolveEffectivePreferredColorScheme` + live `uiMode`
+  `configurationChanged` forwarding), native `setGlobalPrivacyControl` (`Sec-GPC` + DOM),
   native `setFingerprintingProtection`, opt-in Strict HTTPS-Only mode (`geckoHttpsOnlyMode`, off
-  by default alongside top-level `httpsFirstEnabled`), per-host ETP & `UrlUtils.isProtectedSsoHost`
-  exemptions, text/page zoom, desktop mode, User-Agent presets/overrides, and RFP-only `GeckoJsBridge`.
+  by default alongside top-level `httpsFirstEnabled`), user-toggled per-host ETP shield bypasses
+  and uniform `PERMISSION_STORAGE_ACCESS` / `PERMISSION_TRACKING` handling across all sites,
+  text/page zoom, desktop mode, User-Agent presets/overrides, and RFP-only `GeckoJsBridge`.
 - **`browser/gecko/EngineCookieSyncBridge.kt` & `assets/extensions/bansify-cookie-sync/`**:
   Built-in system WebExtension connected via `WebExtension.Port` native messaging for smooth
-  real-time page zoom scaling (`page_zoom.js`), optional adaptive website force-dark styling
+  real-time page zoom scaling (`page_zoom.js`), `browserSettings.overrideContentColorScheme`
+  enforcement (`background.js`), all-frame adaptive/selective website force-dark styling
   (`dark_mode.js`), and HTTPS login-form detection/autofill (`password_bridge.js`) without
   legacy script bridges.
 - **`browser/ExitDataCleaner.kt` & `browser/ExitCleanupService.kt`**: Opt-in Clear Data on Exit

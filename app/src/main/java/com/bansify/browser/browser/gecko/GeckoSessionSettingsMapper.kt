@@ -1,8 +1,10 @@
 package com.bansify.browser.browser.gecko
 
+import android.app.UiModeManager
+import android.content.Context
+import android.content.res.Configuration
 import android.net.Uri
 import com.bansify.browser.browser.GeckoEngineController
-import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.browser.UserAgentUtils
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
@@ -27,6 +29,19 @@ import org.mozilla.geckoview.GeckoSessionSettings
 object GeckoSessionSettingsMapper {
 
     /**
+     * Resolves the GeckoView [ContentBlocking.EtpLevel] constant from [BrowserSettings] so
+     * Mozilla GeckoView enables native Firefox ETP behavior and built-in WebCompat shims
+     * uniformly across all websites.
+     */
+    fun resolveEtpLevel(settings: BrowserSettings): Int {
+        return when (settings.geckoEtpLevel) {
+            GeckoEtpLevel.STRICT -> ContentBlocking.EtpLevel.STRICT
+            GeckoEtpLevel.STANDARD -> ContentBlocking.EtpLevel.DEFAULT
+            GeckoEtpLevel.OFF -> ContentBlocking.EtpLevel.NONE
+        }
+    }
+
+    /**
      * Resolves the GeckoView [ContentBlocking.AntiTracking] bitmask from [BrowserSettings].
      */
     fun resolveAntiTrackingFlags(settings: BrowserSettings): Int {
@@ -36,6 +51,12 @@ object GeckoSessionSettingsMapper {
             GeckoEtpLevel.OFF -> ContentBlocking.AntiTracking.NONE
         }
     }
+
+    fun resolveStrictSocialTrackingProtection(settings: BrowserSettings): Boolean =
+        settings.geckoEtpLevel == GeckoEtpLevel.STRICT
+
+    fun resolveCookiePurging(settings: BrowserSettings): Boolean =
+        settings.geckoEtpLevel != GeckoEtpLevel.OFF
 
     /**
      * Resolves the GeckoView [ContentBlocking.CookieBehavior] constant from [BrowserSettings].
@@ -80,34 +101,6 @@ object GeckoSessionSettingsMapper {
         }
     }
 
-    private val protectedAssetCdnHosts = setOf(
-        "github.com",
-        "githubusercontent.com",
-        "githubassets.com",
-        "ghcr.io",
-        "googleusercontent.com",
-        "gstatic.com",
-        "ggpht.com",
-        "ytimg.com",
-        "googleapis.com",
-        "cloudflare.com",
-        "fastly.net",
-        "jsdelivr.net",
-        "unpkg.com",
-        "akamaihd.net",
-        "bansify.com"
-    )
-
-    fun isSsoIdentityHost(host: String): Boolean = UrlUtils.isProtectedSsoHost(host)
-
-    fun isProtectedAssetCdnHost(host: String?): Boolean {
-        if (host.isNullOrBlank()) return false
-        val clean = host.trim().lowercase().trimEnd('.')
-        return protectedAssetCdnHosts.any { cdn ->
-            clean == cdn || clean.endsWith(".$cdn")
-        }
-    }
-
     /**
      * Resolves whether GeckoView should natively send `Sec-GPC: 1` and expose
      * `navigator.globalPrivacyControl = true`.
@@ -116,19 +109,23 @@ object GeckoSessionSettingsMapper {
         settings.doNotTrackEnabled || settings.geckoEtpLevel != GeckoEtpLevel.OFF
 
     /**
-     * Resolves GeckoView `PermissionDelegate.onContentPermissionRequest` outcomes for non-hardware
-     * permissions (`PERMISSION_STORAGE_ACCESS`, `PERMISSION_TRACKING`, `PERMISSION_AUTOPLAY_*`)
-     * instead of returning unhandled `VALUE_PROMPT`.
+     * Resolves GeckoView `PermissionDelegate.onContentPermissionRequest` outcomes uniformly across
+     * all websites (matching Mozilla Firefox behavior without hardcoded domain allowlists):
+     * - `PERMISSION_STORAGE_ACCESS`: honors `cookiesEnabled` and `thirdPartyCookiePolicy`
+     *   (including `BLOCK_INCOGNITO` in private tabs unless ETP is explicitly bypassed by the user
+     *   for the page), and allows `document.requestStorageAccess()` requests in normal browsing
+     *   even under Strict ETP so cross-origin SSO/OAuth frames work on every site.
+     * - `PERMISSION_TRACKING`: allowed only when ETP is OFF or explicitly bypassed for the page.
+     * - `PERMISSION_AUTOPLAY_*`: follows `mediaAutoplayEnabled`.
      */
     fun resolveContentPermissionValue(
         permission: Int,
         pageUri: String?,
-        thirdPartyOrigin: String?,
+        @Suppress("UNUSED_PARAMETER") thirdPartyOrigin: String?,
         privateMode: Boolean,
         settings: BrowserSettings
     ): Int {
         val pageHost = extractHost(pageUri)
-        val thirdPartyHost = extractHost(thirdPartyOrigin)
         val allowValue = GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
         val denyValue = GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
         val promptValue = GeckoSession.PermissionDelegate.ContentPermission.VALUE_PROMPT
@@ -138,25 +135,15 @@ object GeckoSessionSettingsMapper {
                 if (!settings.cookiesEnabled || settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_ALL) {
                     return denyValue
                 }
-                val ssoOrBypassed = isSsoIdentityHost(pageHost) ||
-                    isSsoIdentityHost(thirdPartyHost) ||
-                    GeckoEngineController.isHostEtpBypassed(pageHost)
+                val siteBypassed = pageHost.isNotBlank() && GeckoEngineController.isHostEtpBypassed(pageHost)
                 if (privateMode && settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO) {
-                    return if (ssoOrBypassed) allowValue else denyValue
+                    return if (siteBypassed) allowValue else denyValue
                 }
-                if (ssoOrBypassed ||
-                    isProtectedAssetCdnHost(thirdPartyHost) ||
-                    settings.geckoEtpLevel != GeckoEtpLevel.STRICT
-                ) {
-                    allowValue
-                } else {
-                    denyValue
-                }
+                allowValue
             }
             GeckoSession.PermissionDelegate.PERMISSION_TRACKING -> {
                 if (settings.geckoEtpLevel == GeckoEtpLevel.OFF ||
-                    isSsoIdentityHost(pageHost) ||
-                    GeckoEngineController.isHostEtpBypassed(pageHost)
+                    (pageHost.isNotBlank() && GeckoEngineController.isHostEtpBypassed(pageHost))
                 ) {
                     allowValue
                 } else {
@@ -179,16 +166,16 @@ object GeckoSessionSettingsMapper {
     }
 
     /**
-     * Determines whether Gecko Enhanced Tracking Protection should be active for [url] on [tab]
-     * under [settings], respecting per-domain ETP bypasses in [GeckoEngineController] and
-     * protecting core SSO/OAuth login origins from cookie/script breakage.
+     * Determines whether Gecko Enhanced Tracking Protection should be active for [url] (normal or
+     * [isIncognito]) under [settings], strictly honoring internal browser schemes and user-toggled
+     * per-domain ETP bypasses in [GeckoEngineController] across all websites uniformly.
      */
-    fun shouldUseTrackingProtectionForTab(
-        tab: BrowserTab,
-        settings: BrowserSettings,
-        currentUrl: String = tab.url
+    fun shouldUseTrackingProtection(
+        url: String,
+        isIncognito: Boolean,
+        settings: BrowserSettings
     ): Boolean {
-        val trimmedUrl = currentUrl.trim()
+        val trimmedUrl = url.trim()
         if (trimmedUrl.startsWith("moz-extension://", ignoreCase = true) ||
             trimmedUrl.startsWith("about:", ignoreCase = true) ||
             trimmedUrl.startsWith("data:", ignoreCase = true) ||
@@ -197,21 +184,29 @@ object GeckoSessionSettingsMapper {
         ) {
             return false
         }
-        val host = (
-            runCatching { java.net.URI(trimmedUrl).host }.getOrNull()
-                ?: runCatching { Uri.parse(trimmedUrl)?.host }.getOrNull()
-            )?.lowercase().orEmpty()
-        if (host.isNotBlank() && (GeckoEngineController.isHostEtpBypassed(host) || isSsoIdentityHost(host))) {
+        val host = extractHost(trimmedUrl)
+        if (host.isNotBlank() && GeckoEngineController.isHostEtpBypassed(host)) {
             return false
         }
-        if (tab.isIncognito && settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO) {
+        if (isIncognito && settings.thirdPartyCookiePolicy == ThirdPartyCookiePolicy.BLOCK_INCOGNITO) {
             return true
         }
-        if (settings.geckoEtpLevel == GeckoEtpLevel.OFF) {
-            return false
-        }
-        return true
+        return settings.geckoEtpLevel != GeckoEtpLevel.OFF
     }
+
+    /**
+     * Determines whether Gecko Enhanced Tracking Protection should be active for [tab] at
+     * [currentUrl] under [settings].
+     */
+    fun shouldUseTrackingProtectionForTab(
+        tab: BrowserTab,
+        settings: BrowserSettings,
+        currentUrl: String = tab.url
+    ): Boolean = shouldUseTrackingProtection(
+        url = currentUrl,
+        isIncognito = tab.isIncognito,
+        settings = settings
+    )
 
     /**
      * Resolves GeckoView's HTTPS-Only policy from [BrowserSettings.geckoHttpsOnlyMode].
@@ -225,6 +220,18 @@ object GeckoSessionSettingsMapper {
     }
 
     /**
+     * Returns true when the Android [context] is currently in OS Dark Mode, falling back to
+     * [UiModeManager] if `configuration.uiMode` night bits are unspecified.
+     */
+    fun isSystemInDarkMode(context: Context): Boolean {
+        val uiNight = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        if (uiNight == Configuration.UI_MODE_NIGHT_YES) return true
+        if (uiNight == Configuration.UI_MODE_NIGHT_NO) return false
+        val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+        return uiModeManager?.nightMode == UiModeManager.MODE_NIGHT_YES
+    }
+
+    /**
      * Maps Bansify [com.bansify.browser.data.ThemeMode] to GeckoView `prefers-color-scheme`.
      */
     fun resolvePreferredColorScheme(settings: BrowserSettings): Int {
@@ -232,6 +239,22 @@ object GeckoSessionSettingsMapper {
             com.bansify.browser.data.ThemeMode.DARK -> org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_DARK
             com.bansify.browser.data.ThemeMode.LIGHT -> org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
             com.bansify.browser.data.ThemeMode.SYSTEM -> org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
+        }
+    }
+
+    /**
+     * Resolves an explicit GeckoView `preferredColorScheme` ([COLOR_SCHEME_DARK] or
+     * [COLOR_SCHEME_LIGHT]) from [settings] and live [isSystemDark] state so websites always see
+     * the exact active theme without depending on GeckoView's cached `GeckoSystemStateListener`.
+     */
+    fun resolveEffectivePreferredColorScheme(
+        settings: BrowserSettings,
+        isSystemDark: Boolean
+    ): Int {
+        return if (isWebsiteDarkModeActive(settings, isSystemDark)) {
+            org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_DARK
+        } else {
+            org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
         }
     }
 
@@ -253,7 +276,8 @@ object GeckoSessionSettingsMapper {
     fun applyRuntimeSettings(
         runtime: GeckoRuntime,
         settings: BrowserSettings,
-        isIncognitoActive: Boolean = false
+        @Suppress("UNUSED_PARAMETER") isIncognitoActive: Boolean = false,
+        isSystemDark: Boolean? = null
     ) {
         val rs = runtime.settings
         runCatching { rs.javaScriptEnabled = settings.javascriptEnabled }
@@ -275,11 +299,20 @@ object GeckoSessionSettingsMapper {
             rs.fontSizeFactor = desiredFactor
         }
         runCatching { rs.setAllowInsecureConnections(resolveAllowInsecureConnections(settings)) }
-        runCatching { rs.setPreferredColorScheme(resolvePreferredColorScheme(settings)) }
+        val colorScheme = if (isSystemDark != null) {
+            resolveEffectivePreferredColorScheme(settings, isSystemDark)
+        } else {
+            resolvePreferredColorScheme(settings)
+        }
+        runCatching { rs.setPreferredColorScheme(colorScheme) }
         runCatching { rs.setGlobalPrivacyControl(resolveGlobalPrivacyControl(settings)) }
         runCatching { rs.setFingerprintingProtection(settings.geckoResistFingerprinting) }
+        runCatching { rs.contentBlocking.setEnhancedTrackingProtectionLevel(resolveEtpLevel(settings)) }
         runCatching { rs.contentBlocking.setAntiTracking(resolveAntiTrackingFlags(settings)) }
-        runCatching { rs.contentBlocking.setCookieBehavior(resolveCookieBehavior(settings, isIncognitoActive)) }
+        runCatching { rs.contentBlocking.setStrictSocialTrackingProtection(resolveStrictSocialTrackingProtection(settings)) }
+        runCatching { rs.contentBlocking.setCookiePurging(resolveCookiePurging(settings)) }
+        runCatching { rs.contentBlocking.setCookieBehavior(resolveCookieBehavior(settings, isIncognitoTab = false)) }
+        runCatching { rs.contentBlocking.setCookieBehaviorPrivateMode(resolveCookieBehavior(settings, isIncognitoTab = true)) }
         runCatching { rs.contentBlocking.setSafeBrowsing(resolveSafeBrowsingFlags(settings.safeBrowsingLevel)) }
     }
 

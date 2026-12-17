@@ -1,7 +1,7 @@
 /*
- * Bansify GeckoView Native Bridge (Page Zoom & Autofill).
- * Uses `browser.runtime.connectNative` to sync page zoom scaling and handle
- * HTTPS credential detection/autofill across GeckoView tabs.
+ * Bansify GeckoView Native Bridge (Page Zoom, Native/Force Dark Mode & Autofill).
+ * Uses `browser.runtime.connectNative` + `browser.browserSettings.overrideContentColorScheme`
+ * so GeckoView content always honors active dark/light preference and coordinates subframes.
  */
 (function () {
   "use strict";
@@ -11,6 +11,21 @@
   let pageZoomPercent = 100;
   let websiteDarkMode = false;
   let forceDarkWebsites = false;
+  const topFrameModeByTab = Object.create(null);
+
+  function syncNativeContentColorScheme(isDark) {
+    try {
+      const api =
+        browser.browserSettings &&
+        browser.browserSettings.overrideContentColorScheme;
+      if (api && typeof api.set === "function") {
+        const result = api.set({ value: isDark ? "dark" : "light" });
+        if (result && typeof result.catch === "function") {
+          result.catch(() => {});
+        }
+      }
+    } catch (_) {}
+  }
 
   async function fillGeckoCredential(msg) {
     try {
@@ -63,6 +78,7 @@
   async function broadcastDarkMode(isDark, forceDark) {
     websiteDarkMode = Boolean(isDark);
     forceDarkWebsites = Boolean(forceDark);
+    syncNativeContentColorScheme(websiteDarkMode);
     try {
       const tabs = await browser.tabs.query({});
       for (let i = 0; i < tabs.length; i++) {
@@ -101,13 +117,45 @@
     }
   }
 
+  try {
+    if (browser.tabs && browser.tabs.onRemoved) {
+      browser.tabs.onRemoved.addListener((tabId) => {
+        delete topFrameModeByTab[tabId];
+      });
+    }
+  } catch (_) {}
+
   browser.runtime.onMessage.addListener((msg, sender) => {
     if (!msg || typeof msg !== "object") return undefined;
     if (msg.type === "get_zoom_percent") {
       return Promise.resolve({ zoomPercent: pageZoomPercent });
     }
     if (msg.type === "get_dark_mode_state") {
-      return Promise.resolve({ isDark: websiteDarkMode, forceDark: forceDarkWebsites });
+      const tabId = sender && sender.tab ? sender.tab.id : undefined;
+      const topMode =
+        typeof tabId === "number" && topFrameModeByTab[tabId]
+          ? topFrameModeByTab[tabId]
+          : "unknown";
+      return Promise.resolve({
+        isDark: websiteDarkMode,
+        forceDark: forceDarkWebsites,
+        topMode: topMode
+      });
+    }
+    if (msg.type === "report_top_frame_mode") {
+      if (sender && sender.tab && typeof sender.tab.id === "number" && sender.frameId === 0) {
+        const mode = String(msg.mode || "off");
+        const tabId = sender.tab.id;
+        topFrameModeByTab[tabId] = mode;
+        try {
+          const p = browser.tabs.sendMessage(tabId, {
+            type: "top_frame_fd_mode",
+            mode: mode
+          });
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } catch (_) {}
+      }
+      return undefined;
     }
     if (!port) return undefined;
     if (!sender || !sender.tab || sender.tab.incognito) return undefined;

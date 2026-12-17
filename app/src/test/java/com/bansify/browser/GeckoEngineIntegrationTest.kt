@@ -1,7 +1,6 @@
 package com.bansify.browser
 
 import com.bansify.browser.browser.GeckoEngineController
-import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.browser.gecko.ExtensionManager
 import com.bansify.browser.browser.gecko.GeckoJsBridge
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
@@ -34,6 +33,12 @@ class GeckoEngineIntegrationTest {
             ContentBlocking.AntiTracking.STRICT or ContentBlocking.AntiTracking.STP,
             GeckoSessionSettingsMapper.resolveAntiTrackingFlags(strictSettings)
         )
+        assertEquals(
+            ContentBlocking.EtpLevel.STRICT,
+            GeckoSessionSettingsMapper.resolveEtpLevel(strictSettings)
+        )
+        assertTrue(GeckoSessionSettingsMapper.resolveStrictSocialTrackingProtection(strictSettings))
+        assertTrue(GeckoSessionSettingsMapper.resolveCookiePurging(strictSettings))
 
         val standardSettings = BrowserSettings(
             geckoEtpLevel = GeckoEtpLevel.STANDARD
@@ -42,6 +47,12 @@ class GeckoEngineIntegrationTest {
             ContentBlocking.AntiTracking.DEFAULT or ContentBlocking.AntiTracking.STP,
             GeckoSessionSettingsMapper.resolveAntiTrackingFlags(standardSettings)
         )
+        assertEquals(
+            ContentBlocking.EtpLevel.DEFAULT,
+            GeckoSessionSettingsMapper.resolveEtpLevel(standardSettings)
+        )
+        assertFalse(GeckoSessionSettingsMapper.resolveStrictSocialTrackingProtection(standardSettings))
+        assertTrue(GeckoSessionSettingsMapper.resolveCookiePurging(standardSettings))
 
         val offSettings = BrowserSettings(
             geckoEtpLevel = GeckoEtpLevel.OFF
@@ -50,6 +61,12 @@ class GeckoEngineIntegrationTest {
             ContentBlocking.AntiTracking.NONE,
             GeckoSessionSettingsMapper.resolveAntiTrackingFlags(offSettings)
         )
+        assertEquals(
+            ContentBlocking.EtpLevel.NONE,
+            GeckoSessionSettingsMapper.resolveEtpLevel(offSettings)
+        )
+        assertFalse(GeckoSessionSettingsMapper.resolveStrictSocialTrackingProtection(offSettings))
+        assertFalse(GeckoSessionSettingsMapper.resolveCookiePurging(offSettings))
     }
 
     @Test
@@ -290,80 +307,181 @@ class GeckoEngineIntegrationTest {
     }
 
     @Test
-    fun `GitHub login and asset hosts are protected from ETP breakage and storage access denial`() {
-        val defaults = BrowserSettings()
-        assertTrue(UrlUtils.isProtectedSsoHost("github.com"))
-        assertTrue(UrlUtils.isProtectedSsoHost("gist.github.com"))
-        assertTrue(UrlUtils.isProtectedSsoHost("accounts.google.com"))
-        assertTrue(GeckoSessionSettingsMapper.isSsoIdentityHost("github.com"))
-        assertTrue(GeckoSessionSettingsMapper.isProtectedAssetCdnHost("avatars.githubusercontent.com"))
+    fun `ETP and StorageAccess apply Firefox rules uniformly across all websites without SSO allowlists`() {
+        val standard = BrowserSettings(geckoEtpLevel = GeckoEtpLevel.STANDARD)
+        val strict = BrowserSettings(geckoEtpLevel = GeckoEtpLevel.STRICT)
+        val etpOff = BrowserSettings(geckoEtpLevel = GeckoEtpLevel.OFF)
 
-        val githubTab = BrowserTab(id = "gh1", url = "https://github.com/login")
+        val sampleLoginTabs = listOf(
+            BrowserTab(id = "gh", url = "https://github.com/login"),
+            BrowserTab(id = "gl", url = "https://gitlab.com/users/sign_in"),
+            BrowserTab(id = "dc", url = "https://discord.com/login"),
+            BrowserTab(id = "idp", url = "https://auth.custom-idp.net/oauth/authorize"),
+            BrowserTab(id = "news", url = "https://example.org/article")
+        )
+        sampleLoginTabs.forEach { tab ->
+            assertTrue(
+                "Expected uniform ETP active for ${tab.url}",
+                GeckoSessionSettingsMapper.shouldUseTrackingProtectionForTab(tab, standard)
+            )
+            assertFalse(
+                "Expected ETP off when user disables ETP globally for ${tab.url}",
+                GeckoSessionSettingsMapper.shouldUseTrackingProtectionForTab(tab, etpOff)
+            )
+        }
+
+        // Internal browser/extension schemes never get ETP
         assertFalse(
-            GeckoSessionSettingsMapper.shouldUseTrackingProtectionForTab(githubTab, defaults)
+            GeckoSessionSettingsMapper.shouldUseTrackingProtectionForTab(
+                BrowserTab(id = "ext", url = "moz-extension://addon-uuid/popup.html"),
+                standard
+            )
         )
 
-        val newsTab = BrowserTab(id = "n1", url = "https://example.org/article")
+        // User-controlled per-site shield bypass works for any arbitrary domain, and reverses cleanly
+        GeckoEngineController.setHostEtpBypassed("auth.custom-idp.net", true)
+        try {
+            assertFalse(
+                GeckoSessionSettingsMapper.shouldUseTrackingProtectionForTab(
+                    BrowserTab(id = "idp2", url = "https://auth.custom-idp.net/oauth/authorize"),
+                    standard
+                )
+            )
+            assertFalse(
+                GeckoEngineController.shouldBlockWithGeckoEtp(
+                    url = "https://connect.facebook.net/en_US/sdk.js",
+                    isMainFrame = false,
+                    level = GeckoEtpLevel.STRICT,
+                    pageHost = "auth.custom-idp.net"
+                )
+            )
+        } finally {
+            GeckoEngineController.setHostEtpBypassed("auth.custom-idp.net", false)
+        }
         assertTrue(
-            GeckoSessionSettingsMapper.shouldUseTrackingProtectionForTab(newsTab, defaults)
+            GeckoSessionSettingsMapper.shouldUseTrackingProtectionForTab(
+                BrowserTab(id = "idp3", url = "https://auth.custom-idp.net/oauth/authorize"),
+                standard
+            )
         )
 
         val allowVal = org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
         val denyVal = org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
 
-        // Cross-origin SSO/CDN storage access on GitHub normal tab -> ALLOW
+        // Cross-origin Storage Access requests succeed uniformly in both Standard AND Strict ETP
+        listOf(
+            "https://github.com/login" to "https://accounts.google.com",
+            "https://gitlab.com/users/sign_in" to "https://auth.custom-idp.net",
+            "https://shop.example.org/checkout" to "https://pay.gateway.example"
+        ).forEach { (pageUri, thirdParty) ->
+            assertEquals(
+                allowVal,
+                GeckoSessionSettingsMapper.resolveContentPermissionValue(
+                    permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS,
+                    pageUri = pageUri,
+                    thirdPartyOrigin = thirdParty,
+                    privateMode = false,
+                    settings = strict
+                )
+            )
+        }
+
+        // Third-party cookies blocked globally -> DENY uniformly
         assertEquals(
-            allowVal,
+            denyVal,
             GeckoSessionSettingsMapper.resolveContentPermissionValue(
                 permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS,
                 pageUri = "https://github.com/login",
                 thirdPartyOrigin = "https://accounts.google.com",
                 privateMode = false,
-                settings = defaults
-            )
-        )
-        // Third-party cookies blocked globally -> DENY
-        assertEquals(
-            denyVal,
-            GeckoSessionSettingsMapper.resolveContentPermissionValue(
-                permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS,
-                pageUri = "https://example.com",
-                thirdPartyOrigin = "https://cdn.example.net",
-                privateMode = false,
                 settings = BrowserSettings(thirdPartyCookiePolicy = ThirdPartyCookiePolicy.BLOCK_ALL)
             )
         )
-        // Non-SSO third-party storage access in Incognito with BLOCK_INCOGNITO -> DENY
-        assertEquals(
-            denyVal,
-            GeckoSessionSettingsMapper.resolveContentPermissionValue(
-                permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS,
-                pageUri = "https://example.com",
-                thirdPartyOrigin = "https://tracker.example.net",
-                privateMode = true,
-                settings = defaults
+
+        // Private mode with BLOCK_INCOGNITO -> DENY uniformly across all sites unless user bypassed ETP
+        listOf("https://github.com/login", "https://auth.custom-idp.net/login").forEach { pageUri ->
+            assertEquals(
+                denyVal,
+                GeckoSessionSettingsMapper.resolveContentPermissionValue(
+                    permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS,
+                    pageUri = pageUri,
+                    thirdPartyOrigin = "https://accounts.google.com",
+                    privateMode = true,
+                    settings = standard
+                )
             )
-        )
-        // Tracking permission allowed on protected SSO hosts and denied elsewhere when ETP active
-        assertEquals(
-            allowVal,
-            GeckoSessionSettingsMapper.resolveContentPermissionValue(
-                permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_TRACKING,
-                pageUri = "https://github.com/login",
-                thirdPartyOrigin = null,
-                privateMode = false,
-                settings = defaults
+        }
+
+        // PERMISSION_TRACKING is uniformly denied when ETP is active, allowed only if ETP OFF or user-bypassed
+        listOf("https://github.com/login", "https://example.org").forEach { pageUri ->
+            assertEquals(
+                denyVal,
+                GeckoSessionSettingsMapper.resolveContentPermissionValue(
+                    permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_TRACKING,
+                    pageUri = pageUri,
+                    thirdPartyOrigin = null,
+                    privateMode = false,
+                    settings = standard
+                )
             )
+            assertEquals(
+                allowVal,
+                GeckoSessionSettingsMapper.resolveContentPermissionValue(
+                    permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_TRACKING,
+                    pageUri = pageUri,
+                    thirdPartyOrigin = null,
+                    privateMode = false,
+                    settings = etpOff
+                )
+            )
+        }
+    }
+
+    @Test
+    fun `resolveEffectivePreferredColorScheme resolves explicit DARK or LIGHT for SYSTEM and explicit modes`() {
+        val systemSettings = BrowserSettings(themeMode = com.bansify.browser.data.ThemeMode.SYSTEM)
+        assertEquals(
+            org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_DARK,
+            GeckoSessionSettingsMapper.resolveEffectivePreferredColorScheme(systemSettings, isSystemDark = true)
         )
         assertEquals(
-            denyVal,
-            GeckoSessionSettingsMapper.resolveContentPermissionValue(
-                permission = org.mozilla.geckoview.GeckoSession.PermissionDelegate.PERMISSION_TRACKING,
-                pageUri = "https://example.org",
-                thirdPartyOrigin = null,
-                privateMode = false,
-                settings = defaults
-            )
+            org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_LIGHT,
+            GeckoSessionSettingsMapper.resolveEffectivePreferredColorScheme(systemSettings, isSystemDark = false)
         )
+
+        val darkSettings = BrowserSettings(themeMode = com.bansify.browser.data.ThemeMode.DARK)
+        assertEquals(
+            org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_DARK,
+            GeckoSessionSettingsMapper.resolveEffectivePreferredColorScheme(darkSettings, isSystemDark = false)
+        )
+
+        val lightSettings = BrowserSettings(themeMode = com.bansify.browser.data.ThemeMode.LIGHT)
+        assertEquals(
+            org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_LIGHT,
+            GeckoSessionSettingsMapper.resolveEffectivePreferredColorScheme(lightSettings, isSystemDark = true)
+        )
+    }
+
+    @Test
+    fun `built-in dark mode extension coordinates overrideContentColorScheme, all-frames, and non-flashing force dark rules`() {
+        fun asset(name: String): File =
+            File("src/main/assets/extensions/bansify-cookie-sync/$name")
+                .takeIf { it.exists() }
+                ?: File("app/src/main/assets/extensions/bansify-cookie-sync/$name")
+
+        val manifestText = asset("manifest.json").readText()
+        assertTrue(manifestText.contains("\"browserSettings\""))
+        assertTrue(manifestText.contains("\"dark_mode.js\""))
+        assertTrue(manifestText.contains("\"all_frames\": true"))
+
+        val backgroundText = asset("background.js").readText()
+        assertTrue(backgroundText.contains("overrideContentColorScheme"))
+        assertTrue(backgroundText.contains("report_top_frame_mode"))
+
+        val darkModeJs = asset("dark_mode.js").readText()
+        assertTrue("Expected #ffffff pre-invert root canvas", darkModeJs.contains("background-color: #ffffff !important;"))
+        assertFalse("Must not inject #121212 inside inverted root", darkModeJs.contains("background-color: #121212"))
+        assertFalse("Must not blindly counter-invert gradients via [style*=\"background-image\"]", darkModeJs.contains("[style*=\"background-image\"]"))
+        assertTrue("Expected selective surface darkening support for mixed pages", darkModeJs.contains("selective"))
     }
 }

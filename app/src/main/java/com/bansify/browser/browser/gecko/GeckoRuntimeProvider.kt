@@ -1,6 +1,7 @@
 package com.bansify.browser.browser.gecko
 
 import android.content.Context
+import android.content.res.Configuration
 import android.util.Log
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.GeckoEtpLevel
@@ -46,6 +47,12 @@ object GeckoRuntimeProvider {
 
     @Volatile
     private var isIncognitoModeActive: Boolean = false
+
+    @Volatile
+    private var lastKnownSystemDark: Boolean? = null
+
+    @Volatile
+    private var lastAppliedSettings: BrowserSettings? = null
 
     private val _status = MutableStateFlow(RuntimeStatus.UNINITIALIZED)
     val status: StateFlow<RuntimeStatus> = _status.asStateFlow()
@@ -100,16 +107,21 @@ object GeckoRuntimeProvider {
      * Applies initial [BrowserSettings] if provided. Returns `null` if native initialization fails.
      */
     fun get(context: Context, settings: BrowserSettings? = null): GeckoRuntime? {
+        val detectedDark = GeckoSessionSettingsMapper.isSystemInDarkMode(context)
+        val systemDark = lastKnownSystemDark ?: detectedDark
+        lastKnownSystemDark = systemDark
         instance?.let { existing ->
             if (settings != null) {
-                applySettingsToRuntime(existing, settings)
+                lastAppliedSettings = settings
+                applySettingsToRuntime(existing, settings, isSystemDark = systemDark)
             }
             return existing
         }
         synchronized(lock) {
             instance?.let { existing ->
                 if (settings != null) {
-                    applySettingsToRuntime(existing, settings)
+                    lastAppliedSettings = settings
+                    applySettingsToRuntime(existing, settings, isSystemDark = systemDark)
                 }
                 return existing
             }
@@ -133,14 +145,30 @@ object GeckoRuntimeProvider {
                     .automaticFontSizeAdjustment(false)
                     .fontSizeFactor(initialZoomFactor)
                     .forceUserScalableEnabled(settings?.forceEnableZoom ?: false)
-                if (settings != null) {
-                    runtimeSettingsBuilder
-                        .allowInsecureConnections(GeckoSessionSettingsMapper.resolveAllowInsecureConnections(settings))
-                        .preferredColorScheme(GeckoSessionSettingsMapper.resolvePreferredColorScheme(settings))
-                        .globalPrivacyControlEnabled(GeckoSessionSettingsMapper.resolveGlobalPrivacyControl(settings))
-                }
+                val effectiveSettings = settings ?: lastAppliedSettings ?: BrowserSettings()
+                lastAppliedSettings = effectiveSettings
+                val effectiveColorScheme = GeckoSessionSettingsMapper
+                    .resolveEffectivePreferredColorScheme(effectiveSettings, systemDark)
+                runtimeSettingsBuilder
+                    .allowInsecureConnections(GeckoSessionSettingsMapper.resolveAllowInsecureConnections(effectiveSettings))
+                    .preferredColorScheme(effectiveColorScheme)
+                    .globalPrivacyControlEnabled(GeckoSessionSettingsMapper.resolveGlobalPrivacyControl(effectiveSettings))
+
+                // Seed the dark-mode bridge before GeckoRuntime/extension bind so first paint never
+                // starts with stale light-mode defaults.
+                EngineCookieSyncBridge.updateDarkModeState(
+                    isDark = GeckoSessionSettingsMapper.isWebsiteDarkModeActive(effectiveSettings, systemDark),
+                    forceDark = effectiveSettings.forceDarkWebsites
+                )
 
                 val runtime = GeckoRuntime.create(appContext, runtimeSettingsBuilder.build())
+                runCatching {
+                    val syncedConfig = Configuration(context.resources.configuration).apply {
+                        uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                            if (systemDark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+                    }
+                    runtime.configurationChanged(syncedConfig)
+                }
                 val deferredFlags: Long
                 val deferredCbs: List<() -> Unit>
                 synchronized(clearGateLock) {
@@ -152,9 +180,12 @@ object GeckoRuntimeProvider {
                         activeClearInFlight = true
                     }
                 }
-                if (settings != null) {
-                    applySettingsToRuntime(runtime, settings, bindCookieSync = deferredFlags == 0L)
-                }
+                applySettingsToRuntime(
+                    runtime = runtime,
+                    settings = effectiveSettings,
+                    bindCookieSync = deferredFlags == 0L,
+                    isSystemDark = systemDark
+                )
                 instance = runtime
                 _lastError.value = null
                 _status.value = RuntimeStatus.READY
@@ -205,20 +236,80 @@ object GeckoRuntimeProvider {
      * JavaScript, remote debugging) with the active [GeckoRuntimeSettings] when initialized.
      */
     fun syncSettingsIfInitialized(settings: BrowserSettings) {
+        lastAppliedSettings = settings
         val runtime = instance ?: return
-        applySettingsToRuntime(runtime, settings)
+        applySettingsToRuntime(runtime, settings, isSystemDark = lastKnownSystemDark)
     }
 
     /**
-     * Updates GeckoView's runtime [ContentBlocking.CookieBehavior] when the active tab switches
-     * between normal and Incognito mode so [ThirdPartyCookiePolicy.BLOCK_INCOGNITO] is enforced.
+     * Synchronizes explicit website dark-mode preference (`COLOR_SCHEME_DARK` vs `COLOR_SCHEME_LIGHT`),
+     * Gecko's system night-mode configuration, and [EngineCookieSyncBridge] state whenever the
+     * user changes theme settings or Android toggles system Dark Mode.
+     */
+    fun syncDarkMode(context: Context, settings: BrowserSettings, isSystemDark: Boolean) {
+        lastKnownSystemDark = isSystemDark
+        lastAppliedSettings = settings
+        val websiteDark = GeckoSessionSettingsMapper.isWebsiteDarkModeActive(settings, isSystemDark)
+        EngineCookieSyncBridge.updateDarkModeState(
+            isDark = websiteDark,
+            forceDark = settings.forceDarkWebsites
+        )
+        val runtime = instance ?: return
+        runCatching {
+            val effectiveScheme = GeckoSessionSettingsMapper
+                .resolveEffectivePreferredColorScheme(settings, isSystemDark)
+            runtime.settings.setPreferredColorScheme(effectiveScheme)
+            val syncedConfig = Configuration(context.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                    if (isSystemDark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+            }
+            runtime.configurationChanged(syncedConfig)
+        }.onFailure { t ->
+            Log.w(TAG, "Failed to sync GeckoRuntime dark mode state", t)
+        }
+    }
+
+    /**
+     * Forwards Android configuration changes (including night-mode toggles) to [GeckoRuntime]
+     * and re-evaluates effective website `prefers-color-scheme`.
+     */
+    fun onConfigurationChanged(newConfig: Configuration) {
+        val isNight = (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        lastKnownSystemDark = isNight
+        val effectiveSettings = lastAppliedSettings
+        if (effectiveSettings != null) {
+            EngineCookieSyncBridge.updateDarkModeState(
+                isDark = GeckoSessionSettingsMapper.isWebsiteDarkModeActive(effectiveSettings, isNight),
+                forceDark = effectiveSettings.forceDarkWebsites
+            )
+        }
+        val runtime = instance ?: return
+        runCatching {
+            runtime.configurationChanged(newConfig)
+            if (effectiveSettings != null) {
+                runtime.settings.setPreferredColorScheme(
+                    GeckoSessionSettingsMapper.resolveEffectivePreferredColorScheme(effectiveSettings, isNight)
+                )
+            }
+        }.onFailure { t ->
+            Log.w(TAG, "Failed to forward configurationChanged to GeckoRuntime", t)
+        }
+    }
+
+    /**
+     * Synchronizes both normal and private-browsing [ContentBlocking.CookieBehavior] settings on the
+     * active [GeckoRuntime] so normal tabs retain dFPI/Total Cookie Protection while Incognito tabs
+     * enforce [ThirdPartyCookiePolicy.BLOCK_INCOGNITO] independently.
      */
     fun syncCookieBehaviorForActiveTab(settings: BrowserSettings, isIncognitoTab: Boolean) {
         isIncognitoModeActive = isIncognitoTab
         val runtime = instance ?: return
         runCatching {
             runtime.settings.contentBlocking.setCookieBehavior(
-                GeckoSessionSettingsMapper.resolveCookieBehavior(settings, isIncognitoTab)
+                GeckoSessionSettingsMapper.resolveCookieBehavior(settings, isIncognitoTab = false)
+            )
+            runtime.settings.contentBlocking.setCookieBehaviorPrivateMode(
+                GeckoSessionSettingsMapper.resolveCookieBehavior(settings, isIncognitoTab = true)
             )
         }.onFailure { t ->
             Log.w(TAG, "Failed to update GeckoView cookie behavior for incognito=$isIncognitoTab", t)
@@ -331,10 +422,23 @@ object GeckoRuntimeProvider {
     private fun applySettingsToRuntime(
         runtime: GeckoRuntime,
         settings: BrowserSettings,
-        bindCookieSync: Boolean = true
+        bindCookieSync: Boolean = true,
+        isSystemDark: Boolean? = null
     ) {
         try {
-            GeckoSessionSettingsMapper.applyRuntimeSettings(runtime, settings, isIncognitoModeActive)
+            val resolvedDark = isSystemDark ?: lastKnownSystemDark
+            if (resolvedDark != null) {
+                EngineCookieSyncBridge.updateDarkModeState(
+                    isDark = GeckoSessionSettingsMapper.isWebsiteDarkModeActive(settings, resolvedDark),
+                    forceDark = settings.forceDarkWebsites
+                )
+            }
+            GeckoSessionSettingsMapper.applyRuntimeSettings(
+                runtime = runtime,
+                settings = settings,
+                isIncognitoActive = isIncognitoModeActive,
+                isSystemDark = resolvedDark
+            )
             if (bindCookieSync) {
                 EngineCookieSyncBridge.bind(runtime)
             }

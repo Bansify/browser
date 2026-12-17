@@ -2,13 +2,14 @@
   "manifest_version": 2,
   "name": "Bansify GeckoView Bridge",
   "version": "1.0.0",
-  "description": "Coordinates session cookies, password autofill hints, and page zoom inside Mozilla GeckoView.",
+  "description": "Coordinates session cookies, password autofill hints, page zoom, and native/force dark mode inside Mozilla GeckoView.",
   "browser_specific_settings": {
     "gecko": {
       "id": "cookie-sync@bansify.com"
     }
   },
   "permissions": [
+    "browserSettings",
     "cookies",
     "tabs",
     "geckoViewAddons",
@@ -37,11 +38,22 @@
         "https://*/*"
       ],
       "js": [
-        "page_zoom.js",
-        "dark_mode.js"
+        "page_zoom.js"
       ],
       "run_at": "document_start",
       "all_frames": false
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "dark_mode.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true
     }
   ]
 }

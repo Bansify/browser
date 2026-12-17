@@ -12,10 +12,14 @@ All notable changes to this project are recorded here. The format follows
   via `ExtensionManager`, with user uninstall/disable/private-browsing control), replacing
   custom in-engine ad-blocker plans while keeping native GeckoView Enhanced Tracking Protection.
 - **Website Dark Theme & Optional Force Dark (`forceDarkWebsites`):** Enabling Dark Mode (or
-  System dark) automatically enables native website dark theme (`prefers-color-scheme: dark` via
-  `GeckoRuntimeSettings.preferredColorScheme`); an optional **Force dark theme on websites**
-  toggle (`Settings → Appearance` and `Settings → Theme`, off by default) forcefully darkens
-  light-only sites via `dark_mode.js` while leaving already-dark pages untouched.
+  System dark) reliably enforces native website dark theme (`prefers-color-scheme: dark`) across
+  GeckoView via explicit `resolveEffectivePreferredColorScheme`, live `uiMode` configuration
+  forwarding (`AndroidManifest.xml`, `BansifyApplication`, `MainActivity`), and
+  `browserSettings.overrideContentColorScheme`; an optional **Force dark theme on websites**
+  toggle (`Settings → Appearance` and `Settings → Theme`, off by default) applies full-viewport
+  darkening across all frames (`all_frames: true`), uses `#ffffff` pre-invert canvas (avoiding
+  inverted gray `#dcdcdc`), preserves gradients/monochrome SVG icons, and selectively darkens
+  stubborn light cards/modals/inputs on mixed dark pages via `dark_mode.js`.
 
 ### Changed
 - **Pure Mozilla GeckoView Engine:** Migrated the entire browser exclusively to Mozilla
@@ -28,8 +32,11 @@ All notable changes to this project are recorded here. The format follows
   HTTPS-Only mode", off by default so passive `http://` images on HTTPS pages display);
   switched Global Privacy Control (`Sec-GPC` + `navigator.globalPrivacyControl`) to native
   `GeckoRuntimeSettings.setGlobalPrivacyControl`; restricted `GeckoJsBridge` DOM overrides to
-  explicit RFP mode; and exempted GitHub/SSO identity hosts with real `PERMISSION_STORAGE_ACCESS`
-  handling.
+  explicit RFP mode; removed hardcoded SSO/CDN domain allowlists in favor of Mozilla Firefox's
+  universal model (`ContentBlocking.setEnhancedTrackingProtectionLevel`, `setCookiePurging`,
+  `setStrictSocialTrackingProtection`, independent `setCookieBehavior` + `setCookieBehaviorPrivateMode`,
+  and uniform `PERMISSION_STORAGE_ACCESS` / `PERMISSION_TRACKING` + user-controlled per-site shield
+  bypasses so login/OAuth flows work on all websites equally).
 - **Desktop Site, Page Zoom & Exit Cleanup Fixes:** Improved GeckoView Desktop Site mode with
   custom desktop UA preset support, real-time page zoom sync across open tabs via
   `bansify-cookie-sync`, and durable Clear-browsing-data-on-Exit cleanup (tracks
