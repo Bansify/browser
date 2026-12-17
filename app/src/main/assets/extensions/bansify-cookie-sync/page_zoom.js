@@ -43,11 +43,149 @@
     } catch (_) {}
   }
 
+  function findTargetVideo() {
+    try {
+      const videos = Array.from(document.querySelectorAll("video"));
+      if (!videos.length) return null;
+      const playing = videos.find((v) => !v.paused && !v.ended && v.readyState > 0);
+      if (playing) return playing;
+      let best = videos[0];
+      let bestArea = -1;
+      for (let i = 0; i < videos.length; i++) {
+        const v = videos[i];
+        const rect = v.getBoundingClientRect ? v.getBoundingClientRect() : null;
+        const area = rect ? Math.max(0, rect.width) * Math.max(0, rect.height) : 0;
+        if (area > bestArea || (v.readyState > 0 && best.readyState === 0)) {
+          bestArea = area;
+          best = v;
+        }
+      }
+      return best;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function serializeVideoState(video) {
+    if (!video) {
+      return {
+        found: false,
+        currentTimeMs: 0,
+        durationMs: 0,
+        paused: true,
+        muted: false,
+        playbackRate: 1.0
+      };
+    }
+    const rawCur = Number(video.currentTime);
+    const rawDur = Number(video.duration);
+    const curMs = Number.isFinite(rawCur) && rawCur >= 0 ? Math.round(rawCur * 1000) : 0;
+    const durMs = Number.isFinite(rawDur) && rawDur > 0 ? Math.round(rawDur * 1000) : 0;
+    const rate = Number.isFinite(Number(video.playbackRate)) && video.playbackRate > 0 ? Number(video.playbackRate) : 1.0;
+    return {
+      found: true,
+      currentTimeMs: curMs,
+      durationMs: durMs,
+      paused: Boolean(video.paused || video.ended),
+      muted: Boolean(video.muted),
+      playbackRate: rate
+    };
+  }
+
+  function handleVideoCommand(msg) {
+    const video = findTargetVideo();
+    if (!video) return serializeVideoState(null);
+    try {
+      const cmd = String(msg.command || "");
+      if (cmd === "play") {
+        const p = video.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } else if (cmd === "pause") {
+        video.pause();
+      } else if (cmd === "togglePlay") {
+        if (video.paused || video.ended) {
+          const p = video.play();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } else {
+          video.pause();
+        }
+      } else if (cmd === "seekBy") {
+        const deltaSec = Number(msg.deltaMs || 0) / 1000;
+        const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Infinity;
+        video.currentTime = Math.max(0, Math.min(dur, (video.currentTime || 0) + deltaSec));
+      } else if (cmd === "seekTo") {
+        const posSec = Math.max(0, Number(msg.positionMs || 0) / 1000);
+        const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Infinity;
+        video.currentTime = Math.min(dur, posSec);
+      } else if (cmd === "setMuted") {
+        video.muted = Boolean(msg.muted);
+      } else if (cmd === "setSpeed") {
+        const rate = Number(msg.speed);
+        if (Number.isFinite(rate) && rate >= 0.25 && rate <= 4.0) {
+          video.playbackRate = rate;
+        }
+      }
+    } catch (_) {}
+    return serializeVideoState(video);
+  }
+
+  function captureDomSnapshotHtml() {
+    try {
+      const docEl = document.documentElement;
+      if (!docEl) return null;
+      const clone = docEl.cloneNode(true);
+      const scripts = clone.querySelectorAll("script, link[rel='preload'][as='script'], style#__bansify_force_dark__");
+      scripts.forEach((node) => {
+        if (node && node.parentNode) node.parentNode.removeChild(node);
+      });
+      clone.removeAttribute("data-bansify-fd");
+      let head = clone.querySelector("head");
+      if (!head) {
+        head = document.createElement("head");
+        clone.insertBefore(head, clone.firstChild);
+      }
+      if (!head.querySelector("meta[charset]")) {
+        const charsetMeta = document.createElement("meta");
+        charsetMeta.setAttribute("charset", "utf-8");
+        head.insertBefore(charsetMeta, head.firstChild);
+      }
+      if (!head.querySelector("base") && window.location && window.location.href) {
+        const baseEl = document.createElement("base");
+        baseEl.setAttribute("href", window.location.href);
+        head.insertBefore(baseEl, head.firstChild);
+      }
+      const html = "<!DOCTYPE html>\n" + clone.outerHTML;
+      if (html.length > 2600000) {
+        return html.slice(0, 2600000);
+      }
+      return html;
+    } catch (_) {
+      return null;
+    }
+  }
+
   try {
     browser.runtime.onMessage.addListener((msg) => {
-      if (msg && msg.type === "apply_page_zoom") {
+      if (!msg || typeof msg !== "object") return undefined;
+      if (msg.type === "apply_page_zoom") {
         applyZoom(msg.zoomPercent);
+        return undefined;
       }
+      if (msg.type === "dom_video_query") {
+        return Promise.resolve(serializeVideoState(findTargetVideo()));
+      }
+      if (msg.type === "dom_video_command") {
+        return Promise.resolve(handleVideoCommand(msg));
+      }
+      if (msg.type === "capture_dom_snapshot") {
+        const html = captureDomSnapshotHtml();
+        return Promise.resolve({
+          ok: Boolean(html && html.length > 0),
+          html: html || "",
+          title: document.title || ""
+        });
+      }
+      return undefined;
     });
   } catch (_) {}
 

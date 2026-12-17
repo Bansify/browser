@@ -58,6 +58,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,12 +74,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.bansify.browser.R
+import com.bansify.browser.browser.gecko.EngineCookieSyncBridge
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * State describing a video stream detected in a tab or opened in the Bansify Native Video Player.
@@ -215,6 +220,10 @@ fun NativeVideoPlayerOverlay(
     var hasPlaybackError by remember { mutableStateOf(false) }
 
     val playbackSpeed = PLAYBACK_SPEEDS[speedIndex]
+    val bridgeScope = rememberCoroutineScope()
+    val managedSession = remember(activeTabId) { GeckoSessionRegistry.getManaged(activeTabId) }
+    val activeTabIncognito = managedSession?.isIncognito ?: false
+    val activePageUrl = managedSession?._url?.value.orEmpty()
 
     fun touchControls() {
         controlsVisible = true
@@ -229,19 +238,46 @@ fun NativeVideoPlayerOverlay(
         }
     }
 
-    // Pause in-page DOM video when opening direct native VideoView so audio never doubles
+    // Fallback DOM helper when direct EngineCookieSyncBridge port is unavailable
     fun runGeckoVideoScript(scriptBody: String) {
         if (activeTabId.isBlank()) return
         runCatching {
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry
+            GeckoSessionRegistry
                 .getSession(activeTabId)
                 ?.loadUri("javascript:$scriptBody")
         }
     }
 
+    fun applyDomVideoState(state: EngineCookieSyncBridge.DomVideoState) {
+        if (!state.found) return
+        isPlaying = !state.paused
+        isMuted = state.muted
+        if (state.durationMs > 0L) {
+            durationMs = state.durationMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
+        if (!isScrubbing) {
+            currentPosMs = state.currentTimeMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
+        val matchedSpeedIdx = PLAYBACK_SPEEDS.indexOfFirst { abs(it - state.playbackRate) < 0.05f }
+        if (matchedSpeedIdx >= 0) {
+            speedIndex = matchedSpeedIdx
+        }
+    }
+
     DisposableEffect(useDirectVideoView, activeTabId) {
         if (useDirectVideoView) {
-            runGeckoVideoScript("(function(){var v=document.querySelector('video');if(v&&!v.paused){v.pause();}})();")
+            if (EngineCookieSyncBridge.isPortConnected) {
+                bridgeScope.launch {
+                    EngineCookieSyncBridge.controlDomVideo(
+                        tabId = activeTabId,
+                        targetUrl = activePageUrl,
+                        isIncognito = activeTabIncognito,
+                        command = "pause"
+                    )
+                }
+            } else {
+                runGeckoVideoScript("(function(){var v=document.querySelector('video');if(v&&!v.paused){v.pause();}})();")
+            }
         }
         onDispose {
             isMediaPrepared = false
@@ -259,8 +295,8 @@ fun NativeVideoPlayerOverlay(
         }
     }
 
-    // Poll playback position & duration at 280ms intervals
-    LaunchedEffect(useDirectVideoView, videoViewRef) {
+    // Poll real VideoView or live DOM <video> state via EngineCookieSyncBridge
+    LaunchedEffect(useDirectVideoView, videoViewRef, activeTabId, activePageUrl, activeTabIncognito) {
         while (isActive) {
             if (useDirectVideoView) {
                 val vv = videoViewRef
@@ -273,13 +309,45 @@ fun NativeVideoPlayerOverlay(
                         if (!isScrubbing && pos >= 0) currentPosMs = pos
                     }
                 }
-            } else if (isPlaying && !isScrubbing) {
-                val stepMs = (280f * playbackSpeed).toInt()
-                if (durationMs <= 0 || currentPosMs + stepMs <= durationMs) {
-                    currentPosMs += stepMs
+                delay(280L)
+            } else {
+                val domState = EngineCookieSyncBridge.queryDomVideoState(
+                    tabId = activeTabId,
+                    targetUrl = activePageUrl,
+                    isIncognito = activeTabIncognito
+                )
+                if (domState != null && domState.found) {
+                    applyDomVideoState(domState)
                 }
+                delay(350L)
             }
-            delay(280L)
+        }
+    }
+
+    fun sendDomCommand(
+        command: String,
+        deltaMs: Long = 0L,
+        positionMs: Long = 0L,
+        muted: Boolean = isMuted,
+        speed: Float = playbackSpeed,
+        fallbackJs: String
+    ) {
+        bridgeScope.launch {
+            val res = EngineCookieSyncBridge.controlDomVideo(
+                tabId = activeTabId,
+                targetUrl = activePageUrl,
+                isIncognito = activeTabIncognito,
+                command = command,
+                deltaMs = deltaMs,
+                positionMs = positionMs,
+                muted = muted,
+                speed = speed
+            )
+            if (res != null && res.found) {
+                applyDomVideoState(res)
+            } else {
+                runGeckoVideoScript(fallbackJs)
+            }
         }
     }
 
@@ -300,7 +368,10 @@ fun NativeVideoPlayerOverlay(
         } else {
             val nextPlay = !isPlaying
             isPlaying = nextPlay
-            runGeckoVideoScript("(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){if($nextPlay)v.play();else v.pause();}})();")
+            sendDomCommand(
+                command = if (nextPlay) "play" else "pause",
+                fallbackJs = "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){if($nextPlay)v.play();else v.pause();}})();"
+            )
         }
     }
 
@@ -316,8 +387,12 @@ fun NativeVideoPlayerOverlay(
             }
         } else {
             val deltaSec = deltaMs / 1000.0
-            runGeckoVideoScript("(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.currentTime=Math.max(0,(v.currentTime||0)+($deltaSec));}})();")
-            currentPosMs = (currentPosMs + deltaMs).coerceAtLeast(0)
+            currentPosMs = (currentPosMs + deltaMs).coerceIn(0, durationMs.coerceAtLeast(currentPosMs + deltaMs))
+            sendDomCommand(
+                command = "seekBy",
+                deltaMs = deltaMs.toLong(),
+                fallbackJs = "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.currentTime=Math.max(0,(v.currentTime||0)+($deltaSec));}})();"
+            )
         }
     }
 
@@ -329,7 +404,11 @@ fun NativeVideoPlayerOverlay(
             runCatching { videoViewRef?.seekTo(targetMs) }
         } else {
             val targetSec = targetMs / 1000.0
-            runGeckoVideoScript("(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.currentTime=$targetSec;}})();")
+            sendDomCommand(
+                command = "seekTo",
+                positionMs = targetMs.toLong(),
+                fallbackJs = "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.currentTime=$targetSec;}})();"
+            )
         }
     }
 
@@ -346,7 +425,11 @@ fun NativeVideoPlayerOverlay(
                 }
             }
         } else {
-            runGeckoVideoScript("(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.muted=$nextMuted;}})();")
+            sendDomCommand(
+                command = "setMuted",
+                muted = nextMuted,
+                fallbackJs = "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.muted=$nextMuted;}})();"
+            )
         }
     }
 
@@ -369,7 +452,11 @@ fun NativeVideoPlayerOverlay(
                 }
             }
         } else {
-            runGeckoVideoScript("(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.playbackRate=$nextSpeed;}})();")
+            sendDomCommand(
+                command = "setSpeed",
+                speed = nextSpeed,
+                fallbackJs = "(function(){var v=document.querySelector('video.html5-main-video')||document.querySelector('video');if(v){v.playbackRate=$nextSpeed;}})();"
+            )
         }
     }
 

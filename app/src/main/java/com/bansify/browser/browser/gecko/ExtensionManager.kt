@@ -83,6 +83,9 @@ object ExtensionManager {
     private val autoApproveDefaultUblockPending = AtomicBoolean(false)
 
     @Volatile
+    private var expectedDefaultUblockUri: String? = null
+
+    @Volatile
     private var boundRuntime: GeckoRuntime? = null
 
     @Volatile
@@ -173,9 +176,16 @@ object ExtensionManager {
                     origins: Array<out String>
                 ): GeckoResult<WebExtension.PermissionPromptResponse>? {
                     val result = GeckoResult<WebExtension.PermissionPromptResponse>()
+                    val expectedUri = expectedDefaultUblockUri
+                    val locationMatchesSeed = !expectedUri.isNullOrBlank() && (
+                        extension.location == expectedUri ||
+                            (isAmoInstallUrl(expectedUri) && isAmoInstallUrl(extension.location))
+                        )
                     if (extension.id == UBLOCK_ORIGIN_ID &&
+                        locationMatchesSeed &&
                         autoApproveDefaultUblockPending.compareAndSet(true, false)
                     ) {
+                        expectedDefaultUblockUri = null
                         result.complete(
                             WebExtension.PermissionPromptResponse(
                                 true, // isPermissionsGranted
@@ -335,10 +345,12 @@ object ExtensionManager {
                                 defaultUblockSeedInFlight.set(false)
                                 return@post
                             }
+                            expectedDefaultUblockUri = installUri
                             autoApproveDefaultUblockPending.set(true)
                             runCatching {
                                 runtime.webExtensionController.install(installUri).accept(
                                     { ext ->
+                                        expectedDefaultUblockUri = null
                                         autoApproveDefaultUblockPending.set(false)
                                         defaultUblockSeedInFlight.set(false)
                                         runCatching { tempFile?.delete() }
@@ -349,6 +361,7 @@ object ExtensionManager {
                                         }
                                     },
                                     { t ->
+                                        expectedDefaultUblockUri = null
                                         autoApproveDefaultUblockPending.set(false)
                                         defaultUblockSeedInFlight.set(false)
                                         runCatching { tempFile?.delete() }
@@ -356,6 +369,7 @@ object ExtensionManager {
                                     }
                                 )
                             }.onFailure { t ->
+                                expectedDefaultUblockUri = null
                                 autoApproveDefaultUblockPending.set(false)
                                 defaultUblockSeedInFlight.set(false)
                                 runCatching { tempFile?.delete() }
@@ -461,6 +475,7 @@ object ExtensionManager {
             rt.webExtensionController.install(uri).accept(
                 { ext ->
                     _isInstalling.value = false
+                    _pendingInstallPrompt.value = null
                     if (ext != null) {
                         if (ext.id == UBLOCK_ORIGIN_ID) {
                             markUserRemovedDefaultUblock(context, false)
@@ -691,6 +706,8 @@ object ExtensionManager {
                     refresh()
                     if (updated != null) {
                         onResult(Result.success(updated))
+                    } else {
+                        onResult(Result.failure(IllegalStateException("Extension state update returned empty.")))
                     }
                 },
                 { t ->
@@ -718,6 +735,8 @@ object ExtensionManager {
                     refresh()
                     if (updated != null) {
                         onResult(Result.success(updated))
+                    } else {
+                        onResult(Result.failure(IllegalStateException("Private browsing update returned empty.")))
                     }
                 },
                 { t ->

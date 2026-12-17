@@ -172,8 +172,14 @@ fun BrowserViewModel.answerPendingPermission(grant: Boolean, remember: Boolean) 
     }
 }
 
-fun BrowserViewModel.forgetSitePermission(origin: String) {
-    viewModelScope.launch { sitePermissionStore.forget(origin) }
+fun BrowserViewModel.forgetSitePermission(origin: String, permission: SitePermission? = null) {
+    viewModelScope.launch {
+        if (permission != null) {
+            sitePermissionStore.forget(origin, permission)
+        } else {
+            sitePermissionStore.forget(origin)
+        }
+    }
 }
 
 fun BrowserViewModel.forgetAllSitePermissions() {
@@ -597,13 +603,20 @@ fun BrowserViewModel.onWebPageFinished(
     if (!isTransientBlank && tab != null) {
         BansifyFeedback.event(SoundEvent.PAGE_LOADED, isIncognito = tab.isIncognito)
     }
-    val shouldRecordHistory = !isTransientBlank &&
+    val isEligibleVisitedUrl = !isTransientBlank &&
         !com.bansify.browser.browser.ExitDataCleaner.isExiting &&
         tab != null &&
         !tab.isIncognito &&
-        settings.value.saveBrowsingHistory &&
         !UrlUtils.isInternalBrowserUrl(trimmedUrl) &&
         !trimmedUrl.startsWith("data:", ignoreCase = true)
+    if (isEligibleVisitedUrl) {
+        if (sessionVisitedUrls.size > 2000) {
+            val cutoff = System.currentTimeMillis() - (24L * 60L * 60L * 1000L)
+            sessionVisitedUrls.entries.removeIf { it.value < cutoff }
+        }
+        sessionVisitedUrls[trimmedUrl] = System.currentTimeMillis()
+    }
+    val shouldRecordHistory = isEligibleVisitedUrl && settings.value.saveBrowsingHistory
     if (shouldRecordHistory) {
         viewModelScope.launch {
             if (com.bansify.browser.browser.ExitDataCleaner.isExiting) return@launch

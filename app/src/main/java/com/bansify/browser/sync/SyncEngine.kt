@@ -9,14 +9,18 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BookmarkEntity
+import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.BrowserRepository
 import com.bansify.browser.data.CredentialEntity
+import com.bansify.browser.data.GeckoEtpLevel
 import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.data.SyncCrypto
 import com.bansify.browser.data.ThemeMode
+import com.bansify.browser.data.ThirdPartyCookiePolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -42,7 +46,7 @@ data class SyncedRemoteTab(
 
 /**
  * Two-way sync for bookmarks, open tabs, end-to-end encrypted credentials, shortcuts, and
- * settings — gated by the user's per-category toggles ([SyncOptions]).
+ * settings — gated by the user's per-category toggles ([SyncOptions]) and isolated per browser profile.
  *
  * History is never read or sent here, by design.
  */
@@ -56,39 +60,68 @@ class SyncEngine(
         val LEGACY_CURSOR = longPreferencesKey("cursor")
         val LEGACY_DELETED_BOOKMARK_URLS = stringPreferencesKey("deleted_bookmark_urls")
         val LEGACY_DELETED_CREDENTIAL_KEYS = stringPreferencesKey("deleted_credential_keys")
-        val REMOTE_TABS_JSON = stringPreferencesKey("remote_tabs_json")
+        val LEGACY_REMOTE_TABS_JSON = stringPreferencesKey("remote_tabs_json")
 
-        private fun normalizeAccountScope(accountId: String): String {
-            val clean = accountId.trim().replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        private fun normalizeScope(raw: String): String {
+            val clean = raw.trim().replace(Regex("[^a-zA-Z0-9._-]"), "_")
             return clean.ifBlank { "default" }
         }
 
-        fun bookmarksCursorKey(accountId: String) =
-            longPreferencesKey("cursor_bookmarks_${normalizeAccountScope(accountId)}")
+        fun scopeId(profileId: String, accountId: String): String {
+            val cleanProfile = profileId.trim().ifBlank { BrowserProfileStore.DEFAULT_PROFILE_ID }
+            val cleanAccount = accountId.trim().ifBlank { "default" }
+            return "${cleanProfile}__${cleanAccount}"
+        }
 
-        fun tabsCursorKey(accountId: String) =
-            longPreferencesKey("cursor_tabs_${normalizeAccountScope(accountId)}")
+        fun isDefaultProfile(profileId: String): Boolean {
+            val clean = profileId.trim()
+            return clean.isBlank() || clean == BrowserProfileStore.DEFAULT_PROFILE_ID
+        }
 
-        fun credentialsCursorKey(accountId: String) =
-            longPreferencesKey("cursor_credentials_${normalizeAccountScope(accountId)}")
+        fun remoteTabsKey(profileId: String): Preferences.Key<String> {
+            val cleanProfile = profileId.trim().ifBlank { BrowserProfileStore.DEFAULT_PROFILE_ID }
+            return stringPreferencesKey("remote_tabs_json_${normalizeScope(cleanProfile)}")
+        }
 
-        fun settingsBackupAtKey(accountId: String) =
-            longPreferencesKey("backup_settings_at_${normalizeAccountScope(accountId)}")
+        fun bookmarksCursorKey(scope: String) =
+            longPreferencesKey("cursor_bookmarks_${normalizeScope(scope)}")
 
-        fun deletedBookmarkUrlsKey(accountId: String) =
-            stringPreferencesKey("deleted_bookmark_urls_${normalizeAccountScope(accountId)}")
+        fun tabsCursorKey(scope: String) =
+            longPreferencesKey("cursor_tabs_${normalizeScope(scope)}")
 
-        fun deletedCredentialKeysKey(accountId: String) =
-            stringPreferencesKey("deleted_credential_keys_${normalizeAccountScope(accountId)}")
+        fun credentialsCursorKey(scope: String) =
+            longPreferencesKey("cursor_credentials_${normalizeScope(scope)}")
 
-        fun deletedShortcutUrlsKey(accountId: String) =
-            stringPreferencesKey("deleted_shortcut_urls_${normalizeAccountScope(accountId)}")
+        fun settingsBackupAtKey(scope: String) =
+            longPreferencesKey("backup_settings_at_${normalizeScope(scope)}")
+
+        fun deletedBookmarkUrlsKey(scope: String) =
+            stringPreferencesKey("deleted_bookmark_urls_${normalizeScope(scope)}")
+
+        fun deletedCredentialKeysKey(scope: String) =
+            stringPreferencesKey("deleted_credential_keys_${normalizeScope(scope)}")
+
+        fun deletedShortcutUrlsKey(scope: String) =
+            stringPreferencesKey("deleted_shortcut_urls_${normalizeScope(scope)}")
     }
 
-    /** Reactive list of open tabs synced from the user's other devices. */
-    val remoteTabs: Flow<List<SyncedRemoteTab>> = context.syncDataStore.data
+    /** Reactive list of open tabs synced from other devices for a specific browser [profileId]. */
+    fun remoteTabsForProfile(profileId: String): Flow<List<SyncedRemoteTab>> = context.syncDataStore.data
         .catch { emit(emptyPreferences()) }
-        .map { prefs -> decodeRemoteTabs(prefs[Keys.REMOTE_TABS_JSON]) }
+        .map { prefs ->
+            val scoped = prefs[Keys.remoteTabsKey(profileId)]
+            val raw = if (!scoped.isNullOrBlank()) {
+                scoped
+            } else if (Keys.isDefaultProfile(profileId)) {
+                prefs[Keys.LEGACY_REMOTE_TABS_JSON]
+            } else {
+                null
+            }
+            decodeRemoteTabs(raw)
+        }
+
+    /** Reactive list of open tabs synced for the active browser profile. */
+    val remoteTabs: Flow<List<SyncedRemoteTab>> = remoteTabsForProfile(BrowserProfileStore.DEFAULT_PROFILE_ID)
 
     /** Which categories this run is allowed to push/pull. History is never a category. */
     data class SyncOptions(
@@ -122,43 +155,62 @@ class SyncEngine(
     )
 
     companion object {
+        private fun canonicalBookmarkUrl(raw: String): String =
+            UrlUtils.normalizeBookmarkUrl(raw).ifBlank { raw.trim() }
+
         fun planBookmarkMerge(
             localBookmarks: List<BookmarkEntity>,
             pulledBookmarks: List<SyncApi.RemoteBookmark>,
             locallyDeletedUrls: Set<String> = emptySet()
         ): BookmarkMergePlan {
+            val normalizedDeleted = locallyDeletedUrls
+                .map { canonicalBookmarkUrl(it) }
+                .filter { it.isNotEmpty() }
+                .toSet()
+
             val latestByUrl = LinkedHashMap<String, SyncApi.RemoteBookmark>()
             for (remote in pulledBookmarks) {
-                val cleanUrl = remote.url.trim()
+                val cleanUrl = canonicalBookmarkUrl(remote.url)
                 if (cleanUrl.isNotEmpty()) {
                     latestByUrl[cleanUrl] = remote.copy(url = cleanUrl)
                 }
             }
 
-            val localByUrl = localBookmarks.associateBy { it.url.trim() }
+            val localByUrl = LinkedHashMap<String, List<BookmarkEntity>>()
+            for (bm in localBookmarks) {
+                val key = canonicalBookmarkUrl(bm.url)
+                if (key.isNotEmpty()) {
+                    localByUrl[key] = localByUrl[key].orEmpty() + bm
+                }
+            }
+
             val toInsert = mutableListOf<SyncApi.RemoteBookmark>()
             val toUpdate = mutableListOf<Pair<BookmarkEntity, SyncApi.RemoteBookmark>>()
             val idsToDeleteLocally = mutableListOf<Long>()
 
             for ((url, remote) in latestByUrl) {
-                val existing = localByUrl[url]
-                if (remote.deleted || url in locallyDeletedUrls) {
-                    existing?.let { idsToDeleteLocally.add(it.id) }
+                val matches = localByUrl[url].orEmpty()
+                val existing = matches.firstOrNull()
+                if (remote.deleted || url in normalizedDeleted) {
+                    matches.forEach { if (it.id !in idsToDeleteLocally) idsToDeleteLocally.add(it.id) }
                 } else if (existing == null) {
                     toInsert.add(remote)
                 } else {
                     val nextTitle = remote.title.ifBlank { existing.title }
                     val nextFolder = remote.folder.ifBlank { existing.folder }
-                    val changed = nextTitle != existing.title || nextFolder != existing.folder
+                    val changed = nextTitle != existing.title || nextFolder != existing.folder || existing.url != url
                     val remoteNotOlder = remote.updatedAt == 0L || remote.updatedAt >= existing.createdAt
                     if (changed && remoteNotOlder) {
                         toUpdate.add(existing to remote)
                     }
+                    matches.drop(1).forEach { dup ->
+                        if (dup.id !in idsToDeleteLocally) idsToDeleteLocally.add(dup.id)
+                    }
                 }
             }
 
-            for (url in locallyDeletedUrls) {
-                localByUrl[url]?.let { existing ->
+            for (url in normalizedDeleted) {
+                localByUrl[url].orEmpty().forEach { existing ->
                     if (existing.id !in idsToDeleteLocally) idsToDeleteLocally.add(existing.id)
                 }
             }
@@ -269,35 +321,67 @@ class SyncEngine(
         }
     }
 
-    suspend fun clearRemoteTabs() {
-        context.syncDataStore.edit { prefs -> prefs.remove(Keys.REMOTE_TABS_JSON) }
+    suspend fun clearRemoteTabs(profileId: String = repository.activeProfileId()) {
+        val tabsKey = Keys.remoteTabsKey(profileId)
+        context.syncDataStore.edit { prefs ->
+            prefs.remove(tabsKey)
+            if (Keys.isDefaultProfile(profileId)) {
+                prefs.remove(Keys.LEGACY_REMOTE_TABS_JSON)
+            }
+        }
     }
 
-    suspend fun recordBookmarkDeleted(url: String, accountId: String = "") {
-        val clean = url.trim()
+    suspend fun clearProfileSyncData(profileId: String) {
+        val cleanProfile = profileId.trim().ifBlank { BrowserProfileStore.DEFAULT_PROFILE_ID }
+        val profilePrefix = "${cleanProfile}__"
+        context.syncDataStore.edit { prefs ->
+            prefs.remove(Keys.remoteTabsKey(cleanProfile))
+            val keysToRemove = prefs.asMap().keys.filter { key ->
+                val name = key.name
+                name.contains("_$profilePrefix") || name.contains("_${cleanProfile.replace(Regex("[^a-zA-Z0-9._-]"), "_")}__")
+            }
+            keysToRemove.forEach { prefs.remove(it) }
+        }
+    }
+
+    suspend fun recordBookmarkDeleted(
+        url: String,
+        accountId: String = "",
+        profileId: String = repository.activeProfileId()
+    ) {
+        val clean = canonicalBookmarkUrl(url)
         if (clean.isEmpty()) return
-        val key = Keys.deletedBookmarkUrlsKey(accountId)
+        val key = Keys.deletedBookmarkUrlsKey(Keys.scopeId(profileId, accountId))
         context.syncDataStore.edit { prefs ->
             val current = decodeSet(prefs[key])
             prefs[key] = encodeSet(current + clean)
         }
     }
 
-    suspend fun recordCredentialDeleted(origin: String, username: String, accountId: String = "") {
+    suspend fun recordCredentialDeleted(
+        origin: String,
+        username: String,
+        accountId: String = "",
+        profileId: String = repository.activeProfileId()
+    ) {
         val o = origin.trim()
         val u = username.trim()
         if (o.isEmpty()) return
-        val key = Keys.deletedCredentialKeysKey(accountId)
+        val key = Keys.deletedCredentialKeysKey(Keys.scopeId(profileId, accountId))
         context.syncDataStore.edit { prefs ->
             val current = decodeCredentialKeys(prefs[key])
             prefs[key] = encodeCredentialKeys(current + (o to u))
         }
     }
 
-    suspend fun clearPendingBookmarkDeletion(url: String, accountId: String = "") {
-        val target = url.trim()
+    suspend fun clearPendingBookmarkDeletion(
+        url: String,
+        accountId: String = "",
+        profileId: String = repository.activeProfileId()
+    ) {
+        val target = canonicalBookmarkUrl(url)
         if (target.isEmpty()) return
-        val key = Keys.deletedBookmarkUrlsKey(accountId)
+        val key = Keys.deletedBookmarkUrlsKey(Keys.scopeId(profileId, accountId))
         context.syncDataStore.edit { prefs ->
             val current = decodeSet(prefs[key])
             if (target !in current) return@edit
@@ -307,10 +391,15 @@ class SyncEngine(
         }
     }
 
-    suspend fun clearPendingCredentialDeletion(origin: String, username: String, accountId: String = "") {
+    suspend fun clearPendingCredentialDeletion(
+        origin: String,
+        username: String,
+        accountId: String = "",
+        profileId: String = repository.activeProfileId()
+    ) {
         val credKey = origin.trim() to username.trim()
         if (credKey.first.isEmpty()) return
-        val key = Keys.deletedCredentialKeysKey(accountId)
+        val key = Keys.deletedCredentialKeysKey(Keys.scopeId(profileId, accountId))
         context.syncDataStore.edit { prefs ->
             val current = decodeCredentialKeys(prefs[key])
             if (credKey !in current) return@edit
@@ -320,20 +409,28 @@ class SyncEngine(
         }
     }
 
-    suspend fun recordShortcutDeleted(url: String, accountId: String = "") {
+    suspend fun recordShortcutDeleted(
+        url: String,
+        accountId: String = "",
+        profileId: String = repository.activeProfileId()
+    ) {
         val clean = url.trim().lowercase().trimEnd('/')
         if (clean.isEmpty()) return
-        val key = Keys.deletedShortcutUrlsKey(accountId)
+        val key = Keys.deletedShortcutUrlsKey(Keys.scopeId(profileId, accountId))
         context.syncDataStore.edit { prefs ->
             val current = decodeSet(prefs[key])
             prefs[key] = encodeSet(current + clean)
         }
     }
 
-    suspend fun clearPendingShortcutDeletion(url: String, accountId: String = "") {
+    suspend fun clearPendingShortcutDeletion(
+        url: String,
+        accountId: String = "",
+        profileId: String = repository.activeProfileId()
+    ) {
         val target = url.trim().lowercase().trimEnd('/')
         if (target.isEmpty()) return
-        val key = Keys.deletedShortcutUrlsKey(accountId)
+        val key = Keys.deletedShortcutUrlsKey(Keys.scopeId(profileId, accountId))
         context.syncDataStore.edit { prefs ->
             val current = decodeSet(prefs[key])
             if (target !in current) return@edit
@@ -349,29 +446,41 @@ class SyncEngine(
         options: SyncOptions = SyncOptions(),
         accountId: String = "",
         syncPassphrase: String? = null,
-        accountEmail: String = ""
+        accountEmail: String = "",
+        profileId: String = repository.activeProfileId()
     ): kotlin.Result<Summary> =
         withContext(Dispatchers.IO) {
             runCatching {
                 require(options.anyEnabled) { "No sync category enabled" }
-                val deviceId = deviceId()
+                val cleanProfileId = profileId.trim().ifBlank { BrowserProfileStore.DEFAULT_PROFILE_ID }
+                val scope = Keys.scopeId(cleanProfileId, accountId)
+                val isDefaultProfile = Keys.isDefaultProfile(cleanProfileId)
+                val legacyAccScope = accountId.trim().ifBlank { "default" }
+                val deviceId = "${deviceId()}_$cleanProfileId"
                 val resolvedDeviceName = deviceName.ifBlank {
                     Build.MODEL?.takeIf { it.isNotBlank() } ?: "Bansify Browser"
                 }
                 val prefsSnapshot = context.syncDataStore.data.first()
 
-                val bmCursorKey = Keys.bookmarksCursorKey(accountId)
-                val tabsCursorKey = Keys.tabsCursorKey(accountId)
-                val credCursorKey = Keys.credentialsCursorKey(accountId)
-                val settingsBackupAtKey = Keys.settingsBackupAtKey(accountId)
-                val bmTombstoneKey = Keys.deletedBookmarkUrlsKey(accountId)
-                val credTombstoneKey = Keys.deletedCredentialKeysKey(accountId)
-                val shortcutTombstoneKey = Keys.deletedShortcutUrlsKey(accountId)
+                val bmCursorKey = Keys.bookmarksCursorKey(scope)
+                val tabsCursorKey = Keys.tabsCursorKey(scope)
+                val credCursorKey = Keys.credentialsCursorKey(scope)
+                val settingsBackupAtKey = Keys.settingsBackupAtKey(scope)
+                val bmTombstoneKey = Keys.deletedBookmarkUrlsKey(scope)
+                val credTombstoneKey = Keys.deletedCredentialKeysKey(scope)
+                val shortcutTombstoneKey = Keys.deletedShortcutUrlsKey(scope)
+                val remoteTabsKey = Keys.remoteTabsKey(cleanProfileId)
 
-                val fallbackCursor = prefsSnapshot[Keys.LEGACY_CURSOR] ?: 0L
-                val bookmarksCursor = prefsSnapshot[bmCursorKey] ?: fallbackCursor
-                val tabsCursor = prefsSnapshot[tabsCursorKey] ?: fallbackCursor
-                val credentialsCursor = prefsSnapshot[credCursorKey] ?: fallbackCursor
+                val fallbackCursor = if (isDefaultProfile) (prefsSnapshot[Keys.LEGACY_CURSOR] ?: 0L) else 0L
+                val bookmarksCursor = prefsSnapshot[bmCursorKey]
+                    ?: (if (isDefaultProfile) prefsSnapshot[Keys.bookmarksCursorKey(legacyAccScope)] else null)
+                    ?: fallbackCursor
+                val tabsCursor = prefsSnapshot[tabsCursorKey]
+                    ?: (if (isDefaultProfile) prefsSnapshot[Keys.tabsCursorKey(legacyAccScope)] else null)
+                    ?: fallbackCursor
+                val credentialsCursor = prefsSnapshot[credCursorKey]
+                    ?: (if (isDefaultProfile) prefsSnapshot[Keys.credentialsCursorKey(legacyAccScope)] else null)
+                    ?: fallbackCursor
 
                 val enabledCursors = buildList {
                     if (options.bookmarks) add(bookmarksCursor)
@@ -381,10 +490,21 @@ class SyncEngine(
                 val since = enabledCursors.minOrNull() ?: 0L
 
                 val pendingDeletedBookmarks = decodeSet(prefsSnapshot[bmTombstoneKey]) +
-                    if (accountId.isBlank()) decodeSet(prefsSnapshot[Keys.LEGACY_DELETED_BOOKMARK_URLS]) else emptySet()
+                    if (isDefaultProfile) {
+                        decodeSet(prefsSnapshot[Keys.deletedBookmarkUrlsKey(legacyAccScope)]) +
+                            if (accountId.isBlank()) decodeSet(prefsSnapshot[Keys.LEGACY_DELETED_BOOKMARK_URLS]) else emptySet()
+                    } else {
+                        emptySet()
+                    }
                 val pendingDeletedCredentials = decodeCredentialKeys(prefsSnapshot[credTombstoneKey]) +
-                    if (accountId.isBlank()) decodeCredentialKeys(prefsSnapshot[Keys.LEGACY_DELETED_CREDENTIAL_KEYS]) else emptySet()
-                val pendingDeletedShortcuts = decodeSet(prefsSnapshot[shortcutTombstoneKey])
+                    if (isDefaultProfile) {
+                        decodeCredentialKeys(prefsSnapshot[Keys.deletedCredentialKeysKey(legacyAccScope)]) +
+                            if (accountId.isBlank()) decodeCredentialKeys(prefsSnapshot[Keys.LEGACY_DELETED_CREDENTIAL_KEYS]) else emptySet()
+                    } else {
+                        emptySet()
+                    }
+                val pendingDeletedShortcuts = decodeSet(prefsSnapshot[shortcutTombstoneKey]) +
+                    if (isDefaultProfile) decodeSet(prefsSnapshot[Keys.deletedShortcutUrlsKey(legacyAccScope)]) else emptySet()
 
                 var pushed = 0
                 var pulledCursor = System.currentTimeMillis()
@@ -395,7 +515,9 @@ class SyncEngine(
                 if (options.bookmarks || options.openTabs || options.passwords) {
                     // Pull BEFORE pushing so newer remote edits/tombstones are merged locally first
                     // and stale offline local records cannot overwrite newer server state.
-                    val pullSince = if (options.openTabs && prefsSnapshot[Keys.REMOTE_TABS_JSON].isNullOrBlank()) {
+                    val existingRemoteTabsRaw = prefsSnapshot[remoteTabsKey]
+                        ?: if (isDefaultProfile) prefsSnapshot[Keys.LEGACY_REMOTE_TABS_JSON] else null
+                    val pullSince = if (options.openTabs && existingRemoteTabsRaw.isNullOrBlank()) {
                         0L
                     } else {
                         since
@@ -498,7 +620,9 @@ class SyncEngine(
                             val rawDeviceId = d.id.substringAfter(':', d.id)
                             rawDeviceId to d.name.ifBlank { "Other device" }
                         }
-                        val existingRemote = decodeRemoteTabs(prefsSnapshot[Keys.REMOTE_TABS_JSON])
+                        val existingRemoteRaw = prefsSnapshot[remoteTabsKey]
+                            ?: if (isDefaultProfile) prefsSnapshot[Keys.LEGACY_REMOTE_TABS_JSON] else null
+                        val existingRemote = decodeRemoteTabs(existingRemoteRaw)
                             .associateBy { it.id }
                             .toMutableMap()
                         pulled.tabs.forEach { remoteTab ->
@@ -523,7 +647,7 @@ class SyncEngine(
 
                     // Build push payloads from post-merge state with real timestamps + explicit tombstones.
                     val bookmarksAfterMerge = if (options.bookmarks) repository.bookmarks.first() else emptyList()
-                    val tabsAfterMerge = if (options.openTabs) repository.loadSavedTabs() else emptyList()
+                    val tabsAfterMerge = if (options.openTabs) repository.loadSavedTabs(cleanProfileId) else emptyList()
                     val credentialsAfterMerge = if (options.passwords) repository.credentials.first() else emptyList()
                     val tombstoneNow = System.currentTimeMillis()
 
@@ -608,7 +732,9 @@ class SyncEngine(
                 // --- Settings Sync via encrypted /v1/backup/settings ---
                 var newSettingsBackupAt: Long? = null
                 if (options.settings) {
-                    val lastAppliedAt = prefsSnapshot[settingsBackupAtKey] ?: 0L
+                    val lastAppliedAt = prefsSnapshot[settingsBackupAtKey]
+                        ?: (if (isDefaultProfile) prefsSnapshot[Keys.settingsBackupAtKey(legacyAccScope)] else null)
+                        ?: 0L
                     newSettingsBackupAt = syncSettingsBackup(token, accountId, syncPassphrase, accountEmail, lastAppliedAt)
                     pushed += 1
                 }
@@ -618,7 +744,8 @@ class SyncEngine(
                     if (options.openTabs) prefs[tabsCursorKey] = pulledCursor
                     if (options.passwords) prefs[credCursorKey] = pulledCursor
                     if (mergedRemoteTabs != null) {
-                        prefs[Keys.REMOTE_TABS_JSON] = encodeRemoteTabs(mergedRemoteTabs)
+                        prefs[remoteTabsKey] = encodeRemoteTabs(mergedRemoteTabs)
+                        if (isDefaultProfile) prefs.remove(Keys.LEGACY_REMOTE_TABS_JSON)
                     }
                     if (newSettingsBackupAt != null && newSettingsBackupAt > 0L) {
                         prefs[settingsBackupAtKey] = newSettingsBackupAt
@@ -769,6 +896,25 @@ class SyncEngine(
                             doNotTrackEnabled = obj.optBoolean("doNotTrackEnabled", cur.doNotTrackEnabled),
                             httpsFirstEnabled = obj.optBoolean("httpsFirstEnabled", cur.httpsFirstEnabled),
                             geckoHttpsOnlyMode = obj.optBoolean("geckoHttpsOnlyMode", cur.geckoHttpsOnlyMode),
+                            geckoEtpLevel = runCatching {
+                                GeckoEtpLevel.valueOf(obj.optString("geckoEtpLevel", cur.geckoEtpLevel.name))
+                            }.getOrDefault(cur.geckoEtpLevel),
+                            geckoTotalCookieProtection = obj.optBoolean("geckoTotalCookieProtection", cur.geckoTotalCookieProtection),
+                            geckoResistFingerprinting = obj.optBoolean("geckoResistFingerprinting", cur.geckoResistFingerprinting),
+                            javascriptEnabled = obj.optBoolean("javascriptEnabled", cur.javascriptEnabled),
+                            cookiesEnabled = obj.optBoolean("cookiesEnabled", cur.cookiesEnabled),
+                            thirdPartyCookiePolicy = runCatching {
+                                ThirdPartyCookiePolicy.valueOf(
+                                    obj.optString("thirdPartyCookiePolicy", cur.thirdPartyCookiePolicy.name)
+                                )
+                            }.getOrDefault(cur.thirdPartyCookiePolicy),
+                            popupsAllowed = obj.optBoolean("popupsAllowed", cur.popupsAllowed),
+                            mediaAutoplayEnabled = obj.optBoolean("mediaAutoplayEnabled", cur.mediaAutoplayEnabled),
+                            backgroundMediaPlaybackEnabled = obj.optBoolean(
+                                "backgroundMediaPlaybackEnabled",
+                                cur.backgroundMediaPlaybackEnabled
+                            ),
+                            pipVideoEnabled = obj.optBoolean("pipVideoEnabled", cur.pipVideoEnabled),
                             textZoomPercent = obj.optInt("textZoomPercent", cur.textZoomPercent).coerceIn(50, 200),
                             showNtpShortcuts = obj.optBoolean("showNtpShortcuts", cur.showNtpShortcuts),
                             showNtpBookmarks = obj.optBoolean("showNtpBookmarks", cur.showNtpBookmarks),
@@ -793,6 +939,16 @@ class SyncEngine(
             put("doNotTrackEnabled", current.doNotTrackEnabled)
             put("httpsFirstEnabled", current.httpsFirstEnabled)
             put("geckoHttpsOnlyMode", current.geckoHttpsOnlyMode)
+            put("geckoEtpLevel", current.geckoEtpLevel.name)
+            put("geckoTotalCookieProtection", current.geckoTotalCookieProtection)
+            put("geckoResistFingerprinting", current.geckoResistFingerprinting)
+            put("javascriptEnabled", current.javascriptEnabled)
+            put("cookiesEnabled", current.cookiesEnabled)
+            put("thirdPartyCookiePolicy", current.thirdPartyCookiePolicy.name)
+            put("popupsAllowed", current.popupsAllowed)
+            put("mediaAutoplayEnabled", current.mediaAutoplayEnabled)
+            put("backgroundMediaPlaybackEnabled", current.backgroundMediaPlaybackEnabled)
+            put("pipVideoEnabled", current.pipVideoEnabled)
             put("textZoomPercent", current.textZoomPercent)
             put("showNtpShortcuts", current.showNtpShortcuts)
             put("showNtpBookmarks", current.showNtpBookmarks)

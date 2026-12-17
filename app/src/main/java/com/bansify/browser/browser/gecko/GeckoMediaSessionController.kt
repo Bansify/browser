@@ -17,19 +17,20 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.bansify.browser.MainActivity
 import com.bansify.browser.R
+import com.bansify.browser.browser.MediaPlaybackForegroundService
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.MediaSession as GeckoMediaSession
 
 /**
- * Bridges Mozilla GeckoView's [GeckoMediaSession.Delegate] to Android's native
- * [AndroidMediaSession] and media notification shade/lock-screen controls (Play, Pause,
- * Previous, Next, Stop) with zero extra Gradle dependencies.
+ * Bridges Mozilla GeckoView's [GeckoMediaSession.Delegate] per tab to Android's native
+ * [AndroidMediaSession], [MediaPlaybackForegroundService], and media notification controls
+ * (Play, Pause, Previous, Next, Stop) with zero extra Gradle dependencies.
  */
 object GeckoMediaSessionController {
 
     private const val TAG = "GeckoMediaSessionCtrl"
-    private const val CHANNEL_ID = "bansify_gecko_media_playback"
-    private const val NOTIFICATION_ID = 4107
+    internal const val CHANNEL_ID = "bansify_gecko_media_playback"
+    internal const val NOTIFICATION_ID = 4107
 
     private const val ACTION_PLAY = "com.bansify.browser.gecko.media.PLAY"
     private const val ACTION_PAUSE = "com.bansify.browser.gecko.media.PAUSE"
@@ -47,11 +48,14 @@ object GeckoMediaSessionController {
         val positionMs: Long = 0L,
         val durationMs: Long = 0L,
         val playbackRate: Float = 1f,
-        val features: Long = 0L
+        val features: Long = 0L,
+        val updatedAt: Long = System.currentTimeMillis()
     )
 
+    private val sessionsByTab = LinkedHashMap<String, ActiveMediaState>()
+
     @Volatile
-    private var activeState: ActiveMediaState? = null
+    private var activeTabId: String? = null
 
     @Volatile
     private var androidMediaSession: AndroidMediaSession? = null
@@ -64,9 +68,21 @@ object GeckoMediaSessionController {
 
     private val lock = Any()
 
+    private fun currentActiveLocked(): ActiveMediaState? {
+        val currentId = activeTabId
+        if (currentId != null) {
+            sessionsByTab[currentId]?.let { return it }
+        }
+        val fallback = sessionsByTab.values
+            .sortedByDescending { (if (it.isPlaying) 1_000_000_000_000L else 0L) + it.updatedAt }
+            .firstOrNull()
+        activeTabId = fallback?.tabId
+        return fallback
+    }
+
     private val controlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            val st = synchronized(lock) { activeState } ?: return
+            val st = synchronized(lock) { currentActiveLocked() } ?: return
             val media = st.geckoMediaSession
             when (intent?.action) {
                 ACTION_PLAY -> runCatching { media.play() }
@@ -97,26 +113,38 @@ object GeckoMediaSessionController {
     }
 
     fun createDelegate(context: Context, tabId: String): GeckoMediaSession.Delegate {
-        appContext = context.applicationContext
+        val appCtx = context.applicationContext
+        appContext = appCtx
         return object : GeckoMediaSession.Delegate {
 
             override fun onActivated(session: GeckoSession, mediaSession: GeckoMediaSession) {
                 synchronized(lock) {
-                    activeState = ActiveMediaState(
-                        tabId = tabId,
-                        geckoMediaSession = mediaSession,
-                        isPlaying = true
-                    )
-                    ensureSessionAndReceiver(context.applicationContext)
-                    syncAndroidSessionAndNotification()
+                    val existing = sessionsByTab[tabId]
+                    val next = if (existing != null) {
+                        existing.copy(
+                            geckoMediaSession = mediaSession,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    } else {
+                        ActiveMediaState(
+                            tabId = tabId,
+                            geckoMediaSession = mediaSession,
+                            isPlaying = true
+                        )
+                    }
+                    sessionsByTab[tabId] = next
+                    val currentActive = activeTabId?.let { sessionsByTab[it] }
+                    if (currentActive == null || !currentActive.isPlaying || currentActive.tabId == tabId) {
+                        activeTabId = tabId
+                    }
+                    ensureSessionAndReceiver(appCtx)
+                    syncAndroidSessionAndNotificationLocked()
                 }
             }
 
             override fun onDeactivated(session: GeckoSession, mediaSession: GeckoMediaSession) {
                 synchronized(lock) {
-                    if (activeState?.geckoMediaSession === mediaSession || activeState?.tabId == tabId) {
-                        clearLocked()
-                    }
+                    removeTabMediaLocked(tabId, mediaSession)
                 }
             }
 
@@ -126,31 +154,37 @@ object GeckoMediaSessionController {
                 meta: GeckoMediaSession.Metadata
             ) {
                 synchronized(lock) {
-                    val current = activeState?.takeIf { it.tabId == tabId }
+                    val current = sessionsByTab[tabId]
                         ?: ActiveMediaState(tabId = tabId, geckoMediaSession = mediaSession)
                     val nextTitle = meta.title?.takeIf { it.isNotBlank() } ?: current.title
                     val nextArtist = meta.artist?.takeIf { it.isNotBlank() }
                         ?: meta.album?.takeIf { it.isNotBlank() }
                         ?: current.artist
-                    activeState = current.copy(
+                    sessionsByTab[tabId] = current.copy(
                         geckoMediaSession = mediaSession,
                         title = nextTitle,
-                        artist = nextArtist
+                        artist = nextArtist,
+                        updatedAt = System.currentTimeMillis()
                     )
-                    ensureSessionAndReceiver(context.applicationContext)
-                    syncAndroidSessionAndNotification()
+                    val currentActive = activeTabId?.let { sessionsByTab[it] }
+                    if (currentActive == null) {
+                        activeTabId = tabId
+                    }
+                    ensureSessionAndReceiver(appCtx)
+                    if (activeTabId == tabId) {
+                        syncAndroidSessionAndNotificationLocked()
+                    }
                 }
 
-                // Load artwork bitmap asynchronously if provided by the page's MediaSession API.
                 runCatching {
                     meta.artwork?.getBitmap(192)?.accept(
                         { bmp ->
                             val safeBmp = bmp?.let { capNotificationBitmap(it) } ?: return@accept
                             synchronized(lock) {
-                                val st = activeState
-                                if (st != null && st.tabId == tabId) {
-                                    activeState = st.copy(artwork = safeBmp)
-                                    syncAndroidSessionAndNotification()
+                                val st = sessionsByTab[tabId] ?: return@synchronized
+                                sessionsByTab[tabId] = st.copy(artwork = safeBmp)
+                                if (activeTabId == tabId) {
+                                    syncAndroidSessionAndNotificationLocked()
                                 }
                             }
                         },
@@ -165,35 +199,54 @@ object GeckoMediaSessionController {
                 features: Long
             ) {
                 synchronized(lock) {
-                    val current = activeState?.takeIf { it.tabId == tabId } ?: return
-                    activeState = current.copy(geckoMediaSession = mediaSession, features = features)
-                    syncAndroidSessionAndNotification()
+                    val current = sessionsByTab[tabId]
+                        ?: ActiveMediaState(tabId = tabId, geckoMediaSession = mediaSession)
+                    sessionsByTab[tabId] = current.copy(
+                        geckoMediaSession = mediaSession,
+                        features = features
+                    )
+                    if (activeTabId == tabId) {
+                        syncAndroidSessionAndNotificationLocked()
+                    }
                 }
             }
 
             override fun onPlay(session: GeckoSession, mediaSession: GeckoMediaSession) {
                 synchronized(lock) {
-                    val current = activeState?.takeIf { it.tabId == tabId }
+                    val current = sessionsByTab[tabId]
                         ?: ActiveMediaState(tabId = tabId, geckoMediaSession = mediaSession)
-                    activeState = current.copy(geckoMediaSession = mediaSession, isPlaying = true)
-                    ensureSessionAndReceiver(context.applicationContext)
-                    syncAndroidSessionAndNotification()
+                    sessionsByTab[tabId] = current.copy(
+                        geckoMediaSession = mediaSession,
+                        isPlaying = true,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    activeTabId = tabId
+                    ensureSessionAndReceiver(appCtx)
+                    syncAndroidSessionAndNotificationLocked()
                 }
             }
 
             override fun onPause(session: GeckoSession, mediaSession: GeckoMediaSession) {
                 synchronized(lock) {
-                    val current = activeState?.takeIf { it.tabId == tabId } ?: return
-                    activeState = current.copy(geckoMediaSession = mediaSession, isPlaying = false)
-                    syncAndroidSessionAndNotification()
+                    val current = sessionsByTab[tabId] ?: return
+                    sessionsByTab[tabId] = current.copy(
+                        geckoMediaSession = mediaSession,
+                        isPlaying = false,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    if (activeTabId == tabId) {
+                        val otherPlaying = sessionsByTab.values.firstOrNull { it.tabId != tabId && it.isPlaying }
+                        if (otherPlaying != null) {
+                            activeTabId = otherPlaying.tabId
+                        }
+                    }
+                    syncAndroidSessionAndNotificationLocked()
                 }
             }
 
             override fun onStop(session: GeckoSession, mediaSession: GeckoMediaSession) {
                 synchronized(lock) {
-                    if (activeState?.tabId == tabId) {
-                        clearLocked()
-                    }
+                    removeTabMediaLocked(tabId, mediaSession)
                 }
             }
 
@@ -203,7 +256,8 @@ object GeckoMediaSessionController {
                 state: GeckoMediaSession.PositionState
             ) {
                 synchronized(lock) {
-                    val current = activeState?.takeIf { it.tabId == tabId } ?: return
+                    val current = sessionsByTab[tabId]
+                        ?: ActiveMediaState(tabId = tabId, geckoMediaSession = mediaSession)
                     val durationMs = if (state.duration.isFinite() && state.duration > 0.0) {
                         (state.duration * 1000.0).toLong()
                     } else {
@@ -219,23 +273,47 @@ object GeckoMediaSessionController {
                     } else {
                         1f
                     }
-                    activeState = current.copy(
+                    sessionsByTab[tabId] = current.copy(
                         durationMs = durationMs,
                         positionMs = positionMs,
                         playbackRate = rate
                     )
-                    syncAndroidSessionAndNotification()
+                    if (activeTabId == tabId) {
+                        syncAndroidSessionAndNotificationLocked()
+                    }
                 }
             }
         }
     }
 
+    fun isTabPlaying(tabId: String): Boolean = synchronized(lock) {
+        sessionsByTab[tabId]?.isPlaying == true
+    }
+
+    fun hasActivePlayingMedia(): Boolean = synchronized(lock) {
+        sessionsByTab.values.any { it.isPlaying }
+    }
+
+    fun pausePlayingSessionsOnBackground() {
+        val toPause = synchronized(lock) {
+            sessionsByTab.values.filter { it.isPlaying }.toList()
+        }
+        toPause.forEach { st ->
+            runCatching { st.geckoMediaSession.pause() }
+        }
+        appContext?.let { MediaPlaybackForegroundService.syncPlaybackState(it, isPlaying = false) }
+    }
+
+    fun buildNotificationForService(ctx: Context): Notification? = synchronized(lock) {
+        val st = currentActiveLocked() ?: return null
+        val session = androidMediaSession ?: return null
+        buildMediaNotification(ctx, session, st)
+    }
+
     fun clearIfMatches(tabId: String?) {
         if (tabId == null) return
         synchronized(lock) {
-            if (activeState?.tabId == tabId) {
-                clearLocked()
-            }
+            removeTabMediaLocked(tabId, targetSession = null)
         }
     }
 
@@ -245,14 +323,35 @@ object GeckoMediaSessionController {
         }
     }
 
+    private fun removeTabMediaLocked(tabId: String, targetSession: GeckoMediaSession?) {
+        val existing = sessionsByTab[tabId] ?: return
+        if (targetSession != null && existing.geckoMediaSession !== targetSession) {
+            return
+        }
+        sessionsByTab.remove(tabId)
+        if (sessionsByTab.isEmpty()) {
+            clearLocked()
+            return
+        }
+        if (activeTabId == tabId) {
+            val next = sessionsByTab.values
+                .sortedByDescending { (if (it.isPlaying) 1_000_000_000_000L else 0L) + it.updatedAt }
+                .firstOrNull()
+            activeTabId = next?.tabId
+        }
+        syncAndroidSessionAndNotificationLocked()
+    }
+
     private fun clearLocked() {
-        activeState = null
+        sessionsByTab.clear()
+        activeTabId = null
         runCatching {
             androidMediaSession?.isActive = false
             androidMediaSession?.release()
             androidMediaSession = null
         }
         appContext?.let { ctx ->
+            MediaPlaybackForegroundService.syncPlaybackState(ctx, isPlaying = false)
             runCatching {
                 val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 nm?.cancel(NOTIFICATION_ID)
@@ -291,17 +390,17 @@ object GeckoMediaSessionController {
                 val session = AndroidMediaSession(ctx, "BansifyGeckoMedia").apply {
                     setCallback(object : AndroidMediaSession.Callback() {
                         override fun onPlay() {
-                            val media = synchronized(lock) { activeState?.geckoMediaSession } ?: return
+                            val media = synchronized(lock) { currentActiveLocked()?.geckoMediaSession } ?: return
                             runCatching { media.play() }
                         }
 
                         override fun onPause() {
-                            val media = synchronized(lock) { activeState?.geckoMediaSession } ?: return
+                            val media = synchronized(lock) { currentActiveLocked()?.geckoMediaSession } ?: return
                             runCatching { media.pause() }
                         }
 
                         override fun onStop() {
-                            val st = synchronized(lock) { activeState }
+                            val st = synchronized(lock) { currentActiveLocked() }
                             runCatching { st?.geckoMediaSession?.stop() }
                             if (st != null) {
                                 clearIfMatches(st.tabId)
@@ -311,17 +410,17 @@ object GeckoMediaSessionController {
                         }
 
                         override fun onSkipToNext() {
-                            val media = synchronized(lock) { activeState?.geckoMediaSession } ?: return
+                            val media = synchronized(lock) { currentActiveLocked()?.geckoMediaSession } ?: return
                             runCatching { media.nextTrack() }
                         }
 
                         override fun onSkipToPrevious() {
-                            val media = synchronized(lock) { activeState?.geckoMediaSession } ?: return
+                            val media = synchronized(lock) { currentActiveLocked()?.geckoMediaSession } ?: return
                             runCatching { media.previousTrack() }
                         }
 
                         override fun onSeekTo(pos: Long) {
-                            val media = synchronized(lock) { activeState?.geckoMediaSession } ?: return
+                            val media = synchronized(lock) { currentActiveLocked()?.geckoMediaSession } ?: return
                             runCatching { media.seekTo(pos / 1000.0, false) }
                         }
                     })
@@ -334,9 +433,13 @@ object GeckoMediaSessionController {
         }
     }
 
-    private fun syncAndroidSessionAndNotification() {
+    private fun syncAndroidSessionAndNotificationLocked() {
         val ctx = appContext ?: return
-        val st = activeState ?: return
+        val st = currentActiveLocked()
+        if (st == null) {
+            clearLocked()
+            return
+        }
         val session = androidMediaSession ?: return
 
         runCatching {
@@ -376,19 +479,23 @@ object GeckoMediaSessionController {
             session.setPlaybackState(playbackState)
             session.isActive = true
 
-            postMediaNotification(ctx, session, st)
+            val notification = buildMediaNotification(ctx, session, st)
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            runCatching { nm?.notify(NOTIFICATION_ID, notification) }
+            val anyPlaying = sessionsByTab.values.any { it.isPlaying }
+            MediaPlaybackForegroundService.syncPlaybackState(ctx, isPlaying = anyPlaying)
         }.onFailure { t ->
             Log.w(TAG, "Failed updating media session/notification", t)
         }
     }
 
-    private fun postMediaNotification(
+    private fun buildMediaNotification(
         ctx: Context,
         session: AndroidMediaSession,
         st: ActiveMediaState
-    ) {
-        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    ): Notification {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val existing = nm.getNotificationChannel(CHANNEL_ID)
             if (existing == null) {
                 val channel = NotificationChannel(
@@ -488,8 +595,7 @@ object GeckoMediaSessionController {
             .setMediaSession(session.sessionToken)
             .setShowActionsInCompactView(*compactIndices.take(3).toIntArray())
         builder.setStyle(mediaStyle)
-
-        runCatching { nm.notify(NOTIFICATION_ID, builder.build()) }
+        return builder.build()
     }
 
     private fun actionPendingIntent(ctx: Context, action: String, requestCode: Int): PendingIntent {

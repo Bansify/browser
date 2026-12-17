@@ -12,7 +12,9 @@ import com.bansify.browser.browser.gecko.GeckoContextMenuBridge
 import com.bansify.browser.browser.gecko.GeckoDownloadHelper
 import com.bansify.browser.browser.gecko.GeckoPromptBridge
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
+import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.SitePermission
 import com.bansify.browser.ui.gecko.PullRefreshGeckoLayout
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -26,7 +28,8 @@ private val serviceMainHandler by lazy { Handler(Looper.getMainLooper()) }
 
 
 internal class ServiceGeckoHolder(
-    val initialUrl: String
+    val initialUrl: String,
+    initialSettings: BrowserSettings = BrowserSettings()
 ) {
     @Volatile var session: GeckoSession? = null
     @Volatile var scrollY: Int = 0
@@ -34,6 +37,7 @@ internal class ServiceGeckoHolder(
     @Volatile var currentUrl: String = initialUrl
     @Volatile var disposed: Boolean = false
     @Volatile var crashCount: Int = 0
+    @Volatile var latestSettings: BrowserSettings = initialSettings
 }
 
 private inline fun runOnMainIfAlive(
@@ -50,22 +54,57 @@ private inline fun runOnMainIfAlive(
     }
 }
 
-internal fun createServiceGeckoHolder(initialUrl: String): ServiceGeckoHolder =
-    ServiceGeckoHolder(initialUrl = initialUrl)
+internal fun createServiceGeckoHolder(
+    initialUrl: String,
+    initialSettings: BrowserSettings = BrowserSettings()
+): ServiceGeckoHolder =
+    ServiceGeckoHolder(initialUrl = initialUrl, initialSettings = initialSettings)
+
+internal fun applyServiceSessionSettings(
+    holder: ServiceGeckoHolder,
+    settings: BrowserSettings
+) {
+    holder.latestSettings = settings
+    val session = holder.session ?: return
+    if (!session.isOpen) return
+    runCatching {
+        val s = session.settings
+        s.allowJavascript = settings.javascriptEnabled
+        s.useTrackingProtection = GeckoSessionSettingsMapper.shouldUseTrackingProtection(
+            url = holder.currentUrl.ifBlank { holder.initialUrl },
+            isIncognito = false,
+            settings = settings
+        )
+        s.userAgentMode = if (settings.defaultDesktopSite) {
+            GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+        } else {
+            GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+        }
+        s.viewportMode = if (settings.defaultDesktopSite) {
+            GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+        } else {
+            GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+        }
+    }
+}
 
 internal fun openAndLoadServiceSession(
     context: Context,
     serviceKey: String,
+    activeProfileId: String,
     holder: ServiceGeckoHolder,
     settings: BrowserSettings,
     onUrlChanged: (String) -> Unit,
     onLoadingStateChange: (isLoading: Boolean, progress: Int) -> Unit,
     onMainFrameError: () -> Unit,
-    onOpenInRealTab: (String) -> Unit
+    onOpenInRealTab: (String) -> Unit,
+    onSitePermissionRequest: ((tabId: String, origin: String, permission: SitePermission, onResult: (Boolean) -> Unit) -> Unit)? = null
 ): Boolean {
     if (holder.disposed) return false
+    holder.latestSettings = settings
     val existing = holder.session
     if (existing != null && existing.isOpen) {
+        applyServiceSessionSettings(holder, settings)
         return true
     }
 
@@ -77,13 +116,40 @@ internal fun openAndLoadServiceSession(
         return false
     }
 
+    val serviceTabId = "service_${serviceKey}_$activeProfileId"
+
     return try {
+        val contextId = GeckoSessionSettingsMapper.resolveSessionContextId(
+            profileId = activeProfileId,
+            isIncognito = false
+        )
+        val useTracking = GeckoSessionSettingsMapper.shouldUseTrackingProtection(
+            url = holder.currentUrl.ifBlank { holder.initialUrl },
+            isIncognito = false,
+            settings = settings
+        )
         val sessionSettings = GeckoSessionSettings.Builder()
             .usePrivateMode(false)
-            .useTrackingProtection(false)
+            .useTrackingProtection(useTracking)
+            .allowJavascript(settings.javascriptEnabled)
             .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
-            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
-            .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
+            .userAgentMode(
+                if (settings.defaultDesktopSite) {
+                    GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+                } else {
+                    GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+                }
+            )
+            .viewportMode(
+                if (settings.defaultDesktopSite) {
+                    GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+                } else {
+                    GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+                }
+            )
+            .apply {
+                if (contextId != null) contextId(contextId)
+            }
             .build()
 
         val session = existing ?: GeckoSession(sessionSettings)
@@ -101,7 +167,7 @@ internal fun openAndLoadServiceSession(
                     callback.grant()
                     return
                 }
-                GeckoContextMenuBridge.requestAndroidPermissions("service_$serviceKey", permList) { granted ->
+                GeckoContextMenuBridge.requestAndroidPermissions(serviceTabId, permList) { granted ->
                     if (granted) callback.grant() else callback.reject()
                 }
             }
@@ -113,21 +179,77 @@ internal fun openAndLoadServiceSession(
                 audio: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
                 callback: GeckoSession.PermissionDelegate.MediaCallback
             ) {
-                callback.reject()
+                val selectedVideo = video?.firstOrNull()
+                val selectedAudio = audio?.firstOrNull()
+                val permReq = onSitePermissionRequest
+                if ((selectedVideo == null && selectedAudio == null) || permReq == null) {
+                    callback.reject()
+                    return
+                }
+                val host = runCatching { uri.toUri().host }.getOrNull().orEmpty().ifBlank { uri }
+                when {
+                    selectedVideo != null && selectedAudio != null -> {
+                        permReq(serviceTabId, host, SitePermission.CAMERA) { camAllowed ->
+                            permReq(serviceTabId, host, SitePermission.MICROPHONE) { micAllowed ->
+                                val grantVideo = if (camAllowed) selectedVideo else null
+                                val grantAudio = if (micAllowed) selectedAudio else null
+                                if (grantVideo != null || grantAudio != null) {
+                                    callback.grant(grantVideo, grantAudio)
+                                } else {
+                                    callback.reject()
+                                }
+                            }
+                        }
+                    }
+                    selectedVideo != null -> {
+                        permReq(serviceTabId, host, SitePermission.CAMERA) { camAllowed ->
+                            if (camAllowed) callback.grant(selectedVideo, null) else callback.reject()
+                        }
+                    }
+                    else -> {
+                        permReq(serviceTabId, host, SitePermission.MICROPHONE) { micAllowed ->
+                            if (micAllowed) callback.grant(null, selectedAudio) else callback.reject()
+                        }
+                    }
+                }
             }
 
             override fun onContentPermissionRequest(
                 session: GeckoSession,
                 perm: GeckoSession.PermissionDelegate.ContentPermission
             ): GeckoResult<Int>? {
-                val value = if (perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE ||
-                    perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE
-                ) {
-                    GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
-                } else {
-                    GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                val sitePerm = when (perm.permission) {
+                    GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> SitePermission.LOCATION
+                    GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> SitePermission.NOTIFICATIONS
+                    GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS,
+                    GeckoSession.PermissionDelegate.PERMISSION_TRACKING,
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE,
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE -> {
+                        val decision = GeckoSessionSettingsMapper.resolveContentPermissionValue(
+                            permission = perm.permission,
+                            pageUri = perm.uri,
+                            thirdPartyOrigin = perm.thirdPartyOrigin,
+                            privateMode = false,
+                            settings = holder.latestSettings
+                        )
+                        return GeckoResult.fromValue(decision)
+                    }
+                    else -> return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_PROMPT)
                 }
-                return GeckoResult.fromValue(value)
+                val permReq = onSitePermissionRequest
+                    ?: return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                val host = runCatching { perm.uri.toUri().host }.getOrNull().orEmpty().ifBlank { perm.uri }
+                val res = GeckoResult<Int>()
+                permReq(serviceTabId, host, sitePerm) { allowed ->
+                    res.complete(
+                        if (allowed) {
+                            GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+                        } else {
+                            GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                        }
+                    )
+                }
+                return res
             }
         }
 
@@ -200,6 +322,13 @@ internal fun openAndLoadServiceSession(
                 val actualUrl = url.orEmpty().trim()
                 if (actualUrl.isNotEmpty() && !actualUrl.equals("about:blank", ignoreCase = true)) {
                     holder.currentUrl = actualUrl
+                    runCatching {
+                        session.settings.useTrackingProtection = GeckoSessionSettingsMapper.shouldUseTrackingProtection(
+                            url = actualUrl,
+                            isIncognito = false,
+                            settings = holder.latestSettings
+                        )
+                    }
                     runOnMainIfAlive(holder) { onUrlChanged(actualUrl) }
                 }
             }

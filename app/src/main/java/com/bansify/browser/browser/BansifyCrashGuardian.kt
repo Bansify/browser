@@ -42,6 +42,7 @@ object BansifyCrashGuardian {
     private const val KEY_LAST_BOOT_MS = "last_boot_start_ms"
     private const val KEY_FAST_CRASH_STREAK = "fast_crash_streak"
     private const val KEY_SAFE_MODE_ACTIVE = "safe_mode_active"
+    private const val KEY_SAFE_MODE_WIPE_TABS = "safe_mode_wipe_tabs"
 
     private const val REPORTS_FILE_NAME = "bansify_crash_reports.json"
     private const val LAST_FATAL_FILE_NAME = "bansify_last_fatal_crash.json"
@@ -169,6 +170,7 @@ object BansifyCrashGuardian {
                 isSafeRecoveryBoot = true
                 prefs.edit()
                     .putBoolean(KEY_SAFE_MODE_ACTIVE, false)
+                    .putBoolean(KEY_SAFE_MODE_WIPE_TABS, true)
                     .putLong(KEY_LAST_BOOT_MS, now)
                     .apply()
             } else {
@@ -191,6 +193,17 @@ object BansifyCrashGuardian {
         val wasSafe = isSafeRecoveryBoot
         isSafeRecoveryBoot = false
         return wasSafe
+    }
+
+    fun consumeSafeModeWipeTabsFlag(context: Context): Boolean {
+        return runCatching {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val shouldWipe = prefs.getBoolean(KEY_SAFE_MODE_WIPE_TABS, false)
+            if (shouldWipe) {
+                prefs.edit().putBoolean(KEY_SAFE_MODE_WIPE_TABS, false).commit()
+            }
+            shouldWipe
+        }.getOrDefault(false)
     }
 
     fun coroutineExceptionHandler(tag: String = "COROUTINE"): CoroutineExceptionHandler =
@@ -261,6 +274,7 @@ object BansifyCrashGuardian {
                     runCatching { file.delete() }
                 }
             }
+            com.bansify.browser.data.BrowserProfileStore.clearAllSavedTabsSync(appCtx)
             // Clear temporary cache directories
             appCtx.cacheDir.listFiles()?.forEach { file ->
                 if (file.name == "gecko_print" || file.name.startsWith("temp_")) {
@@ -270,6 +284,7 @@ object BansifyCrashGuardian {
             val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit()
                 .putBoolean(KEY_SAFE_MODE_ACTIVE, true)
+                .putBoolean(KEY_SAFE_MODE_WIPE_TABS, true)
                 .putInt(KEY_FAST_CRASH_STREAK, 0)
                 .commit()
         }

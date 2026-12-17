@@ -402,23 +402,17 @@ object GeckoRuntimeProvider {
     }
 
     /**
-     * Clears cookies, site storage, and cache for [host] (and its registrable base host if `www.`)
-     * inside GeckoView so cleared site logins do not persist.
+     * Clears cookies, site storage, and cache for [host] and its parent registrable domain chain
+     * up to eTLD+1 (preserving multi-label public suffixes such as `.co.uk`, `.com.au`, `.co.in`)
+     * inside GeckoView so subdomain-scoped or parent-domain site logins do not persist.
      */
     fun clearSiteDataForHost(host: String) {
-        val cleanHost = host.trim().lowercase()
-        if (cleanHost.isBlank()) return
+        val targets = resolveRegistrableDomainTargets(host)
+        if (targets.isEmpty()) return
         val runtime = instance ?: return
         val flags = StorageController.ClearFlags.COOKIES or
             StorageController.ClearFlags.SITE_DATA or
             StorageController.ClearFlags.ALL_CACHES
-        val targets = buildSet {
-            add(cleanHost)
-            val withoutWww = cleanHost.removePrefix("www.")
-            if (withoutWww.isNotBlank() && withoutWww != cleanHost) {
-                add(withoutWww)
-            }
-        }
         targets.forEach { targetHost ->
             runCatching {
                 runtime.storageController.clearDataFromHost(targetHost, flags)
@@ -427,6 +421,54 @@ object GeckoRuntimeProvider {
             }
         }
     }
+
+    internal fun resolveRegistrableDomainTargets(host: String): Set<String> {
+        val cleanHost = host.trim().trimEnd('.').lowercase()
+        if (cleanHost.isBlank()) return emptySet()
+        return buildSet {
+            add(cleanHost)
+            val withoutWww = cleanHost.removePrefix("www.")
+            if (withoutWww.isNotBlank() && withoutWww != cleanHost) {
+                add(withoutWww)
+            }
+            val isIpOrLocal = cleanHost == "localhost" ||
+                cleanHost.contains(':') ||
+                cleanHost.all { it.isDigit() || it == '.' }
+            if (!isIpOrLocal) {
+                val labels = cleanHost.split('.').filter { it.isNotBlank() }
+                if (labels.size >= 3) {
+                    val lastTwo = "${labels[labels.size - 2]}.${labels[labels.size - 1]}"
+                    val minLabels = if (lastTwo in MULTI_PART_PUBLIC_SUFFIXES) 3 else 2
+                    for (startIndex in 1..(labels.size - minLabels)) {
+                        add(labels.subList(startIndex, labels.size).joinToString("."))
+                    }
+                }
+            }
+        }
+    }
+
+    private val MULTI_PART_PUBLIC_SUFFIXES = setOf(
+        "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk",
+        "co.in", "net.in", "org.in", "gen.in", "firm.in", "ind.in", "ac.in", "gov.in",
+        "com.au", "net.au", "org.au", "edu.au", "gov.au",
+        "co.jp", "ne.jp", "or.jp", "ac.jp", "ed.jp", "go.jp",
+        "com.br", "net.br", "org.br", "gov.br",
+        "co.nz", "org.nz", "net.nz", "ac.nz",
+        "co.za", "org.za", "net.za",
+        "com.mx", "org.mx", "net.mx",
+        "com.cn", "net.cn", "org.cn", "gov.cn",
+        "com.tw", "org.tw", "net.tw",
+        "com.hk", "org.hk", "net.hk",
+        "com.sg", "org.sg", "net.sg",
+        "co.kr", "or.kr", "ne.kr",
+        "com.tr", "org.tr", "net.tr",
+        "com.ar", "org.ar",
+        "co.id", "or.id", "web.id",
+        "com.my", "net.my", "org.my",
+        "com.ph", "net.ph", "org.ph",
+        "com.vn", "net.vn", "org.vn",
+        "co.th", "or.th", "in.th"
+    )
 
     /**
      * Clears cookies and site storage isolated under [contextId] (used when deleting a

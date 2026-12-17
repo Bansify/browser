@@ -57,7 +57,7 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
     onUpdateSettings: ((BrowserSettings) -> BrowserSettings) -> Unit,
     onResetEtpBlockedCount: () -> Unit,
     onOpenExtensions: () -> Unit,
-    onForgetSitePermission: (String) -> Unit,
+    onForgetSitePermission: (String, SitePermission) -> Unit,
     onForgetAllSitePermissions: () -> Unit
 ) {
     val tokens = BansifyTokens
@@ -198,6 +198,11 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
                         SitePermission.LOCATION -> stringResource(R.string.site_permission_location)
                         SitePermission.NOTIFICATIONS -> stringResource(R.string.site_permission_notifications)
                     }
+                    val decisionLabel = if (decision.granted) {
+                        stringResource(R.string.site_permission_status_allowed)
+                    } else {
+                        stringResource(R.string.site_permission_status_blocked)
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -210,12 +215,19 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
                                 style = MaterialTheme.typography.bodyLarge
                             )
                             Text(
-                                text = decision.origin,
+                                text = "${decision.origin} • $decisionLabel",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (decision.granted) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                }
                             )
                         }
-                        TextButton(onClick = { onForgetSitePermission(decision.origin) }) {
+                        TextButton(
+                            onClick = { onForgetSitePermission(decision.origin, decision.permission) },
+                            modifier = Modifier.testTag("forget_site_perm_${decision.permission.name.lowercase()}")
+                        ) {
                             Text(stringResource(R.string.remove))
                         }
                     }

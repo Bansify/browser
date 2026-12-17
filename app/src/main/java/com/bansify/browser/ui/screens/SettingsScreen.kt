@@ -64,7 +64,7 @@ fun SettingsScreen(
     etpBlockedCount: Long = 0,
     sitePermissionDecisions: List<com.bansify.browser.data.SitePermissionDecision> = emptyList(),
     onResetEtpBlockedCount: () -> Unit = {},
-    onForgetSitePermission: (String) -> Unit = {},
+    onForgetSitePermission: (String, com.bansify.browser.data.SitePermission) -> Unit = { _, _ -> },
     onForgetAllSitePermissions: () -> Unit = {},
     updateState: com.bansify.browser.updater.UpdateState = com.bansify.browser.updater.UpdateState.Idle,
     autoCheckUpdates: Boolean = true,

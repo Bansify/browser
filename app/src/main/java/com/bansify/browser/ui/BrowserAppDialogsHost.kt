@@ -154,9 +154,16 @@ internal fun BrowserAppDialogsAndSheetsHost(
                 }
             },
             onOpenExtensionOptions = { extUrl, extTitle ->
+                val allowPrivate = activeTab.isIncognito &&
+                    com.bansify.browser.browser.gecko.ExtensionManager.extensions.value.any { ext ->
+                        val base = ext.metaData?.baseUrl
+                        !base.isNullOrBlank() &&
+                            extUrl.startsWith(base, ignoreCase = true) &&
+                            ext.metaData?.allowedInPrivateBrowsing == true
+                    }
                 viewModel.createNewTab(
                     url = extUrl,
-                    isIncognito = false,
+                    isIncognito = allowPrivate,
                     initialTitle = extTitle,
                     openerTabId = activeTab.id
                 )
@@ -167,7 +174,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
             onBrowseAmoStore = {
                 viewModel.createNewTab(
                     url = com.bansify.browser.browser.gecko.ExtensionManager.AMO_ANDROID_STORE_URL,
-                    isIncognito = false,
+                    isIncognito = activeTab.isIncognito,
                     openerTabId = activeTab.id
                 )
             },
@@ -188,9 +195,13 @@ internal fun BrowserAppDialogsAndSheetsHost(
             popup = popup,
             iconBitmap = extIcons[popup.extensionId],
             onOpenOptionsPage = { url, title ->
+                val allowPrivate = activeTab.isIncognito &&
+                    com.bansify.browser.browser.gecko.ExtensionManager.extensions.value
+                        .firstOrNull { it.id == popup.extensionId }
+                        ?.metaData?.allowedInPrivateBrowsing == true
                 viewModel.createNewTab(
                     url = url,
-                    isIncognito = false,
+                    isIncognito = allowPrivate,
                     initialTitle = title,
                     openerTabId = activeTab.id
                 )

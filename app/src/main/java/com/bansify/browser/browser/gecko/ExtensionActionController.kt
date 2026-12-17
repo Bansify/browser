@@ -490,10 +490,12 @@ object ExtensionActionController {
     fun openExtensionOptions(extension: WebExtension): Boolean {
         val optionsUrl = extension.metaData?.optionsPageUrl?.takeIf { it.isNotBlank() } ?: return false
         val name = extension.metaData?.name?.takeIf { it.isNotBlank() } ?: extension.id
+        val usePrivate = (tabBridge?.isActiveTabIncognito() == true) &&
+            (extension.metaData?.allowedInPrivateBrowsing == true)
         dismissPopup()
         val bridge = tabBridge ?: return false
         runOnMain {
-            bridge.onOpenOptionsPage(optionsUrl, name)
+            bridge.onOpenOptionsPage(optionsUrl, name, usePrivate)
         }
         return true
     }

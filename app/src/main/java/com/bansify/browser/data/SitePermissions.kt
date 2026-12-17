@@ -33,10 +33,11 @@ private val Context.sitePermissionDataStore: DataStore<Preferences> by preferenc
 )
 
 /**
- * Remembers "allow once / allow always / block" per site and permission.
+ * Remembers "allow always / block" per site and permission.
  *
- * Stored as one JSON object in DataStore: `{ "example.com": ["CAMERA", "LOCATION"] }`.
- * Only granted permissions are stored, so clearing an entry means "ask again".
+ * Stored as JSON in DataStore: `{ "example.com": { "CAMERA": true, "LOCATION": false } }`.
+ * Also decodes the legacy `{ "example.com": ["CAMERA"] }` array format for seamless upgrades.
+ * Clearing an entry returns that permission to "ask again".
  */
 class SitePermissionStore(private val context: Context) {
 
@@ -59,7 +60,7 @@ class SitePermissionStore(private val context: Context) {
         context.sitePermissionDataStore.edit { prefs ->
             val current = decode(prefs[DECISIONS]).toMutableList()
             current.removeAll { it.origin == origin && it.permission == permission }
-            if (granted) current.add(SitePermissionDecision(origin, permission, true))
+            current.add(SitePermissionDecision(origin, permission, granted))
             prefs[DECISIONS] = encode(current)
         }
     }
@@ -67,6 +68,15 @@ class SitePermissionStore(private val context: Context) {
     suspend fun forget(origin: String) {
         context.sitePermissionDataStore.edit { prefs ->
             val current = decode(prefs[DECISIONS]).filterNot { it.origin == origin }
+            prefs[DECISIONS] = encode(current)
+        }
+    }
+
+    suspend fun forget(origin: String, permission: SitePermission) {
+        context.sitePermissionDataStore.edit { prefs ->
+            val current = decode(prefs[DECISIONS]).filterNot {
+                it.origin == origin && it.permission == permission
+            }
             prefs[DECISIONS] = encode(current)
         }
     }
@@ -81,6 +91,15 @@ class SitePermissionStore(private val context: Context) {
             val root = JSONObject(raw)
             buildList {
                 root.keys().forEach { origin ->
+                    val obj = root.optJSONObject(origin)
+                    if (obj != null) {
+                        obj.keys().forEach { name ->
+                            SitePermission.entries.firstOrNull { it.name == name }?.let { perm ->
+                                add(SitePermissionDecision(origin, perm, obj.optBoolean(name, true)))
+                            }
+                        }
+                        return@forEach
+                    }
                     val arr = root.optJSONArray(origin) ?: return@forEach
                     for (i in 0 until arr.length()) {
                         val name = arr.optString(i)
@@ -95,10 +114,11 @@ class SitePermissionStore(private val context: Context) {
 
     private fun encode(list: List<SitePermissionDecision>): String {
         val root = JSONObject()
-        list.filter { it.granted }
-            .groupBy { it.origin }
+        list.groupBy { it.origin }
             .forEach { (origin, perms) ->
-                root.put(origin, org.json.JSONArray(perms.map { it.permission.name }))
+                val obj = JSONObject()
+                perms.forEach { obj.put(it.permission.name, it.granted) }
+                root.put(origin, obj)
             }
         return root.toString()
     }

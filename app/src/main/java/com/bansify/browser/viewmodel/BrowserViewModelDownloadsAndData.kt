@@ -476,8 +476,6 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
 fun BrowserViewModel.saveOfflinePageForActiveTab() {
     val tab = activeTab.value
     if (tab.isNewTab) return
-    val currentSettings = settings.value
-    // GeckoView offline HTML snapshot
     val targetUrl = tab.url.trim()
     if (!targetUrl.startsWith("http://", ignoreCase = true) &&
         !targetUrl.startsWith("https://", ignoreCase = true)
@@ -504,45 +502,87 @@ fun BrowserViewModel.saveOfflinePageForActiveTab() {
                 destFile = File(dir, "${baseStem}_$suffix.html")
                 suffix++
             }
-            val conn = (java.net.URL(targetUrl).openConnection() as java.net.HttpURLConnection).apply {
-                connectTimeout = 8_000
-                readTimeout = 10_000
-                instanceFollowRedirects = true
-            }
             val maxBytes = 10 * 1024 * 1024 // 10 MB ceiling to prevent OOM
-            try {
-                val code = conn.responseCode
-                if (code !in 200..299) {
-                    error("HTTP $code")
+            val domHtml = runCatching {
+                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.captureDomSnapshot(
+                    tabId = tab.id,
+                    targetUrl = targetUrl,
+                    isIncognito = tab.isIncognito
+                )
+            }.getOrNull()
+
+            if (!domHtml.isNullOrBlank()) {
+                val domBytes = domHtml.toByteArray(Charsets.UTF_8)
+                if (domBytes.size > maxBytes) {
+                    error("Page exceeds 10 MB offline snapshot limit")
                 }
-                val contentType = conn.contentType.orEmpty().lowercase()
-                if (contentType.isNotBlank() &&
-                    !contentType.contains("html") &&
-                    !contentType.startsWith("text/") &&
-                    !contentType.contains("xml")
-                ) {
-                    error("Unsupported offline snapshot content type")
+                destFile.writeBytes(domBytes)
+            } else {
+                val ua = com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper.resolveEffectiveUserAgent(tab)
+                var currentUrl = targetUrl
+                var hops = 0
+                var conn: java.net.HttpURLConnection
+                while (true) {
+                    conn = (java.net.URL(currentUrl).openConnection() as java.net.HttpURLConnection).apply {
+                        connectTimeout = 10_000
+                        readTimeout = 15_000
+                        instanceFollowRedirects = false
+                        useCaches = false
+                        setRequestProperty("User-Agent", ua)
+                    }
+                    val code = conn.responseCode
+                    if (code in 300..399) {
+                        val location = conn.getHeaderField("Location")?.trim().orEmpty()
+                        runCatching { conn.disconnect() }
+                        if (location.isBlank() || hops >= 5) {
+                            error("Too many redirects ($code)")
+                        }
+                        val nextUrl = java.net.URL(java.net.URL(currentUrl), location).toString()
+                        if (!nextUrl.startsWith("http://", ignoreCase = true) &&
+                            !nextUrl.startsWith("https://", ignoreCase = true)
+                        ) {
+                            error("Unsupported redirect scheme")
+                        }
+                        currentUrl = nextUrl
+                        hops++
+                        continue
+                    }
+                    if (code !in 200..299) {
+                        runCatching { conn.disconnect() }
+                        error("HTTP $code")
+                    }
+                    break
                 }
-                val buf = ByteArray(16 * 1024)
-                var total = 0L
-                conn.inputStream.use { input ->
-                    destFile.outputStream().use { output ->
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            total += n
-                            if (total > maxBytes) {
-                                error("Page exceeds 10 MB offline snapshot limit")
+                try {
+                    val contentType = conn.contentType.orEmpty().lowercase()
+                    if (contentType.isNotBlank() &&
+                        !contentType.contains("html") &&
+                        !contentType.startsWith("text/") &&
+                        !contentType.contains("xml")
+                    ) {
+                        error("Unsupported offline snapshot content type")
+                    }
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0L
+                    conn.inputStream.use { input ->
+                        destFile.outputStream().use { output ->
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                total += n
+                                if (total > maxBytes) {
+                                    error("Page exceeds 10 MB offline snapshot limit")
+                                }
+                                output.write(buf, 0, n)
                             }
-                            output.write(buf, 0, n)
                         }
                     }
+                } catch (t: Throwable) {
+                    runCatching { destFile.delete() }
+                    throw t
+                } finally {
+                    conn.disconnect()
                 }
-            } catch (t: Throwable) {
-                runCatching { destFile.delete() }
-                throw t
-            } finally {
-                conn.disconnect()
             }
             onDownloadRecorded(
                 fileName = destFile.name,
@@ -668,19 +708,20 @@ fun BrowserViewModel.toggleBookmarkForActiveTab() {
     if (tab.isNewTab) return
     viewModelScope.launch {
         val accountId = accountState.value.userId
+        val profileId = activeProfile.value.id
         val normalizedUrl = UrlUtils.normalizeBookmarkUrl(tab.url).ifBlank { tab.url.trim() }
         val existing = repository.getBookmarkByUrl(normalizedUrl)
         if (existing != null) {
             repository.deleteBookmark(existing.id)
-            syncEngine.recordBookmarkDeleted(existing.url, accountId)
+            syncEngine.recordBookmarkDeleted(existing.url, accountId, profileId)
             if (existing.url != normalizedUrl) {
-                syncEngine.recordBookmarkDeleted(normalizedUrl, accountId)
+                syncEngine.recordBookmarkDeleted(normalizedUrl, accountId, profileId)
             }
             BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
             showSnackbar(getString(R.string.snackbar_bookmark_removed))
         } else {
             val id = repository.addBookmark(tab.title, normalizedUrl)
-            syncEngine.clearPendingBookmarkDeletion(normalizedUrl, accountId)
+            syncEngine.clearPendingBookmarkDeletion(normalizedUrl, accountId, profileId)
             val inserted = BookmarkEntity(id = id, title = tab.title, url = normalizedUrl)
             BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
             showSnackbar(
@@ -697,19 +738,20 @@ fun BrowserViewModel.startEditingBookmark(bookmark: BookmarkEntity?) { _editingB
 fun BrowserViewModel.saveBookmark(id: Long, title: String, url: String, folder: String) {
     viewModelScope.launch {
         val accountId = accountState.value.userId
+        val profileId = activeProfile.value.id
         val normalizedUrl = UrlUtils.normalizeBookmarkUrl(url).ifBlank { url.trim() }
         if (id == 0L) {
             repository.addBookmark(title, normalizedUrl, folder)
-            syncEngine.clearPendingBookmarkDeletion(normalizedUrl, accountId)
+            syncEngine.clearPendingBookmarkDeletion(normalizedUrl, accountId, profileId)
             BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
             showSnackbar(getString(R.string.snackbar_bookmark_added))
         } else {
             val previous = bookmarks.value.firstOrNull { it.id == id }
             repository.updateBookmark(BookmarkEntity(id = id, title = title, url = normalizedUrl, folder = folder))
             if (previous != null && UrlUtils.normalizeBookmarkUrl(previous.url) != normalizedUrl) {
-                syncEngine.recordBookmarkDeleted(previous.url, accountId)
+                syncEngine.recordBookmarkDeleted(previous.url, accountId, profileId)
             }
-            syncEngine.clearPendingBookmarkDeletion(normalizedUrl, accountId)
+            syncEngine.clearPendingBookmarkDeletion(normalizedUrl, accountId, profileId)
             showSnackbar(getString(R.string.snackbar_bookmark_updated))
         }
         _editingBookmark.value = null
@@ -719,9 +761,10 @@ fun BrowserViewModel.saveBookmark(id: Long, title: String, url: String, folder: 
 fun BrowserViewModel.deleteBookmark(id: Long) {
     viewModelScope.launch {
         val accountId = accountState.value.userId
+        val profileId = activeProfile.value.id
         val existing = bookmarks.value.firstOrNull { it.id == id }
         repository.deleteBookmark(id)
-        if (existing != null) syncEngine.recordBookmarkDeleted(existing.url, accountId)
+        if (existing != null) syncEngine.recordBookmarkDeleted(existing.url, accountId, profileId)
         BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
         showSnackbar(getString(R.string.snackbar_bookmark_deleted))
     }
@@ -780,12 +823,13 @@ fun BrowserViewModel.addShortcut(title: String, url: String) {
     val normalized = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
     viewModelScope.launch {
         val accountId = accountState.value.userId
+        val profileId = activeProfile.value.id
         repository.addShortcut(
             title = title.ifBlank { UrlUtils.extractDisplayHost(normalized) },
             url = normalized,
             accentColor = UrlUtils.colorForDomain(normalized)
         )
-        syncEngine.clearPendingShortcutDeletion(normalized, accountId)
+        syncEngine.clearPendingShortcutDeletion(normalized, accountId, profileId)
         showSnackbar(getString(R.string.snackbar_shortcut_added))
     }
 }
@@ -793,12 +837,13 @@ fun BrowserViewModel.addShortcut(title: String, url: String) {
 fun BrowserViewModel.updateShortcut(shortcut: ShortcutEntity) {
     viewModelScope.launch {
         val accountId = accountState.value.userId
+        val profileId = activeProfile.value.id
         val previous = shortcuts.value.firstOrNull { it.id == shortcut.id }
         repository.updateShortcut(shortcut)
         if (previous != null && previous.url.trim().lowercase().trimEnd('/') != shortcut.url.trim().lowercase().trimEnd('/')) {
-            syncEngine.recordShortcutDeleted(previous.url, accountId)
+            syncEngine.recordShortcutDeleted(previous.url, accountId, profileId)
         }
-        syncEngine.clearPendingShortcutDeletion(shortcut.url, accountId)
+        syncEngine.clearPendingShortcutDeletion(shortcut.url, accountId, profileId)
         showSnackbar(getString(R.string.snackbar_shortcut_updated))
     }
 }
@@ -806,10 +851,11 @@ fun BrowserViewModel.updateShortcut(shortcut: ShortcutEntity) {
 fun BrowserViewModel.deleteShortcut(id: Long) {
     viewModelScope.launch {
         val accountId = accountState.value.userId
+        val profileId = activeProfile.value.id
         val existing = shortcuts.value.firstOrNull { it.id == id }
         repository.deleteShortcut(id)
         if (existing != null) {
-            syncEngine.recordShortcutDeleted(existing.url, accountId)
+            syncEngine.recordShortcutDeleted(existing.url, accountId, profileId)
         }
         showSnackbar(getString(R.string.snackbar_shortcut_removed))
     }
@@ -841,6 +887,7 @@ fun BrowserViewModel.updateSettings(transform: (BrowserSettings) -> BrowserSetti
 fun BrowserViewModel.onExitDataCleared(clearHistory: Boolean, clearTabs: Boolean) {
     if (clearHistory) {
         _recentSearches.value = emptyList()
+        sessionVisitedUrls.clear()
     }
     if (clearTabs) {
         val freshTab = com.bansify.browser.data.BrowserTab(
@@ -892,10 +939,13 @@ fun BrowserViewModel.clearBrowsingData(
         // Collect URLs visited within the selected time window BEFORE deleting history.
         val rangedUrls = if (!isAllTime && (clearCookies || clearSiteData)) {
             val fromHistory = runCatching { repository.getHistoryUrlsSince(cutoff) }.getOrDefault(emptyList())
+            val fromSession = sessionVisitedUrls.entries
+                .filter { it.value >= cutoff }
+                .map { it.key }
             val fromRecentTabs = _tabs.value
                 .filter { !it.isIncognito && !it.isNewTab && it.lastAccessedAt >= cutoff }
                 .map { it.url }
-            (fromHistory + fromRecentTabs).distinct()
+            (fromHistory + fromSession + fromRecentTabs).distinct()
         } else {
             emptyList()
         }
@@ -903,6 +953,11 @@ fun BrowserViewModel.clearBrowsingData(
         if (clearHistory) {
             repository.clearHistory(timeRange)
             _recentSearches.value = emptyList()
+            if (isAllTime) {
+                sessionVisitedUrls.clear()
+            } else {
+                sessionVisitedUrls.entries.removeIf { it.value >= cutoff }
+            }
         }
 
         if (isAllTime) {

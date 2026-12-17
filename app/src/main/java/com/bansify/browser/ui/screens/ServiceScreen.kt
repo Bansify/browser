@@ -116,9 +116,11 @@ fun ServiceId.subtitleRes(): Int = when (this) {
 @Composable
 fun ServiceScreen(
     serviceId: ServiceId,
+    activeProfileId: String,
     settings: BrowserSettings,
     onClose: () -> Unit,
-    onOpenInRealTab: (String) -> Unit
+    onOpenInRealTab: (String) -> Unit,
+    onSitePermissionRequest: (tabId: String, origin: String, permission: com.bansify.browser.data.SitePermission, onResult: (Boolean) -> Unit) -> Unit = { _, _, _, cb -> cb(false) }
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -130,21 +132,29 @@ fun ServiceScreen(
     val triggerPx = with(density) { 96.dp.toPx() }.coerceAtLeast(1f)
     val latestOnOpenInRealTab by rememberUpdatedState(onOpenInRealTab)
     val latestOnClose by rememberUpdatedState(onClose)
+    val latestOnSitePermissionRequest by rememberUpdatedState(onSitePermissionRequest)
 
-    var currentUrl by remember(serviceId) { mutableStateOf(serviceId.url) }
-    var isInitialLoading by remember(serviceId) { mutableStateOf(true) }
-    var isRefreshing by remember(serviceId) { mutableStateOf(false) }
-    var loadProgress by remember(serviceId) { mutableIntStateOf(0) }
-    var hasError by remember(serviceId) { mutableStateOf(false) }
-    var pullFraction by remember(serviceId) { mutableFloatStateOf(0f) }
-    var retryAttempt by remember(serviceId) { mutableIntStateOf(0) }
-    val layoutRef = remember(serviceId) { ServiceLayoutRef() }
-    val holder = remember(serviceId) { createServiceGeckoHolder(serviceId.url) }
+    var currentUrl by remember(serviceId, activeProfileId) { mutableStateOf(serviceId.url) }
+    var isInitialLoading by remember(serviceId, activeProfileId) { mutableStateOf(true) }
+    var isRefreshing by remember(serviceId, activeProfileId) { mutableStateOf(false) }
+    var loadProgress by remember(serviceId, activeProfileId) { mutableIntStateOf(0) }
+    var hasError by remember(serviceId, activeProfileId) { mutableStateOf(false) }
+    var pullFraction by remember(serviceId, activeProfileId) { mutableFloatStateOf(0f) }
+    var retryAttempt by remember(serviceId, activeProfileId) { mutableIntStateOf(0) }
+    val layoutRef = remember(serviceId, activeProfileId) { ServiceLayoutRef() }
+    val holder = remember(serviceId, activeProfileId) {
+        createServiceGeckoHolder(serviceId.url, settings)
+    }
 
-    LaunchedEffect(serviceId, holder, retryAttempt) {
+    LaunchedEffect(holder, settings) {
+        applyServiceSessionSettings(holder, settings)
+    }
+
+    LaunchedEffect(serviceId, activeProfileId, holder, retryAttempt) {
         val opened = openAndLoadServiceSession(
             context = context,
             serviceKey = serviceId.name.lowercase(),
+            activeProfileId = activeProfileId,
             holder = holder,
             settings = settings,
             onUrlChanged = { url -> currentUrl = url },
@@ -164,6 +174,9 @@ fun ServiceScreen(
             },
             onOpenInRealTab = { externalUrl ->
                 latestOnOpenInRealTab(externalUrl)
+            },
+            onSitePermissionRequest = { tabId, origin, perm, cb ->
+                latestOnSitePermissionRequest(tabId, origin, perm, cb)
             }
         )
         if (opened) {

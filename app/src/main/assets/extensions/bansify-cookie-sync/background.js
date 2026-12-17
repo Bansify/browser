@@ -27,32 +27,129 @@
     } catch (_) {}
   }
 
-  async function fillGeckoCredential(msg) {
-    try {
-      const origin = String(msg.origin || "");
-      if (!origin.startsWith("https://")) return;
-      const tabs = await browser.tabs.query({});
-      for (let i = 0; i < tabs.length; i++) {
-        const tab = tabs[i];
-        if (!tab || tab.incognito || typeof tab.id !== "number" || !tab.url) continue;
+  async function findSingleTargetTab(geckoTabId, targetUrl, origin, incognitoFilter) {
+    if (typeof geckoTabId === "number" && geckoTabId >= 0) {
+      try {
+        const direct = await browser.tabs.get(geckoTabId);
+        if (direct && (incognitoFilter === null || Boolean(direct.incognito) === Boolean(incognitoFilter))) {
+          if (!origin || (direct.url && new URL(direct.url).origin === origin)) {
+            return direct;
+          }
+        }
+      } catch (_) {}
+    }
+    const allTabs = await browser.tabs.query({});
+    const candidates = [];
+    for (let i = 0; i < allTabs.length; i++) {
+      const tab = allTabs[i];
+      if (!tab || typeof tab.id !== "number" || !tab.url) continue;
+      if (incognitoFilter !== null && Boolean(tab.incognito) !== Boolean(incognitoFilter)) continue;
+      if (origin) {
         let tabOrigin = "";
         try {
           tabOrigin = new URL(tab.url).origin;
         } catch (_) {
           continue;
         }
-        if (tabOrigin === origin) {
-          try {
-            await browser.tabs.sendMessage(tab.id, {
-              type: "fill_gecko_credential",
-              origin: origin,
-              username: String(msg.username || ""),
-              password: String(msg.password || "")
-            });
-          } catch (_) {}
-        }
+        if (tabOrigin !== origin) continue;
       }
+      candidates.push(tab);
+    }
+    if (!candidates.length) return null;
+    if (targetUrl) {
+      const exactActive = candidates.find((t) => t.active && t.url === targetUrl);
+      if (exactActive) return exactActive;
+      const exactAny = candidates.find((t) => t.url === targetUrl);
+      if (exactAny) return exactAny;
+    }
+    const activeMatch = candidates.find((t) => t.active);
+    if (activeMatch) return activeMatch;
+    candidates.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+    return candidates[0];
+  }
+
+  async function fillGeckoCredential(msg) {
+    try {
+      const origin = String(msg.origin || "");
+      if (!origin.startsWith("https://")) return;
+      const geckoTabId = typeof msg.geckoTabId === "number" ? msg.geckoTabId : -1;
+      const targetUrl = String(msg.tabUrl || "");
+      const tab = await findSingleTargetTab(geckoTabId, targetUrl, origin, false);
+      if (!tab || typeof tab.id !== "number") return;
+      await browser.tabs.sendMessage(tab.id, {
+        type: "fill_gecko_credential",
+        origin: origin,
+        username: String(msg.username || ""),
+        password: String(msg.password || "")
+      });
     } catch (_) {}
+  }
+
+  async function handleDomSnapshotRequest(msg) {
+    const requestId = String(msg.requestId || "");
+    if (!requestId || !port) return;
+    try {
+      const tab = await findSingleTargetTab(
+        typeof msg.geckoTabId === "number" ? msg.geckoTabId : -1,
+        String(msg.targetUrl || ""),
+        "",
+        typeof msg.incognito === "boolean" ? msg.incognito : null
+      );
+      if (!tab || typeof tab.id !== "number") {
+        port.postMessage({ type: "dom_snapshot_result", requestId: requestId, ok: false, html: "" });
+        return;
+      }
+      const res = await browser.tabs.sendMessage(tab.id, { type: "capture_dom_snapshot" });
+      port.postMessage({
+        type: "dom_snapshot_result",
+        requestId: requestId,
+        ok: Boolean(res && res.ok && res.html),
+        html: res && res.html ? String(res.html) : ""
+      });
+    } catch (_) {
+      try {
+        if (port) port.postMessage({ type: "dom_snapshot_result", requestId: requestId, ok: false, html: "" });
+      } catch (_) {}
+    }
+  }
+
+  async function handleDomVideoRequest(msg) {
+    const requestId = String(msg.requestId || "");
+    if (!requestId || !port) return;
+    try {
+      const tab = await findSingleTargetTab(
+        typeof msg.geckoTabId === "number" ? msg.geckoTabId : -1,
+        String(msg.targetUrl || ""),
+        "",
+        typeof msg.incognito === "boolean" ? msg.incognito : null
+      );
+      if (!tab || typeof tab.id !== "number") {
+        port.postMessage({ type: "dom_video_result", requestId: requestId, found: false });
+        return;
+      }
+      const payload =
+        msg.type === "dom_video_command"
+          ? {
+              type: "dom_video_command",
+              command: String(msg.command || ""),
+              deltaMs: Number(msg.deltaMs || 0),
+              positionMs: Number(msg.positionMs || 0),
+              muted: Boolean(msg.muted),
+              speed: Number(msg.speed || 1.0)
+            }
+          : { type: "dom_video_query" };
+      const res = await browser.tabs.sendMessage(tab.id, payload);
+      port.postMessage(
+        Object.assign(
+          { type: "dom_video_result", requestId: requestId, found: false },
+          res && typeof res === "object" ? res : {}
+        )
+      );
+    } catch (_) {
+      try {
+        if (port) port.postMessage({ type: "dom_video_result", requestId: requestId, found: false });
+      } catch (_) {}
+    }
   }
 
   async function broadcastPageZoom(percent) {
@@ -106,6 +203,10 @@
           broadcastPageZoom(msg.zoomPercent);
         } else if (msg.type === "update_dark_mode") {
           broadcastDarkMode(msg.isDark, msg.forceDark);
+        } else if (msg.type === "capture_dom_snapshot") {
+          handleDomSnapshotRequest(msg);
+        } else if (msg.type === "dom_video_query" || msg.type === "dom_video_command") {
+          handleDomVideoRequest(msg);
         }
       });
       port.onDisconnect.addListener(() => {
@@ -169,11 +270,16 @@
     }
     if (String(msg.origin || "") !== verifiedOrigin) return undefined;
 
+    const geckoTabId = typeof sender.tab.id === "number" ? sender.tab.id : -1;
+    const tabUrl = String(msg.tabUrl || sender.tab.url || senderUrl);
+
     if (msg.type === "gecko_password_field") {
       try {
         port.postMessage({
           type: "gecko_password_field",
           origin: verifiedOrigin,
+          geckoTabId: geckoTabId,
+          tabUrl: tabUrl,
           hasPasswordField: Boolean(msg.hasPasswordField)
         });
       } catch (_) {}
@@ -185,6 +291,8 @@
         port.postMessage({
           type: "gecko_password_submitted",
           origin: verifiedOrigin,
+          geckoTabId: geckoTabId,
+          tabUrl: tabUrl,
           username: username,
           password: password
         });
