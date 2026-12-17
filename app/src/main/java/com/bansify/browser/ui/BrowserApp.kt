@@ -207,17 +207,17 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 canGoForward: Boolean,
                 isSecure: Boolean
             ) {
-                viewModel.onWebPageFinished(tabId, url, title, canGoBack, canGoForward)
-                viewModel.onGeckoSecurityChanged(tabId, isSecure)
+                viewModel.onWebPageFinished(tabId, url, title, canGoBack, canGoForward, isSecure)
             }
 
             override fun onLocationChanged(
                 tabId: String,
                 url: String,
                 canGoBack: Boolean,
-                canGoForward: Boolean
+                canGoForward: Boolean,
+                isSecure: Boolean
             ) {
-                viewModel.onGeckoLocationChanged(tabId, url, canGoBack, canGoForward)
+                viewModel.onGeckoLocationChanged(tabId, url, canGoBack, canGoForward, isSecure)
             }
 
             override fun onTitleChanged(tabId: String, title: String) {
@@ -280,27 +280,30 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 mimeType: String,
                 sizeBytes: Long,
                 localPath: String,
-                managerId: Long
+                managerId: Long,
+                isIncognito: Boolean
             ) {
-                viewModel.onDownloadRecorded(fileName, url, mimeType, sizeBytes, localPath, managerId)
+                viewModel.onDownloadRecorded(fileName, url, mimeType, sizeBytes, localPath, managerId, isIncognito)
             }
 
             override fun onDownloadFailed(
                 fileName: String,
                 url: String,
                 mimeType: String,
-                sizeBytes: Long
+                sizeBytes: Long,
+                isIncognito: Boolean
             ) {
-                viewModel.onDownloadFailed(fileName, url, mimeType, sizeBytes)
+                viewModel.onDownloadFailed(fileName, url, mimeType, sizeBytes, isIncognito)
             }
 
             override suspend fun onStreamDownloadStarted(
                 fileName: String,
                 url: String,
                 mimeType: String,
-                totalBytes: Long
+                totalBytes: Long,
+                isIncognito: Boolean
             ): Long {
-                return viewModel.onStreamDownloadStarted(fileName, url, mimeType, totalBytes)
+                return viewModel.onStreamDownloadStarted(fileName, url, mimeType, totalBytes, isIncognito)
             }
 
             override fun onStreamDownloadProgress(downloadId: Long, progress: Float) {
@@ -313,7 +316,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 success: Boolean,
                 cancelled: Boolean,
                 sizeBytes: Long,
-                localPath: String
+                localPath: String,
+                isIncognito: Boolean
             ) {
                 viewModel.onStreamDownloadFinished(
                     downloadId = downloadId,
@@ -321,7 +325,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     success = success,
                     cancelled = cancelled,
                     sizeBytes = sizeBytes,
-                    localPath = localPath
+                    localPath = localPath,
+                    isIncognito = isIncognito
                 )
             }
 
@@ -510,14 +515,14 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     fun pinCurrentPageToHomeScreen() {
         if (activeTab.isNewTab) return
-        com.bansify.browser.browser.gecko.GeckoPageHelper.inspectWebAppManifest(activeTab) { manifestInfo ->
+        com.bansify.browser.browser.gecko.GeckoPageHelper.inspectWebAppManifest(activeTab, settings) { manifestInfo ->
             viewModel.showAddToHomeScreenSheet(manifestInfo)
         }
     }
 
     fun addCurrentPageToReadingList() {
         if (activeTab.isNewTab) return
-        com.bansify.browser.browser.gecko.GeckoPageHelper.extractReadableArticle(activeTab) { extractedTitle, paragraphs ->
+        com.bansify.browser.browser.gecko.GeckoPageHelper.extractReadableArticle(activeTab, settings) { extractedTitle, paragraphs ->
             viewModel.addActiveTabToReadingList(extractedTitle, paragraphs)
         }
     }
@@ -537,7 +542,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     fun openReadingModeForCurrentTab() {
         if (activeTab.isNewTab) return
-        com.bansify.browser.browser.gecko.GeckoPageHelper.extractReadableArticle(activeTab) { title, paragraphs ->
+        com.bansify.browser.browser.gecko.GeckoPageHelper.extractReadableArticle(activeTab, settings) { title, paragraphs ->
             viewModel.showReadingMode(
                 ReadingModeContent(
                     title = title.ifBlank { activeTab.title },

@@ -4,16 +4,15 @@
  * Behavior:
  * 1. Native dark-mode detection (`prefers-color-scheme: dark`) is enforced cleanly by
  *    GeckoRuntimeSettings.preferredColorScheme + browserSettings.overrideContentColorScheme.
- *    When `forceDark` is OFF, this script removes all synthetic Force Dark styles/attributes so
- *    sites render cleanly using their native light or dark CSS without dark-text-on-dark-canvas bugs.
+ *    When `forceDark` is OFF, all synthetic attributes and stylesheets are removed cleanly.
  * 2. When BOTH `isDark` and `forceDark` are true:
- *    - Mode "root": Light pages and subframes inside non-inverted parents receive a clean root
- *      luminance inversion (`#ffffff` pre-invert canvas -> `#141414` dark surface), preserving
- *      natural photos/videos/canvases/leaf photo boxes without flipping gradients, container blocks,
- *      iframes, or monochrome UI SVG icons back to white.
- *    - Mode "selective": Mixed or natively dark pages that still render bright white cards, modals,
- *      tables, or inputs keep their dark theme intact while stubborn light surfaces and dark text
- *      inside them are selectively darkened and observed for dynamic DOM updates.
+ *    - Never sets CSS `filter` on `<html>`, `<body>`, or layout containers, preserving
+ *      `position: fixed` / `position: sticky` headers, navigation bars, modals, and
+ *      CSS-class `background-image: url(...)` artwork or photography.
+ *    - Mode "dynamic": Light pages receive dark canvas/surface/text/border/input color
+ *      remapping while keeping photos, video, canvas, and photo backgrounds in true color.
+ *    - Mode "selective": Natively dark/mixed pages keep their own dark styling while stubborn
+ *      light cards, tables, modals, and inputs are darkened in-place.
  */
 (function () {
   "use strict";
@@ -21,11 +20,12 @@
   const STYLE_ID = "__bansify_force_dark__";
   const SCHEME_META_ID = "__bansify_color_scheme_meta__";
   const ATTR_ROOT_MODE = "data-bansify-fd";
-  const ATTR_PHOTO_BG = "data-bansify-photo-bg";
   const ATTR_FD_BG = "data-bansify-fd-bg";
   const ATTR_FD_FG = "data-bansify-fd-fg";
   const ATTR_FD_INPUT = "data-bansify-fd-input";
   const ATTR_FD_NOGRAD = "data-bansify-fd-nograd";
+  const ATTR_FD_BORDER = "data-bansify-fd-border";
+  const ATTR_FD_ICON = "data-bansify-fd-icon";
 
   const IS_TOP = (function () {
     try {
@@ -42,6 +42,7 @@
   let settleTimer = null;
   let mutationTimer = null;
   let observer = null;
+  let scrollListenerAttached = false;
 
   function parseRgb(colorStr) {
     if (!colorStr || typeof colorStr !== "string") return null;
@@ -69,13 +70,17 @@
     return (0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b) / 255;
   }
 
-  function getTopFrameModeSync() {
-    if (IS_TOP) return currentAppliedMode;
-    try {
-      const topAttr = window.top.document.documentElement.getAttribute(ATTR_ROOT_MODE);
-      if (topAttr) return topAttr;
-    } catch (_) {}
-    return topFrameMode || "unknown";
+  function isMediaOrCodeTag(tag) {
+    return (
+      tag === "IMG" ||
+      tag === "VIDEO" ||
+      tag === "PICTURE" ||
+      tag === "CANVAS" ||
+      tag === "SVG" ||
+      tag === "IFRAME" ||
+      tag === "EMBED" ||
+      tag === "OBJECT"
+    );
   }
 
   function reportTopModeIfNeeded(mode) {
@@ -109,18 +114,7 @@
           const stack = document.elementsFromPoint(points[p][0], points[p][1]) || [];
           for (let i = 0; i < stack.length; i++) {
             const el = stack[i];
-            if (!el || el.nodeType !== 1) continue;
-            const tag = el.tagName;
-            if (
-              tag === "IMG" ||
-              tag === "VIDEO" ||
-              tag === "PICTURE" ||
-              tag === "CANVAS" ||
-              tag === "SVG" ||
-              tag === "IFRAME"
-            ) {
-              continue;
-            }
+            if (!el || el.nodeType !== 1 || isMediaOrCodeTag(el.tagName)) continue;
             const style = window.getComputedStyle(el);
             const bg = parseRgb(style.backgroundColor);
             if (bg) {
@@ -151,9 +145,6 @@
         }
       }
 
-      // Transparent root/body: only treat as natively dark if the page actually computed dark text
-      // (`color` is bright/light on transparent dark UA canvas) — never assume transparent = dark
-      // solely from a meta tag when text is dark.
       if (body && typeof window.getComputedStyle === "function") {
         const fg = parseRgb(window.getComputedStyle(body).color);
         if (fg && luminanceOf(fg) > 0.65) {
@@ -166,7 +157,14 @@
 
   function clearTaggedAttributes() {
     try {
-      const attrs = [ATTR_PHOTO_BG, ATTR_FD_BG, ATTR_FD_FG, ATTR_FD_INPUT, ATTR_FD_NOGRAD];
+      const attrs = [
+        ATTR_FD_BG,
+        ATTR_FD_FG,
+        ATTR_FD_INPUT,
+        ATTR_FD_NOGRAD,
+        ATTR_FD_BORDER,
+        ATTR_FD_ICON
+      ];
       for (let a = 0; a < attrs.length; a++) {
         const attr = attrs[a];
         const nodes = document.querySelectorAll("[" + attr + "]");
@@ -235,196 +233,226 @@
     } catch (_) {}
   }
 
-  function markLeafPhotoBackgrounds() {
+  function darkenInputs() {
     try {
-      if (!document.body || typeof window.getComputedStyle !== "function") return;
-      const inlineUrlNodes = document.querySelectorAll('[style*="url(" i]');
-      for (let i = 0; i < inlineUrlNodes.length && i < 400; i++) {
-        const el = inlineUrlNodes[i];
-        if (!el || el.nodeType !== 1) continue;
-        const styleBg = window.getComputedStyle(el).backgroundImage || "";
-        if (!styleBg || styleBg === "none") continue;
-        const hasUrl = /url\(/i.test(styleBg);
-        const hasGradient = /gradient\(/i.test(styleBg);
-        const isSvgData = /data:image\/svg\+xml/i.test(styleBg);
-        const isLeafMediaBox =
-          el.children.length === 0 && (el.textContent || "").trim().length === 0;
-        if (hasUrl && !hasGradient && !isSvgData && isLeafMediaBox) {
-          const rect = el.getBoundingClientRect();
-          if (rect.width >= 24 && rect.height >= 24) {
-            el.setAttribute(ATTR_PHOTO_BG, "1");
-          }
+      const inputs = document.querySelectorAll("input, textarea, select");
+      for (let i = 0; i < inputs.length && i < 300; i++) {
+        const inp = inputs[i];
+        if (!inp || inp.type === "hidden" || inp.type === "checkbox" || inp.type === "radio") {
+          continue;
+        }
+        const style = window.getComputedStyle(inp);
+        const bg = parseRgb(style.backgroundColor);
+        const fg = parseRgb(style.color);
+        if ((bg && luminanceOf(bg) > 0.44) || (!bg && fg && luminanceOf(fg) < 0.45)) {
+          inp.setAttribute(ATTR_FD_INPUT, "1");
         }
       }
     } catch (_) {}
   }
 
-  function markLightDescendantText(container) {
+  function markDarkTextNodes(rootEl, maxNodes) {
     try {
-      const descendants = container.querySelectorAll(
-        "p, span, div, h1, h2, h3, h4, h5, h6, li, td, th, dt, dd, label, a, strong, b, em, code, pre, small"
+      const nodes = rootEl.querySelectorAll(
+        "p, span, div, h1, h2, h3, h4, h5, h6, li, td, th, dt, dd, label, a, button, strong, b, em, i, code, pre, small, figcaption, blockquote"
       );
-      const limit = Math.min(descendants.length, 180);
+      const limit = Math.min(nodes.length, maxNodes || 400);
       for (let i = 0; i < limit; i++) {
-        const node = descendants[i];
+        const node = nodes[i];
         if (!node || node.hasAttribute(ATTR_FD_FG)) continue;
-        const fg = parseRgb(window.getComputedStyle(node).color);
-        if (fg && luminanceOf(fg) < 0.48) {
+        const style = window.getComputedStyle(node);
+        const fg = parseRgb(style.color);
+        if (fg && luminanceOf(fg) < 0.50) {
           node.setAttribute(ATTR_FD_FG, "1");
         }
       }
-      const selfFg = parseRgb(window.getComputedStyle(container).color);
-      if (selfFg && luminanceOf(selfFg) < 0.48) {
-        container.setAttribute(ATTR_FD_FG, "1");
+    } catch (_) {}
+  }
+
+  function markSmallDarkSvgIcons() {
+    try {
+      const svgs = document.querySelectorAll("svg");
+      const limit = Math.min(svgs.length, 220);
+      for (let i = 0; i < limit; i++) {
+        const svg = svgs[i];
+        if (!svg || svg.hasAttribute(ATTR_FD_ICON)) continue;
+        if (svg.querySelector("image")) continue;
+        const rect = svg.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0 || rect.width > 44 || rect.height > 44) continue;
+        const color = parseRgb(window.getComputedStyle(svg).color);
+        const fillAttr = String(svg.getAttribute("fill") || "").toLowerCase();
+        const isExplicitDark =
+          (color && luminanceOf(color) < 0.35) ||
+          fillAttr === "#000" ||
+          fillAttr === "#000000" ||
+          fillAttr === "black";
+        if (isExplicitDark) {
+          svg.setAttribute(ATTR_FD_ICON, "1");
+        }
       }
     } catch (_) {}
   }
 
-  function runSelectiveSurfaceDarkening() {
+  function runDynamicDarkPass(fullPage) {
     try {
       const body = document.body;
       if (!body || typeof window.getComputedStyle !== "function") return;
 
-      const inputs = document.querySelectorAll("input, textarea, select");
-      for (let i = 0; i < inputs.length && i < 250; i++) {
-        const inp = inputs[i];
-        if (!inp || inp.type === "hidden" || inp.type === "checkbox" || inp.type === "radio") continue;
-        const bg = parseRgb(window.getComputedStyle(inp).backgroundColor);
-        if (bg && luminanceOf(bg) > 0.56) {
-          inp.setAttribute(ATTR_FD_INPUT, "1");
-        }
-      }
+      darkenInputs();
 
       const containers = document.querySelectorAll(
-        "main, section, article, aside, header, footer, nav, div, form, table, thead, tbody, tr, td, th, ul, ol, dialog, details, pre, blockquote"
+        "main, section, article, aside, header, footer, nav, div, form, table, thead, tbody, tr, td, th, ul, ol, dialog, details, pre, blockquote, button, a"
       );
-      const maxCheck = Math.min(containers.length, 900);
+      const maxCheck = Math.min(containers.length, fullPage ? 1200 : 800);
       for (let i = 0; i < maxCheck; i++) {
         const el = containers[i];
-        if (!el || el.nodeType !== 1 || el.hasAttribute(ATTR_FD_BG)) continue;
+        if (!el || el.nodeType !== 1 || el === document.documentElement || el === body) continue;
         const style = window.getComputedStyle(el);
         if (style.display === "none" || style.visibility === "hidden") continue;
-        const bg = parseRgb(style.backgroundColor);
+
         const bgImg = style.backgroundImage || "";
         const hasPhotoUrl = /url\(/i.test(bgImg) && !/data:image\/svg\+xml/i.test(bgImg);
         if (hasPhotoUrl) continue;
-        const isLightGradient = /gradient\(/i.test(bgImg);
-        if (!bg && !isLightGradient) continue;
-        if (bg && luminanceOf(bg) <= 0.56) continue;
 
-        const rect = el.getBoundingClientRect();
-        const tag = el.tagName;
-        const isSemanticBlock =
-          tag === "TABLE" ||
-          tag === "TR" ||
-          tag === "TD" ||
-          tag === "TH" ||
-          tag === "FORM" ||
-          tag === "DIALOG" ||
-          tag === "DETAILS" ||
-          tag === "PRE" ||
-          tag === "MAIN" ||
-          tag === "ARTICLE";
-        if (!isSemanticBlock && (rect.width < 96 || rect.height < 36)) continue;
+        const bg = parseRgb(style.backgroundColor);
+        const isGradient = /gradient\(/i.test(bgImg);
+        const lumThreshold = fullPage ? 0.44 : 0.56;
 
-        const parentLight =
-          el.parentElement && el.parentElement.closest("[" + ATTR_FD_BG + "]") !== null;
-        el.setAttribute(ATTR_FD_BG, parentLight ? "elevated" : "surface");
-        if (isLightGradient) {
-          el.setAttribute(ATTR_FD_NOGRAD, "1");
+        if (!el.hasAttribute(ATTR_FD_BG)) {
+          if ((bg && luminanceOf(bg) > lumThreshold) || (isGradient && (!bg || luminanceOf(bg) > 0.35))) {
+            const rect = el.getBoundingClientRect();
+            const tag = el.tagName;
+            const isTopBar =
+              (style.position === "fixed" || style.position === "sticky") &&
+              rect.height <= 140 &&
+              rect.width >= 160;
+            const isSemantic =
+              tag === "HEADER" ||
+              tag === "NAV" ||
+              tag === "FOOTER" ||
+              tag === "TABLE" ||
+              tag === "TR" ||
+              tag === "TD" ||
+              tag === "TH" ||
+              tag === "FORM" ||
+              tag === "DIALOG" ||
+              tag === "DETAILS" ||
+              tag === "PRE" ||
+              tag === "MAIN" ||
+              tag === "ARTICLE" ||
+              tag === "BUTTON";
+            if (isTopBar || isSemantic || fullPage || (rect.width >= 64 && rect.height >= 28)) {
+              const parentLight =
+                el.parentElement && el.parentElement.closest("[" + ATTR_FD_BG + "]") !== null;
+              const role = isTopBar || tag === "HEADER" || tag === "NAV"
+                ? "topbar"
+                : parentLight
+                ? "elevated"
+                : "surface";
+              el.setAttribute(ATTR_FD_BG, role);
+              if (isGradient) {
+                el.setAttribute(ATTR_FD_NOGRAD, "1");
+              }
+              if (!fullPage) {
+                markDarkTextNodes(el, 180);
+              }
+            }
+          }
         }
-        markLightDescendantText(el);
+
+        if (!el.hasAttribute(ATTR_FD_BORDER)) {
+          const borderRgb = parseRgb(style.borderTopColor) || parseRgb(style.borderBottomColor);
+          if (borderRgb && luminanceOf(borderRgb) > 0.55) {
+            el.setAttribute(ATTR_FD_BORDER, "1");
+          }
+        }
+      }
+
+      if (fullPage) {
+        markDarkTextNodes(body, 1100);
+        markSmallDarkSvgIcons();
       }
     } catch (_) {}
   }
 
-  function ensureObserver() {
-    if (observer || !document.documentElement || typeof MutationObserver !== "function") return;
-    observer = new MutationObserver(function () {
+  function schedulePass() {
+    if (!isDarkMode || !forceDarkEnabled) return;
+    if (mutationTimer) return;
+    mutationTimer = setTimeout(function () {
+      mutationTimer = null;
       if (!isDarkMode || !forceDarkEnabled) return;
-      if (mutationTimer) return;
-      mutationTimer = setTimeout(function () {
-        mutationTimer = null;
-        if (!isDarkMode || !forceDarkEnabled) return;
-        if (currentAppliedMode === "root" || currentAppliedMode === "iframe-child") {
-          markLeafPhotoBackgrounds();
-        } else if (currentAppliedMode === "selective") {
-          runSelectiveSurfaceDarkening();
-        }
-      }, 260);
-    });
-    try {
-      observer.observe(document.documentElement, {
-        childList: true,
-        subtree: true
-      });
-    } catch (_) {}
+      if (currentAppliedMode === "dynamic") {
+        runDynamicDarkPass(true);
+      } else if (currentAppliedMode === "selective") {
+        runDynamicDarkPass(false);
+      }
+    }, 220);
   }
 
-  const ROOT_INVERT_CSS =
-    'html[' + ATTR_ROOT_MODE + '="root"] {' +
-    '  filter: invert(0.92) hue-rotate(180deg) contrast(0.96) !important;' +
-    '  background-color: #ffffff !important;' +
-    '  color-scheme: light !important;' +
+  function ensureObserver() {
+    if (!observer && document.documentElement && typeof MutationObserver === "function") {
+      observer = new MutationObserver(function () {
+        schedulePass();
+      });
+      try {
+        observer.observe(document.documentElement, {
+          childList: true,
+          subtree: true
+        });
+      } catch (_) {}
+    }
+    if (!scrollListenerAttached) {
+      scrollListenerAttached = true;
+      window.addEventListener("scroll", schedulePass, { passive: true });
+    }
+  }
+
+  const SHARED_DYNAMIC_RULES =
+    'html[' + ATTR_ROOT_MODE + '="dynamic"] {' +
+    '  background-color: #131318 !important;' +
+    '  color: #e6e6ee !important;' +
+    '  color-scheme: dark !important;' +
     '  min-height: 100vh !important;' +
     '}\n' +
-    'html[' + ATTR_ROOT_MODE + '="root"] img,' +
-    'html[' + ATTR_ROOT_MODE + '="root"] video,' +
-    'html[' + ATTR_ROOT_MODE + '="root"] picture,' +
-    'html[' + ATTR_ROOT_MODE + '="root"] canvas,' +
-    'html[' + ATTR_ROOT_MODE + '="root"] embed,' +
-    'html[' + ATTR_ROOT_MODE + '="root"] object,' +
-    'html[' + ATTR_ROOT_MODE + '="root"] svg:has(image),' +
-    'html[' + ATTR_ROOT_MODE + '="root"] [' + ATTR_PHOTO_BG + '="1"] {' +
-    '  filter: invert(1) hue-rotate(180deg) !important;' +
+    'html[' + ATTR_ROOT_MODE + '="dynamic"] body {' +
+    '  background-color: #131318 !important;' +
+    '  color: #e6e6ee !important;' +
+    '  min-height: 100vh !important;' +
     '}\n' +
-    'html[' + ATTR_ROOT_MODE + '="root"] picture > img,' +
-    'html[' + ATTR_ROOT_MODE + '="root"] video img,' +
-    'html[' + ATTR_ROOT_MODE + '="root"] svg image,' +
-    'html[' + ATTR_ROOT_MODE + '="root"] [' + ATTR_PHOTO_BG + '="1"] img,' +
-    'html[' + ATTR_ROOT_MODE + '="root"] [' + ATTR_PHOTO_BG + '="1"] video,' +
-    'html[' + ATTR_ROOT_MODE + '="root"] [' + ATTR_PHOTO_BG + '="1"] svg:has(image) {' +
-    '  filter: none !important;' +
-    '}';
-
-  const IFRAME_CHILD_CSS =
-    'html[' + ATTR_ROOT_MODE + '="iframe-child"] img,' +
-    'html[' + ATTR_ROOT_MODE + '="iframe-child"] video,' +
-    'html[' + ATTR_ROOT_MODE + '="iframe-child"] picture,' +
-    'html[' + ATTR_ROOT_MODE + '="iframe-child"] canvas,' +
-    'html[' + ATTR_ROOT_MODE + '="iframe-child"] embed,' +
-    'html[' + ATTR_ROOT_MODE + '="iframe-child"] object,' +
-    'html[' + ATTR_ROOT_MODE + '="iframe-child"] svg:has(image),' +
-    'html[' + ATTR_ROOT_MODE + '="iframe-child"] [' + ATTR_PHOTO_BG + '="1"] {' +
-    '  filter: invert(1) hue-rotate(180deg) !important;' +
-    '}\n' +
-    'html[' + ATTR_ROOT_MODE + '="iframe-counter"] {' +
-    '  filter: invert(1) hue-rotate(180deg) !important;' +
-    '  background-color: transparent !important;' +
-    '}';
-
-  const SELECTIVE_CSS =
-    'html[' + ATTR_ROOT_MODE + '="selective"] [' + ATTR_FD_BG + '="surface"] {' +
-    '  background-color: #19191f !important;' +
-    '  border-color: #32323d !important;' +
-    '}\n' +
-    'html[' + ATTR_ROOT_MODE + '="selective"] [' + ATTR_FD_BG + '="elevated"] {' +
-    '  background-color: #23232b !important;' +
-    '  border-color: #3c3c48 !important;' +
-    '}\n' +
-    'html[' + ATTR_ROOT_MODE + '="selective"] [' + ATTR_FD_NOGRAD + '="1"] {' +
-    '  background-image: none !important;' +
-    '}\n' +
-    'html[' + ATTR_ROOT_MODE + '="selective"] [' + ATTR_FD_FG + '="1"] {' +
-    '  color: #e8e8ef !important;' +
-    '}\n' +
-    'html[' + ATTR_ROOT_MODE + '="selective"] a[' + ATTR_FD_FG + '="1"] {' +
+    'html[' + ATTR_ROOT_MODE + '="dynamic"] a {' +
     '  color: #8ab4f8 !important;' +
     '}\n' +
-    'html[' + ATTR_ROOT_MODE + '="selective"] [' + ATTR_FD_INPUT + '="1"] {' +
-    '  background-color: #202028 !important;' +
+    'html[' + ATTR_ROOT_MODE + '] [' + ATTR_FD_BG + '="surface"] {' +
+    '  background-color: #17171e !important;' +
+    '  border-color: #2f2f3a !important;' +
+    '}\n' +
+    'html[' + ATTR_ROOT_MODE + '] [' + ATTR_FD_BG + '="elevated"] {' +
+    '  background-color: #22222b !important;' +
+    '  border-color: #3a3a47 !important;' +
+    '}\n' +
+    'html[' + ATTR_ROOT_MODE + '] [' + ATTR_FD_BG + '="topbar"] {' +
+    '  background-color: #1c1c24 !important;' +
+    '  border-color: #33333f !important;' +
+    '}\n' +
+    'html[' + ATTR_ROOT_MODE + '] [' + ATTR_FD_BORDER + '="1"] {' +
+    '  border-color: #333340 !important;' +
+    '}\n' +
+    'html[' + ATTR_ROOT_MODE + '] [' + ATTR_FD_NOGRAD + '="1"] {' +
+    '  background-image: none !important;' +
+    '}\n' +
+    'html[' + ATTR_ROOT_MODE + '] [' + ATTR_FD_FG + '="1"] {' +
+    '  color: #e8e8ef !important;' +
+    '}\n' +
+    'html[' + ATTR_ROOT_MODE + '] a[' + ATTR_FD_FG + '="1"] {' +
+    '  color: #8ab4f8 !important;' +
+    '}\n' +
+    'html[' + ATTR_ROOT_MODE + '] [' + ATTR_FD_INPUT + '="1"] {' +
+    '  background-color: #22222c !important;' +
     '  color: #f1f1f6 !important;' +
-    '  border-color: #444452 !important;' +
+    '  border-color: #464655 !important;' +
+    '}\n' +
+    'html[' + ATTR_ROOT_MODE + '] svg[' + ATTR_FD_ICON + '="1"] {' +
+    '  filter: invert(0.88) hue-rotate(180deg) !important;' +
     '}';
 
   function applyForceDarkState(darkActive, forceActive) {
@@ -440,64 +468,17 @@
     const root = document.documentElement;
     if (!root) return;
 
-    if (!IS_TOP) {
-      const parentMode = getTopFrameModeSync();
-      if (parentMode === "root") {
-        // Parent frame already inverted everything; do NOT re-invert this iframe unless the
-        // iframe itself is natively dark.
-        const selfDark = detectSelfDarkness();
-        const mode = selfDark ? "iframe-counter" : "iframe-child";
-        if (currentAppliedMode !== mode) {
-          clearTaggedAttributes();
-        }
-        currentAppliedMode = mode;
-        root.setAttribute(ATTR_ROOT_MODE, mode);
-        upsertStyle(IFRAME_CHILD_CSS);
-        if (!selfDark) {
-          markLeafPhotoBackgrounds();
-        }
-        ensureObserver();
-        return;
-      }
-      // Parent did NOT apply root inversion (it was "selective" or "off"):
-      // darken light subframes directly via root invert, or selectively darken mixed ones.
-      const selfDark = detectSelfDarkness();
-      if (!selfDark) {
-        if (currentAppliedMode !== "root") clearTaggedAttributes();
-        currentAppliedMode = "root";
-        root.setAttribute(ATTR_ROOT_MODE, "root");
-        upsertStyle(ROOT_INVERT_CSS);
-        markLeafPhotoBackgrounds();
-      } else {
-        if (currentAppliedMode !== "selective") clearTaggedAttributes();
-        currentAppliedMode = "selective";
-        root.setAttribute(ATTR_ROOT_MODE, "selective");
-        upsertStyle(SELECTIVE_CSS);
-        runSelectiveSurfaceDarkening();
-      }
-      ensureObserver();
-      return;
-    }
-
     const alreadyDark = detectSelfDarkness();
-    if (!alreadyDark) {
-      if (currentAppliedMode !== "root") {
-        clearTaggedAttributes();
-      }
-      currentAppliedMode = "root";
-      root.setAttribute(ATTR_ROOT_MODE, "root");
-      upsertStyle(ROOT_INVERT_CSS);
-      markLeafPhotoBackgrounds();
-      reportTopModeIfNeeded("root");
-    } else {
-      if (currentAppliedMode !== "selective") {
-        clearTaggedAttributes();
-      }
-      currentAppliedMode = "selective";
-      root.setAttribute(ATTR_ROOT_MODE, "selective");
-      upsertStyle(SELECTIVE_CSS);
-      runSelectiveSurfaceDarkening();
-      reportTopModeIfNeeded("selective");
+    const targetMode = alreadyDark ? "selective" : "dynamic";
+    if (currentAppliedMode !== targetMode) {
+      clearTaggedAttributes();
+    }
+    currentAppliedMode = targetMode;
+    root.setAttribute(ATTR_ROOT_MODE, targetMode);
+    upsertStyle(SHARED_DYNAMIC_RULES);
+    runDynamicDarkPass(targetMode === "dynamic");
+    if (IS_TOP) {
+      reportTopModeIfNeeded(targetMode);
     }
     ensureObserver();
   }

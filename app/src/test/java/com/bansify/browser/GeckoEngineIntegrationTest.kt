@@ -6,6 +6,7 @@ import com.bansify.browser.browser.gecko.GeckoJsBridge
 import com.bansify.browser.browser.gecko.GeckoPageHelper
 import com.bansify.browser.browser.gecko.GeckoPromptBridge
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
 import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.BrowserSettings
@@ -289,12 +290,33 @@ class GeckoEngineIntegrationTest {
     }
 
     @Test
-    fun `bundled default uBlock Origin asset is a valid Firefox xpi archive`() {
+    fun `uBlock Origin is removed from APK assets and registered in Default Extensions catalog`() {
         val assetFile = File("src/main/assets/extensions/ublock_origin.xpi")
             .takeIf { it.exists() }
             ?: File("app/src/main/assets/extensions/ublock_origin.xpi")
-        assertTrue("Expected bundled ublock_origin.xpi asset at ${assetFile.path}", assetFile.exists())
-        assertNull(ExtensionManager.validateXpiPackage(assetFile, "uBlock Origin"))
+        assertFalse("Bundled ublock_origin.xpi must NOT ship in APK assets", assetFile.exists())
+
+        assertTrue(ExtensionManager.isDefaultExtension(ExtensionManager.UBLOCK_ORIGIN_ID))
+        assertFalse(ExtensionManager.isDefaultExtension("other@example.org"))
+
+        val spec = ExtensionManager.defaultExtensionSpec(ExtensionManager.UBLOCK_ORIGIN_ID)
+        assertNotNull(spec)
+        assertEquals(ExtensionManager.DEFAULT_EXTENSIONS_CATEGORY, spec!!.categoryLabel)
+        assertTrue(spec.defaultAllowPrivateBrowsing)
+        assertTrue(ExtensionManager.isAmoInstallUrl(spec.downloadUrl))
+
+        val amoJson = """
+            {"current_version":{"file":{"url":"https://addons.mozilla.org/firefox/downloads/file/4399000/ublock_origin-1.61.2.xpi"}}}
+        """.trimIndent()
+        assertEquals(
+            "https://addons.mozilla.org/firefox/downloads/file/4399000/ublock_origin-1.61.2.xpi",
+            ExtensionManager.extractAmoXpiUrlFromApiJson(amoJson)
+        )
+
+        val evilJson = """
+            {"current_version":{"file":{"url":"https://evil.example.com/ublock_origin.xpi"}}}
+        """.trimIndent()
+        assertNull(ExtensionManager.extractAmoXpiUrlFromApiJson(evilJson))
     }
 
     @Test
@@ -501,8 +523,8 @@ class GeckoEngineIntegrationTest {
         assertTrue(backgroundText.contains("report_top_frame_mode"))
 
         val darkModeJs = asset("dark_mode.js").readText()
-        assertTrue("Expected #ffffff pre-invert root canvas", darkModeJs.contains("background-color: #ffffff !important;"))
-        assertFalse("Must not inject #121212 inside inverted root", darkModeJs.contains("background-color: #121212"))
+        assertTrue("Expected dynamic dark canvas #131318", darkModeJs.contains("background-color: #131318 !important;"))
+        assertFalse("Must not put CSS filter:invert on root html element", darkModeJs.contains("filter: invert(0.92)"))
         assertFalse("Must not blindly counter-invert gradients via [style*=\"background-image\"]", darkModeJs.contains("[style*=\"background-image\"]"))
         assertTrue("Expected selective surface darkening support for mixed pages", darkModeJs.contains("selective"))
     }
@@ -594,5 +616,25 @@ class GeckoEngineIntegrationTest {
         assertEquals("Long Article", title)
         assertEquals(80, paragraphs.size)
         assertTrue(paragraphs.first().contains("Paragraph number 0"))
+    }
+
+    @Test
+    fun `shouldEvictBackgroundSessionsForTrimLevel never evicts tabs on normal UI_HIDDEN app switch`() {
+        assertFalse(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE))
+        assertFalse(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW))
+        assertFalse(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
+
+        assertTrue(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL))
+        assertTrue(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND))
+        assertTrue(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE))
+        assertTrue(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE))
+    }
+
+    @Test
+    fun `GeckoPageHelper isAllowedFetchUrl enforces strict httpsOnly policy`() {
+        assertTrue(GeckoPageHelper.isAllowedFetchUrl("https://example.com/article", httpsOnly = true))
+        assertFalse(GeckoPageHelper.isAllowedFetchUrl("http://example.com/article", httpsOnly = true))
+        assertTrue(GeckoPageHelper.isAllowedFetchUrl("http://example.com/article", httpsOnly = false))
+        assertFalse(GeckoPageHelper.isAllowedFetchUrl("file:///etc/passwd", httpsOnly = false))
     }
 }

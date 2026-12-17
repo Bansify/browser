@@ -7,19 +7,21 @@ All notable changes to this project are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
-- **Default uBlock Origin Extension:** Pre-installs official Firefox **uBlock Origin**
-  (`uBlock0@raymondhill.net`) on first GeckoView startup (`assets/extensions/ublock_origin.xpi`
-  via `ExtensionManager`, with user uninstall/disable/private-browsing control), replacing
-  custom in-engine ad-blocker plans while keeping native GeckoView Enhanced Tracking Protection.
+- **Default Extensions Category & Lightweight Auto-Install (uBlock Origin):** Removed the
+  6.2 MB `assets/extensions/ublock_origin.xpi` payload from the APK and added a dedicated
+  **Default Extensions** category in `ExtensionsScreen` & `ExtensionManager` (`DEFAULT_EXTENSIONS`)
+  that automatically downloads, verifies, and enables **uBlock Origin** (`uBlock0@raymondhill.net`)
+  from `addons.mozilla.org` on first launch (with offline connectivity-callback retry, AMO v5
+  API fallback, and full user control to toggle, configure, remove, or one-tap reinstall).
 - **Website Dark Theme & Optional Force Dark (`forceDarkWebsites`):** Enabling Dark Mode (or
   System dark) reliably enforces native website dark theme (`prefers-color-scheme: dark`) across
   GeckoView via explicit `resolveEffectivePreferredColorScheme`, live `uiMode` configuration
   forwarding (`AndroidManifest.xml`, `BansifyApplication`, `MainActivity`), and
   `browserSettings.overrideContentColorScheme`; an optional **Force dark theme on websites**
-  toggle (`Settings → Appearance` and `Settings → Theme`, off by default) applies full-viewport
-  darkening across all frames (`all_frames: true`), uses `#ffffff` pre-invert canvas (avoiding
-  inverted gray `#dcdcdc`), preserves gradients/monochrome SVG icons, and selectively darkens
-  stubborn light cards/modals/inputs on mixed dark pages via `dark_mode.js`.
+  toggle (`Settings → Appearance` and `Settings → Theme`, off by default) applies non-filter
+  dynamic dark palette remapping across all frames (`all_frames: true`), preserving
+  `position: fixed`/`sticky` bars, CSS `background-image: url(...)` photography, and
+  selectively darkening stubborn light cards/modals/inputs on mixed dark pages via `dark_mode.js`.
 
 ### Changed
 - **Pure Mozilla GeckoView Engine:** Migrated the entire browser exclusively to Mozilla
@@ -88,6 +90,27 @@ All notable changes to this project are recorded here. The format follows
   `CookieHandler` persistence, suppressed the 250ms FGS notification flash on sub-second downloads,
   tracked non-incognito URLs in volatile memory (`sessionVisitedUrls`) when history saving is off,
   and cleared eTLD+1 registrable parent domains in `GeckoRuntimeProvider.clearSiteDataForHost`.
+- **Zero-Leak Incognito Direct & Offline Downloads:** Routed `enqueueDirectDownload` in Incognito
+  through `GeckoDownloadHelper.enqueueIncognitoDirectDownload` (private streaming with ephemeral negative
+  IDs, bypassing `DownloadManager` and Room `downloads`), propagated `isIncognito` across all
+  `GeckoSessionRegistry` download callbacks, and blocked Incognito raw `HttpURLConnection` fallbacks
+  during offline page saves.
+- **Secondary Profile Edit Preservation & Multi-Profile Cloud Sync Isolation:** Preserved existing
+  `profileId` when editing bookmarks or saved passwords in secondary profiles, scoped bookmark/credential
+  wire IDs (`p_<digest>_...`) and encrypted `settings__<profile>` / `shortcuts__<profile>` backups on
+  both client (`SyncApi`/`SyncEngine`) and server (`server/worker.js`), and emitted `deleted = true`
+  tombstones for closed tabs.
+- **Passphrase Mismatch Protection & Background Session Retention:** Stopped advancing
+  `credentialsCursor` or overwriting encrypted settings/shortcuts backups when decryption fails with
+  a mismatched passphrase, reset sync cursors/timestamps cleanly in `SyncEngine.onPassphraseChanged`,
+  and fixed `GeckoSessionRegistry.onTrimMemory` so `TRIM_MEMORY_UI_HIDDEN` (20) on normal app switches
+  no longer evicts background or Incognito `GeckoSession`s.
+- **In-Session Reader/Manifest Extraction, Backslash URL Anti-Spoofing & Popup Hardening:** Upgraded
+  `GeckoPageHelper` to extract live DOM snapshots and authenticated manifests inside GeckoView via
+  `EngineCookieSyncBridge` while enforcing `geckoHttpsOnlyMode` and active UA on non-incognito fallback;
+  added backslash authority normalization in `UrlUtils`/`PasswordCrypto`; preserved GeckoView
+  `SecurityInformation.isSecure` across SPA location changes; and blocked un-gestured redirects and
+  `file://`/`content://` URIs inside extension popups (`ExtensionActionController`).
 - **Service View Isolation, Offline Snapshots & HTML Charset Reader:** Bound `ServiceScreenGecko` to
   the active profile `contextId`, privacy settings, desktop mode, and hardware permission prompts;
   preserved Incognito mode on AMO & extension pages when private access is enabled; captured live

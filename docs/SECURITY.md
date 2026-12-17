@@ -18,3 +18,9 @@ Credential detection, user-initiated autofill, DOM snapshots, and HTML5 media te
 - Credential capture messages are accepted strictly for non-incognito `https://` origins matched to their owning `geckoTabId`.
 - Autofill payloads are dispatched only in response to an explicit user tap in `PasswordFillSuggestionBar` for the exact active tab & origin via `EngineCookieSyncBridge.fillCredentialInGecko(...)` and `GeckoJsBridge.fillCredentialInTab(...)`.
 - Offline HTML documents opened in `InAppDocumentViewerOverlay` Full-Page mode run inside an isolated private, JavaScript-disabled `GeckoSession` that blocks external `http(s)` requests.
+
+## 4. URL Authority Normalization, Transport Padlock Integrity & Extension Popup Sandboxing
+- `UrlUtils.normalizeAuthoritySeparators` strips ASCII control whitespace (`\t`, `\r`, `\n`) and normalizes backslashes in web URLs prior to `Uri.parse(...)`, preventing `https://evil.com\@trusted.com` authority spoofing in Omnibox host pills, bookmark normalization, and credential origin matching (`PasswordCrypto.extractOrigin`).
+- Tab security badge state (`BrowserTab.isSecure`) tracks actual GeckoView `ProgressDelegate.SecurityInformation.isSecure` per origin so mixed-content or TLS downgrades cannot be overwritten back to secure by subsequent `onLocationChange` / SPA route updates.
+- Extension action popups (`ExtensionActionController`) restrict internal popup frames to extension-owned URLs (`moz-extension://`, `about:`, `data:`, `blob:`, `javascript:`), block un-gestured `http(s)` redirects and `file://`/`content://` URIs, and route external intents strictly on explicit user gestures.
+

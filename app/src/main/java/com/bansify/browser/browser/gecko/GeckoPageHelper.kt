@@ -13,9 +13,11 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.text.Html
+import androidx.annotation.VisibleForTesting
 import com.bansify.browser.R
 import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.WebAppManifestInfo
 import java.io.File
@@ -126,13 +128,28 @@ object GeckoPageHelper {
         return extractedTitle to paragraphs
     }
 
-    private fun fetchHtmlSync(url: String, isDesktop: Boolean = false): String? {
+    @VisibleForTesting
+    internal fun isAllowedFetchUrl(url: String, httpsOnly: Boolean): Boolean {
+        val trimmed = url.trim()
+        return if (httpsOnly) {
+            trimmed.startsWith("https://", ignoreCase = true)
+        } else {
+            trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true)
+        }
+    }
+
+    private fun fetchHtmlSync(
+        url: String,
+        isDesktop: Boolean = false,
+        userAgentOverride: String? = null,
+        httpsOnly: Boolean = false
+    ): String? {
         var currentUrl = url.trim()
-        val ua = GeckoEngineController.buildGeckoUserAgent(isDesktop = isDesktop)
+        val ua = userAgentOverride?.takeIf { it.isNotBlank() }
+            ?: GeckoEngineController.buildGeckoUserAgent(isDesktop = isDesktop)
         for (hop in 0..MAX_REDIRECTS) {
-            if (!currentUrl.startsWith("http://", ignoreCase = true) &&
-                !currentUrl.startsWith("https://", ignoreCase = true)
-            ) {
+            if (!isAllowedFetchUrl(currentUrl, httpsOnly = httpsOnly)) {
                 return null
             }
             val result = runCatching {
@@ -185,13 +202,29 @@ object GeckoPageHelper {
 
     fun extractReadableArticle(
         tab: BrowserTab,
+        settings: BrowserSettings = BrowserSettings(),
         onResult: (title: String, paragraphs: List<String>) -> Unit
     ) {
         val url = tab.url
         val isDesktop = tab.isDesktopSite
+        val effectiveUa = GeckoSessionSettingsMapper.resolveEffectiveUserAgent(tab)
         val fallbackTitle = tab.title.ifBlank { UrlUtils.extractDisplayHost(url) }
         ioScope.launch {
-            val html = fetchHtmlSync(url, isDesktop = isDesktop).orEmpty()
+            val domHtml = runCatching {
+                EngineCookieSyncBridge.captureDomSnapshot(tab.id, url, tab.isIncognito)
+            }.getOrNull().orEmpty()
+            val html = if (domHtml.isNotBlank()) {
+                domHtml
+            } else if (!tab.isIncognito) {
+                fetchHtmlSync(
+                    url = url,
+                    isDesktop = isDesktop,
+                    userAgentOverride = effectiveUa,
+                    httpsOnly = settings.geckoHttpsOnlyMode
+                ).orEmpty()
+            } else {
+                ""
+            }
             val (extractedTitle, paragraphs) = extractReadableParagraphsFromHtml(
                 html = html,
                 fallbackTitle = fallbackTitle,
@@ -203,10 +236,12 @@ object GeckoPageHelper {
 
     fun inspectWebAppManifest(
         tab: BrowserTab,
+        settings: BrowserSettings = BrowserSettings(),
         onResult: (WebAppManifestInfo) -> Unit
     ) {
         val pageUrl = tab.url
         val isDesktop = tab.isDesktopSite
+        val effectiveUa = GeckoSessionSettingsMapper.resolveEffectiveUserAgent(tab)
         val fallbackLabel = tab.title.ifBlank { UrlUtils.extractShortDomain(pageUrl).ifBlank { "Web shortcut" } }
         val fallback = WebAppManifestInfo(
             name = fallbackLabel,
@@ -217,11 +252,42 @@ object GeckoPageHelper {
         )
         ioScope.launch {
             val resolved = runCatching {
-                val html = fetchHtmlSync(pageUrl, isDesktop = isDesktop).orEmpty()
+                val captured = EngineCookieSyncBridge.inspectWebManifest(tab.id, pageUrl, tab.isIncognito)
+                if (captured != null) {
+                    val fullName = captured.name.ifBlank { captured.shortName }.ifBlank { fallbackLabel }
+                    val shortName = captured.shortName.ifBlank { fullName }.take(24)
+                    return@runCatching WebAppManifestInfo(
+                        name = fullName.take(30),
+                        shortName = shortName,
+                        startUrl = captured.startUrl.ifBlank { pageUrl },
+                        iconBitmap = tab.favicon,
+                        themeColor = captured.themeColor,
+                        hasManifest = true
+                    )
+                }
+                if (tab.isIncognito) {
+                    // Never leak Incognito page URLs outside GeckoView via HttpURLConnection.
+                    return@runCatching fallback
+                }
+                val html = EngineCookieSyncBridge.captureDomSnapshot(tab.id, pageUrl, isIncognito = false)
+                    .orEmpty()
+                    .ifBlank {
+                        fetchHtmlSync(
+                            url = pageUrl,
+                            isDesktop = isDesktop,
+                            userAgentOverride = effectiveUa,
+                            httpsOnly = settings.geckoHttpsOnlyMode
+                        ).orEmpty()
+                    }
                 val href = extractManifestHrefFromHtml(html) ?: return@runCatching fallback
 
                 val manifestUrl = URL(URL(pageUrl), href).toString()
-                val rawManifest = fetchHtmlSync(manifestUrl, isDesktop = isDesktop) ?: return@runCatching fallback
+                val rawManifest = fetchHtmlSync(
+                    url = manifestUrl,
+                    isDesktop = isDesktop,
+                    userAgentOverride = effectiveUa,
+                    httpsOnly = settings.geckoHttpsOnlyMode
+                ) ?: return@runCatching fallback
                 val json = JSONObject(rawManifest)
                 val fullName = json.optString("name").ifBlank { json.optString("short_name") }.ifBlank { fallbackLabel }
                 val shortName = json.optString("short_name").ifBlank { fullName }.take(24)

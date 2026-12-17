@@ -33,6 +33,13 @@ object EngineCookieSyncBridge {
         val playbackRate: Float = 1f
     )
 
+    data class CapturedManifestInfo(
+        val name: String,
+        val shortName: String,
+        val startUrl: String,
+        val themeColor: String?
+    )
+
     @Volatile
     private var boundRuntime: GeckoRuntime? = null
 
@@ -55,6 +62,7 @@ object EngineCookieSyncBridge {
     private val geckoTabIdByTabId = ConcurrentHashMap<String, Int>()
     private val lastSubmitMsByTabAndOrigin = ConcurrentHashMap<String, Long>()
     private val pendingDomSnapshots = ConcurrentHashMap<String, CompletableDeferred<String?>>()
+    private val pendingManifestQueries = ConcurrentHashMap<String, CompletableDeferred<CapturedManifestInfo?>>()
     private val pendingVideoQueries = ConcurrentHashMap<String, CompletableDeferred<DomVideoState>>()
 
     fun clearTabMapping(tabId: String) {
@@ -207,6 +215,35 @@ object EngineCookieSyncBridge {
         }
     }
 
+    suspend fun inspectWebManifest(
+        tabId: String,
+        targetUrl: String,
+        isIncognito: Boolean
+    ): CapturedManifestInfo? {
+        val port = activePort ?: return null
+        val requestId = UUID.randomUUID().toString()
+        val deferred = CompletableDeferred<CapturedManifestInfo?>()
+        pendingManifestQueries[requestId] = deferred
+        return try {
+            val sent = runCatching {
+                port.postMessage(
+                    JSONObject().apply {
+                        put("type", "inspect_web_manifest")
+                        put("requestId", requestId)
+                        put("geckoTabId", geckoTabIdByTabId[tabId] ?: -1)
+                        put("targetUrl", targetUrl)
+                        put("incognito", isIncognito)
+                    }
+                )
+                true
+            }.getOrDefault(false)
+            if (!sent) return null
+            withTimeoutOrNull(2_500L) { deferred.await() }
+        } finally {
+            pendingManifestQueries.remove(requestId)
+        }
+    }
+
     suspend fun queryDomVideoState(
         tabId: String,
         targetUrl: String,
@@ -344,6 +381,23 @@ object EngineCookieSyncBridge {
                 val ok = json.optBoolean("ok", false)
                 val html = json.optString("html")
                 deferred.complete(if (ok && html.isNotBlank()) html else null)
+            }
+            "web_manifest_result" -> {
+                val requestId = json.optString("requestId")
+                val deferred = pendingManifestQueries.remove(requestId) ?: return
+                val ok = json.optBoolean("ok", false)
+                if (!ok) {
+                    deferred.complete(null)
+                } else {
+                    deferred.complete(
+                        CapturedManifestInfo(
+                            name = json.optString("name").trim(),
+                            shortName = json.optString("shortName").trim(),
+                            startUrl = json.optString("startUrl").trim(),
+                            themeColor = json.optString("themeColor").trim().takeIf { it.isNotBlank() }
+                        )
+                    )
+                }
             }
             "dom_video_result" -> {
                 val requestId = json.optString("requestId")

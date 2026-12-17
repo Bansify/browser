@@ -560,9 +560,13 @@ fun BrowserViewModel.onWebPageStarted(tabId: String, url: String) {
                 !current.isNewTab &&
                 !current.url.equals("about:blank", ignoreCase = true))
         val nextUrl = if (isTransientBlank) current.url else trimmedUrl
+        val sameSecureOrigin = !isTransientBlank &&
+            nextUrl.startsWith("https://", ignoreCase = true) &&
+            com.bansify.browser.data.PasswordCrypto.extractOrigin(nextUrl) ==
+                com.bansify.browser.data.PasswordCrypto.extractOrigin(current.url)
         current.copy(
             url = nextUrl,
-            isSecure = isSecureBrowserUrl(nextUrl),
+            isSecure = if (isTransientBlank || sameSecureOrigin) current.isSecure else isSecureBrowserUrl(nextUrl),
             isLoading = true,
             progress = 15
         )
@@ -574,7 +578,8 @@ fun BrowserViewModel.onWebPageFinished(
     url: String,
     title: String,
     canGoBack: Boolean,
-    canGoForward: Boolean
+    canGoForward: Boolean,
+    isSecure: Boolean = isSecureBrowserUrl(url)
 ) {
     val trimmedUrl = url.trim()
     val isTransientBlank = trimmedUrl.isBlank() ||
@@ -593,7 +598,7 @@ fun BrowserViewModel.onWebPageFinished(
         current.copy(
             url = nextUrl,
             title = nextTitle,
-            isSecure = isSecureBrowserUrl(nextUrl),
+            isSecure = if (isTransientBlank) current.isSecure else isSecure,
             isLoading = false,
             progress = 100,
             canGoBack = canGoBack,
@@ -682,7 +687,8 @@ fun BrowserViewModel.onGeckoLocationChanged(
     tabId: String,
     url: String,
     canGoBack: Boolean,
-    canGoForward: Boolean
+    canGoForward: Boolean,
+    isSecure: Boolean? = null
 ) {
     val trimmedUrl = url.trim()
     updateTab(tabId) { current ->
@@ -692,11 +698,19 @@ fun BrowserViewModel.onGeckoLocationChanged(
                 !current.isNewTab &&
                 !current.url.equals("about:blank", ignoreCase = true))
         val updatedUrl = if (isTransientBlank) current.url else trimmedUrl
+        val nextSecure = when {
+            isTransientBlank -> current.isSecure
+            isSecure != null -> isSecure
+            updatedUrl.startsWith("https://", ignoreCase = true) &&
+                com.bansify.browser.data.PasswordCrypto.extractOrigin(updatedUrl) ==
+                com.bansify.browser.data.PasswordCrypto.extractOrigin(current.url) -> current.isSecure
+            else -> isSecureBrowserUrl(updatedUrl)
+        }
         current.copy(
             url = updatedUrl,
             canGoBack = canGoBack,
             canGoForward = canGoForward,
-            isSecure = isSecureBrowserUrl(updatedUrl)
+            isSecure = nextSecure
         )
     }
 }

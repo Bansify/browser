@@ -141,10 +141,20 @@ class SettingsPersistenceTest {
         ExtensionManager.markUserRemovedDefaultUblock(context, false)
         ExtensionManager.initCachedCount(context)
         assertTrue(ExtensionManager.shouldSeedDefaultUblock(context))
+        assertTrue(ExtensionManager.hasPendingDefaultExtensions(context))
         assertTrue(ExtensionManager.cachedExtensionCount.value >= 1)
+        assertEquals(
+            ExtensionManager.DefaultExtensionPhase.PENDING,
+            ExtensionManager.defaultExtensionStatuses.value[ExtensionManager.UBLOCK_ORIGIN_ID]?.phase
+        )
 
         ExtensionManager.markUserRemovedDefaultUblock(context, true)
         assertFalse(ExtensionManager.shouldSeedDefaultUblock(context))
+        assertFalse(ExtensionManager.hasPendingDefaultExtensions(context))
+        assertEquals(
+            ExtensionManager.DefaultExtensionPhase.REMOVED_BY_USER,
+            ExtensionManager.defaultExtensionStatuses.value[ExtensionManager.UBLOCK_ORIGIN_ID]?.phase
+        )
     }
 
     @Test

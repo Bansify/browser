@@ -1,12 +1,18 @@
 package com.bansify.browser.browser.gecko
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
 import kotlinx.coroutines.CoroutineScope
@@ -24,25 +30,73 @@ import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 
 /**
- * Isolated Mozilla Firefox WebExtension Manager (Phase 3.1 - 3.5).
+ * Isolated Mozilla Firefox WebExtension Manager.
  *
  * Wraps [WebExtensionController] inside `com.bansify.browser.browser.gecko` to provide:
  * 1. Installed extensions discovery and reactive [StateFlow] updates.
- * 2. Official Mozilla Add-ons (AMO: `addons.mozilla.org`) install interception & consent flow.
- * 3. Local `.xpi` / `.zip` file validation (50MB max, PK ZIP magic bytes check, `manifest.json`
+ * 2. **Default Extensions** category ([DEFAULT_EXTENSIONS]) that auto-installs essential
+ *    extensions (currently **uBlock Origin**) directly from Mozilla Add-ons right after install
+ *    without bloating the APK, and keeps them ON by default unless the user removes/disables them.
+ * 3. Official Mozilla Add-ons (AMO: `addons.mozilla.org`) install interception & consent flow.
+ * 4. Local `.xpi` / `.zip` file validation (50MB max, PK ZIP magic bytes check, `manifest.json`
  *    pre-inspection) and safe copying into `cacheDir/extensions/`.
- * 4. Mandatory user consent via [PendingInstallPrompt] before any extension is added.
- * 5. Enable/disable, Private Browsing (Incognito) access toggle (default OFF), and clean uninstall.
+ * 5. Mandatory user consent via [PendingInstallPrompt] for user-triggered extension installs.
+ * 6. Enable/disable, Private Browsing (Incognito) access toggle, and clean uninstall.
  */
 object ExtensionManager {
 
     private const val TAG = "ExtensionManager"
     const val AMO_ANDROID_STORE_URL = "https://addons.mozilla.org/en-US/android/"
+    const val DEFAULT_EXTENSIONS_CATEGORY = "Default Extensions"
     const val UBLOCK_ORIGIN_ID = "uBlock0@raymondhill.net"
-    const val UBLOCK_ORIGIN_AMO_FALLBACK_URL =
+    const val UBLOCK_ORIGIN_AMO_SLUG = "ublock-origin"
+    const val UBLOCK_ORIGIN_AMO_PAGE_URL =
+        "https://addons.mozilla.org/en-US/android/addon/ublock-origin/"
+    const val UBLOCK_ORIGIN_AMO_DOWNLOAD_URL =
         "https://addons.mozilla.org/android/downloads/latest/ublock-origin/latest.xpi"
-    private const val UBLOCK_ORIGIN_ASSET_PATH = "extensions/ublock_origin.xpi"
+    const val UBLOCK_ORIGIN_AMO_FALLBACK_URL = UBLOCK_ORIGIN_AMO_DOWNLOAD_URL
+    private const val AMO_API_BASE_URL = "https://addons.mozilla.org/api/v5/addons/addon/"
     private const val MAX_XPI_BYTES = 50L * 1024L * 1024L
+
+    data class DefaultExtensionSpec(
+        val id: String,
+        val name: String,
+        val summary: String,
+        val amoSlug: String,
+        val amoPageUrl: String,
+        val downloadUrl: String,
+        val defaultAllowPrivateBrowsing: Boolean = true,
+        val categoryLabel: String = DEFAULT_EXTENSIONS_CATEGORY
+    )
+
+    enum class DefaultExtensionPhase {
+        PENDING,
+        INSTALLING,
+        INSTALLED,
+        WAITING_FOR_NETWORK,
+        FAILED,
+        REMOVED_BY_USER
+    }
+
+    data class DefaultExtensionStatus(
+        val spec: DefaultExtensionSpec,
+        val phase: DefaultExtensionPhase,
+        val installedExtension: WebExtension? = null,
+        val errorMessage: String? = null
+    )
+
+    val DEFAULT_EXTENSIONS: List<DefaultExtensionSpec> = listOf(
+        DefaultExtensionSpec(
+            id = UBLOCK_ORIGIN_ID,
+            name = "uBlock Origin",
+            summary = "Fast, open-source ad, tracker, and annoyance blocker — auto-installed & ON by default",
+            amoSlug = UBLOCK_ORIGIN_AMO_SLUG,
+            amoPageUrl = UBLOCK_ORIGIN_AMO_PAGE_URL,
+            downloadUrl = UBLOCK_ORIGIN_AMO_DOWNLOAD_URL,
+            defaultAllowPrivateBrowsing = true,
+            categoryLabel = DEFAULT_EXTENSIONS_CATEGORY
+        )
+    )
 
     data class PendingInstallPrompt(
         val id: String,
@@ -60,9 +114,19 @@ object ExtensionManager {
     private const val KEY_INSTALLED_EXT_COUNT = "installed_ext_count"
     private const val KEY_DEFAULT_UBLOCK_SEEDED = "default_ublock_seeded_v1"
     private const val KEY_USER_REMOVED_DEFAULT_UBLOCK = "user_removed_default_ublock"
+    private const val KEY_DEFAULT_EXT_SEEDED_PREFIX = "default_ext_seeded_"
+    private const val KEY_USER_REMOVED_DEFAULT_PREFIX = "user_removed_default_"
 
     private val _extensions = MutableStateFlow<List<WebExtension>>(emptyList())
     val extensions: StateFlow<List<WebExtension>> = _extensions.asStateFlow()
+
+    private val _defaultExtensionStatuses = MutableStateFlow<Map<String, DefaultExtensionStatus>>(
+        DEFAULT_EXTENSIONS.associate { spec ->
+            spec.id to DefaultExtensionStatus(spec = spec, phase = DefaultExtensionPhase.PENDING)
+        }
+    )
+    val defaultExtensionStatuses: StateFlow<Map<String, DefaultExtensionStatus>> =
+        _defaultExtensionStatuses.asStateFlow()
 
     private val _cachedExtensionCount = MutableStateFlow(0)
     val cachedExtensionCount: StateFlow<Int> = _cachedExtensionCount.asStateFlow()
@@ -79,17 +143,35 @@ object ExtensionManager {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val importInProgress = AtomicBoolean(false)
-    private val defaultUblockSeedInFlight = AtomicBoolean(false)
-    private val autoApproveDefaultUblockPending = AtomicBoolean(false)
+    private val defaultSeedInFlight = AtomicBoolean(false)
+    private val autoApproveDefaultPending = AtomicBoolean(false)
 
     @Volatile
-    private var expectedDefaultUblockUri: String? = null
+    private var expectedDefaultExtId: String? = null
+
+    @Volatile
+    private var expectedDefaultUri: String? = null
 
     @Volatile
     private var boundRuntime: GeckoRuntime? = null
 
     @Volatile
     private var appContextRef: Context? = null
+
+    @Volatile
+    private var networkCallbackRegistered = false
+
+    private var activeNetworkCallback: ConnectivityManager.NetworkCallback? = null
+
+    fun isDefaultExtension(extensionId: String?): Boolean {
+        if (extensionId.isNullOrBlank()) return false
+        return DEFAULT_EXTENSIONS.any { it.id == extensionId }
+    }
+
+    fun defaultExtensionSpec(extensionId: String?): DefaultExtensionSpec? {
+        if (extensionId.isNullOrBlank()) return null
+        return DEFAULT_EXTENSIONS.firstOrNull { it.id == extensionId }
+    }
 
     /**
      * Reads the persisted count of user-installed Firefox extensions synchronously on app launch
@@ -102,39 +184,100 @@ object ExtensionManager {
         ExtensionActionController.registerAppContext(appCtx)
         runCatching {
             val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val fallbackCount = if (shouldSeedDefaultUblock(appCtx)) 1 else 0
+            val fallbackCount = DEFAULT_EXTENSIONS.count { !isDefaultExtensionRemovedByUser(appCtx, it.id) }
             val count = if (prefs.contains(KEY_INSTALLED_EXT_COUNT)) {
                 prefs.getInt(KEY_INSTALLED_EXT_COUNT, fallbackCount)
             } else {
                 fallbackCount
             }
             _cachedExtensionCount.value = count.coerceAtLeast(0)
+            syncDefaultExtensionStatuses(appCtx, _extensions.value)
         }
     }
 
-    fun shouldSeedDefaultUblock(context: Context): Boolean {
+    fun isDefaultExtensionRemovedByUser(context: Context, specId: String): Boolean {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return !prefs.getBoolean(KEY_USER_REMOVED_DEFAULT_UBLOCK, false)
+        val perSpec = prefs.getBoolean("$KEY_USER_REMOVED_DEFAULT_PREFIX$specId", false)
+        return if (specId == UBLOCK_ORIGIN_ID) {
+            perSpec || prefs.getBoolean(KEY_USER_REMOVED_DEFAULT_UBLOCK, false)
+        } else {
+            perSpec
+        }
     }
+
+    fun markDefaultExtensionRemovedByUser(context: Context, specId: String, removed: Boolean) {
+        runCatching {
+            val edit = context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("$KEY_USER_REMOVED_DEFAULT_PREFIX$specId", removed)
+            if (specId == UBLOCK_ORIGIN_ID) {
+                edit.putBoolean(KEY_USER_REMOVED_DEFAULT_UBLOCK, removed)
+            }
+            edit.apply()
+        }
+        appContextRef?.let { syncDefaultExtensionStatuses(it, _extensions.value) }
+    }
+
+    private fun isDefaultExtensionSeeded(context: Context, specId: String): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val perSpec = prefs.getBoolean("$KEY_DEFAULT_EXT_SEEDED_PREFIX$specId", false)
+        return if (specId == UBLOCK_ORIGIN_ID) {
+            perSpec || prefs.getBoolean(KEY_DEFAULT_UBLOCK_SEEDED, false)
+        } else {
+            perSpec
+        }
+    }
+
+    private fun markDefaultExtensionSeeded(context: Context, specId: String) {
+        runCatching {
+            val edit = context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("$KEY_DEFAULT_EXT_SEEDED_PREFIX$specId", true)
+            if (specId == UBLOCK_ORIGIN_ID) {
+                edit.putBoolean(KEY_DEFAULT_UBLOCK_SEEDED, true)
+            }
+            edit.apply()
+        }
+    }
+
+    fun shouldSeedDefaultUblock(context: Context): Boolean =
+        !isDefaultExtensionRemovedByUser(context, UBLOCK_ORIGIN_ID)
 
     fun markUserRemovedDefaultUblock(context: Context, removed: Boolean) {
-        runCatching {
-            context.applicationContext
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_USER_REMOVED_DEFAULT_UBLOCK, removed)
-                .apply()
+        markDefaultExtensionRemovedByUser(context, UBLOCK_ORIGIN_ID, removed)
+    }
+
+    fun hasPendingDefaultExtensions(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        val installedIds = _extensions.value.mapTo(HashSet()) { it.id }
+        return DEFAULT_EXTENSIONS.any { spec ->
+            !isDefaultExtensionRemovedByUser(appCtx, spec.id) &&
+                spec.id !in installedIds &&
+                (boundRuntime != null || !isDefaultExtensionSeeded(appCtx, spec.id))
         }
     }
 
-    private fun markDefaultUblockSeeded(context: Context) {
-        runCatching {
-            context.applicationContext
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_DEFAULT_UBLOCK_SEEDED, true)
-                .apply()
+    /**
+     * Triggered gently after first launch when a user hasn't seeded [DEFAULT_EXTENSIONS] yet,
+     * so default extensions (like uBlock Origin) download from AMO and activate automatically
+     * right after APK install without adding bytes to the APK.
+     */
+    fun scheduleDefaultExtensionsWarmup(context: Context) {
+        val appCtx = context.applicationContext
+        appContextRef = appCtx
+        if (!hasPendingDefaultExtensions(appCtx)) return
+        if (!isNetworkAvailable(appCtx)) {
+            updatePendingDefaultStatuses(
+                appCtx = appCtx,
+                phase = DefaultExtensionPhase.WAITING_FOR_NETWORK,
+                errorMessage = "Waiting for internet connection to install automatically"
+            )
+            registerConnectivityRetryIfNeeded(appCtx)
+            return
         }
+        runCatching { ensureBound(appCtx) }
     }
 
     private fun persistCachedCount(count: Int) {
@@ -152,8 +295,8 @@ object ExtensionManager {
 
     /**
      * Binds [ExtensionManager] to the shared [GeckoRuntime], registers the prompt delegate so
-     * AMO and `.xpi` installs always ask for user confirmation, and ensures the default
-     * **uBlock Origin** extension is installed unless the user explicitly removed it.
+     * AMO and `.xpi` installs always ask for user confirmation, and ensures all non-removed
+     * [DEFAULT_EXTENSIONS] (such as **uBlock Origin**) are installed and active by default.
      */
     fun bind(runtime: GeckoRuntime, context: Context? = null) {
         if (context != null) {
@@ -163,7 +306,7 @@ object ExtensionManager {
         }
         if (boundRuntime === runtime) {
             refresh()
-            seedDefaultUblockIfNeeded(runtime)
+            seedDefaultExtensionsIfNeeded(runtime)
             return
         }
         boundRuntime = runtime
@@ -176,20 +319,24 @@ object ExtensionManager {
                     origins: Array<out String>
                 ): GeckoResult<WebExtension.PermissionPromptResponse>? {
                     val result = GeckoResult<WebExtension.PermissionPromptResponse>()
-                    val expectedUri = expectedDefaultUblockUri
+                    val expectedId = expectedDefaultExtId
+                    val expectedUri = expectedDefaultUri
                     val locationMatchesSeed = !expectedUri.isNullOrBlank() && (
                         extension.location == expectedUri ||
                             (isAmoInstallUrl(expectedUri) && isAmoInstallUrl(extension.location))
                         )
-                    if (extension.id == UBLOCK_ORIGIN_ID &&
+                    val spec = defaultExtensionSpec(extension.id)
+                    if (spec != null &&
+                        extension.id == expectedId &&
                         locationMatchesSeed &&
-                        autoApproveDefaultUblockPending.compareAndSet(true, false)
+                        autoApproveDefaultPending.compareAndSet(true, false)
                     ) {
-                        expectedDefaultUblockUri = null
+                        expectedDefaultExtId = null
+                        expectedDefaultUri = null
                         result.complete(
                             WebExtension.PermissionPromptResponse(
                                 true, // isPermissionsGranted
-                                true  // allow in Private Browsing by default for built-in blocker
+                                spec.defaultAllowPrivateBrowsing
                             )
                         )
                         return result
@@ -302,88 +449,513 @@ object ExtensionManager {
             Log.w(TAG, "Failed to attach WebExtensionController.PromptDelegate", t)
         }
         refresh()
-        seedDefaultUblockIfNeeded(runtime)
+        seedDefaultExtensionsIfNeeded(runtime)
     }
 
-    private fun seedDefaultUblockIfNeeded(runtime: GeckoRuntime) {
+    private fun seedDefaultExtensionsIfNeeded(runtime: GeckoRuntime) {
         val ctx = appContextRef ?: return
-        if (!shouldSeedDefaultUblock(ctx)) return
-        if (!defaultUblockSeedInFlight.compareAndSet(false, true)) return
+        val specsToCheck = DEFAULT_EXTENSIONS.filter { !isDefaultExtensionRemovedByUser(ctx, it.id) }
+        if (specsToCheck.isEmpty()) {
+            unregisterConnectivityRetry()
+            syncDefaultExtensionStatuses(ctx, _extensions.value)
+            return
+        }
+        if (!defaultSeedInFlight.compareAndSet(false, true)) return
 
         runCatching {
             runtime.webExtensionController.list().accept(
                 { existing ->
-                    val alreadyInstalled = existing?.any { it?.id == UBLOCK_ORIGIN_ID } == true
-                    if (alreadyInstalled) {
-                        markDefaultUblockSeeded(ctx)
-                        defaultUblockSeedInFlight.set(false)
+                    val existingById = existing?.filterNotNull()?.associateBy { it.id }.orEmpty()
+                    val pendingSpecs = specsToCheck.filter { spec ->
+                        val installed = existingById[spec.id]
+                        if (installed != null) {
+                            markDefaultExtensionSeeded(ctx, spec.id)
+                            false
+                        } else {
+                            true
+                        }
+                    }
+
+                    syncDefaultExtensionStatuses(ctx, existing?.filterNotNull().orEmpty())
+
+                    if (pendingSpecs.isEmpty()) {
+                        unregisterConnectivityRetry()
+                        defaultSeedInFlight.set(false)
                         refresh()
                         return@accept
                     }
-                    ioScope.launch {
-                        var tempFile: File? = null
-                        val installUri: String = runCatching {
-                            val extDir = File(ctx.cacheDir, "extensions").apply { mkdirs() }
-                            val dest = File(extDir, "default_ublock_origin.xpi")
-                            ctx.assets.open(UBLOCK_ORIGIN_ASSET_PATH).use { input ->
-                                dest.outputStream().use { output -> input.copyTo(output) }
-                            }
-                            if (validateXpiPackage(dest, "uBlock Origin") == null) {
-                                tempFile = dest
-                                Uri.fromFile(dest).toString()
-                            } else {
-                                runCatching { dest.delete() }
-                                UBLOCK_ORIGIN_AMO_FALLBACK_URL
-                            }
-                        }.getOrElse {
-                            UBLOCK_ORIGIN_AMO_FALLBACK_URL
-                        }
 
-                        mainHandler.post {
-                            if (_isInstalling.value || _pendingInstallPrompt.value != null) {
-                                runCatching { tempFile?.delete() }
-                                defaultUblockSeedInFlight.set(false)
-                                return@post
-                            }
-                            expectedDefaultUblockUri = installUri
-                            autoApproveDefaultUblockPending.set(true)
-                            runCatching {
-                                runtime.webExtensionController.install(installUri).accept(
-                                    { ext ->
-                                        expectedDefaultUblockUri = null
-                                        autoApproveDefaultUblockPending.set(false)
-                                        defaultUblockSeedInFlight.set(false)
-                                        runCatching { tempFile?.delete() }
-                                        if (ext != null) {
-                                            markDefaultUblockSeeded(ctx)
-                                            Log.i(TAG, "Default uBlock Origin installed (${ext.id})")
-                                            refresh()
-                                        }
-                                    },
-                                    { t ->
-                                        expectedDefaultUblockUri = null
-                                        autoApproveDefaultUblockPending.set(false)
-                                        defaultUblockSeedInFlight.set(false)
-                                        runCatching { tempFile?.delete() }
-                                        Log.w(TAG, "Default uBlock Origin install failed", t)
-                                    }
-                                )
-                            }.onFailure { t ->
-                                expectedDefaultUblockUri = null
-                                autoApproveDefaultUblockPending.set(false)
-                                defaultUblockSeedInFlight.set(false)
-                                runCatching { tempFile?.delete() }
-                                Log.w(TAG, "Default uBlock Origin install invocation failed", t)
-                            }
+                    if (!isNetworkAvailable(ctx)) {
+                        pendingSpecs.forEach { spec ->
+                            updateDefaultExtensionStatus(
+                                spec = spec,
+                                phase = DefaultExtensionPhase.WAITING_FOR_NETWORK,
+                                errorMessage = "Connect to the internet to install automatically"
+                            )
                         }
+                        registerConnectivityRetryIfNeeded(ctx)
+                        defaultSeedInFlight.set(false)
+                        return@accept
                     }
+
+                    if (_isInstalling.value || _pendingInstallPrompt.value != null) {
+                        defaultSeedInFlight.set(false)
+                        return@accept
+                    }
+
+                    installDefaultQueue(runtime, ctx, pendingSpecs, 0)
                 },
                 { _ ->
-                    defaultUblockSeedInFlight.set(false)
+                    defaultSeedInFlight.set(false)
                 }
             )
         }.onFailure {
-            defaultUblockSeedInFlight.set(false)
+            defaultSeedInFlight.set(false)
+        }
+    }
+
+    private fun installDefaultQueue(
+        runtime: GeckoRuntime,
+        ctx: Context,
+        queue: List<DefaultExtensionSpec>,
+        index: Int
+    ) {
+        if (index >= queue.size) {
+            defaultSeedInFlight.set(false)
+            val stillNeedsNetwork = _defaultExtensionStatuses.value.values.any {
+                it.phase == DefaultExtensionPhase.WAITING_FOR_NETWORK
+            }
+            if (!stillNeedsNetwork) {
+                unregisterConnectivityRetry()
+            }
+            refresh()
+            return
+        }
+        val spec = queue[index]
+        if (isDefaultExtensionRemovedByUser(ctx, spec.id)) {
+            updateDefaultExtensionStatus(spec, DefaultExtensionPhase.REMOVED_BY_USER)
+            installDefaultQueue(runtime, ctx, queue, index + 1)
+            return
+        }
+        if (_isInstalling.value || _pendingInstallPrompt.value != null) {
+            defaultSeedInFlight.set(false)
+            return
+        }
+
+        updateDefaultExtensionStatus(spec, DefaultExtensionPhase.INSTALLING)
+        attemptAutoInstallDefaultSpec(
+            runtime = runtime,
+            ctx = ctx,
+            spec = spec,
+            installUrl = spec.downloadUrl,
+            allowApiFallback = true
+        ) {
+            installDefaultQueue(runtime, ctx, queue, index + 1)
+        }
+    }
+
+    private fun attemptAutoInstallDefaultSpec(
+        runtime: GeckoRuntime,
+        ctx: Context,
+        spec: DefaultExtensionSpec,
+        installUrl: String,
+        allowApiFallback: Boolean,
+        onFinished: () -> Unit
+    ) {
+        mainHandler.post {
+            if (_isInstalling.value || _pendingInstallPrompt.value != null) {
+                onFinished()
+                return@post
+            }
+            expectedDefaultExtId = spec.id
+            expectedDefaultUri = installUrl
+            autoApproveDefaultPending.set(true)
+            runCatching {
+                runtime.webExtensionController.install(installUrl).accept(
+                    { ext ->
+                        expectedDefaultExtId = null
+                        expectedDefaultUri = null
+                        autoApproveDefaultPending.set(false)
+                        if (ext != null) {
+                            ensureExtensionEnabledByDefault(runtime, ext) { finalExt ->
+                                markDefaultExtensionRemovedByUser(ctx, spec.id, false)
+                                markDefaultExtensionSeeded(ctx, spec.id)
+                                updateDefaultExtensionStatus(
+                                    spec = spec,
+                                    phase = DefaultExtensionPhase.INSTALLED,
+                                    installedExtension = finalExt
+                                )
+                                Log.i(TAG, "Default extension auto-installed (${finalExt.id})")
+                                refresh()
+                                onFinished()
+                            }
+                        } else {
+                            handleDefaultInstallFailure(
+                                runtime = runtime,
+                                ctx = ctx,
+                                spec = spec,
+                                throwable = null,
+                                allowApiFallback = allowApiFallback,
+                                onFinished = onFinished
+                            )
+                        }
+                    },
+                    { t ->
+                        expectedDefaultExtId = null
+                        expectedDefaultUri = null
+                        autoApproveDefaultPending.set(false)
+                        handleDefaultInstallFailure(
+                            runtime = runtime,
+                            ctx = ctx,
+                            spec = spec,
+                            throwable = t,
+                            allowApiFallback = allowApiFallback,
+                            onFinished = onFinished
+                        )
+                    }
+                )
+            }.onFailure { t ->
+                expectedDefaultExtId = null
+                expectedDefaultUri = null
+                autoApproveDefaultPending.set(false)
+                handleDefaultInstallFailure(
+                    runtime = runtime,
+                    ctx = ctx,
+                    spec = spec,
+                    throwable = t,
+                    allowApiFallback = allowApiFallback,
+                    onFinished = onFinished
+                )
+            }
+        }
+    }
+
+    private fun handleDefaultInstallFailure(
+        runtime: GeckoRuntime,
+        ctx: Context,
+        spec: DefaultExtensionSpec,
+        throwable: Throwable?,
+        allowApiFallback: Boolean,
+        onFinished: () -> Unit
+    ) {
+        if (!isNetworkAvailable(ctx)) {
+            updateDefaultExtensionStatus(
+                spec = spec,
+                phase = DefaultExtensionPhase.WAITING_FOR_NETWORK,
+                errorMessage = "Waiting for internet connection to install automatically"
+            )
+            registerConnectivityRetryIfNeeded(ctx)
+            onFinished()
+            return
+        }
+        if (allowApiFallback) {
+            ioScope.launch {
+                val resolvedUrl = resolveAmoApiXpiUrl(spec.amoSlug)
+                if (!resolvedUrl.isNullOrBlank() && resolvedUrl != spec.downloadUrl) {
+                    attemptAutoInstallDefaultSpec(
+                        runtime = runtime,
+                        ctx = ctx,
+                        spec = spec,
+                        installUrl = resolvedUrl,
+                        allowApiFallback = false,
+                        onFinished = onFinished
+                    )
+                } else {
+                    Log.w(TAG, "Default extension ${spec.id} install failed", throwable)
+                    updateDefaultExtensionStatus(
+                        spec = spec,
+                        phase = DefaultExtensionPhase.FAILED,
+                        errorMessage = mapInstallError(throwable)
+                    )
+                    onFinished()
+                }
+            }
+        } else {
+            Log.w(TAG, "Default extension ${spec.id} install failed after AMO API fallback", throwable)
+            updateDefaultExtensionStatus(
+                spec = spec,
+                phase = DefaultExtensionPhase.FAILED,
+                errorMessage = mapInstallError(throwable)
+            )
+            onFinished()
+        }
+    }
+
+    /**
+     * Ensures a newly auto-installed default extension is active (`enabled = true`) right away.
+     */
+    private fun ensureExtensionEnabledByDefault(
+        runtime: GeckoRuntime,
+        extension: WebExtension,
+        onComplete: (WebExtension) -> Unit
+    ) {
+        if (extension.metaData?.enabled != false) {
+            onComplete(extension)
+            return
+        }
+        runCatching {
+            runtime.webExtensionController
+                .enable(extension, WebExtensionController.EnableSource.USER)
+                .accept(
+                    { updated -> onComplete(updated ?: extension) },
+                    { _ -> onComplete(extension) }
+                )
+        }.onFailure {
+            onComplete(extension)
+        }
+    }
+
+    /**
+     * Installs or retries a extension from the **Default Extensions** category when the user
+     * explicitly taps **Install** / **Retry** in the UI.
+     */
+    fun installDefaultExtension(
+        context: Context,
+        specId: String,
+        onResult: (Result<WebExtension>) -> Unit = {}
+    ) {
+        val spec = defaultExtensionSpec(specId)
+        if (spec == null) {
+            onResult(Result.failure(IllegalArgumentException("Unknown default extension: $specId")))
+            return
+        }
+        val appCtx = context.applicationContext
+        appContextRef = appCtx
+        if (_isInstalling.value || _pendingInstallPrompt.value != null) {
+            onResult(Result.failure(IllegalStateException("Another extension installation is already in progress.")))
+            return
+        }
+        val rt = ensureBound(appCtx)
+        if (rt == null) {
+            val msg = "Firefox engine failed to start. Check device compatibility."
+            _lastStatusMessage.value = msg
+            onResult(Result.failure(IllegalStateException(msg)))
+            return
+        }
+        if (!isNetworkAvailable(appCtx)) {
+            val msg = "Connect to the internet to install ${spec.name}."
+            updateDefaultExtensionStatus(spec, DefaultExtensionPhase.WAITING_FOR_NETWORK, errorMessage = msg)
+            registerConnectivityRetryIfNeeded(appCtx)
+            _lastStatusMessage.value = msg
+            onResult(Result.failure(IllegalStateException(msg)))
+            return
+        }
+
+        markDefaultExtensionRemovedByUser(appCtx, spec.id, false)
+        _isInstalling.value = true
+        updateDefaultExtensionStatus(spec, DefaultExtensionPhase.INSTALLING)
+
+        ioScope.launch {
+            val preferredUrl = resolveAmoApiXpiUrl(spec.amoSlug) ?: spec.downloadUrl
+            mainHandler.post {
+                expectedDefaultExtId = spec.id
+                expectedDefaultUri = preferredUrl
+                autoApproveDefaultPending.set(true)
+                runCatching {
+                    rt.webExtensionController.install(preferredUrl).accept(
+                        { ext ->
+                            expectedDefaultExtId = null
+                            expectedDefaultUri = null
+                            autoApproveDefaultPending.set(false)
+                            _isInstalling.value = false
+                            if (ext != null) {
+                                ensureExtensionEnabledByDefault(rt, ext) { finalExt ->
+                                    markDefaultExtensionRemovedByUser(appCtx, spec.id, false)
+                                    markDefaultExtensionSeeded(appCtx, spec.id)
+                                    updateDefaultExtensionStatus(
+                                        spec = spec,
+                                        phase = DefaultExtensionPhase.INSTALLED,
+                                        installedExtension = finalExt
+                                    )
+                                    _lastStatusMessage.value = "Installed default extension: ${spec.name}"
+                                    refresh()
+                                    onResult(Result.success(finalExt))
+                                }
+                            } else {
+                                val msg = "Could not install ${spec.name}."
+                                updateDefaultExtensionStatus(spec, DefaultExtensionPhase.FAILED, errorMessage = msg)
+                                _lastStatusMessage.value = msg
+                                onResult(Result.failure(IllegalStateException(msg)))
+                            }
+                        },
+                        { t ->
+                            expectedDefaultExtId = null
+                            expectedDefaultUri = null
+                            autoApproveDefaultPending.set(false)
+                            _isInstalling.value = false
+                            val friendly = mapInstallError(t)
+                            updateDefaultExtensionStatus(spec, DefaultExtensionPhase.FAILED, errorMessage = friendly)
+                            _lastStatusMessage.value = friendly
+                            onResult(Result.failure(IllegalStateException(friendly, t)))
+                        }
+                    )
+                }.onFailure { t ->
+                    expectedDefaultExtId = null
+                    expectedDefaultUri = null
+                    autoApproveDefaultPending.set(false)
+                    _isInstalling.value = false
+                    val friendly = mapInstallError(t)
+                    updateDefaultExtensionStatus(spec, DefaultExtensionPhase.FAILED, errorMessage = friendly)
+                    _lastStatusMessage.value = friendly
+                    onResult(Result.failure(IllegalStateException(friendly, t)))
+                }
+            }
+        }
+    }
+
+    private fun resolveAmoApiXpiUrl(amoSlug: String): String? {
+        if (amoSlug.isBlank()) return null
+        return runCatching {
+            val url = URL("$AMO_API_BASE_URL$amoSlug/")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                if (conn.responseCode !in 200..299) return@runCatching null
+                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                extractAmoXpiUrlFromApiJson(body)
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    @VisibleForTesting
+    internal fun extractAmoXpiUrlFromApiJson(jsonText: String): String? {
+        val trimmed = jsonText.trim()
+        if (trimmed.isEmpty()) return null
+        val parsed = runCatching {
+            val root = JSONObject(trimmed)
+            val currentVersion = root.optJSONObject("current_version") ?: return@runCatching null
+            val directFile = currentVersion.optJSONObject("file")
+            val fromFile = directFile?.optString("url")?.takeIf { it.isNotBlank() }
+            if (fromFile != null) return@runCatching fromFile
+            val files = currentVersion.optJSONArray("files")
+            if (files != null && files.length() > 0) {
+                files.optJSONObject(0)?.optString("url")?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+        }.getOrElse {
+            // Pure-JVM fallback when android.jar JSONObject is stubbed in unit tests
+            val match = Regex("""https://addons\.mozilla\.org/[^\s"']+?\.xpi(?:\?[^\s"']*)?""")
+                .find(trimmed)
+            match?.value
+        }
+        return parsed?.takeIf { isAmoInstallUrl(it) }
+    }
+
+    private fun syncDefaultExtensionStatuses(appCtx: Context, installed: List<WebExtension>) {
+        val byId = installed.associateBy { it.id }
+        val currentMap = _defaultExtensionStatuses.value
+        val next = DEFAULT_EXTENSIONS.associate { spec ->
+            val ext = byId[spec.id]
+            val existing = currentMap[spec.id]
+            val status = when {
+                ext != null -> DefaultExtensionStatus(
+                    spec = spec,
+                    phase = DefaultExtensionPhase.INSTALLED,
+                    installedExtension = ext
+                )
+                isDefaultExtensionRemovedByUser(appCtx, spec.id) -> DefaultExtensionStatus(
+                    spec = spec,
+                    phase = DefaultExtensionPhase.REMOVED_BY_USER
+                )
+                existing?.phase == DefaultExtensionPhase.INSTALLING ||
+                    existing?.phase == DefaultExtensionPhase.WAITING_FOR_NETWORK ||
+                    existing?.phase == DefaultExtensionPhase.FAILED -> existing
+                else -> DefaultExtensionStatus(
+                    spec = spec,
+                    phase = DefaultExtensionPhase.PENDING
+                )
+            }
+            spec.id to status
+        }
+        _defaultExtensionStatuses.value = next
+    }
+
+    private fun updateDefaultExtensionStatus(
+        spec: DefaultExtensionSpec,
+        phase: DefaultExtensionPhase,
+        installedExtension: WebExtension? = null,
+        errorMessage: String? = null
+    ) {
+        val current = _defaultExtensionStatuses.value.toMutableMap()
+        current[spec.id] = DefaultExtensionStatus(
+            spec = spec,
+            phase = phase,
+            installedExtension = installedExtension,
+            errorMessage = errorMessage
+        )
+        _defaultExtensionStatuses.value = current
+    }
+
+    private fun updatePendingDefaultStatuses(
+        appCtx: Context,
+        phase: DefaultExtensionPhase,
+        errorMessage: String? = null
+    ) {
+        val installedIds = _extensions.value.mapTo(HashSet()) { it.id }
+        val current = _defaultExtensionStatuses.value.toMutableMap()
+        DEFAULT_EXTENSIONS.forEach { spec ->
+            if (spec.id !in installedIds && !isDefaultExtensionRemovedByUser(appCtx, spec.id)) {
+                current[spec.id] = DefaultExtensionStatus(
+                    spec = spec,
+                    phase = phase,
+                    errorMessage = errorMessage
+                )
+            }
+        }
+        _defaultExtensionStatuses.value = current
+    }
+
+    private fun isNetworkAvailable(context: Context): Boolean {
+        return runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return true
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }.getOrDefault(true)
+    }
+
+    private fun registerConnectivityRetryIfNeeded(context: Context) {
+        if (networkCallbackRegistered) return
+        val appCtx = context.applicationContext
+        runCatching {
+            val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    mainHandler.post {
+                        val rt = boundRuntime ?: GeckoRuntimeProvider.currentOrNull
+                        if (rt != null) {
+                            seedDefaultExtensionsIfNeeded(rt)
+                        } else if (hasPendingDefaultExtensions(appCtx)) {
+                            ensureBound(appCtx)
+                        } else {
+                            unregisterConnectivityRetry()
+                        }
+                    }
+                }
+            }
+            cm.registerDefaultNetworkCallback(callback)
+            activeNetworkCallback = callback
+            networkCallbackRegistered = true
+        }
+    }
+
+    private fun unregisterConnectivityRetry() {
+        val cb = activeNetworkCallback ?: return
+        activeNetworkCallback = null
+        networkCallbackRegistered = false
+        val appCtx = appContextRef ?: return
+        runCatching {
+            val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            cm?.unregisterNetworkCallback(cb)
         }
     }
 
@@ -407,7 +979,7 @@ object ExtensionManager {
         ExtensionActionController.registerAppContext(appCtx)
         pruneStaleCachedXpis(context)
         boundRuntime?.let {
-            seedDefaultUblockIfNeeded(it)
+            seedDefaultExtensionsIfNeeded(it)
             return it
         }
         val rt = GeckoRuntimeProvider.get(context) ?: return null
@@ -426,6 +998,7 @@ object ExtensionManager {
                         ?: emptyList()
                     _extensions.value = userExtensions
                     persistCachedCount(userExtensions.size)
+                    appContextRef?.let { syncDefaultExtensionStatuses(it, userExtensions) }
                     ExtensionActionController.bindExtensions(rt, userExtensions)
                 },
                 { t ->
@@ -477,9 +1050,9 @@ object ExtensionManager {
                     _isInstalling.value = false
                     _pendingInstallPrompt.value = null
                     if (ext != null) {
-                        if (ext.id == UBLOCK_ORIGIN_ID) {
-                            markUserRemovedDefaultUblock(context, false)
-                            markDefaultUblockSeeded(context)
+                        if (isDefaultExtension(ext.id)) {
+                            markDefaultExtensionRemovedByUser(context, ext.id, false)
+                            markDefaultExtensionSeeded(context, ext.id)
                         }
                         val name = ext.metaData.name?.takeIf { it.isNotBlank() } ?: ext.id
                         _lastStatusMessage.value = "Installed extension: $name"
@@ -760,8 +1333,8 @@ object ExtensionManager {
         runCatching {
             rt.webExtensionController.uninstall(extension).accept(
                 { _ ->
-                    if (extension.id == UBLOCK_ORIGIN_ID) {
-                        markUserRemovedDefaultUblock(context, true)
+                    if (isDefaultExtension(extension.id)) {
+                        markDefaultExtensionRemovedByUser(context, extension.id, true)
                     }
                     val name = extension.metaData?.name?.takeIf { it.isNotBlank() } ?: extension.id
                     _lastStatusMessage.value = "Removed extension: $name"

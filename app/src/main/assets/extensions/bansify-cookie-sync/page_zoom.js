@@ -164,6 +164,38 @@
     }
   }
 
+  async function inspectWebManifestInPage() {
+    try {
+      const link = document.querySelector('link[rel~="manifest"]');
+      const rawHref = link ? String(link.getAttribute("href") || "").trim() : "";
+      if (!rawHref) return { ok: false };
+      const manifestUrl = new URL(rawHref, window.location.href).href;
+      if (!/^https?:\/\//i.test(manifestUrl)) return { ok: false };
+      const resp = await fetch(manifestUrl, { credentials: "include" });
+      if (!resp || !resp.ok) return { ok: false };
+      const json = await resp.json();
+      if (!json || typeof json !== "object") return { ok: false };
+      const name = String(json.name || json.short_name || "").trim();
+      const shortName = String(json.short_name || name || "").trim();
+      let startUrl = window.location.href;
+      if (json.start_url) {
+        try {
+          startUrl = new URL(String(json.start_url), manifestUrl).href;
+        } catch (_) {}
+      }
+      const themeColor = json.theme_color ? String(json.theme_color).trim() : "";
+      return {
+        ok: true,
+        name: name,
+        shortName: shortName,
+        startUrl: startUrl,
+        themeColor: themeColor
+      };
+    } catch (_) {
+      return { ok: false };
+    }
+  }
+
   try {
     browser.runtime.onMessage.addListener((msg) => {
       if (!msg || typeof msg !== "object") return undefined;
@@ -184,6 +216,9 @@
           html: html || "",
           title: document.title || ""
         });
+      }
+      if (msg.type === "inspect_web_manifest") {
+        return inspectWebManifestInPage();
       }
       return undefined;
     });

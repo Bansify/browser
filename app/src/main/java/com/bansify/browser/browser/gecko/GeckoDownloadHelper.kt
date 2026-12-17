@@ -65,6 +65,8 @@ object GeckoDownloadHelper {
         response: WebResponse,
         isIncognito: Boolean,
         isDesktopSite: Boolean = false,
+        userAgentOverride: String? = null,
+        httpsOnly: Boolean = false,
         notificationsEnabled: Boolean,
         askBeforeSaving: Boolean,
         onRequestConfirm: ((PendingGeckoDownload) -> Unit)?,
@@ -134,6 +136,8 @@ object GeckoDownloadHelper {
                         mimeType = mimeType,
                         contentLength = contentLength,
                         isDesktopSite = isDesktopSite,
+                        userAgentOverride = userAgentOverride,
+                        httpsOnly = httpsOnly,
                         referer = refererHeader,
                         cookie = cookieHeader,
                         notificationsEnabled = notificationsEnabled,
@@ -152,6 +156,8 @@ object GeckoDownloadHelper {
                         mimeType = mimeType,
                         contentLength = contentLength,
                         isDesktopSite = isDesktopSite,
+                        userAgentOverride = userAgentOverride,
+                        httpsOnly = httpsOnly,
                         referer = refererHeader,
                         cookie = cookieHeader,
                         notificationsEnabled = notificationsEnabled,
@@ -222,6 +228,41 @@ object GeckoDownloadHelper {
         return headers.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value
     }
 
+    fun enqueueIncognitoDirectDownload(
+        context: Context,
+        url: String,
+        fileName: String,
+        mimeType: String,
+        isDesktopSite: Boolean = false,
+        userAgentOverride: String? = null,
+        httpsOnly: Boolean = false,
+        notificationsEnabled: Boolean,
+        onDownloadRecorded: (String, String, String, Long, String, Long) -> Unit,
+        onDownloadFailed: ((String, String, String, Long) -> Unit)? = null,
+        onStreamStarted: (suspend (String, String, String, Long) -> Long)? = null,
+        onStreamProgress: ((Long, Float) -> Unit)? = null,
+        onStreamFinished: ((Long, String, Boolean, Boolean, Long, String) -> Unit)? = null
+    ) {
+        streamIncognitoUrlToDownloads(
+            context = context.applicationContext,
+            url = url,
+            fileName = UrlUtils.sanitizeDownloadFileName(fileName),
+            mimeType = mimeType.ifBlank { "application/octet-stream" },
+            contentLength = 0L,
+            isDesktopSite = isDesktopSite,
+            userAgentOverride = userAgentOverride,
+            httpsOnly = httpsOnly,
+            referer = null,
+            cookie = null,
+            notificationsEnabled = notificationsEnabled,
+            onDownloadRecorded = onDownloadRecorded,
+            onDownloadFailed = onDownloadFailed,
+            onStreamStarted = onStreamStarted,
+            onStreamProgress = onStreamProgress,
+            onStreamFinished = onStreamFinished
+        )
+    }
+
     private fun streamIncognitoUrlToDownloads(
         context: Context,
         url: String,
@@ -229,6 +270,8 @@ object GeckoDownloadHelper {
         mimeType: String,
         contentLength: Long,
         isDesktopSite: Boolean,
+        userAgentOverride: String? = null,
+        httpsOnly: Boolean = false,
         referer: String?,
         cookie: String?,
         notificationsEnabled: Boolean,
@@ -238,8 +281,9 @@ object GeckoDownloadHelper {
         onStreamProgress: ((Long, Float) -> Unit)?,
         onStreamFinished: ((Long, String, Boolean, Boolean, Long, String) -> Unit)?
     ) {
-        if (!url.startsWith("http://", ignoreCase = true) &&
-            !url.startsWith("https://", ignoreCase = true)
+        if ((!url.startsWith("http://", ignoreCase = true) &&
+                !url.startsWith("https://", ignoreCase = true)) ||
+            (httpsOnly && url.startsWith("http://", ignoreCase = true))
         ) {
             onDownloadFailed?.invoke(fileName, url, mimeType, contentLength)
             return
@@ -255,7 +299,8 @@ object GeckoDownloadHelper {
             var activeStreamForCancel: InputStream? = null
 
             try {
-                val ua = GeckoEngineController.buildGeckoUserAgent(isDesktop = isDesktopSite)
+                val ua = userAgentOverride?.takeIf { it.isNotBlank() }
+                    ?: GeckoEngineController.buildGeckoUserAgent(isDesktop = isDesktopSite)
                 val initialHost = runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
                 var currentUrl = url
                 var hops = 0
@@ -286,10 +331,11 @@ object GeckoDownloadHelper {
                             throw java.io.IOException("Too many or empty redirects ($code)")
                         }
                         val nextUrl = java.net.URL(java.net.URL(currentUrl), location).toString()
-                        if (!nextUrl.startsWith("http://", ignoreCase = true) &&
-                            !nextUrl.startsWith("https://", ignoreCase = true)
+                        if ((!nextUrl.startsWith("http://", ignoreCase = true) &&
+                                !nextUrl.startsWith("https://", ignoreCase = true)) ||
+                            (httpsOnly && nextUrl.startsWith("http://", ignoreCase = true))
                         ) {
-                            throw java.io.IOException("Unsupported redirect scheme: $nextUrl")
+                            throw java.io.IOException("Unsupported or insecure redirect scheme: $nextUrl")
                         }
                         currentUrl = nextUrl
                         hops++
@@ -313,7 +359,7 @@ object GeckoDownloadHelper {
                             onStreamStarted(finalFileName, url, resolvedMime, resolvedLength)
                         }
                     }.getOrDefault(-1L)
-                    if (downloadRowId > 0L) {
+                    if (downloadRowId != -1L) {
                         fgsTrackingId = downloadRowId
                         coroutineContext[Job]?.let { activeStreamJobs[downloadRowId] = it }
                     }
@@ -342,7 +388,7 @@ object GeckoDownloadHelper {
                 succeeded = true
 
                 withContext(Dispatchers.Main) {
-                    if (downloadRowId > 0L && onStreamFinished != null) {
+                    if (downloadRowId != -1L && onStreamFinished != null) {
                         onStreamFinished(downloadRowId, finalFileName, true, false, bytesWritten, savedPathOrUri)
                     } else {
                         onDownloadRecorded(
@@ -358,7 +404,7 @@ object GeckoDownloadHelper {
             } catch (ce: CancellationException) {
                 cancelled = true
                 runCatching { activeStreamForCancel?.close() }
-                if (downloadRowId > 0L && onStreamFinished != null) {
+                if (downloadRowId != -1L && onStreamFinished != null) {
                     withContext(NonCancellable + Dispatchers.Main) {
                         onStreamFinished(downloadRowId, finalFileName, false, true, bytesWritten, "")
                     }
@@ -368,7 +414,7 @@ object GeckoDownloadHelper {
                 Log.w(TAG, "Failed isolated incognito download $finalFileName", t)
                 runCatching { activeStreamForCancel?.close() }
                 withContext(NonCancellable + Dispatchers.Main) {
-                    if (downloadRowId > 0L && onStreamFinished != null) {
+                    if (downloadRowId != -1L && onStreamFinished != null) {
                         onStreamFinished(downloadRowId, finalFileName, false, false, bytesWritten, "")
                     } else if (onDownloadFailed != null) {
                         onDownloadFailed(finalFileName, url, mimeType, bytesWritten)
@@ -384,7 +430,7 @@ object GeckoDownloadHelper {
                 }
             } finally {
                 activeStreamInputs.remove(fgsTrackingId)
-                if (downloadRowId > 0L) {
+                if (downloadRowId != -1L) {
                     activeStreamJobs.remove(downloadRowId)
                 }
                 runCatching { connection?.disconnect() }
@@ -437,7 +483,7 @@ object GeckoDownloadHelper {
                     out.write(buffer, 0, read)
                     bytesWritten += read
                     val now = System.currentTimeMillis()
-                    if (downloadRowId > 0L && onStreamProgress != null &&
+                    if (downloadRowId != -1L && onStreamProgress != null &&
                         now - lastEmitMs >= PROGRESS_EMIT_INTERVAL_MS
                     ) {
                         lastEmitMs = now
@@ -533,7 +579,7 @@ object GeckoDownloadHelper {
                             onStreamStarted(fileName, url, mimeType, contentLength)
                         }
                     }.getOrDefault(-1L)
-                    if (downloadRowId > 0L) {
+                    if (downloadRowId != -1L) {
                         fgsTrackingId = downloadRowId
                         coroutineContext[Job]?.let { activeStreamJobs[downloadRowId] = it }
                     }
@@ -559,7 +605,7 @@ object GeckoDownloadHelper {
                 finalFileName = result.finalFileName
                 succeeded = true
                 withContext(Dispatchers.Main) {
-                    if (downloadRowId > 0L && onStreamFinished != null) {
+                    if (downloadRowId != -1L && onStreamFinished != null) {
                         onStreamFinished(
                             downloadRowId,
                             finalFileName,
@@ -582,7 +628,7 @@ object GeckoDownloadHelper {
             } catch (ce: CancellationException) {
                 cancelled = true
                 runCatching { inputStream.close() }
-                if (downloadRowId > 0L && onStreamFinished != null) {
+                if (downloadRowId != -1L && onStreamFinished != null) {
                     withContext(NonCancellable + Dispatchers.Main) {
                         onStreamFinished(downloadRowId, finalFileName, false, true, 0L, "")
                     }
@@ -592,7 +638,7 @@ object GeckoDownloadHelper {
                 Log.w(TAG, "Failed streaming GeckoView download $fileName", t)
                 runCatching { inputStream.close() }
                 withContext(NonCancellable + Dispatchers.Main) {
-                    if (downloadRowId > 0L && onStreamFinished != null) {
+                    if (downloadRowId != -1L && onStreamFinished != null) {
                         onStreamFinished(downloadRowId, finalFileName, false, false, 0L, "")
                     } else if (onDownloadFailed != null) {
                         onDownloadFailed(finalFileName, url, mimeType, contentLength)
@@ -608,7 +654,7 @@ object GeckoDownloadHelper {
                 }
             } finally {
                 activeStreamInputs.remove(fgsTrackingId)
-                if (downloadRowId > 0L) {
+                if (downloadRowId != -1L) {
                     activeStreamJobs.remove(downloadRowId)
                 }
                 com.bansify.browser.browser.StreamDownloadForegroundService.onDownloadFinished(
@@ -630,23 +676,28 @@ object GeckoDownloadHelper {
         mimeType: String,
         contentLength: Long,
         isDesktopSite: Boolean,
+        userAgentOverride: String? = null,
+        httpsOnly: Boolean = false,
         referer: String?,
         cookie: String?,
         notificationsEnabled: Boolean,
         onDownloadRecorded: (String, String, String, Long, String, Long) -> Unit,
         onDownloadFailed: ((String, String, String, Long) -> Unit)?
     ) {
-        if (!url.startsWith("http://", ignoreCase = true) &&
-            !url.startsWith("https://", ignoreCase = true)
+        if ((!url.startsWith("http://", ignoreCase = true) &&
+                !url.startsWith("https://", ignoreCase = true)) ||
+            (httpsOnly && url.startsWith("http://", ignoreCase = true))
         ) {
             onDownloadFailed?.invoke(fileName, url, mimeType, contentLength)
             return
         }
         var managerId = -1L
         runCatching {
+            val ua = userAgentOverride?.takeIf { it.isNotBlank() }
+                ?: GeckoEngineController.buildGeckoUserAgent(isDesktop = isDesktopSite)
             val request = DownloadManager.Request(Uri.parse(url)).apply {
                 setMimeType(mimeType)
-                addRequestHeader("User-Agent", GeckoEngineController.buildGeckoUserAgent(isDesktop = isDesktopSite))
+                addRequestHeader("User-Agent", ua)
                 if (!referer.isNullOrBlank()) {
                     addRequestHeader("Referer", referer)
                 }

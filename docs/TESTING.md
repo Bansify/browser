@@ -15,10 +15,10 @@ Fourteen JVM test classes ship today (the two `Example*` files remain as templat
 |---|---|
 | `UrlUtilsTest` | search-vs-URL detection, scheme handling, extension/internal URL guards, display URL |
 | `UserAgentUtilsTest` | Gecko/Android UA normalisation (no `; wv`, no `Version/4.0`), desktop UA transformation |
-| `GeckoEngineIntegrationTest` | Native ETP level & `AntiTracking` mapping, cookie purging, separate normal/private cookie behavior, per-profile `contextId` isolation & `locales` resolution, `GeckoPromptBridge` popup/queue handling, `GeckoPageHelper` full-stream/charset/manifest parsing, native GPC & RFP-only DOM bridge, website dark mode, HTTPS-Only default off, uniform `StorageAccess` & per-site ETP shield bypasses, AMO & default `.xpi` validation |
+| `GeckoEngineIntegrationTest` | Native ETP level & `AntiTracking` mapping, cookie purging, separate normal/private cookie behavior, per-profile `contextId` isolation & `locales` resolution, `GeckoPromptBridge` popup/queue handling, `GeckoPageHelper` full-stream/charset/manifest parsing, native GPC & RFP-only DOM bridge, website dark mode, HTTPS-Only default off, uniform `StorageAccess` & per-site ETP shield bypasses, AMO & Default Extensions catalog/API validation |
 | `ExitDataCleanerTest` | Opt-in Clear-on-Exit defaults, warm-relaunch cleanup after `onStop`, durable pending flags, config-change safety |
 | `SyncMergeTest` | bookmark/credential merge plans, tombstones, last-write-wins |
-| `SettingsPersistenceTest` | DataStore defaults, `forceDarkWebsites` + privacy round-trips, default uBlock Origin seeding prefs |
+| `SettingsPersistenceTest` | DataStore defaults, `forceDarkWebsites` + privacy round-trips, Default Extensions seeding & status prefs |
 | `Phase1FeaturesTest` / `Phase2FeaturesTest` | dynamic colour, tab groups, password vault, reading list |
 | `SoundThrottleTest` | download/notification sound throttling |
 | `UpdateCheckerTest` | release-feed parsing, ABI asset matching, and version comparison |
@@ -49,7 +49,7 @@ Run this on a phone and, where possible, on a TV/tablet before a release.
 - [ ] Video plays inline and in fullscreen; media notification stops when the tab closes
 
 **Extensions & Privacy**
-- [ ] **uBlock Origin** is installed and active by default on first run; uninstalling it respects the user's choice across restarts
+- [ ] **uBlock Origin** is not bundled inside the APK, appears in the **Default Extensions** category, auto-installs and activates on first run (with offline retry when connectivity returns), and respects user disable/uninstall across restarts
 - [ ] Install an add-on from `addons.mozilla.org` or local `.xpi` and open its extension action
 - [ ] ETP Standard/Strict/Off, Total Cookie Protection (dFPI), Resist Fingerprinting (RFP), & custom allowlist persist and update live
 - [ ] Pages containing embedded `http://` images on HTTPS sites render all images cleanly with default settings (Strict HTTPS-Only off)
