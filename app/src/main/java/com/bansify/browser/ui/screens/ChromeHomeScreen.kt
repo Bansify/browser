@@ -381,7 +381,10 @@ fun ChromeHomeScreen(
                         if (settings.showNtpShortcuts) {
                             HomeCardSectionHeader(
                                 title = stringResource(R.string.home_shortcuts_section),
-                                headerTestTag = "ntp_shortcuts_section_header"
+                                actionLabel = stringResource(R.string.home_add_shortcut_action),
+                                onActionClick = { showAddShortcutDialog = true },
+                                headerTestTag = "ntp_shortcuts_section_header",
+                                actionTestTag = "ntp_shortcuts_add_action"
                             )
                             HomeShortcutsDockCard(
                                 shortcuts = shortcuts,
@@ -412,7 +415,10 @@ fun ChromeHomeScreen(
                         if (settings.showNtpBansifyServices) {
                             HomeCardSectionHeader(
                                 title = stringResource(R.string.home_bansify_services_section),
-                                headerTestTag = "ntp_bansify_services_section_header"
+                                actionLabel = stringResource(R.string.home_learn_more_action),
+                                onActionClick = { onOpenUrl("https://bansify.com") },
+                                headerTestTag = "ntp_bansify_services_section_header",
+                                actionTestTag = "ntp_bansify_services_learn_more"
                             )
                             BansifyWorkspaceSuiteSection(
                                 onOpenService = onOpenService,
@@ -433,7 +439,10 @@ fun ChromeHomeScreen(
                     ) {
                         HomeCardSectionHeader(
                             title = stringResource(R.string.home_quick_access_section),
-                            headerTestTag = "ntp_quick_access_section_header"
+                            actionLabel = stringResource(R.string.home_settings_action),
+                            onActionClick = onCustomizeHomeClick,
+                            headerTestTag = "ntp_quick_access_section_header",
+                            actionTestTag = "ntp_quick_access_home_settings"
                         )
                         HomeReportFeedbackCard(
                             onOpenBugReport = onOpenBugReport,

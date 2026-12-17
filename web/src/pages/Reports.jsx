@@ -8,9 +8,13 @@ import {
   submitReport,
   upvoteReport
 } from '../lib/reports.js'
+import {
+  BansifyIcon,
+  PageContextHeader,
+  ScallopWatermark
+} from '../components/BansifyPrimitives.jsx'
 
 const PAGE_SIZE = 60
-
 const VOTED_STORAGE_KEY = 'bansify_upvoted_reports_v1'
 
 function loadVotedSet() {
@@ -47,13 +51,13 @@ function ReportCard({ report, hasVoted, upvoting, onUpvote }) {
       ? 'WebView'
       : ''
   const variantTag = report.engine_variant === 'dual'
-    ? 'Dual Engine APK'
+    ? 'Legacy Dual APK'
     : report.engine_variant === 'webview'
-      ? 'WebView-Only APK'
+      ? 'WebView APK'
       : ''
 
   return (
-    <article className="card report-card">
+    <article className="report-card">
       <div className="report-card-top">
         <div className="report-badges">
           <span className={`report-badge ${isBug ? 'badge-bug' : 'badge-feature'}`}>
@@ -123,7 +127,7 @@ export default function ReportsPage({ onNavigateHome }) {
   const [sort, setSort] = useState('newest')
   const [searchInput, setSearchInput] = useState('')
   const [debouncedQ, setDebouncedQ] = useState('')
-  const [viewMode, setViewMode] = useState('grouped') // 'grouped' | 'list'
+  const [viewMode, setViewMode] = useState('grouped')
 
   const [items, setItems] = useState([])
   const [total, setTotal] = useState(0)
@@ -143,14 +147,13 @@ export default function ReportsPage({ onNavigateHome }) {
   const [votedIds, setVotedIds] = useState(() => loadVotedSet())
   const [upvotingId, setUpvotingId] = useState('')
 
-  // Inline anonymous submit box state
   const [showForm, setShowForm] = useState(false)
   const [formKind, setFormKind] = useState('bug')
   const [formCategory, setFormCategory] = useState('geckoview')
   const [formTitle, setFormTitle] = useState('')
   const [formDesc, setFormDesc] = useState('')
   const [formVersion, setFormVersion] = useState('')
-  const [formEngine, setFormEngine] = useState('')
+  const [formEngine, setFormEngine] = useState('GECKOVIEW')
   const [honeypot, setHoneypot] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
@@ -298,7 +301,6 @@ export default function ReportsPage({ onNavigateHome }) {
       ? (counts.byKind?.feature || 0)
       : (counts.total || 0)
 
-  // Group items category-wise when viewing all categories in grouped mode
   const groupedByCategory = useMemo(() => {
     const groups = new Map()
     for (const cat of REPORT_CATEGORIES) {
@@ -316,92 +318,91 @@ export default function ReportsPage({ onNavigateHome }) {
   const shouldShowGrouped = viewMode === 'grouped' && category === 'all'
 
   return (
-    <section className="section reports-page">
+    <section className="reports-page">
       <div className="wrap">
-        <a
-          className="legal-back"
-          href="/"
-          onClick={(e) => {
-            if (onNavigateHome) {
-              e.preventDefault()
-              onNavigateHome()
-            }
-          }}
-        >
-          ← Back to Bansify Browser
-        </a>
+        <PageContextHeader
+          tone="rose"
+          icon="bug"
+          title="Bug Reports & Feature Requests"
+          subtitle="Anonymous community tracker synced with the Bansify Browser home screen — no login needed"
+          action={
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <a
+                className="btn btn-tonal"
+                href="/"
+                onClick={(e) => {
+                  if (onNavigateHome) {
+                    e.preventDefault()
+                    onNavigateHome()
+                  }
+                }}
+              >
+                <BansifyIcon name="chevronLeft" size={16} />
+                <span>Home</span>
+              </a>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setShowForm((v) => !v)
+                  setSubmitSuccess('')
+                  setSubmitError('')
+                }}
+              >
+                {showForm ? 'Close Form' : '+ Submit Anonymously'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-tonal"
+                onClick={() => loadReports(false, 0)}
+                disabled={loading}
+                aria-label="Refresh reports"
+              >
+                <BansifyIcon name="refresh" size={16} />
+              </button>
+            </div>
+          }
+        />
 
-        <div className="reports-header">
-          <div>
-            <p className="section-eyebrow">Community Tracker</p>
-            <h1>Bug Reports &amp; Feature Requests</h1>
-            <p className="section-lede">
-              Browse anonymous bug reports and feature ideas submitted from Bansify Browser and the web,
-              organized cleanly by type and category. No login required.
-            </p>
-          </div>
-          <div className="reports-header-actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                setShowForm((v) => !v)
-                setSubmitSuccess('')
-                setSubmitError('')
-              }}
-            >
-              {showForm ? 'Close Form' : '+ Submit Anonymously'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() => loadReports(false, 0)}
-              disabled={loading}
-            >
-              Refresh
-            </button>
-          </div>
-        </div>
-
-        {/* Summary KPI Strip */}
-        <div className="reports-stats">
+        {/* Expressive Pastel Bento KPI Strip */}
+        <div className="reports-stats-grid">
           <button
             type="button"
-            className={`stat-card ${kind === 'all' && statusFilter === 'all' && category === 'all' ? 'is-active' : ''}`}
+            className={`report-stat-tile tone-purple ${kind === 'all' && statusFilter === 'all' && category === 'all' ? 'is-active' : ''}`}
             onClick={() => { setKind('all'); setStatusFilter('all'); setCategory('all'); setSearchInput('') }}
           >
-            <span className="stat-label">Total Reports</span>
-            <strong className="stat-value">{counts.total || 0}</strong>
+            <span className="report-stat-label">Total Reports</span>
+            <strong className="report-stat-value">{counts.total || 0}</strong>
           </button>
           <button
             type="button"
-            className={`stat-card stat-bug ${kind === 'bug' ? 'is-active' : ''}`}
+            className={`report-stat-tile tone-rose ${kind === 'bug' ? 'is-active' : ''}`}
             onClick={() => { setKind('bug'); setStatusFilter('all') }}
           >
-            <span className="stat-label">Bugs &amp; Issues</span>
-            <strong className="stat-value">{counts.byKind?.bug || 0}</strong>
+            <span className="report-stat-label">Bugs &amp; Issues</span>
+            <strong className="report-stat-value">{counts.byKind?.bug || 0}</strong>
           </button>
           <button
             type="button"
-            className={`stat-card stat-feature ${kind === 'feature' ? 'is-active' : ''}`}
+            className={`report-stat-tile tone-blue ${kind === 'feature' ? 'is-active' : ''}`}
             onClick={() => { setKind('feature'); setStatusFilter('all') }}
           >
-            <span className="stat-label">Feature Requests</span>
-            <strong className="stat-value">{counts.byKind?.feature || 0}</strong>
+            <span className="report-stat-label">Feature Requests</span>
+            <strong className="report-stat-value">{counts.byKind?.feature || 0}</strong>
           </button>
           <button
             type="button"
-            className={`stat-card stat-fixed ${statusFilter === 'fixed' ? 'is-active' : ''}`}
+            className={`report-stat-tile tone-mint ${statusFilter === 'fixed' ? 'is-active' : ''}`}
             onClick={() => { setKind('all'); setStatusFilter('fixed') }}
           >
-            <span className="stat-label">Fixed</span>
-            <strong className="stat-value">{counts.byStatus?.fixed || 0}</strong>
+            <span className="report-stat-label">Fixed</span>
+            <strong className="report-stat-value">{counts.byStatus?.fixed || 0}</strong>
           </button>
         </div>
 
         {/* Anonymous Submit Form */}
         {showForm && (
-          <form className="card report-form" onSubmit={handleSubmit}>
+          <form className="report-form-card" onSubmit={handleSubmit}>
             <div className="report-form-head">
               <h2>Submit Anonymously</h2>
               <p className="muted small">No account, email, or personal info is collected.</p>
@@ -445,9 +446,8 @@ export default function ReportsPage({ onNavigateHome }) {
                   value={formEngine}
                   onChange={(e) => setFormEngine(e.target.value)}
                 >
-                  <option value="">Not sure / Both</option>
-                  <option value="GECKOVIEW">GeckoView</option>
-                  <option value="WEBVIEW">WebView</option>
+                  <option value="GECKOVIEW">Mozilla GeckoView</option>
+                  <option value="">Not specified</option>
                 </select>
               </label>
 
@@ -472,8 +472,8 @@ export default function ReportsPage({ onNavigateHome }) {
                 maxLength={120}
                 placeholder={
                   formKind === 'bug'
-                    ? 'e.g. uBlock Origin dashboard freezes on GeckoView'
-                    : 'e.g. Add custom Speed Dial wallpaper option'
+                    ? 'e.g. uBlock Origin popup layout clips on small screen'
+                    : 'e.g. Add custom wallpaper option on Home page'
                 }
                 value={formTitle}
                 onChange={(e) => setFormTitle(e.target.value)}
@@ -489,15 +489,14 @@ export default function ReportsPage({ onNavigateHome }) {
                 rows={4}
                 placeholder={
                   formKind === 'bug'
-                    ? 'Describe what happened, what site or screen you were on, and how to reproduce it...'
-                    : 'Describe the feature you would like to see and how it helps your browsing...'
+                    ? 'Describe what happened, what site or screen you were on, and how to reproduce it…'
+                    : 'Describe the feature you would like to see and how it helps your browsing…'
                 }
                 value={formDesc}
                 onChange={(e) => setFormDesc(e.target.value)}
               />
             </label>
 
-            {/* Invisible honeypot field for bots */}
             <input
               type="text"
               name="website"
@@ -520,7 +519,7 @@ export default function ReportsPage({ onNavigateHome }) {
           </form>
         )}
 
-        {/* Type Tabs + Search + Sort Controls */}
+        {/* Filter Bar */}
         <div className="reports-controls">
           <div className="reports-tabs" role="tablist" aria-label="Filter by report type">
             <button
@@ -536,7 +535,7 @@ export default function ReportsPage({ onNavigateHome }) {
               type="button"
               role="tab"
               aria-selected={kind === 'bug'}
-              className={`tab-pill tab-bug ${kind === 'bug' ? 'is-active' : ''}`}
+              className={`tab-pill ${kind === 'bug' ? 'is-active' : ''}`}
               onClick={() => setKind('bug')}
             >
               Bugs &amp; Issues <span>{counts.byKind?.bug || 0}</span>
@@ -545,7 +544,7 @@ export default function ReportsPage({ onNavigateHome }) {
               type="button"
               role="tab"
               aria-selected={kind === 'feature'}
-              className={`tab-pill tab-feature ${kind === 'feature' ? 'is-active' : ''}`}
+              className={`tab-pill ${kind === 'feature' ? 'is-active' : ''}`}
               onClick={() => setKind('feature')}
             >
               Feature Requests <span>{counts.byKind?.feature || 0}</span>
@@ -628,22 +627,22 @@ export default function ReportsPage({ onNavigateHome }) {
 
         {/* Content Body */}
         {loading && (
-          <div className="reports-empty card">
+          <div className="reports-empty">
             <p className="muted">Loading community bug reports and feature requests…</p>
           </div>
         )}
 
         {!loading && error && (
-          <div className="notice">
+          <div className="notice-card">
             <p>{error}</p>
-            <button type="button" className="btn btn-outline" onClick={() => loadReports(false, 0)}>
+            <button type="button" className="btn btn-tonal" onClick={() => loadReports(false, 0)}>
               Try Again
             </button>
           </div>
         )}
 
         {!loading && !error && items.length === 0 && (
-          <div className="reports-empty card">
+          <div className="reports-empty">
             <h3>No reports found for this filter</h3>
             <p className="muted">
               Be the first to share a bug report or feature idea anonymously — right here or from the
@@ -665,7 +664,7 @@ export default function ReportsPage({ onNavigateHome }) {
               <div className="category-section" key={group.slug}>
                 <div className="category-section-head">
                   <h2>{group.label}</h2>
-                  <span className="pill">{group.reports.length}</span>
+                  <span className="status-pill status-pill-purple">{group.reports.length}</span>
                 </div>
                 <div className="reports-grid">
                   {group.reports.map((report) => (
@@ -704,7 +703,7 @@ export default function ReportsPage({ onNavigateHome }) {
             </p>
             <button
               type="button"
-              className="btn btn-outline"
+              className="btn btn-tonal"
               disabled={loadingMore}
               onClick={() => loadReports(true, items.length)}
             >
@@ -712,6 +711,8 @@ export default function ReportsPage({ onNavigateHome }) {
             </button>
           </div>
         )}
+
+        <ScallopWatermark className="canvas-ambient" />
       </div>
     </section>
   )

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   PLATFORMS,
   REPO,
@@ -8,176 +8,221 @@ import {
   downloadUrlFor,
   fetchLatestRelease
 } from './lib/release.js'
+import {
+  BansifyDrawer,
+  BansifyIcon,
+  PageContextHeader,
+  QuickJumpModal,
+  ScallopBadge,
+  ScallopWatermark,
+  TopPillBar
+} from './components/BansifyPrimitives.jsx'
 import LegalPage, { legalPath } from './pages/Legal.jsx'
 import ReportsPage, { isReportsPath } from './pages/Reports.jsx'
 
-const NAV = [
-  { href: '/#features', label: 'Features' },
-  { href: '/#platforms', label: 'Platforms' },
-  { href: '/#downloads', label: 'Downloads' },
-  { href: '/reports', label: 'Reports', isRoute: true },
-  { href: '/#faq', label: 'FAQ' }
+const THEME_KEY = 'bansify-web-theme'
+
+const SPEC_TILES = [
+  {
+    tone: 'rose',
+    icon: 'engine',
+    tag: 'RUNTIME',
+    title: 'GeckoView',
+    subtitle: 'Mozilla Firefox Engine'
+  },
+  {
+    tone: 'mint',
+    icon: 'extension',
+    tag: 'ADD-ONS',
+    title: 'uBlock + .xpi',
+    subtitle: 'AMO & Local Import'
+  },
+  {
+    tone: 'peach',
+    icon: 'tv',
+    tag: 'BIG SCREEN',
+    title: 'Android TV',
+    subtitle: 'D-Pad + Virtual Cursor'
+  },
+  {
+    tone: 'purple',
+    icon: 'lock',
+    tag: 'E2EE SYNC',
+    title: 'Zero History',
+    subtitle: 'Bookmarks & Passwords'
+  }
 ]
 
 const FEATURES = [
   {
-    title: 'Built for a TV remote',
-    body: 'D-Pad navigation moves between links, scrolls pages and controls video, so the whole browser works from a standard remote. Keyboard and mouse work exactly as on a desktop.',
-    icon: 'remote'
+    tone: 'blue',
+    icon: 'engine',
+    tag: 'GECKOVIEW',
+    title: 'Pure Mozilla GeckoView',
+    body: 'Powered exclusively by GeckoView so site sessions, OAuth popups, cookies, Enhanced Tracking Protection and Total Cookie Protection (dFPI) stay rock solid.'
   },
   {
-    title: 'Chromium WebView engine',
-    body: 'Pages render in the system Chromium WebView, so modern sites, video playback and web apps behave the way they do on a phone.',
-    icon: 'engine'
+    tone: 'mint',
+    icon: 'extension',
+    tag: 'EXTENSIONS',
+    title: 'uBlock Origin + Firefox AMO',
+    body: 'Ships with uBlock Origin ready out of the box. Install add-ons straight from addons.mozilla.org or import local .xpi bundles from storage.'
   },
   {
-    title: 'Ad blocker included',
-    body: 'Network-level ad and tracker blocking is on by default, which keeps pages lighter and faster on low-power TV hardware.',
-    icon: 'shield'
+    tone: 'purple',
+    icon: 'account',
+    tag: 'ISOLATION',
+    title: 'Multi-Profile Containers',
+    body: 'Keep Personal, Work, Study or custom profiles isolated with separate tabs, cookies, themes and per-profile encrypted cloud sync.'
   },
   {
-    title: 'File manager and downloads',
-    body: 'Browse storage, rename and delete files, and track every download with progress and resume — without leaving the browser.',
-    icon: 'folder'
+    tone: 'peach',
+    icon: 'tv',
+    tag: 'LIVING ROOM',
+    title: 'Android TV & Virtual Cursor',
+    body: 'Automatically detects Android TV and Google TV hardware to unlock D-Pad spatial focus plus an adjustable remote virtual mouse pointer.'
   },
   {
-    title: 'Notepad and clipboard',
-    body: 'A TV notepad and a clipboard history sit next to your tabs, which makes typing on a remote far less painful.',
-    icon: 'note'
+    tone: 'cyan',
+    icon: 'gesture',
+    tag: 'GESTURES',
+    title: 'Chrome-Class Gestures',
+    body: 'Swipe left or right on the address bar to switch tabs, drag the 3-dot or tab button in one stroke, or hold URLs for tracker-free clean copy.'
   },
   {
-    title: 'Small and fast',
-    body: 'No bundled engine, no background services you did not ask for. The APK stays light so it installs on TVs with very little free storage.',
-    icon: 'bolt'
+    tone: 'rose',
+    icon: 'palette',
+    tag: 'EXPRESSIVE',
+    title: 'Expressive & Force Dark Mode',
+    body: 'Switch between Bansify Expressive and Simple palettes across Light and Dark modes, with automatic native dark web and optional Force Dark.'
+  }
+]
+
+const ECOSYSTEM_APPS = [
+  {
+    name: 'Bansify Mail',
+    host: 'mail.bansify.com',
+    href: 'https://mail.bansify.com',
+    description: 'Clean custom Bansify inbox integrated right inside the browser home dock and quick sheet.',
+    badge: 'Integrated',
+    tone: 'blue',
+    icon: 'mail'
+  },
+  {
+    name: 'Bansify Drive',
+    host: 'drive.bansify.com',
+    href: 'https://drive.bansify.com',
+    description: 'Back up files, photos and browser downloads directly on your Bansify cloud storage.',
+    badge: 'Unlimited',
+    tone: 'mint',
+    icon: 'drive'
+  },
+  {
+    name: 'Bansify Notes',
+    host: 'notes.bansify.com',
+    href: 'https://notes.bansify.com',
+    description: 'Capture links, research snippets and quick ideas without leaving the browser.',
+    badge: 'Built In',
+    tone: 'rose',
+    icon: 'notes'
+  },
+  {
+    name: 'Bansify Account & Sync',
+    host: 'accounts.bansify.com',
+    href: 'https://accounts.bansify.com',
+    description: 'OAuth 2.0 + PKCE sync for bookmarks, open tabs and AES-GCM encrypted passwords — history never leaves your device.',
+    badge: 'AES-GCM',
+    tone: 'purple',
+    icon: 'lock'
   }
 ]
 
 const PLATFORM_CARDS = [
   {
     id: 'android',
-    name: 'Android TV, Google TV, phone and tablet',
-    detail: 'Android 8.0 and newer · signed APK',
-    note: 'Install from Google Play, or side-load the APK from the latest release.'
+    tone: 'mint',
+    icon: 'download',
+    name: 'Android TV, Phone & Tablet',
+    detail: 'Android 7.0+ · Signed Release APK',
+    note: 'Direct APK from GitHub Releases, or auto-update via Obtainium and Orion Store with the same signing key.'
   },
   {
     id: 'windows',
-    name: 'Windows 10 and 11',
-    detail: 'Portable .zip with Install.bat',
-    note: 'Creates Desktop and Start Menu shortcuts with the browser icon.'
+    tone: 'blue',
+    icon: 'terminal',
+    name: 'Windows 10 & 11',
+    detail: 'Portable .zip package',
+    note: 'Desktop release archive published automatically on GitHub when desktop builds ship.'
   },
   {
     id: 'linux',
+    tone: 'purple',
+    icon: 'layers',
     name: 'Linux',
-    detail: '.deb for Ubuntu, Debian and Mint',
-    note: 'Adds the launcher, icon and desktop entry automatically. A universal .tar.gz is also published.'
+    detail: '.deb & universal .tar.gz',
+    note: 'Debian/Ubuntu package and archive builds when included in the active GitHub release.'
   },
   {
     id: 'macos',
+    tone: 'peach',
+    icon: 'engine',
     name: 'macOS',
-    detail: 'Apple Silicon and Intel .zip',
-    note: 'Unzip and drag Bansify Browser.app into Applications.'
+    detail: 'Apple Silicon & Intel .zip',
+    note: 'Unzip and move Bansify Browser.app into your Applications folder when published.'
   }
 ]
 
 const FAQ = [
   {
-    q: 'Is Bansify Browser free?',
-    a: 'Yes. Bansify Browser is free to download and use on Android TV, phones, tablets, Linux, Windows and macOS.'
+    q: 'Which browser engine does Bansify Browser use?',
+    a: 'Bansify Browser is powered exclusively by Mozilla GeckoView. Removing the dual Chromium WebView engine eliminated cookie/OAuth login mismatches and brought full Firefox WebExtension support, Strict Enhanced Tracking Protection and Total Cookie Protection.'
   },
   {
-    q: 'How do I install the APK on Android TV?',
-    a: 'Download the latest APK from this site or from the GitHub releases page, allow Install unknown apps for your file manager in Android TV settings, then open the APK and install it. Bansify Browser is also published on Google Play.'
+    q: 'Do Firefox extensions and uBlock Origin work out of the box?',
+    a: 'Yes. uBlock Origin ships pre-installed as the default extension, and you can browse addons.mozilla.org (AMO) or import local .xpi files with per-extension Private Browsing permissions.'
   },
   {
-    q: 'Which Android versions are supported?',
-    a: 'Android 8.0 and newer, including Android TV and Google TV devices, phones and tablets.'
+    q: 'Is Bansify Browser free and open source?',
+    a: 'Yes. Bansify Browser is free software under GNU GPL v3.0. All release binaries come directly from the public GitHub repository Bansify/browser.'
   },
   {
-    q: 'Does it work with a TV remote?',
-    a: 'Yes. The browser is built around D-Pad navigation, so a standard remote can move between links, scroll pages and control video playback. Physical keyboards and mice are supported too.'
+    q: 'What if I want the legacy lightweight WebView edition?',
+    a: 'A separate legacy edition called Bansify Browser Lite (Bansify/BrowserLite on GitHub) exists for users who specifically need a small system WebView APK, though everyday users should choose this main GeckoView browser for reliability and active updates.'
   },
   {
-    q: 'Where does the download come from?',
-    a: 'Every download button points at the newest release published in the public GitHub repository Bansify/browser, so you always get the latest signed build.'
+    q: 'How does Bansify Sync handle privacy?',
+    a: 'Signing in with Bansify Account uses OAuth 2.0 + PKCE and client-side AES-GCM encryption for bookmarks, open tabs, shortcuts and saved credentials. Your browsing history is never synced and never leaves your device.'
   }
 ]
 
-function Icon({ name, size = 22 }) {
-  const common = {
-    width: size,
-    height: size,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 1.7,
-    strokeLinecap: 'round',
-    strokeLinejoin: 'round',
-    'aria-hidden': 'true'
-  }
-  switch (name) {
-    case 'remote':
-      return (
-        <svg {...common}>
-          <rect x="7" y="2.5" width="10" height="19" rx="4" />
-          <circle cx="12" cy="7" r="1.6" />
-          <path d="M9.5 12.5h5M9.5 16.5h5" />
-        </svg>
-      )
-    case 'engine':
-      return (
-        <svg {...common}>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M3.2 9h17.6M3.2 15h17.6M12 3c2.6 2.4 4 5.6 4 9s-1.4 6.6-4 9c-2.6-2.4-4-5.6-4-9s1.4-6.6 4-9Z" />
-        </svg>
-      )
-    case 'shield':
-      return (
-        <svg {...common}>
-          <path d="M12 3 5 6v5.5c0 4.3 2.9 7.6 7 9.5 4.1-1.9 7-5.2 7-9.5V6l-7-3Z" />
-          <path d="m9 12 2 2 4-4" />
-        </svg>
-      )
-    case 'folder':
-      return (
-        <svg {...common}>
-          <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
-          <path d="M12 11.5v5m0 0-2-2m2 2 2-2" />
-        </svg>
-      )
-    case 'note':
-      return (
-        <svg {...common}>
-          <rect x="4" y="3.5" width="16" height="17" rx="2.5" />
-          <path d="M8 8h8M8 12h8M8 16h5" />
-        </svg>
-      )
-    case 'bolt':
-      return (
-        <svg {...common}>
-          <path d="M13.5 2.5 5 13.5h5.5L9.5 21.5 18 10.5h-5.5l1-8Z" />
-        </svg>
-      )
-    case 'download':
-      return (
-        <svg {...common}>
-          <path d="M12 3v11m0 0 4-4m-4 4-4-4M4 19.5h16" />
-        </svg>
-      )
-    case 'github':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.2.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.5.2 2.7.1 3 .8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.4.8 1.1.8 2.2v3.3c0 .4.2.7.8.6A11.5 11.5 0 0 0 12 .5Z" />
-        </svg>
-      )
-    case 'play':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M3.6 2.3a1 1 0 0 0-.6.9v17.6a1 1 0 0 0 .6.9l9.2-9.7L3.6 2.3Zm11 8.1 2.7-2.8-9-5.1a1 1 0 0 0-.3-.1l6.6 8Zm0 3.2-6.6 8c.1 0 .2 0 .3-.1l9-5.1-2.7-2.8Zm1.5-1.6 3.4-1.9a1 1 0 0 0 0-1.7l-3.4-1.9-2.9 2.7 2.9 2.8Z" />
-        </svg>
-      )
-    default:
-      return null
-  }
+function useTheme() {
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem(THEME_KEY)
+      return saved === 'light' || saved === 'dark' ? saved : 'dark'
+    } catch {
+      return 'dark'
+    }
+  })
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+    const meta = document.head.querySelector('meta[name="theme-color"]')
+    if (meta) {
+      meta.setAttribute('content', theme === 'light' ? '#F7F5FA' : '#121118')
+    }
+    try {
+      window.localStorage.setItem(THEME_KEY, theme)
+    } catch {
+      /* ignore private mode storage error */
+    }
+  }, [theme])
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+  }, [])
+
+  return { theme, toggleTheme }
 }
 
 function useRelease() {
@@ -203,175 +248,173 @@ function useRelease() {
   return { release, status }
 }
 
-function Header({ release, onNavigate }) {
-  const [open, setOpen] = useState(false)
-  const handleLink = (e, href, isRoute) => {
-    if (isRoute && onNavigate) {
-      e.preventDefault()
-      setOpen(false)
-      onNavigate(href)
-    } else {
-      setOpen(false)
-    }
+function Hero({ release, status, platform, onNavigate }) {
+  const [copiedId, setCopiedId] = useState(false)
+
+  const primaryLabel = release
+    ? `Download for ${PLATFORMS[platform]?.short ?? 'Android'}`
+    : 'Download Latest APK'
+
+  const copyPackageId = () => {
+    navigator.clipboard?.writeText('com.bansify.browser').then(
+      () => {
+        setCopiedId(true)
+        window.setTimeout(() => setCopiedId(false), 1800)
+      },
+      () => {}
+    )
   }
 
   return (
-    <header className="site-header">
-      <div className="wrap header-inner">
-        <a
-          className="brand"
-          href="/"
-          aria-label="Bansify Browser home"
-          onClick={(e) => {
-            if (onNavigate && window.location.pathname !== '/') {
-              e.preventDefault()
-              onNavigate('/')
-            }
-          }}
-        >
-          <img src="/icon-192.png" alt="" width="36" height="36" />
-          <span>Bansify Browser</span>
-        </a>
-        <nav className="nav-desktop" aria-label="Sections">
-          {NAV.map((item) => (
+    <section className="hero-section" id="top">
+      <div className="wrap">
+        <PageContextHeader
+          tone="blue"
+          icon="engine"
+          title="Bansify Browser"
+          subtitle="Mozilla GeckoView · Firefox Extensions · Zero Telemetry · Made in India ❤️ Made for the World"
+          action={
             <a
-              key={item.href}
-              href={item.href}
-              onClick={(e) => handleLink(e, item.href, item.isRoute)}
-            >
-              {item.label}
-            </a>
-          ))}
-        </nav>
-        <div className="header-actions">
-          <a className="btn btn-ghost" href={`https://github.com/${REPO}`} target="_blank" rel="noopener">
-            <Icon name="github" size={18} />
-            <span>GitHub</span>
-          </a>
-          <a className="btn btn-primary" href={LATEST_PAGE} data-download="android">
-            <Icon name="download" size={18} />
-            <span>Download</span>
-          </a>
-          <button
-            className="menu-toggle"
-            type="button"
-            aria-expanded={open}
-            aria-controls="mobile-nav"
-            aria-label="Toggle navigation"
-            onClick={() => setOpen((value) => !value)}
-          >
-            <span />
-            <span />
-          </button>
-        </div>
-      </div>
-      {open && (
-        <nav id="mobile-nav" className="nav-mobile" aria-label="Sections">
-          {NAV.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              onClick={(e) => handleLink(e, item.href, item.isRoute)}
-            >
-              {item.label}
-            </a>
-          ))}
-          <a href={`https://github.com/${REPO}`} target="_blank" rel="noopener">
-            GitHub
-          </a>
-          {release && <span className="nav-version">Latest {release.tag}</span>}
-        </nav>
-      )}
-    </header>
-  )
-}
-
-function Hero({ release, status, platform }) {
-  const primaryLabel = release
-    ? `Download for ${PLATFORMS[platform]?.short ?? 'Android'}`
-    : 'Download the latest build'
-
-  return (
-    <section className="hero" id="top">
-      <div className="glow" aria-hidden="true" />
-      <div className="wrap hero-grid">
-        <div className="hero-copy">
-          <p className="eyebrow">
-            <span className="dot" aria-hidden="true" />
-            {release ? (
-              <>
-                Latest release <strong>{release.tag}</strong>
-                {release.publishedLabel ? ` · ${release.publishedLabel}` : ''}
-              </>
-            ) : status === 'fallback' ? (
-              'Free download · see all builds on GitHub'
-            ) : (
-              'Checking the latest release…'
-            )}
-          </p>
-
-          <h1>
-            A desktop-grade browser for your <span className="accent">TV, phone and desktop</span>
-          </h1>
-
-          <p className="lede">
-            Bansify Browser runs on Android TV, Google TV, phones, tablets, Linux, Windows and macOS.
-            Remote-friendly navigation, keyboard and mouse support, a built-in ad blocker, file manager
-            and clipboard history — in one light install.
-          </p>
-
-          <div className="hero-cta">
-            <a
-              className="btn btn-primary btn-lg"
-              href={release ? downloadUrlFor(release, platform) : LATEST_PAGE}
-              data-download={platform}
-            >
-              <Icon name="download" size={20} />
-              <span>{primaryLabel}</span>
-            </a>
-            <a className="btn btn-outline btn-lg" href="#downloads">
-              All downloads
-            </a>
-          </div>
-
-          <ul className="hero-points">
-            <li>Free, no account needed</li>
-            <li>Signed builds from GitHub</li>
-            <li>Android 8.0+ and TV remotes</li>
-          </ul>
-
-          <div className="hero-store">
-            <a
-              className="store-link"
-              href="https://play.google.com/store/apps/details?id=com.bansify.internet"
+              className="mini-pill-link"
+              href={`https://github.com/${REPO}`}
               target="_blank"
               rel="noopener"
             >
-              <Icon name="play" size={18} />
-              Get it on Google Play
+              <BansifyIcon name="github" size={16} />
+              <span>Bansify/browser</span>
             </a>
-          </div>
-        </div>
+          }
+        />
 
-        <div className="hero-art">
-          <div className="icon-frame">
-            <img
-              src="/icon-512.png"
-              alt="Bansify Browser app icon"
-              width="512"
-              height="512"
-              fetchpriority="high"
-            />
-          </div>
-          <div className="chips">
-            <span className="chip">Android TV</span>
-            <span className="chip">Google TV</span>
-            <span className="chip">Phone</span>
-            <span className="chip">Tablet</span>
-            <span className="chip">Linux</span>
-            <span className="chip">Windows</span>
-            <span className="chip">macOS</span>
-          </div>
+        <div className="hero-bento-grid">
+          {/* Primary Expressive Hero Card */}
+          <article className="expressive-card hero-main-card">
+            <ScallopWatermark className="card-watermark" />
+
+            <div className="hero-status-row">
+              <span className="status-pill status-pill-mint">
+                <span className="status-dot" aria-hidden="true" />
+                {release ? (
+                  <>
+                    Latest {release.tag}
+                    {release.publishedLabel ? ` · ${release.publishedLabel}` : ''}
+                  </>
+                ) : status === 'fallback' ? (
+                  'Signed GitHub Releases'
+                ) : (
+                  'Checking latest release…'
+                )}
+              </span>
+
+              <span className="status-pill status-pill-purple">
+                Mozilla GeckoView
+              </span>
+            </div>
+
+            <div>
+              <h2 className="hero-headline">
+                Privacy-first browser with{' '}
+                <span className="hero-headline-accent">real Firefox add-ons</span>.
+              </h2>
+              <p className="hero-lede" style={{ marginTop: 12 }}>
+                Built exclusively on Mozilla GeckoView for Android phones, tablets and Android TV.
+                Enjoy uBlock Origin pre-installed, multi-profile container isolation, Chrome-grade
+                gestures and end-to-end encrypted Bansify Sync — with zero trackers.
+              </p>
+            </div>
+
+            <div className="hero-actions">
+              <a
+                className="btn btn-primary btn-lg"
+                href={release ? downloadUrlFor(release, platform) : LATEST_PAGE}
+                data-download={platform}
+              >
+                <BansifyIcon name="download" size={19} />
+                <span>{primaryLabel}</span>
+              </a>
+
+              <a className="btn btn-tonal btn-lg" href="#downloads">
+                Release Assets
+              </a>
+
+              <button
+                type="button"
+                className="package-copy-chip"
+                onClick={copyPackageId}
+                aria-label="Copy Android package identifier com.bansify.browser"
+              >
+                <span>com.bansify.browser</span>
+                <BansifyIcon name={copiedId ? 'check' : 'copy'} size={15} />
+              </button>
+            </div>
+
+            <div className="hero-badges-strip">
+              <a
+                className="mini-pill-link"
+                href={`https://apps.obtainium.imranr.dev/redirect?r=https://github.com/${REPO}`}
+                target="_blank"
+                rel="noopener"
+              >
+                <BansifyIcon name="refresh" size={15} />
+                <span>Obtainium Auto-Updates</span>
+              </a>
+              <a
+                className="mini-pill-link"
+                href="https://rookieenough.github.io/Orion-Data/app/?id=com.bansify.browser"
+                target="_blank"
+                rel="noopener"
+              >
+                <BansifyIcon name="extension" size={15} />
+                <span>Orion Store</span>
+              </a>
+              <a
+                className="mini-pill-link"
+                href="/reports"
+                onClick={(e) => {
+                  e.preventDefault()
+                  onNavigate('/reports')
+                }}
+              >
+                <BansifyIcon name="bug" size={15} />
+                <span>Community Reports</span>
+              </a>
+            </div>
+          </article>
+
+          {/* Right Identity + 2x2 Pastel Bento Grid (Matches Account / About Screens) */}
+          <aside className="expressive-card hero-spec-card" aria-label="Browser highlights">
+            <div className="identity-banner">
+              <div className="identity-icon-shell">
+                <ScallopBadge tone="purple" size="lg" letter="" />
+                <img
+                  src="/icon-512.png"
+                  alt="Bansify Browser emblem"
+                  width="54"
+                  height="54"
+                  style={{ position: 'absolute' }}
+                />
+              </div>
+              <div className="identity-copy">
+                <h2>Bansify Mobile &amp; TV</h2>
+                <p>Free · GNU GPL v3.0 · No account required</p>
+              </div>
+            </div>
+
+            <div className="pastel-grid-2x2">
+              {SPEC_TILES.map((tile) => (
+                <div key={tile.title} className={`pastel-tile tone-${tile.tone}`}>
+                  <div className="pastel-tile-head">
+                    <span className="pastel-tile-icon">
+                      <BansifyIcon name={tile.icon} size={18} />
+                    </span>
+                    <span className="pastel-tile-tag">{tile.tag}</span>
+                  </div>
+                  <strong>{tile.title}</strong>
+                  <span>{tile.subtitle}</span>
+                </div>
+              ))}
+            </div>
+          </aside>
         </div>
       </div>
     </section>
@@ -382,18 +425,25 @@ function Features() {
   return (
     <section className="section" id="features">
       <div className="wrap">
-        <p className="section-eyebrow">Features</p>
-        <h2>Everything a TV browser should have</h2>
-        <p className="section-lede">
-          Bansify Browser is built for the devices people actually browse on in the living room —
-          and it does not cut features to get there.
-        </p>
-        <div className="feature-grid">
+        <div className="section-header-row">
+          <div>
+            <p className="section-eyebrow">Architecture &amp; Capabilities</p>
+            <h2 className="section-title">Designed like every Bansify app — built for real browsing</h2>
+            <p className="section-lede">
+              Unified Material 3 Expressive craft meets full desktop-grade Mozilla GeckoView power,
+              real Firefox add-ons and privacy defaults that protect you automatically.
+            </p>
+          </div>
+        </div>
+
+        <div className="feature-bento-grid">
           {FEATURES.map((feature) => (
-            <article className="card feature" key={feature.title}>
-              <span className="feature-icon">
-                <Icon name={feature.icon} />
-              </span>
+            <article className="feature-bento-card" key={feature.title}>
+              <ScallopWatermark className="card-watermark" />
+              <div className="feature-card-top">
+                <ScallopBadge tone={feature.tone} size="md" icon={feature.icon} />
+                <span className="feature-chip">{feature.tag}</span>
+              </div>
               <h3>{feature.title}</h3>
               <p>{feature.body}</p>
             </article>
@@ -404,32 +454,99 @@ function Features() {
   )
 }
 
+function Ecosystem() {
+  return (
+    <section className="section" id="ecosystem">
+      <div className="wrap">
+        <div className="section-header-row">
+          <div>
+            <p className="section-eyebrow">Bansify Suite</p>
+            <h2 className="section-title">One design language, one encrypted ecosystem</h2>
+            <p className="section-lede">
+              Reach Mail, Drive, Notes and Bansify Account sync straight from the browser Home Hub —
+              styled identically across every Bansify web and mobile app.
+            </p>
+          </div>
+          <a
+            className="btn btn-tonal"
+            href="https://bansify.com"
+            target="_blank"
+            rel="noopener"
+          >
+            <span>Explore bansify.com</span>
+            <BansifyIcon name="arrowUpRight" size={16} />
+          </a>
+        </div>
+
+        <div className="grouped-stack">
+          {ECOSYSTEM_APPS.map((app) => (
+            <a
+              key={app.name}
+              href={app.href}
+              target="_blank"
+              rel="noopener"
+              className="grouped-row grouped-row-interactive"
+            >
+              <div className="grouped-row-main">
+                <ScallopBadge tone={app.tone} size="md" icon={app.icon} />
+                <div className="grouped-row-copy">
+                  <div className="grouped-row-title-line">
+                    <h3>{app.name}</h3>
+                    <span className="host-mono">{app.host}</span>
+                  </div>
+                  <p>{app.description}</p>
+                </div>
+              </div>
+
+              <div className="grouped-row-trailing">
+                <span className={`status-pill status-pill-${app.tone}`}>{app.badge}</span>
+                <BansifyIcon name="arrowUpRight" size={17} />
+              </div>
+            </a>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function Platforms({ release }) {
   return (
-    <section className="section section-alt" id="platforms">
+    <section className="section" id="platforms">
       <div className="wrap">
-        <p className="section-eyebrow">Platforms</p>
-        <h2>One browser, every screen you own</h2>
-        <p className="section-lede">
-          Pick your device. Each button downloads the newest published build for that platform.
-        </p>
-        <div className="platform-grid">
+        <div className="section-header-row">
+          <div>
+            <p className="section-eyebrow">Devices &amp; Packages</p>
+            <h2 className="section-title">Get Bansify Browser for your device</h2>
+            <p className="section-lede">
+              Same signing key across GitHub Releases, Obtainium and Orion Store so upgrades install cleanly without losing data.
+            </p>
+          </div>
+        </div>
+
+        <div className="platform-bento-grid">
           {PLATFORM_CARDS.map((platform) => {
             const file = release?.byPlatform?.[platform.id]
             return (
-              <article className="card platform" key={platform.id}>
-                <div className="platform-head">
-                  <h3>{platform.name}</h3>
-                  {file && <span className="size">{file.sizeLabel}</span>}
+              <article className="platform-bento-card" key={platform.id}>
+                <div className="platform-bento-head">
+                  <ScallopBadge tone={platform.tone} size="md" icon={platform.icon} />
+                  {file && <span className="platform-size-pill">{file.sizeLabel}</span>}
                 </div>
-                <p className="platform-detail">{platform.detail}</p>
-                <p className="platform-note">{platform.note}</p>
+
+                <h3>{platform.name}</h3>
+
+                <div className="platform-nested-box">
+                  <span className="platform-detail-line">{platform.detail}</span>
+                  <span className="platform-note-line">{platform.note}</span>
+                </div>
+
                 <a
                   className="btn btn-primary btn-block"
                   href={release ? downloadUrlFor(release, platform.id) : LATEST_PAGE}
                   data-download={platform.id}
                 >
-                  <Icon name="download" size={18} />
+                  <BansifyIcon name="download" size={17} />
                   <span>{PLATFORMS[platform.id].fallbackLabel}</span>
                 </a>
               </article>
@@ -450,74 +567,115 @@ function Downloads({ release, status }) {
   return (
     <section className="section" id="downloads">
       <div className="wrap">
-        <p className="section-eyebrow">Downloads</p>
-        <h2>Latest release</h2>
-        <p className="section-lede">
-          Straight from <code>github.com/{REPO}</code>. No mirrors, no bundled installers.
-        </p>
+        <div className="section-header-row">
+          <div>
+            <p className="section-eyebrow">GitHub Releases</p>
+            <h2 className="section-title">Latest signed release assets</h2>
+            <p className="section-lede">
+              Served straight from <code className="mono-code">github.com/{REPO}</code> with zero third-party mirrors.
+            </p>
+          </div>
+        </div>
 
-        {status === 'loading' && <p className="muted">Reading the latest release from GitHub…</p>}
+        {status === 'loading' && (
+          <div className="notice-card">
+            <p>Reading the latest published release from GitHub…</p>
+          </div>
+        )}
 
         {status === 'fallback' && (
-          <div className="notice">
+          <div className="notice-card">
             <p>
-              Could not read the release list from GitHub just now (it may be rate-limited). The buttons
-              still work: they open the latest release page.
+              Could not fetch the live GitHub API asset table right now (rate limit or offline).
+              Use the button to open the latest GitHub Releases page directly.
             </p>
-            <a className="btn btn-outline" href={LATEST_PAGE} target="_blank" rel="noopener">
-              Open releases page
+            <a className="btn btn-pastel-peach" href={LATEST_PAGE} target="_blank" rel="noopener">
+              <BansifyIcon name="arrowUpRight" size={16} />
+              <span>Open GitHub Releases</span>
             </a>
           </div>
         )}
 
         {release && (
           <>
-            <div className="release-meta">
-              <span className="pill">{release.tag}</span>
-              {release.publishedLabel && <span className="muted">Published {release.publishedLabel}</span>}
-              <a className="muted link" href={release.pageUrl} target="_blank" rel="noopener">
-                Release notes
+            <div className="release-bar">
+              <span className="status-pill status-pill-mint">{release.tag}</span>
+              {release.publishedLabel && (
+                <span className="muted small">Published {release.publishedLabel}</span>
+              )}
+              <a className="link small" href={release.pageUrl} target="_blank" rel="noopener">
+                Read release notes →
               </a>
             </div>
 
-            <div className="table-wrap">
-              <table>
-                <caption className="sr-only">Files in the {release.tag} release</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">File</th>
-                    <th scope="col">Size</th>
-                    <th scope="col">Downloads</th>
-                    <th scope="col">
-                      <span className="sr-only">Link</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {files.map((file) => (
-                    <tr key={file.name}>
-                      <td className="file-name">{file.name}</td>
-                      <td>{file.sizeLabel}</td>
-                      <td>{file.downloads ?? 0}</td>
-                      <td className="file-action">
-                        <a className="link" href={file.url}>
-                          Download
-                        </a>
-                      </td>
+            <div className="release-table-shell">
+              <div className="table-scroll">
+                <table>
+                  <caption className="sr-only">Files in the {release.tag} release</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Package File</th>
+                      <th scope="col">Size</th>
+                      <th scope="col">Downloads</th>
+                      <th scope="col">
+                        <span className="sr-only">Download link</span>
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {files.map((file) => (
+                      <tr key={file.name}>
+                        <td className="file-name">{file.name}</td>
+                        <td>{file.sizeLabel}</td>
+                        <td>{file.downloads ?? 0}</td>
+                        <td className="file-action">
+                          <a className="btn btn-tonal" href={file.url}>
+                            Download
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </>
         )}
+      </div>
+    </section>
+  )
+}
 
-        {!release && status !== 'loading' && (
-          <a className="btn btn-primary" href={LATEST_PAGE} target="_blank" rel="noopener">
-            <Icon name="download" size={18} />
-            <span>Open the latest release</span>
+function CommunityBanner({ onNavigate }) {
+  return (
+    <section className="section" id="community-feedback">
+      <div className="wrap">
+        <div className="community-banner-card">
+          <ScallopWatermark className="card-watermark" />
+          <div className="community-banner-left">
+            <ScallopBadge tone="peach" size="lg" icon="bug" />
+            <div>
+              <p className="section-eyebrow">Community Bug &amp; Idea Tracker</p>
+              <h2>Found a bug or want a new feature?</h2>
+              <p>
+                Browse anonymous bug reports and feature requests grouped by category, upvote ideas,
+                or submit your own straight from this portal — no account required.
+              </p>
+            </div>
+          </div>
+
+          <a
+            className="btn btn-pastel-mint btn-lg"
+            href="/reports"
+            onClick={(e) => {
+              e.preventDefault()
+              onNavigate('/reports')
+            }}
+          >
+            <BansifyIcon name="bug" size={18} />
+            <span>Open Reports Tracker</span>
           </a>
-        )}
+        </div>
       </div>
     </section>
   )
@@ -525,11 +683,16 @@ function Downloads({ release, status }) {
 
 function Faq() {
   return (
-    <section className="section section-alt" id="faq">
+    <section className="section" id="faq">
       <div className="wrap narrow">
-        <p className="section-eyebrow">FAQ</p>
-        <h2>Common questions</h2>
-        <div className="faq-list">
+        <div className="section-header-row">
+          <div>
+            <p className="section-eyebrow">Answers</p>
+            <h2 className="section-title">Frequently asked questions</h2>
+          </div>
+        </div>
+
+        <div className="faq-group">
           {FAQ.map((item) => (
             <details className="faq-item" key={item.q}>
               <summary>{item.q}</summary>
@@ -545,48 +708,86 @@ function Faq() {
 function Footer({ release, onNavigate }) {
   return (
     <footer className="site-footer">
-      <div className="wrap footer-grid">
-        <div>
-          <a
-            className="brand"
-            href="/"
-            onClick={(e) => {
-              if (onNavigate && window.location.pathname !== '/') {
-                e.preventDefault()
-                onNavigate('/')
-              }
-            }}
-          >
-            <img src="/icon-192.png" alt="" width="32" height="32" />
-            <span>Bansify Browser</span>
-          </a>
-          <p className="muted small">
-            Made in India by Bansify. {release ? `Latest build ${release.tag}.` : ''}
-          </p>
-        </div>
-        <div className="footer-links">
-          <a
-            href="/reports"
-            onClick={(e) => {
-              if (onNavigate) {
+      <div className="wrap">
+        <div className="footer-card">
+          <div className="footer-brand-col">
+            <a
+              className="top-brand"
+              href="/"
+              onClick={(e) => {
+                if (onNavigate && window.location.pathname !== '/') {
+                  e.preventDefault()
+                  onNavigate('/')
+                }
+              }}
+            >
+              <img src="/icon-192.png" alt="" width="30" height="30" />
+              <span className="top-brand-text">
+                Bansify <span className="top-brand-accent">Browser</span>
+              </span>
+            </a>
+            <p className="muted small">
+              Made in India ❤️ Made for the World · GNU GPL v3.0
+              {release ? ` · Latest ${release.tag}` : ''}
+            </p>
+          </div>
+
+          <div className="footer-links">
+            <a
+              className="footer-pill"
+              href="/reports"
+              onClick={(e) => {
                 e.preventDefault()
                 onNavigate('/reports')
-              }
-            }}
-          >
-            Bug &amp; Feature Reports
-          </a>
-          <a href={`https://github.com/${REPO}`} target="_blank" rel="noopener">
-            Source and issues
-          </a>
-          <a href={RELEASES_PAGE} target="_blank" rel="noopener">
-            All releases
-          </a>
-          <a href="https://bansify.com" target="_blank" rel="noopener">
-            bansify.com
-          </a>
-          <a href="/privacy">Privacy</a>
-          <a href="/terms">Terms</a>
+              }}
+            >
+              Reports
+            </a>
+            <a
+              className="footer-pill"
+              href={`https://github.com/${REPO}`}
+              target="_blank"
+              rel="noopener"
+            >
+              GitHub
+            </a>
+            <a
+              className="footer-pill"
+              href={RELEASES_PAGE}
+              target="_blank"
+              rel="noopener"
+            >
+              Releases
+            </a>
+            <a
+              className="footer-pill"
+              href="https://bansify.com"
+              target="_blank"
+              rel="noopener"
+            >
+              bansify.com
+            </a>
+            <a
+              className="footer-pill"
+              href="/privacy"
+              onClick={(e) => {
+                e.preventDefault()
+                onNavigate('/privacy')
+              }}
+            >
+              Privacy
+            </a>
+            <a
+              className="footer-pill"
+              href="/terms"
+              onClick={(e) => {
+                e.preventDefault()
+                onNavigate('/terms')
+              }}
+            >
+              Terms
+            </a>
+          </div>
         </div>
       </div>
     </footer>
@@ -594,8 +795,12 @@ function Footer({ release, onNavigate }) {
 }
 
 export default function App() {
+  const { theme, toggleTheme } = useTheme()
   const { release, status } = useRelease()
   const platform = useMemo(() => detectPlatform(), [])
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [commandOpen, setCommandOpen] = useState(false)
+
   const [route, setRoute] = useState(() => ({
     pathname: window.location.pathname,
     hash: window.location.hash
@@ -616,77 +821,93 @@ export default function App() {
     }
   }, [])
 
-  const navigateTo = (targetPath) => {
+  useEffect(() => {
+    const onGlobalKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCommandOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', onGlobalKeyDown)
+    return () => window.removeEventListener('keydown', onGlobalKeyDown)
+  }, [])
+
+  const navigateTo = useCallback((targetPath) => {
     if (window.location.pathname !== targetPath || window.location.hash) {
       window.history.pushState({}, '', targetPath)
       setRoute({ pathname: targetPath, hash: '' })
       window.scrollTo(0, 0)
     }
-  }
+  }, [])
 
   const legal = legalPath(route.pathname)
-  if (legal) {
-    return (
-      <>
-        <Header release={release} onNavigate={navigateTo} />
-        <main>
-          <LegalPage path={legal} />
-        </main>
-        <Footer release={release} onNavigate={navigateTo} />
-      </>
-    )
-  }
+  const reportsActive = isReportsPath(route.pathname, route.hash)
+  const activeNavId = reportsActive
+    ? 'reports'
+    : legal
+      ? 'privacy'
+      : route.hash?.slice(1) || 'home'
 
-  if (isReportsPath(route.pathname, route.hash)) {
-    return (
-      <>
-        <Header release={release} onNavigate={navigateTo} />
-        <main>
-          <ReportsPage onNavigateHome={() => navigateTo('/')} />
-        </main>
-        <Footer release={release} onNavigate={navigateTo} />
-      </>
-    )
-  }
+  const primaryDownloadUrl = release ? downloadUrlFor(release, platform) : LATEST_PAGE
 
   return (
-    <>
-      <a className="skip-link" href="#features">
+    <div className="app-shell">
+      <ScallopWatermark className="canvas-ambient" />
+
+      <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-      <Header release={release} onNavigate={navigateTo} />
-      <main>
-        <Hero release={release} status={status} platform={platform} />
-        <Features />
-        <Platforms release={release} />
-        <Downloads release={release} status={status} />
-        <section className="section section-alt" id="community-feedback">
-          <div className="wrap community-cta-banner card">
-            <div>
-              <p className="section-eyebrow">Community Feedback</p>
-              <h2>Found a bug or want a new feature?</h2>
-              <p className="section-lede">
-                Browse all anonymous bug reports and feature requests organized by category, upvote
-                ideas, or submit your own — no account needed.
-              </p>
-            </div>
-            <div className="community-cta-actions">
-              <a
-                className="btn btn-primary btn-lg"
-                href="/reports"
-                onClick={(e) => {
-                  e.preventDefault()
-                  navigateTo('/reports')
-                }}
-              >
-                Open Bug &amp; Feature Reports
-              </a>
-            </div>
-          </div>
-        </section>
-        <Faq />
+
+      <TopPillBar
+        activeId={activeNavId}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onOpenDrawer={() => setDrawerOpen(true)}
+        onOpenCommand={() => setCommandOpen(true)}
+        onNavigate={navigateTo}
+        primaryDownloadUrl={primaryDownloadUrl}
+      />
+
+      <BansifyDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        activeId={activeNavId}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onNavigate={navigateTo}
+        release={release}
+        repoUrl={`https://github.com/${REPO}`}
+      />
+
+      <QuickJumpModal
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        onNavigate={navigateTo}
+        onToggleTheme={toggleTheme}
+        theme={theme}
+        release={release}
+        latestPage={LATEST_PAGE}
+      />
+
+      <main id="main-content">
+        {legal ? (
+          <LegalPage path={legal} onNavigateHome={() => navigateTo('/')} />
+        ) : reportsActive ? (
+          <ReportsPage onNavigateHome={() => navigateTo('/')} />
+        ) : (
+          <>
+            <Hero release={release} status={status} platform={platform} onNavigate={navigateTo} />
+            <Features />
+            <Ecosystem />
+            <Platforms release={release} />
+            <Downloads release={release} status={status} />
+            <CommunityBanner onNavigate={navigateTo} />
+            <Faq />
+          </>
+        )}
       </main>
+
       <Footer release={release} onNavigate={navigateTo} />
-    </>
+    </div>
   )
 }

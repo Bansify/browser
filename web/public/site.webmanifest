@@ -1,12 +1,12 @@
 {
   "name": "Bansify Browser",
   "short_name": "Bansify",
-  "description": "Download Bansify Browser for Android TV, phones, tablets, Linux, Windows and macOS.",
+  "description": "Privacy-first browser powered by Mozilla GeckoView for Android phones, tablets and Android TV.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#05080f",
-  "theme_color": "#0494F4",
+  "background_color": "#121118",
+  "theme_color": "#4B46C8",
   "icons": [
     { "src": "/favicon.ico", "type": "image/x-icon", "sizes": "16x16 32x32" },
     { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192" },
