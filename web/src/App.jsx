@@ -876,7 +876,6 @@ export default function App() {
         onToggleTheme={toggleTheme}
         onNavigate={navigateTo}
         release={release}
-        repoUrl={`https://github.com/${REPO}`}
       />
 
       <QuickJumpModal

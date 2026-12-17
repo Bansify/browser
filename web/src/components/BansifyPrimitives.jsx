@@ -247,12 +247,23 @@ export function PageContextHeader({ tone = 'blue', icon, title, subtitle, action
 
 export const NAV_ITEMS = [
   { id: 'home', href: '/', label: 'Home', icon: 'home', tone: 'blue', isRoute: true },
-  { id: 'features', href: '/#features', label: 'Features', icon: 'extension', tone: 'mint' },
+  { id: 'features', href: '/#features', label: 'Features', icon: 'extension', tone: 'blue' },
   { id: 'ecosystem', href: '/#ecosystem', label: 'Ecosystem', icon: 'layers', tone: 'purple' },
   { id: 'platforms', href: '/#platforms', label: 'Platforms', icon: 'tv', tone: 'peach' },
-  { id: 'downloads', href: '/#downloads', label: 'Downloads', icon: 'download', tone: 'cyan' },
-  { id: 'reports', href: '/reports', label: 'Reports', icon: 'bug', tone: 'rose', isRoute: true },
-  { id: 'faq', href: '/#faq', label: 'FAQ', icon: 'help', tone: 'blue' }
+  { id: 'downloads', href: '/#downloads', label: 'Downloads', icon: 'download', tone: 'rose' },
+  { id: 'reports', href: '/reports', label: 'Reports', icon: 'bug', tone: 'cyan', isRoute: true },
+  { id: 'faq', href: '/#faq', label: 'FAQ', icon: 'help', tone: 'mint' }
+]
+
+const DRAWER_ITEMS = [
+  { id: 'home', href: '/', label: 'Home', icon: 'home', tone: 'primary', isRoute: true },
+  { id: 'features', href: '/#features', label: 'Features & Engine', icon: 'extension', tone: 'blue' },
+  { id: 'ecosystem', href: '/#ecosystem', label: 'Bansify Ecosystem', icon: 'layers', tone: 'purple' },
+  { id: 'platforms', href: '/#platforms', label: 'Devices & Platforms', icon: 'tv', tone: 'mint' },
+  { id: 'downloads', href: '/#downloads', label: 'Latest Downloads', icon: 'download', tone: 'peach' },
+  { id: 'reports', href: '/reports', label: 'Bug & Feature Reports', icon: 'bug', tone: 'rose', isRoute: true },
+  { id: 'faq', href: '/#faq', label: 'Questions & Help', icon: 'help', tone: 'cyan' },
+  { id: 'privacy', href: '/privacy', label: 'Privacy & Terms', icon: 'shield', tone: 'primary', isRoute: true }
 ]
 
 export function TopPillBar({
@@ -378,8 +389,7 @@ export function BansifyDrawer({
   theme,
   onToggleTheme,
   onNavigate,
-  release,
-  repoUrl
+  release
 }) {
   useEffect(() => {
     if (!open) return undefined
@@ -402,9 +412,17 @@ export function BansifyDrawer({
         <ScallopWatermark className="drawer-watermark" />
 
         <div className="drawer-top">
+          {/* Brand Header (Exact match to Account Drawer) */}
           <div className="drawer-brand-row">
             <div className="drawer-brand-id">
-              <ScallopBadge tone="blue" size="md" icon="engine" />
+              <span className="scallop-badge scallop-blue drawer-header-badge">
+                <svg aria-hidden="true" viewBox="0 0 100 100" className="scallop-shape">
+                  <path fill="currentColor" d={SCALLOP_12_PATH} />
+                </svg>
+                <span className="scallop-inner">
+                  <BansifyIcon name="engine" size={20} />
+                </span>
+              </span>
               <span className="drawer-brand-title">
                 Bansify <span className="text-pastel-blue">Browser</span>
               </span>
@@ -419,8 +437,9 @@ export function BansifyDrawer({
             </button>
           </div>
 
+          {/* Primary Navigation Pills (8 balanced rows, no divider clutter) */}
           <nav className="drawer-nav" aria-label="Browser website sections">
-            {NAV_ITEMS.map((item) => {
+            {DRAWER_ITEMS.map((item) => {
               const isActive = activeId === item.id
               return (
                 <a
@@ -446,35 +465,26 @@ export function BansifyDrawer({
                   <span className={`drawer-nav-icon ${isActive ? '' : `tone-${item.tone}`}`}>
                     <BansifyIcon name={item.icon} size={20} />
                   </span>
-                  <span>{item.label}</span>
+                  <span className="drawer-nav-label">{item.label}</span>
                 </a>
               )
             })}
           </nav>
-
-          <div className="drawer-divider" />
-
-          <div className="drawer-eco-links">
-            <a href="https://bansify.com" target="_blank" rel="noopener">
-              <BansifyIcon name="layers" size={18} />
-              <span>Bansify Suite (bansify.com)</span>
-              <BansifyIcon name="arrowUpRight" size={15} className="drawer-ext-arrow" />
-            </a>
-            <a href={repoUrl} target="_blank" rel="noopener">
-              <BansifyIcon name="github" size={18} />
-              <span>GitHub Source &amp; Releases</span>
-              <BansifyIcon name="arrowUpRight" size={15} className="drawer-ext-arrow" />
-            </a>
-          </div>
         </div>
 
+        {/* Bottom Identity & Theme Footer Card (Exact match to Account Drawer) */}
         <div className="drawer-footer-card">
           <div className="drawer-footer-id">
-            <img src="/icon-192.png" alt="" width="36" height="36" className="drawer-footer-avatar" />
-            <div>
+            <span className="scallop-badge scallop-primary drawer-footer-scallop">
+              <svg aria-hidden="true" viewBox="0 0 100 100" className="scallop-shape">
+                <path fill="currentColor" d={SCALLOP_12_PATH} />
+              </svg>
+              <span className="scallop-inner drawer-footer-letter">B</span>
+            </span>
+            <div className="drawer-footer-copy">
               <div className="drawer-footer-name">Bansify Browser</div>
               <div className="drawer-footer-sub">
-                {release ? `Latest ${release.tag}` : 'Mozilla GeckoView'}
+                {release ? `${release.tag} · browser.bansify.com` : 'browser.bansify.com'}
               </div>
             </div>
           </div>
@@ -485,7 +495,7 @@ export function BansifyDrawer({
             aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
           >
-            <BansifyIcon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
+            <BansifyIcon name={theme === 'dark' ? 'sun' : 'moon'} size={20} />
           </button>
         </div>
       </aside>
