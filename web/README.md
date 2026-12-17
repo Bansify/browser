@@ -13,12 +13,17 @@ every download button always points at the latest signed APK, `.deb`, `.tar.gz`,
 
 ## What is here
 
-- **Hero** with the browser icon, live version badge and a platform-aware primary download.
-- **Features** — remote-first navigation, Mozilla GeckoView engine, Firefox WebExtensions,
-  Enhanced Tracking Protection + ad blocker, file manager, notepad and clipboard.
-- **Platforms** — Android TV/phone/tablet, Linux, Windows, macOS, each with its real file size.
-- **Downloads** — every asset of the latest release with size and download count.
-- **FAQ** — also emitted as `FAQPage` structured data.
+- **Bansify Expressive UI** — unified tokens (`#121118` / `#F7F5FA` canvas, Indigo `#4B46C8` / `#C2C0FF`
+  primary, 6 pastel bento tokens, 12-petal scalloped badges, `Space Grotesk` / `Instrument Sans` /
+  `Source Code Pro`), floating pill bar, slide-out navigation drawer, Dark/Light toggle, and `Ctrl+K` quick jump.
+- **Hero** — live GitHub release badge, platform-aware primary download, copyable `com.bansify.browser`
+  package badge, and 2×2 pastel spec grid.
+- **Features** — Mozilla GeckoView engine, built-in uBlock Origin + Firefox WebExtensions (AMO & `.xpi`),
+  multi-profile container isolation, Android TV D-Pad + Virtual Cursor, Chrome gestures, and Expressive/Force Dark theme.
+- **Bansify Ecosystem Hub** — Mail, Drive, Notes, and Account AES-GCM encrypted sync.
+- **Platforms & Downloads** — signed GitHub release assets with size and download counts.
+- **Community Tracker (`/reports`) & Legal (`/privacy`, `/terms`)** — categorized anonymous bug/feature tracker
+  and plain-language policies in the same expressive theme.
 - **SEO** — canonical URL, Open Graph and Twitter cards, `SoftwareApplication`, `Organization`
   and `WebSite` JSON-LD, `sitemap.xml`, `robots.txt`, PWA manifest and `_headers`.
 

@@ -937,11 +937,15 @@
     <string name="privacy_clear_on_exit_tabs_title">Close all open tabs</string>
     <string name="privacy_clear_on_exit_tabs_subtitle">Starts fresh with a single new tab next time you open Bansify</string>
 
-    <!-- Home 2-Part Shortcuts + Bookmarks & Browser Updates & Alerts -->
+    <!-- Home Shortcuts + Bookmarks & Browser Updates & Alerts -->
     <string name="home_shortcuts_section">Home Shortcuts</string>
+    <string name="home_add_shortcut_action">Add Shortcut</string>
+    <string name="home_shortcuts_empty">No shortcuts yet • Tap to add one</string>
     <string name="home_bookmarks_section">Bookmarks</string>
     <string name="home_bansify_services_section">Bansify Services</string>
+    <string name="home_learn_more_action">Learn More</string>
     <string name="home_quick_access_section">Quick Access</string>
+    <string name="home_settings_action">Home Settings</string>
     <string name="home_search_with_bansify">Search With Bansify Browser</string>
     <string name="home_quick_report">Report</string>
     <string name="home_quick_idea">Idea</string>

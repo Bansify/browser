@@ -550,10 +550,9 @@ internal fun BansifyWorkspaceSuiteSection(
 
 /**
  * Quick Shortcuts Part 1 — Home Shortcuts Dock Card:
- * - External heading ("Home Shortcuts") lives cleanly outside above this card.
- * - Houses 2 horizontal rows together (**6 items per row**, up to **12 items per page**),
- *   with the "+ Add" tile always anchored at the end of the first page and remaining shortcuts
- *   flowing onto swipeable pages via [HorizontalPager] with centered animated dots when > 11 shortcuts exist.
+ * - External heading ("Home Shortcuts" + "Add Shortcut") lives cleanly outside above this card.
+ * - Houses 1 horizontal row (**6 items per page**) flowing onto swipeable pages via [HorizontalPager]
+ *   with centered animated dots when > 6 shortcuts exist, matching [HomeBookmarksDockCard].
  */
 @Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalFoundationApi::class)
@@ -586,29 +585,14 @@ internal fun HomeShortcutsDockCard(
     val dockShape = RoundedCornerShape(24.dp)
 
     val columnsPerRow = 6
-    val itemsPerPage = columnsPerRow * 2
-
-    // Keep the "+ Add" tile (null) at the end of the first page, with extra shortcuts overflowing to subsequent pages.
-    val firstPageShortcutLimit = (itemsPerPage - 1).coerceAtLeast(0)
-    val pages: List<List<ShortcutEntity?>> = remember(shortcuts) {
-        buildList {
-            val firstPageShortcuts = shortcuts.take(firstPageShortcutLimit)
-            add(
-                buildList<ShortcutEntity?> {
-                    addAll(firstPageShortcuts)
-                    add(null)
-                }
-            )
-            val overflowShortcuts = shortcuts.drop(firstPageShortcutLimit)
-            if (overflowShortcuts.isNotEmpty()) {
-                addAll(overflowShortcuts.chunked(itemsPerPage))
-            }
-        }
+    val pages: List<List<ShortcutEntity>> = remember(shortcuts) {
+        shortcuts.chunked(columnsPerRow)
     }
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size })
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size.coerceAtLeast(1) })
     LaunchedEffect(pages.size) {
-        if (pagerState.currentPage >= pages.size) {
-            pagerState.scrollToPage((pages.size - 1).coerceAtLeast(0))
+        val safeMax = (pages.size - 1).coerceAtLeast(0)
+        if (pagerState.currentPage > safeMax) {
+            pagerState.scrollToPage(safeMax)
         }
     }
 
@@ -651,113 +635,102 @@ internal fun HomeShortcutsDockCard(
                 .testTag("ntp_most_visited_row"),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (pages.size <= 1) {
-                val singlePage = pages.first()
-                ShortcutTwoRowPage(
-                    pageItems = singlePage,
-                    columnsPerRow = columnsPerRow,
-                    reserveSecondRow = singlePage.size > columnsPerRow,
-                    isDark = isDark,
-                    accent = accent,
-                    labelColor = labelColor,
-                    onOpenUrl = onOpenUrl,
-                    onAddClick = onAddClick,
-                    onEditShortcut = onEditShortcut
-                )
-            } else {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(128.dp)
-                        .testTag("ntp_shortcuts_pager"),
-                    verticalAlignment = Alignment.Top
-                ) { pageIndex ->
-                    ShortcutTwoRowPage(
-                        pageItems = pages[pageIndex],
+            when {
+                pages.isEmpty() -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(61.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                BansifyFeedback.click()
+                                onAddClick()
+                            }
+                            .padding(horizontal = 12.dp)
+                            .testTag("ntp_shortcuts_empty_row"),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(accent.copy(alpha = if (isDark) 0.16f else 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = stringResource(R.string.home_add_shortcut_action),
+                                tint = accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.home_shortcuts_empty),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = labelColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                pages.size == 1 -> {
+                    ShortcutSingleRowPage(
+                        pageItems = pages.first(),
                         columnsPerRow = columnsPerRow,
-                        reserveSecondRow = true,
-                        isDark = isDark,
-                        accent = accent,
                         labelColor = labelColor,
                         onOpenUrl = onOpenUrl,
-                        onAddClick = onAddClick,
                         onEditShortcut = onEditShortcut
                     )
                 }
 
-                Spacer(Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier
-                        .testTag("ntp_shortcuts_pager_dots")
-                        .padding(vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    repeat(pages.size) { index ->
-                        val isSelected = pagerState.currentPage == index
-                        val dotWidth by animateDpAsState(
-                            targetValue = if (isSelected) 20.dp else 7.dp,
-                            label = "shortcut_page_dot_width"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(dotWidth)
-                                .height(7.dp)
-                                .clip(CircleShape)
-                                .background(if (isSelected) activeDotColor else inactiveDotColor)
-                                .testTag("ntp_shortcut_page_dot_$index")
+                else -> {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(61.dp)
+                            .testTag("ntp_shortcuts_pager"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) { pageIndex ->
+                        ShortcutSingleRowPage(
+                            pageItems = pages[pageIndex],
+                            columnsPerRow = columnsPerRow,
+                            labelColor = labelColor,
+                            onOpenUrl = onOpenUrl,
+                            onEditShortcut = onEditShortcut
                         )
                     }
-                }
-            }
-        }
-    }
-}
 
-@Composable
-private fun ShortcutTwoRowPage(
-    pageItems: List<ShortcutEntity?>,
-    columnsPerRow: Int,
-    reserveSecondRow: Boolean,
-    isDark: Boolean,
-    accent: Color,
-    labelColor: Color,
-    onOpenUrl: (String) -> Unit,
-    onAddClick: () -> Unit,
-    onEditShortcut: (ShortcutEntity) -> Unit
-) {
-    val row1 = pageItems.take(columnsPerRow)
-    val row2 = pageItems.drop(columnsPerRow).take(columnsPerRow)
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        ShortcutSingleRowPage(
-            pageItems = row1,
-            columnsPerRow = columnsPerRow,
-            isDark = isDark,
-            accent = accent,
-            labelColor = labelColor,
-            onOpenUrl = onOpenUrl,
-            onAddClick = onAddClick,
-            onEditShortcut = onEditShortcut
-        )
-        if (reserveSecondRow) {
-            if (row2.isNotEmpty()) {
-                ShortcutSingleRowPage(
-                    pageItems = row2,
-                    columnsPerRow = columnsPerRow,
-                    isDark = isDark,
-                    accent = accent,
-                    labelColor = labelColor,
-                    onOpenUrl = onOpenUrl,
-                    onAddClick = onAddClick,
-                    onEditShortcut = onEditShortcut
-                )
-            } else {
-                Spacer(Modifier.height(61.dp))
+                    Spacer(Modifier.height(6.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .testTag("ntp_shortcuts_pager_dots")
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(pages.size) { index ->
+                            val isSelected = pagerState.currentPage == index
+                            val dotWidth by animateDpAsState(
+                                targetValue = if (isSelected) 20.dp else 7.dp,
+                                label = "shortcut_page_dot_width"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(dotWidth)
+                                    .height(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) activeDotColor else inactiveDotColor)
+                                    .testTag("ntp_shortcut_page_dot_$index")
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -766,13 +739,10 @@ private fun ShortcutTwoRowPage(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ShortcutSingleRowPage(
-    pageItems: List<ShortcutEntity?>,
+    pageItems: List<ShortcutEntity>,
     columnsPerRow: Int,
-    isDark: Boolean,
-    accent: Color,
     labelColor: Color,
     onOpenUrl: (String) -> Unit,
-    onAddClick: () -> Unit,
     onEditShortcut: (ShortcutEntity) -> Unit
 ) {
     Row(
@@ -783,85 +753,42 @@ private fun ShortcutSingleRowPage(
         verticalAlignment = Alignment.CenterVertically
     ) {
         pageItems.forEach { shortcut ->
-            if (shortcut == null) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(61.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable {
-                            BansifyFeedback.click()
-                            onAddClick()
-                        }
-                        .padding(vertical = 2.dp)
-                        .testTag("ntp_add_shortcut_tile"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = if (isDark) 0.16f else 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = stringResource(R.string.home_add_shortcut),
-                            tint = accent,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = stringResource(R.string.home_add_shortcut).firstWordLabel(),
-                        fontSize = 10.5.sp,
-                        lineHeight = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            } else {
-                val rawLabel = shortcut.title.ifBlank { shortcut.url.hostLabel() }
-                val shortLabel = rawLabel.firstWordLabel()
+            val rawLabel = shortcut.title.ifBlank { shortcut.url.hostLabel() }
+            val shortLabel = rawLabel.firstWordLabel()
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(61.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .combinedClickable(
-                            onClick = {
-                                BansifyFeedback.click()
-                                onOpenUrl(shortcut.url)
-                            },
-                            onLongClick = { onEditShortcut(shortcut) }
-                        )
-                        .padding(vertical = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    SiteAvatar(
-                        title = rawLabel,
-                        url = shortcut.url,
-                        accentColor = shortcut.accentColor,
-                        size = 40.dp
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(61.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .combinedClickable(
+                        onClick = {
+                            BansifyFeedback.click()
+                            onOpenUrl(shortcut.url)
+                        },
+                        onLongClick = { onEditShortcut(shortcut) }
                     )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = shortLabel,
-                        fontSize = 10.5.sp,
-                        lineHeight = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                    .padding(vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                SiteAvatar(
+                    title = rawLabel,
+                    url = shortcut.url,
+                    accentColor = shortcut.accentColor,
+                    size = 40.dp
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = shortLabel,
+                    fontSize = 10.5.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = labelColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
             }
         }
 

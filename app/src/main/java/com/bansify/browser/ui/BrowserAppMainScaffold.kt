@@ -372,7 +372,12 @@ internal fun BrowserAppMainScaffold(
                             viewModel.updateSettings { it.copy(searchEngine = engine) }
                         },
                         onCustomizeHomeClick = {
-                            viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.HOMEPAGE))
+                            viewModel.openOverlay(
+                                BrowserOverlay.Settings(
+                                    subScreen = SettingsSubScreen.HOMEPAGE,
+                                    closeOnBack = true
+                                )
+                            )
                         },
                         onOpenBugReport = {
                             viewModel.openOverlay(
