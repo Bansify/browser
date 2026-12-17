@@ -41,6 +41,7 @@ object GeckoRuntimeProvider {
     private var activeClearInFlight: Boolean = false
 
     private val clearGateLock = Any()
+    private val pendingContextClears = mutableSetOf<String>()
     private val clearWaiters = mutableListOf<() -> Unit>()
     private val deferredClearCallbacks = mutableListOf<() -> Unit>()
     private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
@@ -152,6 +153,7 @@ object GeckoRuntimeProvider {
                 runtimeSettingsBuilder
                     .allowInsecureConnections(GeckoSessionSettingsMapper.resolveAllowInsecureConnections(effectiveSettings))
                     .preferredColorScheme(effectiveColorScheme)
+                    .locales(GeckoSessionSettingsMapper.resolveLocales(effectiveSettings))
                     .globalPrivacyControlEnabled(GeckoSessionSettingsMapper.resolveGlobalPrivacyControl(effectiveSettings))
 
                 // Seed the dark-mode bridge before GeckoRuntime/extension bind so first paint never
@@ -171,14 +173,21 @@ object GeckoRuntimeProvider {
                 }
                 val deferredFlags: Long
                 val deferredCbs: List<() -> Unit>
+                val deferredContextIds: List<String>
                 synchronized(clearGateLock) {
                     deferredFlags = pendingClearFlags
                     pendingClearFlags = 0L
                     deferredCbs = deferredClearCallbacks.toList()
                     deferredClearCallbacks.clear()
+                    deferredContextIds = pendingContextClears.toList()
+                    pendingContextClears.clear()
                     if (deferredFlags != 0L) {
                         activeClearInFlight = true
                     }
+                }
+                deferredContextIds.forEach { ctxId ->
+                    runCatching { runtime.storageController.clearDataForSessionContext(ctxId) }
+                        .onFailure { t -> Log.w(TAG, "Deferred clearDataForSessionContext failed for $ctxId", t) }
                 }
                 applySettingsToRuntime(
                     runtime = runtime,
@@ -416,6 +425,26 @@ object GeckoRuntimeProvider {
             }.onFailure { t ->
                 Log.w(TAG, "GeckoView clearDataFromHost failed for $targetHost", t)
             }
+        }
+    }
+
+    /**
+     * Clears cookies and site storage isolated under [contextId] (used when deleting a
+     * non-default browser profile so other profiles' logins remain untouched).
+     */
+    fun clearDataForSessionContext(contextId: String?) {
+        val clean = GeckoSessionSettingsMapper.resolveSessionContextId(contextId, isIncognito = false) ?: return
+        val runtime = instance
+        if (runtime == null) {
+            synchronized(clearGateLock) {
+                pendingContextClears.add(clean)
+            }
+            return
+        }
+        runCatching {
+            runtime.storageController.clearDataForSessionContext(clean)
+        }.onFailure { t ->
+            Log.w(TAG, "GeckoView clearDataForSessionContext failed for $clean", t)
         }
     }
 

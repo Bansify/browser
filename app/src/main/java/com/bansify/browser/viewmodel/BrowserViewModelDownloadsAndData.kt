@@ -41,7 +41,12 @@ fun BrowserViewModel.onDownloadRecorded(
     localPath: String,
     managerId: Long = -1L
 ) {
+    if (managerId < 0L && localPath.isBlank()) {
+        onDownloadFailed(fileName, url, mimeType, sizeBytes)
+        return
+    }
     viewModelScope.launch {
+        val status = if (managerId >= 0L) "Downloading" else "Completed"
         val rowId = repository.insertDownload(
             DownloadEntity(
                 fileName = fileName,
@@ -49,12 +54,12 @@ fun BrowserViewModel.onDownloadRecorded(
                 mimeType = mimeType,
                 sizeBytes = sizeBytes,
                 category = UrlUtils.inferDownloadCategory(fileName, mimeType),
-                status = if (managerId >= 0) "Downloading" else "Completed",
+                status = status,
                 localPath = localPath,
                 managerId = managerId
             )
         )
-        if (managerId >= 0) {
+        if (managerId >= 0L) {
             BansifyFeedback.event(SoundEvent.DOWNLOAD_START)
             _downloadProgress.update { it + (rowId to 0.02f) }
             showSnackbar(
@@ -71,6 +76,30 @@ fun BrowserViewModel.onDownloadRecorded(
                 onAction = { openOverlay(BrowserOverlay.Downloads) }
             )
         }
+    }
+}
+
+fun BrowserViewModel.onDownloadFailed(
+    fileName: String,
+    url: String,
+    mimeType: String,
+    sizeBytes: Long
+) {
+    viewModelScope.launch {
+        repository.insertDownload(
+            DownloadEntity(
+                fileName = fileName,
+                url = url,
+                mimeType = mimeType,
+                sizeBytes = sizeBytes,
+                category = UrlUtils.inferDownloadCategory(fileName, mimeType),
+                status = "Failed",
+                localPath = "",
+                managerId = -1L
+            )
+        )
+        BansifyFeedback.event(SoundEvent.DOWNLOAD_FAIL)
+        showSnackbar(getString(R.string.snackbar_download_failed_fmt, fileName))
     }
 }
 
@@ -120,7 +149,7 @@ fun BrowserViewModel.onStreamDownloadFinished(
     if (cancelled) return
     viewModelScope.launch {
         if (success) {
-            repository.updateDownloadStatus(downloadId, "Completed", sizeBytes, localPath)
+            repository.updateDownloadCompleted(downloadId, fileName, "Completed", sizeBytes, localPath)
             BansifyFeedback.event(SoundEvent.DOWNLOAD_END)
             triggerDownloadSavedChip()
             showSnackbar(
@@ -152,16 +181,20 @@ internal fun BrowserViewModel.watchDownloads() {
     viewModelScope.launch {
         val finishedStatuses = mutableMapOf<Long, String>()
         val dmTrackedIds = mutableSetOf<Long>()
+        val missingTicks = mutableMapOf<Long, Int>()
         repository.activeDownloadsFlow.collectLatest { active ->
-            val currentIds = active.map { it.id }.toSet()
+            val dmActive = active.filter { it.managerId >= 0L }
+            val currentIds = dmActive.map { it.id }.toSet()
             finishedStatuses.keys.retainAll(currentIds)
-            if (active.isEmpty()) {
+            missingTicks.keys.retainAll(currentIds)
+            if (dmActive.isEmpty()) {
                 if (dmTrackedIds.isNotEmpty()) {
                     val staleIds = dmTrackedIds.toSet()
                     dmTrackedIds.clear()
                     _downloadProgress.update { it - staleIds }
                 }
                 finishedStatuses.clear()
+                missingTicks.clear()
                 return@collectLatest
             }
             val dm = downloadManager ?: return@collectLatest
@@ -175,10 +208,24 @@ internal fun BrowserViewModel.watchDownloads() {
             while (currentCoroutineContext().isActive) {
                 val progress = mutableMapOf<Long, Float>()
                 val completedNow = mutableSetOf<Long>()
-                active.forEach { row ->
+                dmActive.forEach { row ->
                     runCatching {
                         dm.query(DownloadManager.Query().setFilterById(row.managerId)).use { cursor ->
-                            if (cursor == null || !cursor.moveToFirst()) return@use
+                            if (cursor == null || !cursor.moveToFirst()) {
+                                val misses = (missingTicks[row.id] ?: 0) + 1
+                                missingTicks[row.id] = misses
+                                if (misses >= 2) {
+                                    completedNow.add(row.id)
+                                    if (finishedStatuses[row.id] != "Failed") {
+                                        finishedStatuses[row.id] = "Failed"
+                                        viewModelScope.launch {
+                                            repository.updateDownloadStatus(row.id, "Failed", row.sizeBytes, row.localPath)
+                                        }
+                                    }
+                                }
+                                return@use
+                            }
+                            missingTicks.remove(row.id)
                             val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                             val done = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
                             val statusCode = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
@@ -257,10 +304,14 @@ fun BrowserViewModel.retryDownload(id: Long) {
         } else {
             DownloadManager.Request.VISIBILITY_HIDDEN
         }
+        val userAgent = com.bansify.browser.browser.GeckoEngineController.buildGeckoUserAgent(
+            isDesktop = activeTab.value.isDesktopSite
+        )
         val newId = runCatching {
             dm.enqueue(
                 DownloadManager.Request(Uri.parse(row.url)).apply {
-                    setMimeType(row.mimeType)
+                    setMimeType(row.mimeType.ifBlank { "application/octet-stream" })
+                    addRequestHeader("User-Agent", userAgent)
                     setTitle(safeFileName)
                     setDescription(getString(R.string.download_manager_description))
                     setNotificationVisibility(notifyVisibility)
@@ -299,10 +350,14 @@ fun BrowserViewModel.enqueueDirectDownload(
         } else {
             DownloadManager.Request.VISIBILITY_HIDDEN
         }
+        val userAgent = com.bansify.browser.browser.GeckoEngineController.buildGeckoUserAgent(
+            isDesktop = activeTab.value.isDesktopSite
+        )
         val managerId = runCatching {
             dm?.enqueue(
                 DownloadManager.Request(Uri.parse(url)).apply {
-                    setMimeType(mimeType)
+                    setMimeType(mimeType.ifBlank { "application/octet-stream" })
+                    addRequestHeader("User-Agent", userAgent)
                     setTitle(safeFileName)
                     setDescription(getString(R.string.download_manager_description))
                     setNotificationVisibility(notifyVisibility)

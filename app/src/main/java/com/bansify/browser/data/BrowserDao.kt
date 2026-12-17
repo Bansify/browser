@@ -73,6 +73,9 @@ interface BrowserDao {
     @Query("UPDATE downloads SET status = :status, sizeBytes = :sizeBytes, localPath = :localPath WHERE id = :id")
     suspend fun updateDownloadStatus(id: Long, status: String, sizeBytes: Long, localPath: String)
 
+    @Query("UPDATE downloads SET fileName = :fileName, status = :status, sizeBytes = :sizeBytes, localPath = :localPath WHERE id = :id")
+    suspend fun updateDownloadCompleted(id: Long, fileName: String, status: String, sizeBytes: Long, localPath: String)
+
     @Query("SELECT * FROM downloads WHERE id = :id")
     suspend fun getDownloadById(id: Long): DownloadEntity?
 

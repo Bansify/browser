@@ -209,6 +209,10 @@ class BrowserRepository(
         dao.updateDownloadStatus(id, status, sizeBytes, localPath)
     }
 
+    suspend fun updateDownloadCompleted(id: Long, fileName: String, status: String, sizeBytes: Long, localPath: String) {
+        dao.updateDownloadCompleted(id, fileName, status, sizeBytes, localPath)
+    }
+
     suspend fun getDownloadById(id: Long): DownloadEntity? = dao.getDownloadById(id)
 
     suspend fun getActiveDownloads(): List<DownloadEntity> = dao.getActiveDownloads()

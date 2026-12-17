@@ -33,11 +33,14 @@ class StreamDownloadForegroundService : Service() {
 
     override fun onDestroy() {
         hasCalledStartForeground = false
-        pendingForegroundStart = false
+        pendingStartCount.set(0)
         super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_SYNC) {
+            pendingStartCount.updateAndGet { c -> if (c > 0) c - 1 else 0 }
+        }
         when (intent?.action) {
             ACTION_CANCEL -> {
                 val downloadId = intent.getLongExtra(EXTRA_DOWNLOAD_ID, -1L)
@@ -49,11 +52,7 @@ class StreamDownloadForegroundService : Service() {
             }
 
             ACTION_STOP -> {
-                activeDownloads.clear()
-                ensureForegroundOnceIfPending()
-                pendingForegroundStart = false
-                stopForegroundCompat()
-                stopSelf()
+                refreshForegroundOrStop()
             }
 
             else -> {
@@ -66,8 +65,7 @@ class StreamDownloadForegroundService : Service() {
     private fun refreshForegroundOrStop() {
         val entries = activeDownloads.values.toList()
         if (entries.isEmpty()) {
-            ensureForegroundOnceIfPending()
-            pendingForegroundStart = false
+            ensureForegroundOnceIfNeeded()
             stopForegroundCompat()
             stopSelf()
             return
@@ -76,14 +74,27 @@ class StreamDownloadForegroundService : Service() {
         promoteToForeground(notification)
     }
 
-    private fun ensureForegroundOnceIfPending() {
-        if (pendingForegroundStart && !hasCalledStartForeground) {
-            val fallback = buildProgressNotification(
-                this,
-                listOf(ActiveEntry(0L, "Download complete", 100, false))
-            )
+    private fun ensureForegroundOnceIfNeeded() {
+        if (!hasCalledStartForeground) {
+            val fallback = buildFinishingNotification(this)
             promoteToForeground(fallback)
         }
+    }
+
+    private fun buildFinishingNotification(ctx: Context): Notification {
+        ensureChannel(ctx)
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(ctx, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(ctx)
+        }
+        return builder
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("Downloads")
+            .setContentText("Finishing download…")
+            .setOnlyAlertOnce(true)
+            .build()
     }
 
     private fun promoteToForeground(notification: Notification) {
@@ -98,7 +109,6 @@ class StreamDownloadForegroundService : Service() {
                 startForeground(FOREGROUND_NOTIF_ID, notification)
             }
             hasCalledStartForeground = true
-            pendingForegroundStart = false
         }.onFailure { t ->
             Log.w(TAG, "Unable to promote StreamDownloadForegroundService to foreground", t)
         }
@@ -135,9 +145,7 @@ class StreamDownloadForegroundService : Service() {
         )
 
         private val activeDownloads = ConcurrentHashMap<Long, ActiveEntry>()
-
-        @Volatile
-        private var pendingForegroundStart: Boolean = false
+        private val pendingStartCount = java.util.concurrent.atomic.AtomicInteger(0)
 
         @Volatile
         var onCancelDownloadHandler: ((Long) -> Unit)? = null
@@ -157,13 +165,13 @@ class StreamDownloadForegroundService : Service() {
             )
             ensureChannel(context.applicationContext)
             runCatching {
-                pendingForegroundStart = true
+                pendingStartCount.incrementAndGet()
                 val intent = Intent(context.applicationContext, StreamDownloadForegroundService::class.java).apply {
                     action = ACTION_SYNC
                 }
                 ContextCompat.startForegroundService(context.applicationContext, intent)
             }.onFailure { t ->
-                pendingForegroundStart = false
+                pendingStartCount.updateAndGet { c -> if (c > 0) c - 1 else 0 }
                 Log.w(TAG, "Foreground service start deferred/denied; posting standard notification", t)
                 postNotificationUpdate(context.applicationContext)
             }
@@ -199,7 +207,7 @@ class StreamDownloadForegroundService : Service() {
             }
             val appCtx = context.applicationContext
             if (activeDownloads.isEmpty()) {
-                if (!pendingForegroundStart) {
+                if (pendingStartCount.get() <= 0) {
                     runCatching {
                         val stopIntent = Intent(appCtx, StreamDownloadForegroundService::class.java).apply {
                             action = ACTION_STOP

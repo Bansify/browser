@@ -47,6 +47,31 @@ All notable changes to this project are recorded here. The format follows
   (`arm64-v8a` and `armeabi-v7a`) in `.github/workflows/build_apk.yml` and `release.yml`,
   removed the separate WebView workflow, and updated GitHub & docs to match pure GeckoView.
 
+### Fixed
+- **Per-Profile GeckoView Session Isolation (`contextId`):** Replaced destructive cookie wiping
+  on profile switch (`BrowserProfileStore.swapCookieJarToProfile`) with native GeckoView
+  `GeckoSessionSettings.Builder.contextId(...)` isolation for secondary profiles (preserving
+  Profile 1 logins across upgrades and Incognito's private mode) and scoped storage deletion
+  (`StorageController.clearDataForSessionContext`) when deleting a profile.
+- **Download Lifecycle, Cancellations & Notifications:** Closed active `InputStream` handles on
+  stream download cancellation for immediate abort, surfaced DownloadManager enqueue failures
+  instead of false `Completed` records, resolved external DownloadManager removals and fast
+  MediaStore display filenames accurately, and fixed `StreamDownloadForegroundService` concurrent
+  start counting and notification completion wording.
+- **Full-Stream Article/Manifest Extraction & Extension/Prompt Reliability:** Upgraded
+  `GeckoPageHelper` to loop multi-chunk HTML streams up to 512 KB, follow redirects, honor HTTP
+  response `charset`, forward active Desktop UA, and parse `<link rel="manifest">` regardless of
+  attribute order; queued concurrent GeckoView `PromptDelegate` dialogs FIFO instead of
+  dropping earlier prompts and dismissed prompts when a tab/popup closes; preserved Incognito
+  mode across extension tabs and options pages.
+- **Background Tab SessionState Preservation:** Retained `GeckoSession.SessionState` across
+  background LRU evictions and `onTrimMemory()` releases so returning to an evicted background
+  tab restores scroll position and back/forward history without full cold reload loss.
+- **Runtime Settings Wiring (`allowJavascript`, `popupsAllowed`, `locales`):** Wired `allowJavascript`
+  into per-session `GeckoSessionSettings`, `popupsAllowed` auto-confirmation into
+  `GeckoPromptBridge.onPopupPrompt`, and `preferredLanguage` BCP-47 locale fallback lists into
+  `GeckoRuntimeSettings.setLocales()`.
+
 ### Removed
 - Android System `WebView` plumbing (`WebViewPool`, `EngineRouter`, dual-engine settings/selectors,
   legacy WebView JavaScript interfaces, dead `loadImagesEnabled` site toggle, and unused

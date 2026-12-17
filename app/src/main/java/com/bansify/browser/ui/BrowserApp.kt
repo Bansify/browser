@@ -75,7 +75,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     context = context,
                     tab = tab,
                     settings = currentSettings,
-                    autoLoadInitialUrl = false
+                    autoLoadInitialUrl = false,
+                    profileId = viewModel.activeProfile.value.id
                 )
                 com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(tabId, url, currentSettings)
             }
@@ -284,6 +285,15 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 viewModel.onDownloadRecorded(fileName, url, mimeType, sizeBytes, localPath, managerId)
             }
 
+            override fun onDownloadFailed(
+                fileName: String,
+                url: String,
+                mimeType: String,
+                sizeBytes: Long
+            ) {
+                viewModel.onDownloadFailed(fileName, url, mimeType, sizeBytes)
+            }
+
             override suspend fun onStreamDownloadStarted(
                 fileName: String,
                 url: String,
@@ -387,10 +397,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 return newSession
             }
 
-            override fun onOpenOptionsPage(url: String, title: String?) {
+            override fun onOpenOptionsPage(url: String, title: String?, isIncognito: Boolean) {
                 viewModel.createNewTab(
                     url = url,
-                    isIncognito = false,
+                    isIncognito = isIncognito,
                     initialTitle = title,
                     openerTabId = viewModel.activeTab.value.id
                 )

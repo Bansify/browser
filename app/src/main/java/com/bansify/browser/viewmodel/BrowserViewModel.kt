@@ -501,6 +501,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         runCatching { com.bansify.browser.browser.BansifyCrashGuardian.install(application) }
         runCatching { BansifyFeedback.init(application) }
         repository.setActiveProfile(activeProfile.value.id)
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.activeProfileId = activeProfile.value.id
         (accountProvider as? RealBansifyAccountProvider)?.setActiveProfile(activeProfile.value.id)
         viewModelScope.launch {
             profileAccounts.collect { accountMap ->

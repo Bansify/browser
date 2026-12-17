@@ -40,31 +40,140 @@ object GeckoPageHelper {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
-    private fun fetchHtmlSync(url: String): String? {
-        if (!url.startsWith("http://", ignoreCase = true) &&
-            !url.startsWith("https://", ignoreCase = true)
-        ) {
-            return null
+    private const val MAX_HTML_CHARS = 512 * 1024
+    private const val MAX_REDIRECTS = 4
+
+    internal fun resolveCharsetFromContentType(contentType: String?): java.nio.charset.Charset {
+        if (contentType.isNullOrBlank()) return Charsets.UTF_8
+        val match = Regex("""charset\s*=\s*["']?([A-Za-z0-9._-]+)["']?""", RegexOption.IGNORE_CASE)
+            .find(contentType)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.trim()
+        if (match.isNullOrBlank()) return Charsets.UTF_8
+        return runCatching { java.nio.charset.Charset.forName(match) }.getOrDefault(Charsets.UTF_8)
+    }
+
+    internal fun readFullyUpTo(reader: java.io.Reader, maxChars: Int = MAX_HTML_CHARS): String {
+        val sb = StringBuilder(minOf(maxChars, 16 * 1024))
+        val chunk = CharArray(8192)
+        while (sb.length < maxChars) {
+            val remaining = maxChars - sb.length
+            val read = reader.read(chunk, 0, minOf(chunk.size, remaining))
+            if (read < 0) break
+            if (read > 0) sb.append(chunk, 0, read)
         }
-        return runCatching {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8_000
-                readTimeout = 8_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", GeckoEngineController.buildGeckoUserAgent(isDesktop = false))
-                setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        return sb.toString()
+    }
+
+    internal fun extractManifestHrefFromHtml(html: String): String? {
+        if (html.isBlank()) return null
+        val linkRegex = Regex("(?is)<link\\b([^>]*)>")
+        val relManifestRegex = Regex("""(?is)\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
+        val hrefRegex = Regex("""(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
+        for (match in linkRegex.findAll(html)) {
+            val attrs = match.groupValues[1]
+            val relMatch = relManifestRegex.find(attrs) ?: continue
+            val relValue = (relMatch.groupValues[1].ifEmpty { relMatch.groupValues[2].ifEmpty { relMatch.groupValues[3] } })
+                .lowercase()
+                .split(Regex("\\s+"))
+            if ("manifest" !in relValue) continue
+            val hrefMatch = hrefRegex.find(attrs) ?: continue
+            val rawHref = (hrefMatch.groupValues[1].ifEmpty { hrefMatch.groupValues[2].ifEmpty { hrefMatch.groupValues[3] } })
+                .replace("&amp;", "&")
+                .trim()
+            if (rawHref.isNotBlank()) return rawHref
+        }
+        return null
+    }
+
+    internal fun extractReadableParagraphsFromHtml(
+        html: String,
+        fallbackTitle: String,
+        decodeHtmlFn: (String) -> String = { raw ->
+            raw.replace(Regex("(?is)<[^>]+>"), " ")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&nbsp;", " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        }
+    ): Pair<String, List<String>> {
+        val cleaned = html
+            .replace(Regex("(?is)<(script|style|noscript|svg|nav|footer|header|aside)[^>]*>.*?</\\1>"), " ")
+        val extractedTitle = Regex("(?is)<title[^>]*>(.*?)</title>")
+            .find(html)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.let(decodeHtmlFn)
+            ?.takeIf { it.isNotBlank() }
+            ?: fallbackTitle
+
+        val blockRegex = Regex("(?is)<(h1|h2|h3|p|li|blockquote)[^>]*>(.*?)</\\1>")
+        val paragraphs = blockRegex.findAll(cleaned)
+            .map { decodeHtmlFn(it.groupValues[2]) }
+            .filter { it.length >= 24 }
+            .distinct()
+            .take(80)
+            .toList()
+            .ifEmpty {
+                val fallbackText = decodeHtmlFn(cleaned)
+                if (fallbackText.isNotBlank()) listOf(fallbackText.take(2000)) else emptyList()
             }
-            try {
-                if (conn.responseCode !in 200..299) return null
-                conn.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
-                    val buf = CharArray(256 * 1024)
-                    val read = reader.read(buf)
-                    if (read > 0) String(buf, 0, read) else ""
+        return extractedTitle to paragraphs
+    }
+
+    private fun fetchHtmlSync(url: String, isDesktop: Boolean = false): String? {
+        var currentUrl = url.trim()
+        val ua = GeckoEngineController.buildGeckoUserAgent(isDesktop = isDesktop)
+        for (hop in 0..MAX_REDIRECTS) {
+            if (!currentUrl.startsWith("http://", ignoreCase = true) &&
+                !currentUrl.startsWith("https://", ignoreCase = true)
+            ) {
+                return null
+            }
+            val result = runCatching {
+                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8_000
+                    readTimeout = 10_000
+                    instanceFollowRedirects = false
+                    setRequestProperty("User-Agent", ua)
+                    setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 }
-            } finally {
-                conn.disconnect()
+                try {
+                    val code = conn.responseCode
+                    if (code in 300..399) {
+                        val loc = conn.getHeaderField("Location")?.trim()
+                        if (!loc.isNullOrBlank()) {
+                            return@runCatching Result.success(URL(URL(currentUrl), loc).toString() to null)
+                        }
+                        return@runCatching Result.success(null to null)
+                    }
+                    if (code !in 200..299) {
+                        return@runCatching Result.success(null to null)
+                    }
+                    val charset = resolveCharsetFromContentType(conn.contentType)
+                    val body = conn.inputStream.bufferedReader(charset).use { reader ->
+                        readFullyUpTo(reader, MAX_HTML_CHARS)
+                    }
+                    Result.success(null to body)
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull() ?: return null
+
+            val (nextRedirect, body) = result.getOrNull() ?: return null
+            if (body != null) return body
+            if (nextRedirect != null && hop < MAX_REDIRECTS) {
+                currentUrl = nextRedirect
+            } else {
+                return null
             }
-        }.getOrNull()
+        }
+        return null
     }
 
     private fun decodeHtml(raw: String): String {
@@ -79,30 +188,15 @@ object GeckoPageHelper {
         onResult: (title: String, paragraphs: List<String>) -> Unit
     ) {
         val url = tab.url
+        val isDesktop = tab.isDesktopSite
+        val fallbackTitle = tab.title.ifBlank { UrlUtils.extractDisplayHost(url) }
         ioScope.launch {
-            val html = fetchHtmlSync(url).orEmpty()
-            val cleaned = html
-                .replace(Regex("(?is)<(script|style|noscript|svg|nav|footer|header|aside)[^>]*>.*?</\\1>"), " ")
-            val extractedTitle = Regex("(?is)<title[^>]*>(.*?)</title>")
-                .find(html)
-                ?.groupValues
-                ?.getOrNull(1)
-                ?.let { decodeHtml(it) }
-                ?.takeIf { it.isNotBlank() }
-                ?: tab.title.ifBlank { UrlUtils.extractDisplayHost(url) }
-
-            val blockRegex = Regex("(?is)<(h1|h2|h3|p|li|blockquote)[^>]*>(.*?)</\\1>")
-            val paragraphs = blockRegex.findAll(cleaned)
-                .map { decodeHtml(it.groupValues[2]) }
-                .filter { it.length >= 24 }
-                .distinct()
-                .take(80)
-                .toList()
-                .ifEmpty {
-                    val fallbackText = decodeHtml(cleaned)
-                    if (fallbackText.isNotBlank()) listOf(fallbackText.take(2000)) else emptyList()
-                }
-
+            val html = fetchHtmlSync(url, isDesktop = isDesktop).orEmpty()
+            val (extractedTitle, paragraphs) = extractReadableParagraphsFromHtml(
+                html = html,
+                fallbackTitle = fallbackTitle,
+                decodeHtmlFn = ::decodeHtml
+            )
             mainHandler.post { onResult(extractedTitle, paragraphs) }
         }
     }
@@ -112,6 +206,7 @@ object GeckoPageHelper {
         onResult: (WebAppManifestInfo) -> Unit
     ) {
         val pageUrl = tab.url
+        val isDesktop = tab.isDesktopSite
         val fallbackLabel = tab.title.ifBlank { UrlUtils.extractShortDomain(pageUrl).ifBlank { "Web shortcut" } }
         val fallback = WebAppManifestInfo(
             name = fallbackLabel,
@@ -122,20 +217,11 @@ object GeckoPageHelper {
         )
         ioScope.launch {
             val resolved = runCatching {
-                val html = fetchHtmlSync(pageUrl).orEmpty()
-                val manifestTag = Regex("(?is)<link[^>]*rel\\s*=\\s*[\"']manifest[\"'][^>]*>")
-                    .find(html)
-                    ?.value
-                    .orEmpty()
-                val href = Regex("(?is)href\\s*=\\s*[\"']([^\"']+)[\"']")
-                    .find(manifestTag)
-                    ?.groupValues
-                    ?.getOrNull(1)
-                    ?.trim()
-                if (href.isNullOrBlank()) return@runCatching fallback
+                val html = fetchHtmlSync(pageUrl, isDesktop = isDesktop).orEmpty()
+                val href = extractManifestHrefFromHtml(html) ?: return@runCatching fallback
 
                 val manifestUrl = URL(URL(pageUrl), href).toString()
-                val rawManifest = fetchHtmlSync(manifestUrl) ?: return@runCatching fallback
+                val rawManifest = fetchHtmlSync(manifestUrl, isDesktop = isDesktop) ?: return@runCatching fallback
                 val json = JSONObject(rawManifest)
                 val fullName = json.optString("name").ifBlank { json.optString("short_name") }.ifBlank { fallbackLabel }
                 val shortName = json.optString("short_name").ifBlank { fullName }.take(24)
