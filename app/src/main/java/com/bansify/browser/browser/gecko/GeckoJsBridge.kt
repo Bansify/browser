@@ -53,12 +53,15 @@ object GeckoJsBridge {
         isDesktop: Boolean,
         settings: BrowserSettings
     ) {
-        if (!settings.javascriptEnabled || !settings.geckoResistFingerprinting) return
+        if (!settings.javascriptEnabled) return
+        val enableGpc = settings.doNotTrackEnabled || settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF
+        if (!settings.geckoResistFingerprinting && !enableGpc) return
         val session = GeckoSessionRegistry.getSession(tabId) ?: return
         runCatching {
             val script = GeckoEngineController.buildEngineDomBridgeJs(
                 isDesktop = isDesktop,
-                resistFingerprinting = settings.geckoResistFingerprinting
+                resistFingerprinting = settings.geckoResistFingerprinting,
+                globalPrivacyControl = enableGpc
             ).trim()
             if (script.isNotEmpty()) {
                 session.loadUri("javascript:$script")

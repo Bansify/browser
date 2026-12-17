@@ -6,10 +6,26 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Default uBlock Origin Extension:** Pre-installs official Firefox **uBlock Origin**
+  (`uBlock0@raymondhill.net`) on first GeckoView startup (`assets/extensions/ublock_origin.xpi`
+  via `ExtensionManager`, with user uninstall/disable/private-browsing control), replacing
+  custom in-engine ad-blocker plans while keeping native GeckoView Enhanced Tracking Protection.
+- **Website Dark Theme & Optional Force Dark (`forceDarkWebsites`):** Enabling Dark Mode (or
+  System dark) automatically enables native website dark theme (`prefers-color-scheme: dark` via
+  `GeckoRuntimeSettings.preferredColorScheme`); an optional **Force dark theme on websites**
+  toggle (`Settings → Appearance` and `Settings → Theme`, off by default) forcefully darkens
+  light-only sites via `dark_mode.js` while leaving already-dark pages untouched.
+
 ### Changed
 - **Pure Mozilla GeckoView Engine:** Migrated the entire browser exclusively to Mozilla
   GeckoView (`GeckoSessionRegistry`, `GeckoRuntimeProvider`, `GeckoSessionSettingsMapper`,
   `GeckoEngineController`), removing engine-switching UI and Android System WebView fallback.
+- **Privacy Controls End-to-End Wiring:** Exposed Gecko ETP level selector (`Standard` /
+  `Strict`), Total Cookie Protection (dFPI), and Resist Fingerprinting (RFP) under
+  `Settings → Blocking & permissions`, synced `httpsFirstEnabled` with `geckoHttpsOnlyMode`,
+  and wired `GeckoJsBridge.injectPrivacyDomHardeningIfEnabled` into `GeckoSessionRegistry` page
+  completion (`Sec-GPC` and RFP DOM properties).
 - **Desktop Site, Page Zoom & Exit Cleanup Fixes:** Improved GeckoView Desktop Site mode with
   custom desktop UA preset support, real-time page zoom sync across open tabs via
   `bansify-cookie-sync`, and reliable Clear-browsing-data-on-Exit cleanup.

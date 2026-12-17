@@ -28,6 +28,12 @@ object EngineCookieSyncBridge {
     @Volatile
     private var pageZoomPercent: Int = 100
 
+    @Volatile
+    private var websiteDarkMode: Boolean = false
+
+    @Volatile
+    private var forceDarkWebsites: Boolean = false
+
     val isPortConnected: Boolean
         get() = activePort != null
 
@@ -78,6 +84,7 @@ object EngineCookieSyncBridge {
                     }
                 })
                 pushPageZoomToPort(port)
+                pushDarkModeToPort(port)
             }
         }
         extension.setMessageDelegate(messageDelegate, NATIVE_APP_NAME)
@@ -93,12 +100,34 @@ object EngineCookieSyncBridge {
         activePort?.let { pushPageZoomToPort(it) }
     }
 
+    /**
+     * Pushes website dark mode & optional force-dark preference to the built-in GeckoView
+     * extension so native dark-capable sites and optional light-page darkening stay synchronized.
+     */
+    fun updateDarkModeState(isDark: Boolean, forceDark: Boolean) {
+        websiteDarkMode = isDark
+        forceDarkWebsites = forceDark
+        activePort?.let { pushDarkModeToPort(it) }
+    }
+
     private fun pushPageZoomToPort(port: WebExtension.Port) {
         runCatching {
             port.postMessage(
                 JSONObject().apply {
                     put("type", "update_zoom_percent")
                     put("zoomPercent", pageZoomPercent)
+                }
+            )
+        }
+    }
+
+    private fun pushDarkModeToPort(port: WebExtension.Port) {
+        runCatching {
+            port.postMessage(
+                JSONObject().apply {
+                    put("type", "update_dark_mode")
+                    put("isDark", websiteDarkMode)
+                    put("forceDark", forceDarkWebsites)
                 }
             )
         }

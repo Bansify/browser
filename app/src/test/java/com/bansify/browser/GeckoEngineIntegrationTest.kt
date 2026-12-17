@@ -190,4 +190,67 @@ class GeckoEngineIntegrationTest {
         assertEquals(1L, snap.cryptominers)
         assertEquals(1L, snap.socialTrackers)
     }
+
+    @Test
+    fun `GeckoSessionSettingsMapper maps website dark mode and HTTPS-Only mode accurately`() {
+        val lightSettings = BrowserSettings(themeMode = com.bansify.browser.data.ThemeMode.LIGHT)
+        assertEquals(
+            org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_LIGHT,
+            GeckoSessionSettingsMapper.resolvePreferredColorScheme(lightSettings)
+        )
+        assertFalse(GeckoSessionSettingsMapper.isWebsiteDarkModeActive(lightSettings, isSystemDark = true))
+
+        val darkSettings = BrowserSettings(themeMode = com.bansify.browser.data.ThemeMode.DARK)
+        assertEquals(
+            org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_DARK,
+            GeckoSessionSettingsMapper.resolvePreferredColorScheme(darkSettings)
+        )
+        assertTrue(GeckoSessionSettingsMapper.isWebsiteDarkModeActive(darkSettings, isSystemDark = false))
+
+        val systemSettings = BrowserSettings(themeMode = com.bansify.browser.data.ThemeMode.SYSTEM)
+        assertEquals(
+            org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM,
+            GeckoSessionSettingsMapper.resolvePreferredColorScheme(systemSettings)
+        )
+        assertTrue(GeckoSessionSettingsMapper.isWebsiteDarkModeActive(systemSettings, isSystemDark = true))
+        assertFalse(GeckoSessionSettingsMapper.isWebsiteDarkModeActive(systemSettings, isSystemDark = false))
+
+        assertEquals(
+            org.mozilla.geckoview.GeckoRuntimeSettings.HTTPS_ONLY,
+            GeckoSessionSettingsMapper.resolveAllowInsecureConnections(BrowserSettings(geckoHttpsOnlyMode = true))
+        )
+        assertEquals(
+            org.mozilla.geckoview.GeckoRuntimeSettings.ALLOW_ALL,
+            GeckoSessionSettingsMapper.resolveAllowInsecureConnections(BrowserSettings(geckoHttpsOnlyMode = false))
+        )
+    }
+
+    @Test
+    fun `GeckoEngineController buildEngineDomBridgeJs honors GPC and Resist Fingerprinting flags`() {
+        val standardBridge = GeckoEngineController.buildEngineDomBridgeJs(
+            isDesktop = false,
+            resistFingerprinting = false,
+            globalPrivacyControl = true
+        )
+        assertTrue(standardBridge.contains("defineNav('globalPrivacyControl', true)"))
+        assertTrue(standardBridge.contains("if (false)"))
+
+        val rfpBridge = GeckoEngineController.buildEngineDomBridgeJs(
+            isDesktop = true,
+            resistFingerprinting = true,
+            globalPrivacyControl = false
+        )
+        assertTrue(rfpBridge.contains("Linux x86_64"))
+        assertTrue(rfpBridge.contains("defineNav('globalPrivacyControl', false)"))
+        assertTrue(rfpBridge.contains("if (true)"))
+    }
+
+    @Test
+    fun `bundled default uBlock Origin asset is a valid Firefox xpi archive`() {
+        val assetFile = File("src/main/assets/extensions/ublock_origin.xpi")
+            .takeIf { it.exists() }
+            ?: File("app/src/main/assets/extensions/ublock_origin.xpi")
+        assertTrue("Expected bundled ublock_origin.xpi asset at ${assetFile.path}", assetFile.exists())
+        assertNull(ExtensionManager.validateXpiPackage(assetFile, "uBlock Origin"))
+    }
 }

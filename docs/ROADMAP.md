@@ -25,8 +25,8 @@ Ordered by what unblocks the most work. Nothing here is a promise of a date.
   - Web App Manifest-aware "Add to Home screen" (`WebManifestParser` + `ShortcutManagerCompat`).
 - **Phase 3 & 4 — Pure Mozilla GeckoView & WebExtensions Migration:**
   - Full migration to **Mozilla GeckoView** across every tab, removing legacy platform WebView plumbing and engine-switching clutter.
-  - Firefox WebExtensions from `addons.mozilla.org` and local `.xpi` import (`ExtensionManager`, `ExtensionsScreen`, `ExtensionActionController`).
-  - Enhanced Tracking Protection (`Strict`, `Standard`, `Off`), Total Cookie Protection, HTTPS-Only mode, host-list blocking (`GeckoEngineController`), and live page zoom (`page_zoom.js`).
+  - Firefox WebExtensions from `addons.mozilla.org` and local `.xpi` import (`ExtensionManager`, `ExtensionsScreen`, `ExtensionActionController`), with **uBlock Origin** pre-installed by default (`assets/extensions/ublock_origin.xpi`).
+  - Enhanced Tracking Protection (`Strict`, `Standard`, `Off`), Total Cookie Protection (dFPI), Resist Fingerprinting (RFP), synced HTTPS-Only mode, automatic website dark theme with optional Force Dark (`dark_mode.js`), and live page zoom (`page_zoom.js`).
   - Browser profiles isolation (`BrowserProfileStore`, Room `MIGRATION_4_5` & `MIGRATION_5_6`) and live anonymous community bug/feature reports (`CommunityReportApi`).
 
 ## Next
@@ -39,7 +39,7 @@ Ordered by what unblocks the most work. Nothing here is a promise of a date.
 
 ## Later
 
-- User-editable content filter lists (host-list blocking + ETP ship via `GeckoEngineController`, plus uBlock Origin via Extensions).
+- Per-site dark mode exemptions and custom filter subscriptions via uBlock Origin / Firefox Extensions.
 - Reader-mode text-to-speech controls.
 - Desktop-mode per site, remembered.
 - Downloads: pause/resume, share sheet integration, storage-location choice.

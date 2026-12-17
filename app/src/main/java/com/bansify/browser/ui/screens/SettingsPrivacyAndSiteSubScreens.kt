@@ -1,14 +1,17 @@
 package com.bansify.browser.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoDelete
 import androidx.compose.material.icons.outlined.Cached
@@ -17,6 +20,7 @@ import androidx.compose.material.icons.outlined.Cookie
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Key
@@ -27,11 +31,13 @@ import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.TabUnselected
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.bansify.browser.R
@@ -61,8 +67,8 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
         ExpressiveSettingsSectionTitle("Tracker & content blocking")
         ExpressiveSwitchCard(
             index = 0,
-            totalCount = 3,
-            title = "Enhanced Tracking Protection",
+            totalCount = 5,
+            title = stringResource(R.string.blocking_etp_title),
             subtitle = if (isEtpEnabled) {
                 "${settings.geckoEtpLevel.label} • $etpBlockedCount trackers blocked"
             } else {
@@ -78,12 +84,72 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
                 }
             }
         )
+        AnimatedVisibility(visible = isEtpEnabled) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = settings.geckoEtpLevel == GeckoEtpLevel.STANDARD,
+                    onClick = {
+                        onUpdateSettings { it.copy(geckoEtpLevel = GeckoEtpLevel.STANDARD) }
+                    },
+                    label = { Text(stringResource(R.string.blocking_etp_level_standard)) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_etp_level_standard")
+                )
+                FilterChip(
+                    selected = settings.geckoEtpLevel == GeckoEtpLevel.STRICT,
+                    onClick = {
+                        onUpdateSettings { it.copy(geckoEtpLevel = GeckoEtpLevel.STRICT) }
+                    },
+                    label = { Text(stringResource(R.string.blocking_etp_level_strict)) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_etp_level_strict")
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSwitchCard(
+            index = 1,
+            totalCount = 5,
+            title = stringResource(R.string.blocking_tcp_title),
+            subtitle = stringResource(R.string.blocking_tcp_subtitle),
+            checked = settings.geckoTotalCookieProtection,
+            icon = Icons.Outlined.Cookie,
+            pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
+            testTag = "settings_blocking_tcp_switch",
+            onCheckedChange = { enabled ->
+                onUpdateSettings { it.copy(geckoTotalCookieProtection = enabled) }
+            }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSwitchCard(
+            index = 2,
+            totalCount = 5,
+            title = stringResource(R.string.blocking_rfp_title),
+            subtitle = stringResource(R.string.blocking_rfp_subtitle),
+            checked = settings.geckoResistFingerprinting,
+            icon = Icons.Outlined.Fingerprint,
+            pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach),
+            testTag = "settings_blocking_rfp_switch",
+            onCheckedChange = { enabled ->
+                onUpdateSettings { it.copy(geckoResistFingerprinting = enabled) }
+            }
+        )
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSettingsCardRow(
-            index = 1,
-            totalCount = 3,
-            title = "Ad blocking via Firefox Extensions",
-            subtitle = "Install uBlock Origin or privacy add-ons for full ad blocking",
+            index = 3,
+            totalCount = 5,
+            title = stringResource(R.string.blocking_ublock_row_title),
+            subtitle = stringResource(R.string.blocking_ublock_row_subtitle),
             icon = Icons.Outlined.Extension,
             pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
             testTag = "settings_blocking_extensions_row",
@@ -91,8 +157,8 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
-            index = 2,
-            totalCount = 3,
+            index = 4,
+            totalCount = 5,
             title = stringResource(R.string.blocking_site_permissions_title),
             subtitle = stringResource(
                 if (settings.sitePermissionPromptsEnabled) {
@@ -199,10 +265,13 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
             totalCount = 6,
             title = stringResource(R.string.privacy_always_secure_connections),
             subtitle = stringResource(R.string.privacy_always_secure_connections_subtitle),
-            checked = settings.httpsFirstEnabled,
+            checked = settings.httpsFirstEnabled && settings.geckoHttpsOnlyMode,
             icon = Icons.Outlined.Lock,
             pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
-            onCheckedChange = { v -> onUpdateSettings { it.copy(httpsFirstEnabled = v) } }
+            testTag = "settings_privacy_https_switch",
+            onCheckedChange = { v ->
+                onUpdateSettings { it.copy(httpsFirstEnabled = v, geckoHttpsOnlyMode = v) }
+            }
         )
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(

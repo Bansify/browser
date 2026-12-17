@@ -38,6 +38,10 @@ object ExtensionManager {
 
     private const val TAG = "ExtensionManager"
     const val AMO_ANDROID_STORE_URL = "https://addons.mozilla.org/en-US/android/"
+    const val UBLOCK_ORIGIN_ID = "uBlock0@raymondhill.net"
+    const val UBLOCK_ORIGIN_AMO_FALLBACK_URL =
+        "https://addons.mozilla.org/android/downloads/latest/ublock-origin/latest.xpi"
+    private const val UBLOCK_ORIGIN_ASSET_PATH = "extensions/ublock_origin.xpi"
     private const val MAX_XPI_BYTES = 50L * 1024L * 1024L
 
     data class PendingInstallPrompt(
@@ -54,6 +58,8 @@ object ExtensionManager {
 
     private const val PREFS_NAME = "bansify_gecko_ext_prefs"
     private const val KEY_INSTALLED_EXT_COUNT = "installed_ext_count"
+    private const val KEY_DEFAULT_UBLOCK_SEEDED = "default_ublock_seeded_v1"
+    private const val KEY_USER_REMOVED_DEFAULT_UBLOCK = "user_removed_default_ublock"
 
     private val _extensions = MutableStateFlow<List<WebExtension>>(emptyList())
     val extensions: StateFlow<List<WebExtension>> = _extensions.asStateFlow()
@@ -73,6 +79,8 @@ object ExtensionManager {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val importInProgress = AtomicBoolean(false)
+    private val defaultUblockSeedInFlight = AtomicBoolean(false)
+    private val autoApproveDefaultUblockPending = AtomicBoolean(false)
 
     @Volatile
     private var boundRuntime: GeckoRuntime? = null
@@ -91,7 +99,38 @@ object ExtensionManager {
         ExtensionActionController.registerAppContext(appCtx)
         runCatching {
             val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            _cachedExtensionCount.value = prefs.getInt(KEY_INSTALLED_EXT_COUNT, 0).coerceAtLeast(0)
+            val fallbackCount = if (shouldSeedDefaultUblock(appCtx)) 1 else 0
+            val count = if (prefs.contains(KEY_INSTALLED_EXT_COUNT)) {
+                prefs.getInt(KEY_INSTALLED_EXT_COUNT, fallbackCount)
+            } else {
+                fallbackCount
+            }
+            _cachedExtensionCount.value = count.coerceAtLeast(0)
+        }
+    }
+
+    fun shouldSeedDefaultUblock(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return !prefs.getBoolean(KEY_USER_REMOVED_DEFAULT_UBLOCK, false)
+    }
+
+    fun markUserRemovedDefaultUblock(context: Context, removed: Boolean) {
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_USER_REMOVED_DEFAULT_UBLOCK, removed)
+                .apply()
+        }
+    }
+
+    private fun markDefaultUblockSeeded(context: Context) {
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_DEFAULT_UBLOCK_SEEDED, true)
+                .apply()
         }
     }
 
@@ -109,12 +148,19 @@ object ExtensionManager {
     }
 
     /**
-     * Binds [ExtensionManager] to the shared [GeckoRuntime] and registers the prompt delegate
-     * so AMO and `.xpi` installs always ask for user confirmation.
+     * Binds [ExtensionManager] to the shared [GeckoRuntime], registers the prompt delegate so
+     * AMO and `.xpi` installs always ask for user confirmation, and ensures the default
+     * **uBlock Origin** extension is installed unless the user explicitly removed it.
      */
-    fun bind(runtime: GeckoRuntime) {
+    fun bind(runtime: GeckoRuntime, context: Context? = null) {
+        if (context != null) {
+            val appCtx = context.applicationContext
+            appContextRef = appCtx
+            ExtensionActionController.registerAppContext(appCtx)
+        }
         if (boundRuntime === runtime) {
             refresh()
+            seedDefaultUblockIfNeeded(runtime)
             return
         }
         boundRuntime = runtime
@@ -127,6 +173,17 @@ object ExtensionManager {
                     origins: Array<out String>
                 ): GeckoResult<WebExtension.PermissionPromptResponse>? {
                     val result = GeckoResult<WebExtension.PermissionPromptResponse>()
+                    if (extension.id == UBLOCK_ORIGIN_ID &&
+                        autoApproveDefaultUblockPending.compareAndSet(true, false)
+                    ) {
+                        result.complete(
+                            WebExtension.PermissionPromptResponse(
+                                true, // isPermissionsGranted
+                                true  // allow in Private Browsing by default for built-in blocker
+                            )
+                        )
+                        return result
+                    }
                     val meta = extension.metaData
                     val extName = meta?.name?.takeIf { it.isNotBlank() } ?: extension.id
                     val extVersion = meta?.version.orEmpty()
@@ -235,6 +292,85 @@ object ExtensionManager {
             Log.w(TAG, "Failed to attach WebExtensionController.PromptDelegate", t)
         }
         refresh()
+        seedDefaultUblockIfNeeded(runtime)
+    }
+
+    private fun seedDefaultUblockIfNeeded(runtime: GeckoRuntime) {
+        val ctx = appContextRef ?: return
+        if (!shouldSeedDefaultUblock(ctx)) return
+        if (!defaultUblockSeedInFlight.compareAndSet(false, true)) return
+
+        runCatching {
+            runtime.webExtensionController.list().accept(
+                { existing ->
+                    val alreadyInstalled = existing?.any { it?.id == UBLOCK_ORIGIN_ID } == true
+                    if (alreadyInstalled) {
+                        markDefaultUblockSeeded(ctx)
+                        defaultUblockSeedInFlight.set(false)
+                        refresh()
+                        return@accept
+                    }
+                    ioScope.launch {
+                        var tempFile: File? = null
+                        val installUri: String = runCatching {
+                            val extDir = File(ctx.cacheDir, "extensions").apply { mkdirs() }
+                            val dest = File(extDir, "default_ublock_origin.xpi")
+                            ctx.assets.open(UBLOCK_ORIGIN_ASSET_PATH).use { input ->
+                                dest.outputStream().use { output -> input.copyTo(output) }
+                            }
+                            if (validateXpiPackage(dest, "uBlock Origin") == null) {
+                                tempFile = dest
+                                Uri.fromFile(dest).toString()
+                            } else {
+                                runCatching { dest.delete() }
+                                UBLOCK_ORIGIN_AMO_FALLBACK_URL
+                            }
+                        }.getOrElse {
+                            UBLOCK_ORIGIN_AMO_FALLBACK_URL
+                        }
+
+                        mainHandler.post {
+                            if (_isInstalling.value || _pendingInstallPrompt.value != null) {
+                                runCatching { tempFile?.delete() }
+                                defaultUblockSeedInFlight.set(false)
+                                return@post
+                            }
+                            autoApproveDefaultUblockPending.set(true)
+                            runCatching {
+                                runtime.webExtensionController.install(installUri).accept(
+                                    { ext ->
+                                        autoApproveDefaultUblockPending.set(false)
+                                        defaultUblockSeedInFlight.set(false)
+                                        runCatching { tempFile?.delete() }
+                                        if (ext != null) {
+                                            markDefaultUblockSeeded(ctx)
+                                            Log.i(TAG, "Default uBlock Origin installed (${ext.id})")
+                                            refresh()
+                                        }
+                                    },
+                                    { t ->
+                                        autoApproveDefaultUblockPending.set(false)
+                                        defaultUblockSeedInFlight.set(false)
+                                        runCatching { tempFile?.delete() }
+                                        Log.w(TAG, "Default uBlock Origin install failed", t)
+                                    }
+                                )
+                            }.onFailure { t ->
+                                autoApproveDefaultUblockPending.set(false)
+                                defaultUblockSeedInFlight.set(false)
+                                runCatching { tempFile?.delete() }
+                                Log.w(TAG, "Default uBlock Origin install invocation failed", t)
+                            }
+                        }
+                    }
+                },
+                { _ ->
+                    defaultUblockSeedInFlight.set(false)
+                }
+            )
+        }.onFailure {
+            defaultUblockSeedInFlight.set(false)
+        }
     }
 
     private fun pruneStaleCachedXpis(context: Context) {
@@ -256,9 +392,12 @@ object ExtensionManager {
         appContextRef = appCtx
         ExtensionActionController.registerAppContext(appCtx)
         pruneStaleCachedXpis(context)
-        boundRuntime?.let { return it }
+        boundRuntime?.let {
+            seedDefaultUblockIfNeeded(it)
+            return it
+        }
         val rt = GeckoRuntimeProvider.get(context) ?: return null
-        bind(rt)
+        bind(rt, appCtx)
         return rt
     }
 
@@ -323,6 +462,10 @@ object ExtensionManager {
                 { ext ->
                     _isInstalling.value = false
                     if (ext != null) {
+                        if (ext.id == UBLOCK_ORIGIN_ID) {
+                            markUserRemovedDefaultUblock(context, false)
+                            markDefaultUblockSeeded(context)
+                        }
                         val name = ext.metaData.name?.takeIf { it.isNotBlank() } ?: ext.id
                         _lastStatusMessage.value = "Installed extension: $name"
                         refresh()
@@ -598,6 +741,9 @@ object ExtensionManager {
         runCatching {
             rt.webExtensionController.uninstall(extension).accept(
                 { _ ->
+                    if (extension.id == UBLOCK_ORIGIN_ID) {
+                        markUserRemovedDefaultUblock(context, true)
+                    }
                     val name = extension.metaData?.name?.takeIf { it.isNotBlank() } ?: extension.id
                     _lastStatusMessage.value = "Removed extension: $name"
                     refresh()

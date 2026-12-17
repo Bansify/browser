@@ -214,10 +214,10 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 - **Stack:** Kotlin 2.4, Jetpack Compose, single-module, minSdk 24 / target 36.
 - **Live app:** `browser.bansify.com` (site), releases on GitHub, Zapstore/Obtainium/
   JioStore listings. Package `com.bansify.browser`.
-- **What:** Privacy-first Android browser — Chrome-style UI, tabs + tab groups,
-  host-list ad blocker, reading mode, bookmarks/history/downloads (Room),
-  password vault (Keystore AES-GCM), reading list, ML Kit QR + on-device translation,
-  OAuth sign-in + sync of bookmarks/tabs/credentials (**never history**).
+- **What:** Privacy-first Android browser — Chrome-style UI, GeckoView engine with
+  default uBlock Origin + Enhanced Tracking Protection, tabs + tab groups, reading mode,
+  bookmarks/history/downloads (Room), password vault (Keystore AES-GCM), reading list,
+  ML Kit QR scanner, OAuth sign-in + sync of bookmarks/tabs/credentials (**never history**).
 - **Backend:** Worker `browser` → `https://api.browser.bansify.com` (source lives in this
   repo, **`server/`**). D1 `browser` `9fdaa39c-e02b-4987-95b8-4be8d68b2e32`.
 - **Site:** `web/` — React + Vite marketing/download site for `browser.bansify.com`
@@ -225,7 +225,7 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 - **Remember:**
   - AGENTS.md is binding: identity fixed, no workflow edits without permission,
     real Room migrations, secrets never committed, UA/cookie/viewport bot-verification
-    rules, ad blocker never blocks main frame, **history never synced**.
+    rules, ETP never blocks main frame, **history never synced**.
   - OAuth client_id `browser`; redirect `com.bansify.browser:/oauth/callback`
     (**single slash, no authority** — intent filter must use `scheme` + `pathPrefix`).
   - Deploy workers only through GitHub (Workers Builds on `server/`), never API/

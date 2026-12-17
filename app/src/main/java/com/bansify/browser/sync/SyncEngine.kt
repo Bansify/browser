@@ -745,6 +745,7 @@ class SyncEngine(
                             themeMode = runCatching {
                                 ThemeMode.valueOf(obj.optString("themeMode", cur.themeMode.name))
                             }.getOrDefault(cur.themeMode),
+                            forceDarkWebsites = obj.optBoolean("forceDarkWebsites", cur.forceDarkWebsites),
                             addressBarPosition = runCatching {
                                 AddressBarPosition.valueOf(
                                     obj.optString("addressBarPosition", cur.addressBarPosition.name)
@@ -783,6 +784,7 @@ class SyncEngine(
         val payload = JSONObject().apply {
             put("searchEngine", current.searchEngine.name)
             put("themeMode", current.themeMode.name)
+            put("forceDarkWebsites", current.forceDarkWebsites)
             put("addressBarPosition", current.addressBarPosition.name)
             put("homeToolbarPosition", current.homeToolbarPosition.name)
             put("searchBarPosition", current.searchBarPosition.name)

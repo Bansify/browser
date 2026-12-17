@@ -225,13 +225,13 @@
 
 | Pillar | What You Get |
 |---|---|
-| 🧩 **Firefox Extensions** | **Browse AMO**, **import .xpi files**, and **manage every add-on** from one screen — enable, disable, remove, and see per-extension permissions with clear error messages. |
-| 🦊 **Mozilla GeckoView Engine** | Native Gecko runtime across every tab with reliable cookie sync, OAuth popups, Enhanced Tracking Protection (Strict/Standard/Custom), and site container isolation. |
+| 🧩 **Firefox Extensions** | **uBlock Origin pre-installed by default**, plus **browse AMO**, **import .xpi files**, and **manage every add-on** from one screen — enable, disable, toggle Private Browsing access, remove, and inspect permissions. |
+| 🦊 **Mozilla GeckoView Engine** | Native Gecko runtime across every tab with reliable cookie sync, OAuth popups, Enhanced Tracking Protection (Strict/Standard/Off), Total Cookie Protection, and site container isolation. |
 | 🖐️ **Chrome Gesture Suite** | **Swipe Left/Right** on the address bar to switch tabs, **Swipe Up/Down** to open All Tabs, **Hold Address Bar** for Copy Link / Copy Clean Link (no trackers) / Paste & Go / 1-Tap Bottom Bar toggle, plus **Single-Stroke Drag-to-Open & Drag-to-Select** on both the **Tab button** and **3-dot menu**. |
 | 👥 **Multiple Profiles** | Separate **Personal**, **Work**, **Study** or custom profiles—each with isolated containers, tabs, history, bookmarks and themes. Switch in one tap from the toolbar avatar. |
-| 🎨 **Expressive Themes** | Choose **Bansify Expressive**, **Chrome Classic**, **Firefox Aurora**, **Indian Tricolor / Saffron**, **Midnight Indigo**, or **Pure OLED Black** with zero-flash instant startup. |
+| 🎨 **Expressive Themes & Website Dark Mode** | Choose **Bansify Expressive** or **Bansify Simple** across Light, Dark, and System modes — websites automatically open in native dark theme (`prefers-color-scheme: dark`) when Dark Mode is active, with an optional **Force dark theme on websites** toggle for light-only pages. |
 | 📺 **Full Android TV Mode** | Auto-detected D-Pad spatial navigation + customizable **Virtual Pointer Cursor** (speed, size & acceleration) so every webpage and browser control works effortlessly with a TV remote. |
-| 🛡️ **Enhanced Tracking Protection** | Firefox ETP blocks third-party trackers, fingerprinters, cryptominers, and social trackers out of the box with per-site shields, HTTPS-First, and Do Not Track. |
+| 🛡️ **Enhanced Tracking Protection & uBlock Origin** | Ships with **uBlock Origin** active by default alongside Firefox ETP (`Standard` / `Strict`), Total Cookie Protection (dFPI), Resist Fingerprinting (RFP), HTTPS-Only mode, `Sec-GPC`, and Do Not Track. |
 | 🛠️ **Built-in Developer Tools** | Access **JS Console**, **Live Page Source**, **User-Agent Switcher**, **Site Storage Inspector**, and **Remote Debugging (`about:debugging`)** directly from the 3-dot menu. |
 | 🔐 **Encrypted Bansify Sync** | OAuth 2.0 + PKCE sign-in with `accounts.bansify.com` syncs bookmarks, open tabs and AES-GCM encrypted passwords — **browsing history never leaves your device**. |
 | 🧩 **Bansify Services Hub** | **Mail** with your own Bansify address, **Drive** with unlimited storage, and **Notes** built in — all reachable from the app, all on the same account. |

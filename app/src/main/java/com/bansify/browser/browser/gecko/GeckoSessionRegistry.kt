@@ -1098,6 +1098,13 @@ object GeckoSessionRegistry {
                 ) { iconBmp ->
                     callbacks?.onFaviconReceived(tabId, iconBmp)
                 }
+                val isDesktopMode = session.settings.userAgentMode ==
+                    GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+                GeckoJsBridge.injectPrivacyDomHardeningIfEnabled(
+                    tabId = tabId,
+                    isDesktop = isDesktopMode,
+                    settings = latestSettings
+                )
             }
         }
     }
@@ -1314,6 +1321,38 @@ object GeckoSessionRegistry {
             val currentUrl = managed._url.value
             val isDiagnostic = GeckoEngineController.isGeckoDiagnosticUrl(currentUrl)
             if (managed.session.isOpen && (isDiagnostic || !portReady)) {
+                runCatching { managed.session.loadUri(jsUri) }
+            }
+        }
+    }
+
+    /**
+     * Synchronizes website dark mode and optional force-dark CSS darkening across open tabs.
+     * Native `prefers-color-scheme: dark` is handled by GeckoRuntimeSettings.preferredColorScheme;
+     * force-dark only activates when BOTH [isDark] and [forceDark] are enabled.
+     */
+    fun setDarkModeState(
+        isDark: Boolean,
+        forceDark: Boolean,
+        settings: BrowserSettings = latestSettings
+    ) {
+        latestSettings = settings.copy(forceDarkWebsites = forceDark)
+        EngineCookieSyncBridge.updateDarkModeState(isDark, forceDark)
+        if (!settings.javascriptEnabled) return
+        val portReady = EngineCookieSyncBridge.isPortConnected
+        if (portReady) return
+
+        val jsUri = if (!isDark || !forceDark) {
+            "javascript:(function(){try{var s=document.getElementById('__bansify_force_dark__');if(s&&s.parentNode)s.parentNode.removeChild(s);}catch(_){}})();"
+        } else {
+            "javascript:(function(){try{var id='__bansify_force_dark__';var parse=function(c){var m=String(c||'').match(/rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)(?:\\s*,\\s*([0-9.]+))?\\s*\\)/i);if(!m)return null;var a=m[4]!==undefined?Number(m[4]):1;if(!isFinite(a)||a<=0.05)return null;return(0.2126*Number(m[1])+0.7152*Number(m[2])+0.0722*Number(m[3]))/255;};var bg=(document.body&&parse(getComputedStyle(document.body).backgroundColor))??parse(getComputedStyle(document.documentElement).backgroundColor);if(bg!==null&&bg<0.42){var ex=document.getElementById(id);if(ex&&ex.parentNode)ex.parentNode.removeChild(ex);return;}var css='html{filter:invert(0.92) hue-rotate(180deg)!important;background-color:#121212!important;color-scheme:dark!important;}img,video,picture,canvas,iframe,embed,object,svg:not(svg svg),[style*=\"background-image\"]{filter:invert(1) hue-rotate(180deg)!important;}picture>img,svg image,video img,[style*=\"background-image\"] img,[style*=\"background-image\"] video,[style*=\"background-image\"] svg{filter:none!important;}';var el=document.getElementById(id);if(el){el.textContent=css;}else{el=document.createElement('style');el.id=id;el.textContent=css;(document.head||document.documentElement).appendChild(el);}}catch(_){}})();"
+        }
+
+        managedSessions.values.forEach { managed ->
+            val currentUrl = managed._url.value
+            val isWebUrl = currentUrl.startsWith("http://", ignoreCase = true) ||
+                currentUrl.startsWith("https://", ignoreCase = true)
+            if (managed.session.isOpen && isWebUrl) {
                 runCatching { managed.session.loadUri(jsUri) }
             }
         }

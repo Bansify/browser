@@ -160,6 +160,18 @@ object GeckoSessionSettingsMapper {
     }
 
     /**
+     * Returns true when websites should render in dark mode (explicit Dark theme, or System theme
+     * while the device is currently in dark mode).
+     */
+    fun isWebsiteDarkModeActive(settings: BrowserSettings, isSystemDark: Boolean): Boolean {
+        return when (settings.themeMode) {
+            com.bansify.browser.data.ThemeMode.DARK -> true
+            com.bansify.browser.data.ThemeMode.LIGHT -> false
+            com.bansify.browser.data.ThemeMode.SYSTEM -> isSystemDark
+        }
+    }
+
+    /**
      * Applies runtime-wide [BrowserSettings] to an initialized [GeckoRuntime].
      */
     fun applyRuntimeSettings(

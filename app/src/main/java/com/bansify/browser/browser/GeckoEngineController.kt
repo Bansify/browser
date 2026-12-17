@@ -357,14 +357,15 @@ object GeckoEngineController {
      */
     fun buildEngineDomBridgeJs(
         isDesktop: Boolean,
-        resistFingerprinting: Boolean
+        resistFingerprinting: Boolean,
+        globalPrivacyControl: Boolean = true
     ): String {
         val oscpuVal = if (isDesktop) "Linux x86_64" else "Linux armv8l"
         return """
             (function() {
                 try {
-                    if (window.__bansifyGeckoBridgeApplied === '$GECKO_RELEASE_VERSION-$isDesktop-$resistFingerprinting') return;
-                    window.__bansifyGeckoBridgeApplied = '$GECKO_RELEASE_VERSION-$isDesktop-$resistFingerprinting';
+                    if (window.__bansifyGeckoBridgeApplied === '$GECKO_RELEASE_VERSION-$isDesktop-$resistFingerprinting-$globalPrivacyControl') return;
+                    window.__bansifyGeckoBridgeApplied = '$GECKO_RELEASE_VERSION-$isDesktop-$resistFingerprinting-$globalPrivacyControl';
                     window.__bansifyEngine = 'GeckoView/$GECKO_RELEASE_VERSION';
                     var defineNav = function(prop, val) {
                         try {
@@ -378,7 +379,7 @@ object GeckoEngineController {
                     };
                     defineNav('buildID', '20181001000000');
                     defineNav('oscpu', '$oscpuVal');
-                    defineNav('globalPrivacyControl', true);
+                    defineNav('globalPrivacyControl', $globalPrivacyControl);
                     if ($resistFingerprinting) {
                         defineNav('hardwareConcurrency', 4);
                         try {

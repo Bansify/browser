@@ -9,6 +9,8 @@
   const NATIVE_APP = "bansifyCookieBridge";
   let port = null;
   let pageZoomPercent = 100;
+  let websiteDarkMode = false;
+  let forceDarkWebsites = false;
 
   async function fillGeckoCredential(msg) {
     try {
@@ -58,6 +60,25 @@
     } catch (_) {}
   }
 
+  async function broadcastDarkMode(isDark, forceDark) {
+    websiteDarkMode = Boolean(isDark);
+    forceDarkWebsites = Boolean(forceDark);
+    try {
+      const tabs = await browser.tabs.query({});
+      for (let i = 0; i < tabs.length; i++) {
+        const tab = tabs[i];
+        if (!tab || typeof tab.id !== "number") continue;
+        try {
+          await browser.tabs.sendMessage(tab.id, {
+            type: "apply_dark_mode",
+            isDark: websiteDarkMode,
+            forceDark: forceDarkWebsites
+          });
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
   function connectNativePort() {
     try {
       port = browser.runtime.connectNative(NATIVE_APP);
@@ -67,6 +88,8 @@
           fillGeckoCredential(msg);
         } else if (msg.type === "update_zoom_percent") {
           broadcastPageZoom(msg.zoomPercent);
+        } else if (msg.type === "update_dark_mode") {
+          broadcastDarkMode(msg.isDark, msg.forceDark);
         }
       });
       port.onDisconnect.addListener(() => {
@@ -82,6 +105,9 @@
     if (!msg || typeof msg !== "object") return undefined;
     if (msg.type === "get_zoom_percent") {
       return Promise.resolve({ zoomPercent: pageZoomPercent });
+    }
+    if (msg.type === "get_dark_mode_state") {
+      return Promise.resolve({ isDark: websiteDarkMode, forceDark: forceDarkWebsites });
     }
     if (!port) return undefined;
     if (!sender || !sender.tab || sender.tab.incognito) return undefined;
