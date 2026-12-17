@@ -1,6 +1,7 @@
 package com.bansify.browser.sync
 
 import com.bansify.browser.data.BookmarkEntity
+import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.SavedTabEntity
 import com.bansify.browser.data.SyncCrypto
@@ -94,16 +95,74 @@ object SyncApi {
         val updatedAt: Long = 0L
     )
 
-    fun bookmarkSyncId(url: String): String =
-        SyncCrypto.stableHashId("bm", url.trim())
+    data class PushTab(
+        val id: String,
+        val url: String,
+        val title: String,
+        val position: Int,
+        val deleted: Boolean,
+        val updatedAt: Long = 0L
+    )
 
-    fun credentialSyncId(origin: String, username: String): String =
-        SyncCrypto.stableHashId("cr", origin.trim().lowercase(), username.trim())
+    private const val PROFILE_ID_PREFIX = "p_"
 
-    fun pushBookmarksFromLocal(bookmarks: List<BookmarkEntity>): List<PushBookmark> =
+    internal fun isDefaultProfile(profileId: String): Boolean {
+        val clean = profileId.trim()
+        return clean.isBlank() || clean == BrowserProfileStore.DEFAULT_PROFILE_ID
+    }
+
+    internal fun profileTag(profileId: String): String {
+        val clean = profileId.trim()
+        if (isDefaultProfile(clean)) return ""
+        val digest = SyncCrypto.stableHashId("pf", clean).removePrefix("pf_")
+        return "$PROFILE_ID_PREFIX${digest}_"
+    }
+
+    fun belongsToProfile(
+        remoteId: String,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): Boolean {
+        val cleanId = remoteId.substringAfter(':', remoteId)
+        val tag = profileTag(profileId)
+        return if (tag.isEmpty()) {
+            !cleanId.startsWith(PROFILE_ID_PREFIX)
+        } else {
+            cleanId.startsWith(tag)
+        }
+    }
+
+    fun backupKindForProfile(
+        baseKind: String,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): String {
+        val cleanBase = baseKind.trim().lowercase()
+        val cleanProfile = profileId.trim().ifBlank { BrowserProfileStore.DEFAULT_PROFILE_ID }
+        if (isDefaultProfile(cleanProfile)) return cleanBase
+        val suffix = cleanProfile
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .take(48)
+            .ifBlank { "secondary" }
+        return "${cleanBase}__$suffix"
+    }
+
+    fun bookmarkSyncId(
+        url: String,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): String = profileTag(profileId) + SyncCrypto.stableHashId("bm", url.trim())
+
+    fun credentialSyncId(
+        origin: String,
+        username: String,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): String = profileTag(profileId) + SyncCrypto.stableHashId("cr", origin.trim().lowercase(), username.trim())
+
+    fun pushBookmarksFromLocal(
+        bookmarks: List<BookmarkEntity>,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): List<PushBookmark> =
         bookmarks.map {
             PushBookmark(
-                id = bookmarkSyncId(it.url),
+                id = bookmarkSyncId(it.url, profileId),
                 url = it.url,
                 title = it.title,
                 folder = it.folder,
@@ -112,10 +171,13 @@ object SyncApi {
             )
         }
 
-    fun pushCredentialsFromLocal(credentials: List<CredentialEntity>): List<PushCredential> =
+    fun pushCredentialsFromLocal(
+        credentials: List<CredentialEntity>,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): List<PushCredential> =
         credentials.map {
             PushCredential(
-                id = credentialSyncId(it.origin, it.username),
+                id = credentialSyncId(it.origin, it.username, profileId),
                 origin = it.origin,
                 username = it.username,
                 passwordCipher = it.passwordCipher,
@@ -126,10 +188,16 @@ object SyncApi {
         }
 
     /** Stable tombstone id matching [bookmarkSyncId] so deletion updates the exact server row. */
-    fun bookmarkTombstoneId(url: String): String = bookmarkSyncId(url)
+    fun bookmarkTombstoneId(
+        url: String,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): String = bookmarkSyncId(url, profileId)
 
-    fun credentialTombstoneId(origin: String, username: String): String =
-        credentialSyncId(origin, username)
+    fun credentialTombstoneId(
+        origin: String,
+        username: String,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): String = credentialSyncId(origin, username, profileId)
 
     /** Uploads the current local state (plus optional tombstones). Returns rows accepted. */
     fun push(
@@ -138,6 +206,32 @@ object SyncApi {
         deviceName: String,
         bookmarks: List<PushBookmark>,
         tabs: List<SavedTabEntity>,
+        credentials: List<PushCredential>
+    ): Result<Int> = pushEntries(
+        token = token,
+        deviceId = deviceId,
+        deviceName = deviceName,
+        bookmarks = bookmarks,
+        tabs = tabs.map {
+            PushTab(
+                id = it.tabId,
+                url = it.url,
+                title = it.title,
+                position = it.sortOrder,
+                deleted = false,
+                updatedAt = it.lastAccessedAt
+            )
+        },
+        credentials = credentials
+    )
+
+    /** Uploads bookmarks, open/closed tabs with explicit tombstones, and encrypted credentials. */
+    fun pushEntries(
+        token: String,
+        deviceId: String,
+        deviceName: String,
+        bookmarks: List<PushBookmark>,
+        tabs: List<PushTab>,
         credentials: List<PushCredential>
     ): Result<Int> = runCatching {
         val body = JSONObject().apply {
@@ -170,13 +264,13 @@ object SyncApi {
                 tabs.forEach { tab ->
                     put(
                         JSONObject().apply {
-                            put("id", tab.tabId)
+                            put("id", tab.id)
                             put("url", tab.url)
                             put("title", tab.title)
-                            put("position", tab.sortOrder)
-                            put("deleted", false)
-                            if (tab.lastAccessedAt > 0L) {
-                                put("updatedAt", tab.lastAccessedAt)
+                            put("position", tab.position)
+                            put("deleted", tab.deleted)
+                            if (tab.updatedAt > 0L) {
+                                put("updatedAt", tab.updatedAt)
                             }
                         }
                     )

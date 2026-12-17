@@ -120,6 +120,9 @@ fun BrowserViewModel.setSyncPassphrase(passphrase: String?) {
     viewModelScope.launch {
         runCatching { provider.setSyncPassphrase(passphrase) }
             .onSuccess {
+                val accountId = accountState.value.userId
+                val profileId = activeProfile.value.id
+                runCatching { syncEngine.onPassphraseChanged(accountId, profileId) }
                 val cleared = passphrase.isNullOrBlank()
                 showSnackbar(
                     if (cleared) "Custom sync passphrase cleared (using account E2E key)"
@@ -195,9 +198,27 @@ fun BrowserViewModel.triggerManualSync() {
                 showSnackbar(getString(R.string.snackbar_sync_failed))
             } else {
                 provider?.performSync()
-                BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
-                val activeCount = accountState.value.activeSyncCategoriesCount
-                showSnackbar(getString(R.string.snackbar_sync_complete_fmt, activeCount))
+                if (summary.settingsUpdated) {
+                    val refreshedSettings = repository.settings.first()
+                    com.bansify.browser.browser.ExitDataCleaner.syncWithSettings(getApplication(), refreshedSettings)
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(
+                        _tabs.value,
+                        refreshedSettings
+                    )
+                }
+                if (summary.undecryptableCredentials > 0 || summary.backupDecryptionError) {
+                    BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
+                    val detail = if (summary.undecryptableCredentials > 0) {
+                        "${summary.undecryptableCredentials} encrypted password(s)"
+                    } else {
+                        "encrypted settings/shortcuts"
+                    }
+                    showSnackbar("Sync warning: check your Sync Passphrase to unlock $detail")
+                } else {
+                    BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
+                    val activeCount = accountState.value.activeSyncCategoriesCount
+                    showSnackbar(getString(R.string.snackbar_sync_complete_fmt, activeCount))
+                }
             }
         } finally {
             _isSyncing.value = false
@@ -340,6 +361,7 @@ fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: St
             val accountId = accountState.value.userId
             val profileId = activeProfile.value.id
             val previous = repository.credentials.first().firstOrNull { it.id == id }
+            val resolvedProfileId = previous?.profileId?.ifBlank { profileId } ?: profileId
             if (previous != null && (previous.origin != cleanOrigin || previous.username != cleanUsername)) {
                 syncEngine.recordCredentialDeleted(previous.origin, previous.username, accountId, profileId)
             }
@@ -351,7 +373,8 @@ fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: St
                     username = cleanUsername,
                     passwordCipher = encrypted.cipherBase64,
                     iv = encrypted.ivBase64,
-                    createdAt = System.currentTimeMillis()
+                    createdAt = System.currentTimeMillis(),
+                    profileId = resolvedProfileId
                 )
             )
             showSnackbar(getString(R.string.snackbar_password_updated))

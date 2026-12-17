@@ -84,7 +84,14 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
 
         lifecycleScope.launch {
-            delay(3_500L)
+            delay(1_400L)
+            if (!BansifyCrashGuardian.isSafeRecoveryBoot) {
+                runCatching {
+                    com.bansify.browser.browser.gecko.ExtensionManager
+                        .scheduleDefaultExtensionsWarmup(applicationContext)
+                }
+            }
+            delay(2_100L)
             BansifyCrashGuardian.onAppBootHealthy(applicationContext)
         }
 

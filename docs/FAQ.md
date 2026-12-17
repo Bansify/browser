@@ -10,10 +10,10 @@ already-encrypted credentials (`sync/SyncEngine.kt`). History never syncs, accou
 **Does it block ads and trackers?**
 Yes — Bansify Browser pairs **Mozilla GeckoView Enhanced Tracking Protection** (`Strict`,
 `Standard`, or `Off` with Total Cookie Protection and Resist Fingerprinting) with **uBlock Origin**
-pre-installed by default as a Firefox WebExtension (no custom engine-level adblocker). You can manage
-uBlock Origin's filter lists, disable/uninstall it anytime, or install additional add-ons like
-**Privacy Badger**. HTTPS-Only mode, `Sec-GPC`, Do Not Track, and third-party cookie controls are
-built in.
+in the **Default Extensions** category (downloaded and enabled automatically from Mozilla Add-ons
+right after install so it never bloats the APK). You can manage uBlock Origin's filter lists,
+disable/uninstall it anytime, or install additional add-ons like **Privacy Badger**. HTTPS-Only
+mode, `Sec-GPC`, Do Not Track, and third-party cookie controls are built in.
 
 **Does dark mode apply to websites too?**
 Yes — enabling **Dark** theme (or **System** when your device is in dark mode) automatically opens
@@ -35,10 +35,11 @@ The UI supports both touch and Android TV D-pad navigation; a remote can drive t
 omnibox, and page focus.
 
 **Does it support Firefox Extensions (Add-ons)?**
-Yes — Mozilla GeckoView is the native engine across the whole browser. **uBlock Origin** comes
-installed by default, and you can open **Toolbar Extension Icon → Manage** (or **Settings → Extensions**)
-to browse and install extensions directly from `addons.mozilla.org` (such as Dark Reader and
-Privacy Badger) or import a local `.xpi` package from device storage.
+Yes — Mozilla GeckoView is the native engine across the whole browser. **uBlock Origin** installs
+and turns ON automatically under the **Default Extensions** category after setup without bloating
+the APK, and you can open **Toolbar Extension Icon → Manage** (or **Settings → Extensions**)
+to browse and install extensions directly from `addons.mozilla.org` (such as Dark Reader,
+Privacy Badger, and Bitwarden) or import a local `.xpi` package from device storage.
 
 ## Development
 

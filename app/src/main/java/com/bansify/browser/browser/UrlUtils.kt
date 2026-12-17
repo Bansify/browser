@@ -95,8 +95,26 @@ object UrlUtils {
         return template.replace("%s", encoded)
     }
 
+    /**
+     * Strips embedded ASCII tabs/CR/LF and converts backslashes in the authority/path section of
+     * special web schemes (`http`, `https`, `ws`, `wss`) to forward slashes before [Uri.parse],
+     * matching WHATWG URL parsing so `https://evil.com\@trusted.com` displays `evil.com`.
+     */
+    fun normalizeAuthoritySeparators(rawUrl: String): String {
+        val stripped = rawUrl.trim().filterNot { it == '\t' || it == '\r' || it == '\n' }
+        val schemeSep = stripped.indexOf("://")
+        if (schemeSep <= 0) return stripped
+        val scheme = stripped.substring(0, schemeSep).lowercase(Locale.US)
+        if (scheme !in setOf("http", "https", "ws", "wss")) return stripped
+        val afterScheme = stripped.substring(schemeSep + 3)
+        val suffixIdx = afterScheme.indexOfAny(charArrayOf('?', '#'))
+        val authorityAndPath = if (suffixIdx >= 0) afterScheme.substring(0, suffixIdx) else afterScheme
+        val suffix = if (suffixIdx >= 0) afterScheme.substring(suffixIdx) else ""
+        return "$scheme://${authorityAndPath.replace('\\', '/')}$suffix"
+    }
+
     fun extractDisplayHost(url: String): String {
-        val trimmed = url.trim()
+        val trimmed = normalizeAuthoritySeparators(url)
         if (trimmed.isBlank() || trimmed == BrowserTab.NEW_TAB_URL) return ""
         if (isExtensionUrl(trimmed)) return "Extension"
         if (trimmed.startsWith("about:", ignoreCase = true)) return trimmed
@@ -148,7 +166,7 @@ object UrlUtils {
      * - Strips trailing slashes from the path and drops empty query/fragment suffixes.
      */
     fun normalizeBookmarkUrl(rawUrl: String): String {
-        val trimmed = rawUrl.trim()
+        val trimmed = normalizeAuthoritySeparators(rawUrl)
         if (trimmed.isEmpty()) return ""
         val schemeSep = trimmed.indexOf("://")
         if (schemeSep <= 0) return trimmed.trimEnd('/')

@@ -133,5 +133,19 @@ class UrlUtilsTest {
             UrlUtils.normalizeBookmarkUrl("https://www.bansify.com/")
         )
     }
+
+    @Test
+    fun `backslash authority spoofing is normalized across display host, bookmarks, and credential origins`() {
+        val spoofed = "https://evil.com\\@trusted.example.com/login"
+        assertEquals("evil.com", UrlUtils.extractDisplayHost(spoofed))
+        assertEquals(
+            "https://evil.com",
+            com.bansify.browser.data.PasswordCrypto.extractOrigin(spoofed)
+        )
+        assertEquals(
+            "https://evil.com/@trusted.example.com/login",
+            UrlUtils.normalizeBookmarkUrl(spoofed)
+        )
+    }
 }
 

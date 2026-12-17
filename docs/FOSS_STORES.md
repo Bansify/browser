@@ -127,5 +127,6 @@ open at the moment, so there is nothing to submit yet. Worth revisiting.
 
 Tracking protection combines **Mozilla GeckoView Enhanced Tracking Protection** (`Standard` /
 `Strict`) and **Total Cookie Protection (dFPI)**. For full ad and cosmetic filtering, Bansify
-Browser pre-installs **uBlock Origin** (`uBlock0@raymondhill.net`) as a default Firefox add-on
-rather than embedding a custom in-engine ad-blocking engine.
+Browser features a **Default Extensions** category that automatically downloads and enables signed
+**uBlock Origin** (`uBlock0@raymondhill.net`) from Mozilla Add-ons on first launch without bundling
+binary `.xpi` assets inside the APK.

@@ -33,19 +33,28 @@ import kotlinx.coroutines.withContext
 
 // --- Downloads: live progress, cancel, retry, open, share ----------------
 
+private val incognitoStreamDownloadIds = java.util.concurrent.atomic.AtomicLong(-10_000L)
+
 fun BrowserViewModel.onDownloadRecorded(
     fileName: String,
     url: String,
     mimeType: String,
     sizeBytes: Long,
     localPath: String,
-    managerId: Long = -1L
+    managerId: Long = -1L,
+    isIncognito: Boolean = false
 ) {
     if (managerId < 0L && localPath.isBlank()) {
-        onDownloadFailed(fileName, url, mimeType, sizeBytes)
+        onDownloadFailed(fileName, url, mimeType, sizeBytes, isIncognito = isIncognito)
         return
     }
     viewModelScope.launch {
+        if (isIncognito) {
+            BansifyFeedback.event(SoundEvent.DOWNLOAD_END)
+            triggerDownloadSavedChip()
+            showSnackbar(getString(R.string.snackbar_saved_fmt, fileName))
+            return@launch
+        }
         val status = if (managerId >= 0L) "Downloading" else "Completed"
         val rowId = repository.insertDownload(
             DownloadEntity(
@@ -83,21 +92,24 @@ fun BrowserViewModel.onDownloadFailed(
     fileName: String,
     url: String,
     mimeType: String,
-    sizeBytes: Long
+    sizeBytes: Long,
+    isIncognito: Boolean = false
 ) {
     viewModelScope.launch {
-        repository.insertDownload(
-            DownloadEntity(
-                fileName = fileName,
-                url = url,
-                mimeType = mimeType,
-                sizeBytes = sizeBytes,
-                category = UrlUtils.inferDownloadCategory(fileName, mimeType),
-                status = "Failed",
-                localPath = "",
-                managerId = -1L
+        if (!isIncognito) {
+            repository.insertDownload(
+                DownloadEntity(
+                    fileName = fileName,
+                    url = url,
+                    mimeType = mimeType,
+                    sizeBytes = sizeBytes,
+                    category = UrlUtils.inferDownloadCategory(fileName, mimeType),
+                    status = "Failed",
+                    localPath = "",
+                    managerId = -1L
+                )
             )
-        )
+        }
         BansifyFeedback.event(SoundEvent.DOWNLOAD_FAIL)
         showSnackbar(getString(R.string.snackbar_download_failed_fmt, fileName))
     }
@@ -107,8 +119,16 @@ suspend fun BrowserViewModel.onStreamDownloadStarted(
     fileName: String,
     url: String,
     mimeType: String,
-    totalBytes: Long
+    totalBytes: Long,
+    isIncognito: Boolean = false
 ): Long {
+    if (isIncognito) {
+        val ephemeralId = incognitoStreamDownloadIds.decrementAndGet()
+        BansifyFeedback.event(SoundEvent.DOWNLOAD_START)
+        _downloadProgress.update { it + (ephemeralId to 0.02f) }
+        showSnackbar(getString(R.string.snackbar_downloading_fmt, fileName))
+        return ephemeralId
+    }
     val rowId = repository.insertDownload(
         DownloadEntity(
             fileName = fileName,
@@ -143,11 +163,24 @@ fun BrowserViewModel.onStreamDownloadFinished(
     success: Boolean,
     cancelled: Boolean,
     sizeBytes: Long,
-    localPath: String
+    localPath: String,
+    isIncognito: Boolean = false
 ) {
     _downloadProgress.update { it - downloadId }
     if (cancelled) return
+    val privateDownload = isIncognito || downloadId <= -10_000L
     viewModelScope.launch {
+        if (privateDownload) {
+            if (success) {
+                BansifyFeedback.event(SoundEvent.DOWNLOAD_END)
+                triggerDownloadSavedChip()
+                showSnackbar(getString(R.string.snackbar_saved_fmt, fileName))
+            } else {
+                BansifyFeedback.event(SoundEvent.DOWNLOAD_FAIL)
+                showSnackbar(getString(R.string.snackbar_download_failed_fmt, fileName))
+            }
+            return@launch
+        }
         if (success) {
             repository.updateDownloadCompleted(downloadId, fileName, "Completed", sizeBytes, localPath)
             BansifyFeedback.event(SoundEvent.DOWNLOAD_END)
@@ -333,50 +366,87 @@ fun BrowserViewModel.enqueueDirectDownload(
     url: String,
     suggestedFileName: String,
     mimeType: String = "application/octet-stream",
-    @Suppress("UNUSED_PARAMETER") isIncognito: Boolean = false
+    isIncognito: Boolean = false
 ) {
-    if (!url.startsWith("http://", ignoreCase = true) &&
-        !url.startsWith("https://", ignoreCase = true)
+    val currentSettings = settings.value
+    if ((!url.startsWith("http://", ignoreCase = true) &&
+            !url.startsWith("https://", ignoreCase = true)) ||
+        (currentSettings.geckoHttpsOnlyMode && url.startsWith("http://", ignoreCase = true))
     ) {
         showSnackbar(getString(R.string.snackbar_download_restart_failed))
         return
     }
-    val currentSettings = settings.value
+    val tab = activeTab.value
+    val effectiveUa = com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper.resolveEffectiveUserAgent(tab)
     val startDownload: (String) -> Unit = { chosenName ->
         val safeFileName = UrlUtils.sanitizeDownloadFileName(chosenName)
-        val dm = downloadManager
-        val notifyVisibility = if (currentSettings.downloadNotificationsEnabled) {
-            DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-        } else {
-            DownloadManager.Request.VISIBILITY_HIDDEN
-        }
-        val userAgent = com.bansify.browser.browser.GeckoEngineController.buildGeckoUserAgent(
-            isDesktop = activeTab.value.isDesktopSite
-        )
-        val managerId = runCatching {
-            dm?.enqueue(
-                DownloadManager.Request(Uri.parse(url)).apply {
-                    setMimeType(mimeType.ifBlank { "application/octet-stream" })
-                    addRequestHeader("User-Agent", userAgent)
-                    setTitle(safeFileName)
-                    setDescription(getString(R.string.download_manager_description))
-                    setNotificationVisibility(notifyVisibility)
-                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeFileName)
-                }
-            ) ?: -1L
-        }.getOrDefault(-1L)
-        if (managerId < 0L) {
-            BansifyFeedback.event(SoundEvent.DOWNLOAD_FAIL)
-            showSnackbar(getString(R.string.snackbar_download_restart_failed))
-        } else {
-            onDownloadRecorded(
-                fileName = safeFileName,
+        if (isIncognito) {
+            com.bansify.browser.browser.gecko.GeckoDownloadHelper.enqueueIncognitoDirectDownload(
+                context = getApplication(),
                 url = url,
+                fileName = safeFileName,
                 mimeType = mimeType,
-                sizeBytes = 0L,
-                localPath = "",
-                managerId = managerId
+                isDesktopSite = tab.isDesktopSite,
+                userAgentOverride = effectiveUa,
+                httpsOnly = currentSettings.geckoHttpsOnlyMode,
+                notificationsEnabled = currentSettings.downloadNotificationsEnabled,
+                onDownloadRecorded = { name, dlUrl, dlMime, size, path, managerId ->
+                    onDownloadRecorded(
+                        fileName = name,
+                        url = dlUrl,
+                        mimeType = dlMime,
+                        sizeBytes = size,
+                        localPath = path,
+                        managerId = managerId,
+                        isIncognito = true
+                    )
+                },
+                onDownloadFailed = { name, dlUrl, dlMime, size ->
+                    onDownloadFailed(name, dlUrl, dlMime, size, isIncognito = true)
+                },
+                onStreamStarted = { name, dlUrl, dlMime, total ->
+                    onStreamDownloadStarted(name, dlUrl, dlMime, total, isIncognito = true)
+                },
+                onStreamProgress = { dlId, progress ->
+                    onStreamDownloadProgress(dlId, progress)
+                },
+                onStreamFinished = { dlId, name, success, cancelled, size, path ->
+                    onStreamDownloadFinished(dlId, name, success, cancelled, size, path, isIncognito = true)
+                }
             )
+        } else {
+            val dm = downloadManager
+            val notifyVisibility = if (currentSettings.downloadNotificationsEnabled) {
+                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+            } else {
+                DownloadManager.Request.VISIBILITY_HIDDEN
+            }
+            val managerId = runCatching {
+                dm?.enqueue(
+                    DownloadManager.Request(Uri.parse(url)).apply {
+                        setMimeType(mimeType.ifBlank { "application/octet-stream" })
+                        addRequestHeader("User-Agent", effectiveUa)
+                        setTitle(safeFileName)
+                        setDescription(getString(R.string.download_manager_description))
+                        setNotificationVisibility(notifyVisibility)
+                        setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeFileName)
+                    }
+                ) ?: -1L
+            }.getOrDefault(-1L)
+            if (managerId < 0L) {
+                BansifyFeedback.event(SoundEvent.DOWNLOAD_FAIL)
+                showSnackbar(getString(R.string.snackbar_download_restart_failed))
+            } else {
+                onDownloadRecorded(
+                    fileName = safeFileName,
+                    url = url,
+                    mimeType = mimeType,
+                    sizeBytes = 0L,
+                    localPath = "",
+                    managerId = managerId,
+                    isIncognito = false
+                )
+            }
         }
     }
 
@@ -518,6 +588,13 @@ fun BrowserViewModel.saveOfflinePageForActiveTab() {
                 }
                 destFile.writeBytes(domBytes)
             } else {
+                if (tab.isIncognito) {
+                    error("Incognito offline page requires live DOM snapshot")
+                }
+                val httpsOnly = settings.value.geckoHttpsOnlyMode
+                if (httpsOnly && targetUrl.startsWith("http://", ignoreCase = true)) {
+                    error("Blocked cleartext HTTP offline save in HTTPS-Only mode")
+                }
                 val ua = com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper.resolveEffectiveUserAgent(tab)
                 var currentUrl = targetUrl
                 var hops = 0
@@ -538,10 +615,11 @@ fun BrowserViewModel.saveOfflinePageForActiveTab() {
                             error("Too many redirects ($code)")
                         }
                         val nextUrl = java.net.URL(java.net.URL(currentUrl), location).toString()
-                        if (!nextUrl.startsWith("http://", ignoreCase = true) &&
-                            !nextUrl.startsWith("https://", ignoreCase = true)
+                        if ((!nextUrl.startsWith("http://", ignoreCase = true) &&
+                                !nextUrl.startsWith("https://", ignoreCase = true)) ||
+                            (httpsOnly && nextUrl.startsWith("http://", ignoreCase = true))
                         ) {
-                            error("Unsupported redirect scheme")
+                            error("Unsupported or insecure redirect scheme")
                         }
                         currentUrl = nextUrl
                         hops++
@@ -590,7 +668,8 @@ fun BrowserViewModel.saveOfflinePageForActiveTab() {
                 mimeType = "text/html",
                 sizeBytes = destFile.length(),
                 localPath = destFile.absolutePath,
-                managerId = -1L
+                managerId = -1L,
+                isIncognito = tab.isIncognito
             )
         }.onFailure {
             showSnackbar("Could not save offline page snapshot")
@@ -722,7 +801,7 @@ fun BrowserViewModel.toggleBookmarkForActiveTab() {
         } else {
             val id = repository.addBookmark(tab.title, normalizedUrl)
             syncEngine.clearPendingBookmarkDeletion(normalizedUrl, accountId, profileId)
-            val inserted = BookmarkEntity(id = id, title = tab.title, url = normalizedUrl)
+            val inserted = BookmarkEntity(id = id, title = tab.title, url = normalizedUrl, profileId = profileId)
             BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
             showSnackbar(
                 message = getString(R.string.snackbar_bookmarked),
@@ -747,7 +826,17 @@ fun BrowserViewModel.saveBookmark(id: Long, title: String, url: String, folder: 
             showSnackbar(getString(R.string.snackbar_bookmark_added))
         } else {
             val previous = bookmarks.value.firstOrNull { it.id == id }
-            repository.updateBookmark(BookmarkEntity(id = id, title = title, url = normalizedUrl, folder = folder))
+            val resolvedProfileId = previous?.profileId?.ifBlank { profileId } ?: profileId
+            repository.updateBookmark(
+                BookmarkEntity(
+                    id = id,
+                    title = title,
+                    url = normalizedUrl,
+                    folder = folder,
+                    createdAt = previous?.createdAt ?: System.currentTimeMillis(),
+                    profileId = resolvedProfileId
+                )
+            )
             if (previous != null && UrlUtils.normalizeBookmarkUrl(previous.url) != normalizedUrl) {
                 syncEngine.recordBookmarkDeleted(previous.url, accountId, profileId)
             }

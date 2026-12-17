@@ -107,7 +107,7 @@ object PasswordCrypto {
      * Returns empty string for non-http(s) URLs.
      */
     fun extractOrigin(url: String): String {
-        val trimmed = url.trim()
+        val trimmed = com.bansify.browser.browser.UrlUtils.normalizeAuthoritySeparators(url)
         if (trimmed.isBlank()) return ""
         return runCatching {
             val uri = Uri.parse(trimmed)

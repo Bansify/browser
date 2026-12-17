@@ -166,4 +166,20 @@ class SyncMergeTest {
         assertTrue(plan.toInsert.isEmpty())
         assertTrue(plan.idsToDeleteLocally.isEmpty())
     }
+
+    @Test
+    fun `secondary profiles isolate bookmark, credential, and backup identifiers from personal profile`() {
+        val workBmId = SyncApi.bookmarkSyncId("https://example.com", profileId = "profile_work")
+        val personalBmId = SyncApi.bookmarkSyncId("https://example.com", profileId = "profile_personal")
+
+        org.junit.Assert.assertNotEquals(personalBmId, workBmId)
+        assertTrue(SyncApi.belongsToProfile("user123:$workBmId", "profile_work"))
+        org.junit.Assert.assertFalse(SyncApi.belongsToProfile("user123:$workBmId", "profile_personal"))
+        assertTrue(SyncApi.belongsToProfile("user123:$personalBmId", "profile_personal"))
+        org.junit.Assert.assertFalse(SyncApi.belongsToProfile("user123:$personalBmId", "profile_work"))
+
+        assertEquals("settings", SyncApi.backupKindForProfile("settings", "profile_personal"))
+        assertEquals("settings__profile_work", SyncApi.backupKindForProfile("settings", "profile_work"))
+        assertEquals("shortcuts__profile_work", SyncApi.backupKindForProfile("shortcuts", "profile_work"))
+    }
 }

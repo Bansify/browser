@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
@@ -113,10 +115,16 @@ fun ExtensionsScreen(
     val canvasBg = expressiveCanvasColor()
 
     val extensions by ExtensionManager.extensions.collectAsState()
+    val defaultStatuses by ExtensionManager.defaultExtensionStatuses.collectAsState()
     val extensionIcons by ExtensionActionController.extensionIcons.collectAsState()
     val actionSnapshots by ExtensionActionController.actionSnapshots.collectAsState()
     val isInstalling by ExtensionManager.isInstalling.collectAsState()
     val statusMessage by ExtensionManager.lastStatusMessage.collectAsState()
+
+    val installedById = remember(extensions) { extensions.associateBy { it.id } }
+    val customExtensions = remember(extensions) {
+        extensions.filter { !ExtensionManager.isDefaultExtension(it.id) }
+    }
 
     var expandedExtensionId by remember { mutableStateOf<String?>(null) }
     var extensionToRemove by remember { mutableStateOf<WebExtension?>(null) }
@@ -263,39 +271,98 @@ fun ExtensionsScreen(
                 }
             }
 
-            // Quick Recommended AMO Extensions Strip
-            item(key = "extensions_featured_amo") {
-                ExpressiveSettingsSectionTitle("Popular on Mozilla Add-ons")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    QuickAmoChip(
-                        label = "uBlock Origin",
-                        slugUrl = "https://addons.mozilla.org/en-US/android/addon/ublock-origin/",
-                        modifier = Modifier.weight(1f),
-                        onClick = onBrowseAmoInGeckoTab
-                    )
-                    QuickAmoChip(
-                        label = "Dark Reader",
-                        slugUrl = "https://addons.mozilla.org/en-US/android/addon/darkreader/",
-                        modifier = Modifier.weight(1f),
-                        onClick = onBrowseAmoInGeckoTab
-                    )
-                    QuickAmoChip(
-                        label = "Privacy Badger",
-                        slugUrl = "https://addons.mozilla.org/en-US/android/addon/privacy-badger17/",
-                        modifier = Modifier.weight(1f),
-                        onClick = onBrowseAmoInGeckoTab
+            // Category 1: Default Extensions (auto-installed & active by default, zero APK bloat)
+            item(key = "extensions_default_section_title") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ExpressiveSettingsSectionTitle(ExtensionManager.DEFAULT_EXTENSIONS_CATEGORY)
+                    Text(
+                        text = "Auto-installed & ON by default for every user after install — keeps your app download lightweight.",
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
             }
 
-            item(key = "extensions_installed_section_title") {
-                ExpressiveSettingsSectionTitle("Installed extensions (${extensions.size})")
+            itemsIndexed(
+                items = ExtensionManager.DEFAULT_EXTENSIONS,
+                key = { _, spec -> "default_${spec.id}" }
+            ) { index, spec ->
+                val status = defaultStatuses[spec.id]
+                val installedExt = installedById[spec.id] ?: status?.installedExtension
+                if (installedExt != null) {
+                    val isExpanded = expandedExtensionId == installedExt.id
+                    val snapshot = actionSnapshots[installedExt.id]
+                    val iconBmp = snapshot?.iconBitmap ?: extensionIcons[installedExt.id]
+                    InstalledExtensionCard(
+                        extension = installedExt,
+                        isDefaultExtension = true,
+                        iconBitmap = iconBmp,
+                        hasInteractiveAction = snapshot?.hasAction == true && snapshot.enabled,
+                        index = index,
+                        totalCount = ExtensionManager.DEFAULT_EXTENSIONS.size,
+                        expanded = isExpanded,
+                        onToggleExpand = {
+                            BansifyFeedback.click()
+                            expandedExtensionId = if (isExpanded) null else installedExt.id
+                        },
+                        onOpenDashboard = { url, title ->
+                            BansifyFeedback.click()
+                            onOpenExtensionPage(url, title)
+                        },
+                        onOpenPanel = {
+                            BansifyFeedback.click()
+                            onOpenExtensionPopup(installedExt)
+                        },
+                        onToggleEnabled = { enabled ->
+                            BansifyFeedback.selection()
+                            ExtensionManager.setEnabled(context, installedExt, enabled) { res ->
+                                res.onFailure { e ->
+                                    onShowSnackbar(e.message ?: "Failed to update extension state")
+                                }
+                            }
+                        },
+                        onTogglePrivateBrowsing = { allowed ->
+                            BansifyFeedback.selection()
+                            ExtensionManager.setAllowedInPrivateBrowsing(context, installedExt, allowed) { res ->
+                                res.onFailure { e ->
+                                    onShowSnackbar(e.message ?: "Failed to update private browsing permission")
+                                }
+                            }
+                        },
+                        onRequestRemove = {
+                            BansifyFeedback.click()
+                            extensionToRemove = installedExt
+                        }
+                    )
+                } else {
+                    DefaultExtensionPendingCard(
+                        spec = spec,
+                        status = status,
+                        index = index,
+                        totalCount = ExtensionManager.DEFAULT_EXTENSIONS.size,
+                        onInstall = {
+                            BansifyFeedback.click()
+                            ExtensionManager.installDefaultExtension(context, spec.id) { res ->
+                                res.onFailure { e ->
+                                    onShowSnackbar(e.message ?: "Failed to install ${spec.name}")
+                                }
+                            }
+                        },
+                        onOpenAmoPage = {
+                            BansifyFeedback.click()
+                            onBrowseAmoInGeckoTab(spec.amoPageUrl)
+                        }
+                    )
+                }
             }
 
-            if (extensions.isEmpty()) {
+            // Category 2: Additional User-Installed Extensions
+            item(key = "extensions_installed_section_title") {
+                ExpressiveSettingsSectionTitle("Installed Extensions (${customExtensions.size})")
+            }
+
+            if (customExtensions.isEmpty()) {
                 item(key = "extensions_empty_state") {
                     Surface(
                         shape = RoundedCornerShape(22.dp),
@@ -307,13 +374,13 @@ fun ExtensionsScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 28.dp),
+                                .padding(horizontal = 24.dp, vertical = 24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(56.dp)
+                                    .size(52.dp)
                                     .clip(CircleShape)
                                     .background(BansifyPastelPalette.Peach.container),
                                 contentAlignment = Alignment.Center
@@ -322,12 +389,12 @@ fun ExtensionsScreen(
                                     imageVector = Icons.Outlined.Extension,
                                     contentDescription = null,
                                     tint = BansifyPastelPalette.Peach.onContainer,
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(26.dp)
                                 )
                             }
                             Text(
-                                text = "No Firefox extensions installed yet",
-                                fontSize = 16.sp,
+                                text = "No additional extensions installed",
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -340,16 +407,17 @@ fun ExtensionsScreen(
                     }
                 }
             } else {
-                itemsIndexed(extensions, key = { _, ext -> ext.id }) { index, ext ->
+                itemsIndexed(customExtensions, key = { _, ext -> ext.id }) { index, ext ->
                     val isExpanded = expandedExtensionId == ext.id
                     val snapshot = actionSnapshots[ext.id]
                     val iconBmp = snapshot?.iconBitmap ?: extensionIcons[ext.id]
                     InstalledExtensionCard(
                         extension = ext,
+                        isDefaultExtension = false,
                         iconBitmap = iconBmp,
                         hasInteractiveAction = snapshot?.hasAction == true && snapshot.enabled,
                         index = index,
-                        totalCount = extensions.size,
+                        totalCount = customExtensions.size,
                         expanded = isExpanded,
                         onToggleExpand = {
                             BansifyFeedback.click()
@@ -383,6 +451,34 @@ fun ExtensionsScreen(
                             BansifyFeedback.click()
                             extensionToRemove = ext
                         }
+                    )
+                }
+            }
+
+            // Category 3: Quick Recommended AMO Extensions Strip
+            item(key = "extensions_featured_amo") {
+                ExpressiveSettingsSectionTitle("Popular on Mozilla Add-ons")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    QuickAmoChip(
+                        label = "Dark Reader",
+                        slugUrl = "https://addons.mozilla.org/en-US/android/addon/darkreader/",
+                        modifier = Modifier.weight(1f),
+                        onClick = onBrowseAmoInGeckoTab
+                    )
+                    QuickAmoChip(
+                        label = "Privacy Badger",
+                        slugUrl = "https://addons.mozilla.org/en-US/android/addon/privacy-badger17/",
+                        modifier = Modifier.weight(1f),
+                        onClick = onBrowseAmoInGeckoTab
+                    )
+                    QuickAmoChip(
+                        label = "Bitwarden",
+                        slugUrl = "https://addons.mozilla.org/en-US/android/addon/bitwarden-password-manager/",
+                        modifier = Modifier.weight(1f),
+                        onClick = onBrowseAmoInGeckoTab
                     )
                 }
             }
@@ -434,6 +530,7 @@ private fun QuickAmoChip(
         shape = RoundedCornerShape(14.dp),
         color = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh,
         modifier = modifier
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable {
                 BansifyFeedback.click()
@@ -441,7 +538,7 @@ private fun QuickAmoChip(
             }
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -465,8 +562,156 @@ private fun QuickAmoChip(
 }
 
 @Composable
+private fun DefaultExtensionPendingCard(
+    spec: ExtensionManager.DefaultExtensionSpec,
+    status: ExtensionManager.DefaultExtensionStatus?,
+    index: Int,
+    totalCount: Int,
+    onInstall: () -> Unit,
+    onOpenAmoPage: () -> Unit
+) {
+    val phase = status?.phase ?: ExtensionManager.DefaultExtensionPhase.PENDING
+    val isInstalling = phase == ExtensionManager.DefaultExtensionPhase.INSTALLING
+
+    ExpressiveGroupedCard(
+        index = index,
+        totalCount = totalCount,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("default_extension_card_${spec.id}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExpressivePastelIconBadge(
+                    icon = Icons.Outlined.Shield,
+                    pastel = bansifyPastelPair(index)
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = spec.name,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = "Default",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = when (phase) {
+                            ExtensionManager.DefaultExtensionPhase.INSTALLING ->
+                                "Downloading & installing automatically from Mozilla Add-ons…"
+                            ExtensionManager.DefaultExtensionPhase.WAITING_FOR_NETWORK ->
+                                "Waiting for internet connection to install & activate automatically"
+                            ExtensionManager.DefaultExtensionPhase.FAILED ->
+                                status?.errorMessage ?: "Automatic download failed — tap Retry Install"
+                            ExtensionManager.DefaultExtensionPhase.REMOVED_BY_USER ->
+                                "Removed by you • Tap Install to restore default protection"
+                            ExtensionManager.DefaultExtensionPhase.PENDING ->
+                                spec.summary
+                            ExtensionManager.DefaultExtensionPhase.INSTALLED ->
+                                spec.summary
+                        },
+                        fontSize = 13.sp,
+                        color = if (phase == ExtensionManager.DefaultExtensionPhase.FAILED) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+
+            if (isInstalling) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Text(
+                        text = "Activating automatically once download completes…",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalButton(
+                        onClick = onInstall,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("default_ext_install_btn_${spec.id}"),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (phase == ExtensionManager.DefaultExtensionPhase.FAILED) {
+                                "Retry Install"
+                            } else {
+                                "Install & Enable"
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TextButton(
+                        onClick = onOpenAmoPage,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("default_ext_amo_btn_${spec.id}")
+                    ) {
+                        Text("Mozilla Add-ons")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun InstalledExtensionCard(
     extension: WebExtension,
+    isDefaultExtension: Boolean,
     iconBitmap: Bitmap?,
     hasInteractiveAction: Boolean,
     index: Int,
@@ -545,6 +790,20 @@ private fun InstalledExtensionCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (isDefaultExtension) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "Default",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                         if (version.isNotBlank()) {
                             Text(
                                 text = "v$version",

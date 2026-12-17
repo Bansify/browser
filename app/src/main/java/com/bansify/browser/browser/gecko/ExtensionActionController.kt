@@ -2,6 +2,7 @@ package com.bansify.browser.browser.gecko
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -779,19 +780,40 @@ object ExtensionActionController {
                     }
                     return GeckoResult.fromValue(AllowOrDeny.ALLOW)
                 }
-                // External web links clicked inside a popup (e.g. documentation / support links)
-                // open in a real GeckoView tab instead of hijacking the small popup window.
-                if (request.hasUserGesture &&
-                    (targetUri.startsWith("http://", ignoreCase = true) ||
-                        targetUri.startsWith("https://", ignoreCase = true))
+                // Never navigate inside the privileged popup session for http(s) or external schemes.
+                if (targetUri.startsWith("http://", ignoreCase = true) ||
+                    targetUri.startsWith("https://", ignoreCase = true)
                 ) {
-                    dismissPopup()
-                    runOnMain {
-                        tabBridge?.onOpenOptionsPage(targetUri, null, isIncognito)
+                    if (request.hasUserGesture) {
+                        dismissPopup()
+                        runOnMain {
+                            tabBridge?.onOpenOptionsPage(targetUri, null, isIncognito)
+                        }
                     }
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
-                return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                val parsed = runCatching { Uri.parse(targetUri) }.getOrNull()
+                val scheme = parsed?.scheme?.lowercase().orEmpty()
+                if (scheme == "file" || scheme == "content" || scheme.isBlank()) {
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
+                if (request.hasUserGesture && parsed != null) {
+                    val ctx = appContextRef
+                    if (ctx != null) {
+                        dismissPopup()
+                        runOnMain {
+                            com.bansify.browser.browser.handleExternalBrowserScheme(
+                                context = ctx,
+                                uri = parsed,
+                                onFallbackUrl = { fallback ->
+                                    tabBridge?.onOpenOptionsPage(fallback, null, isIncognito)
+                                },
+                                onError = {}
+                            )
+                        }
+                    }
+                }
+                return GeckoResult.fromValue(AllowOrDeny.DENY)
             }
         }
     }

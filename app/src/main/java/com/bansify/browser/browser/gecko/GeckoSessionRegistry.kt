@@ -52,7 +52,7 @@ object GeckoSessionRegistry {
     interface SessionCallbacks {
         fun onPageStarted(tabId: String, url: String)
         fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean, isSecure: Boolean)
-        fun onLocationChanged(tabId: String, url: String, canGoBack: Boolean, canGoForward: Boolean)
+        fun onLocationChanged(tabId: String, url: String, canGoBack: Boolean, canGoForward: Boolean, isSecure: Boolean = false)
         fun onTitleChanged(tabId: String, title: String)
         fun onProgressChanged(tabId: String, progress: Int)
         fun onSecurityChanged(tabId: String, isSecure: Boolean)
@@ -65,11 +65,11 @@ object GeckoSessionRegistry {
         fun onPageError(tabId: String, url: String, message: String, isSslError: Boolean)
         fun onExternalUrlError(message: String) {}
         fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int) {}
-        fun onDownloadStarted(fileName: String, url: String, mimeType: String, sizeBytes: Long, localPath: String, managerId: Long) {}
-        fun onDownloadFailed(fileName: String, url: String, mimeType: String, sizeBytes: Long) {}
-        suspend fun onStreamDownloadStarted(fileName: String, url: String, mimeType: String, totalBytes: Long): Long = -1L
+        fun onDownloadStarted(fileName: String, url: String, mimeType: String, sizeBytes: Long, localPath: String, managerId: Long, isIncognito: Boolean = false) {}
+        fun onDownloadFailed(fileName: String, url: String, mimeType: String, sizeBytes: Long, isIncognito: Boolean = false) {}
+        suspend fun onStreamDownloadStarted(fileName: String, url: String, mimeType: String, totalBytes: Long, isIncognito: Boolean = false): Long = -1L
         fun onStreamDownloadProgress(downloadId: Long, progress: Float) {}
-        fun onStreamDownloadFinished(downloadId: Long, fileName: String, success: Boolean, cancelled: Boolean, sizeBytes: Long, localPath: String) {}
+        fun onStreamDownloadFinished(downloadId: Long, fileName: String, success: Boolean, cancelled: Boolean, sizeBytes: Long, localPath: String, isIncognito: Boolean = false) {}
         fun onRequestDownloadConfirmation(request: PendingGeckoDownload) {
             request.onConfirm(request.suggestedFileName)
         }
@@ -107,6 +107,7 @@ object GeckoSessionRegistry {
         @Volatile var awaitingExternalOpen: Boolean = false
         @Volatile var isDestroyed: Boolean = false
         @Volatile var lastSavedSessionState: GeckoSession.SessionState? = null
+        @Volatile var lastSecurityOrigin: String = ""
         internal val crashTimestamps = ArrayDeque<Long>()
     }
 
@@ -622,21 +623,31 @@ object GeckoSessionRegistry {
         }
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal fun shouldEvictBackgroundSessionsForTrimLevel(level: Int): Boolean {
+        // ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN (20) is numerically greater than
+        // TRIM_MEMORY_RUNNING_LOW (10) and fires on every normal Home/app switch;
+        // only evict on critical running pressure or genuine background LRU trim.
+        return level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
+    }
+
     /**
-     * Releases unattached background [GeckoSession]s when the OS signals memory pressure.
+     * Releases unattached background [GeckoSession]s when the OS signals real memory pressure.
      */
     fun onTrimMemory(level: Int) {
         if (managedSessions.isEmpty()) return
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
-            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
-        ) {
-            val backgroundTabIds = managedSessions.values
-                .filter { it.attachedView == null }
-                .map { it.tabId }
-            backgroundTabIds.forEach { tabId ->
-                Log.i(TAG, "onTrimMemory($level): closing background GeckoSession tab=$tabId")
-                destroy(tabId, preserveState = true)
+        if (!shouldEvictBackgroundSessionsForTrimLevel(level)) return
+        val backgroundTabIds = managedSessions.values
+            .filter { managed ->
+                managed.attachedView == null &&
+                    (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE ||
+                        !GeckoMediaSessionController.isTabPlaying(managed.tabId))
             }
+            .map { it.tabId }
+        backgroundTabIds.forEach { tabId ->
+            Log.i(TAG, "onTrimMemory($level): closing background GeckoSession tab=$tabId")
+            destroy(tabId, preserveState = true)
         }
     }
 
@@ -756,10 +767,25 @@ object GeckoSessionRegistry {
                         !managed._url.value.equals("about:blank", ignoreCase = true))
                 if (!isTransientBlank) {
                     managed._url.value = cleanUrl
-                    managed._isSecure.value = cleanUrl.startsWith("https://", ignoreCase = true) ||
+                    val nextIsSecure = when {
                         cleanUrl.startsWith("moz-extension://", ignoreCase = true) ||
-                        cleanUrl.startsWith("about:", ignoreCase = true) ||
-                        GeckoEngineController.isGeckoDiagnosticUrl(cleanUrl)
+                            cleanUrl.startsWith("about:", ignoreCase = true) ||
+                            GeckoEngineController.isGeckoDiagnosticUrl(cleanUrl) -> true
+                        cleanUrl.startsWith("https://", ignoreCase = true) -> {
+                            val newOrigin = PasswordCrypto.extractOrigin(cleanUrl)
+                            if (newOrigin.isNotEmpty() && managed.lastSecurityOrigin == newOrigin) {
+                                managed._isSecure.value
+                            } else {
+                                managed.lastSecurityOrigin = ""
+                                true
+                            }
+                        }
+                        else -> {
+                            managed.lastSecurityOrigin = ""
+                            false
+                        }
+                    }
+                    managed._isSecure.value = nextIsSecure
                     // Dynamically update ETP from user settings & per-site ETP bypasses
                     runCatching {
                         session.settings.useTrackingProtection =
@@ -773,7 +799,8 @@ object GeckoSessionRegistry {
                         tabId = tabId,
                         url = cleanUrl,
                         canGoBack = managed._canGoBack.value,
-                        canGoForward = managed._canGoForward.value
+                        canGoForward = managed._canGoForward.value,
+                        isSecure = nextIsSecure
                     )
                 }
             }
@@ -784,7 +811,8 @@ object GeckoSessionRegistry {
                     tabId = tabId,
                     url = managed._url.value,
                     canGoBack = canGoBack,
-                    canGoForward = managed._canGoForward.value
+                    canGoForward = managed._canGoForward.value,
+                    isSecure = managed._isSecure.value
                 )
             }
 
@@ -794,7 +822,8 @@ object GeckoSessionRegistry {
                     tabId = tabId,
                     url = managed._url.value,
                     canGoBack = managed._canGoBack.value,
-                    canGoForward = canGoForward
+                    canGoForward = canGoForward,
+                    isSecure = managed._isSecure.value
                 )
             }
 
@@ -917,11 +946,14 @@ object GeckoSessionRegistry {
                 val currentSettings = latestSettings
                 val isDesktopMode = managed.session.settings.userAgentMode ==
                     GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+                val uaOverride = managed.session.settings.userAgentOverride
                 GeckoDownloadHelper.handleExternalResponse(
                     context = appContext,
                     response = response,
                     isIncognito = managed.isIncognito,
                     isDesktopSite = isDesktopMode,
+                    userAgentOverride = uaOverride,
+                    httpsOnly = currentSettings.geckoHttpsOnlyMode,
                     notificationsEnabled = currentSettings.downloadNotificationsEnabled,
                     askBeforeSaving = currentSettings.askWhereToSaveDownloads,
                     onRequestConfirm = { req ->
@@ -933,19 +965,19 @@ object GeckoSessionRegistry {
                         }
                     },
                     onDownloadRecorded = { fileName, url, mimeType, sizeBytes, localPath, managerId ->
-                        callbacks?.onDownloadStarted(fileName, url, mimeType, sizeBytes, localPath, managerId)
+                        callbacks?.onDownloadStarted(fileName, url, mimeType, sizeBytes, localPath, managerId, managed.isIncognito)
                     },
                     onDownloadFailed = { fileName, url, mimeType, sizeBytes ->
-                        callbacks?.onDownloadFailed(fileName, url, mimeType, sizeBytes)
+                        callbacks?.onDownloadFailed(fileName, url, mimeType, sizeBytes, managed.isIncognito)
                     },
                     onStreamStarted = { fileName, url, mimeType, totalBytes ->
-                        callbacks?.onStreamDownloadStarted(fileName, url, mimeType, totalBytes) ?: -1L
+                        callbacks?.onStreamDownloadStarted(fileName, url, mimeType, totalBytes, managed.isIncognito) ?: -1L
                     },
                     onStreamProgress = { downloadId, progress ->
                         callbacks?.onStreamDownloadProgress(downloadId, progress)
                     },
                     onStreamFinished = { downloadId, fileName, success, cancelled, sizeBytes, localPath ->
-                        callbacks?.onStreamDownloadFinished(downloadId, fileName, success, cancelled, sizeBytes, localPath)
+                        callbacks?.onStreamDownloadFinished(downloadId, fileName, success, cancelled, sizeBytes, localPath, managed.isIncognito)
                     }
                 )
             }
@@ -1148,6 +1180,7 @@ object GeckoSessionRegistry {
                 session: GeckoSession,
                 securityInfo: GeckoSession.ProgressDelegate.SecurityInformation
             ) {
+                managed.lastSecurityOrigin = PasswordCrypto.extractOrigin(managed._url.value)
                 managed._isSecure.value = securityInfo.isSecure
                 callbacks?.onSecurityChanged(tabId, securityInfo.isSecure)
             }
@@ -1429,7 +1462,7 @@ object GeckoSessionRegistry {
         val jsUri = if (!isDark || !forceDark) {
             "javascript:(function(){try{document.documentElement&&document.documentElement.removeAttribute('data-bansify-fd');var s=document.getElementById('__bansify_force_dark__');if(s&&s.parentNode)s.parentNode.removeChild(s);}catch(_){}})();"
         } else {
-            "javascript:(function(){try{var id='__bansify_force_dark__';var parse=function(c){var m=String(c||'').match(/rgba?\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)/i);if(!m)return null;var a=m[4]!==undefined?Number(m[4]):1;if(!isFinite(a)||a<=0.08)return null;return(0.2126*Number(m[1])+0.7152*Number(m[2])+0.0722*Number(m[3]))/255;};var bg=(document.body&&parse(getComputedStyle(document.body).backgroundColor))??parse(getComputedStyle(document.documentElement).backgroundColor);if(bg!==null&&bg<0.44){document.documentElement&&document.documentElement.removeAttribute('data-bansify-fd');var ex=document.getElementById(id);if(ex&&ex.parentNode)ex.parentNode.removeChild(ex);return;}document.documentElement&&document.documentElement.setAttribute('data-bansify-fd','root');var css='html[data-bansify-fd=\"root\"]{filter:invert(0.92) hue-rotate(180deg) contrast(0.96)!important;background-color:#ffffff!important;color-scheme:light!important;min-height:100vh!important;}html[data-bansify-fd=\"root\"] img,html[data-bansify-fd=\"root\"] video,html[data-bansify-fd=\"root\"] picture,html[data-bansify-fd=\"root\"] canvas,html[data-bansify-fd=\"root\"] embed,html[data-bansify-fd=\"root\"] object,html[data-bansify-fd=\"root\"] svg:has(image){filter:invert(1) hue-rotate(180deg)!important;}html[data-bansify-fd=\"root\"] picture>img,html[data-bansify-fd=\"root\"] video img,html[data-bansify-fd=\"root\"] svg image{filter:none!important;}';var el=document.getElementById(id);if(el){el.textContent=css;}else{el=document.createElement('style');el.id=id;el.textContent=css;(document.head||document.documentElement).appendChild(el);}}catch(_){}})();"
+            "javascript:(function(){try{var id='__bansify_force_dark__';var parse=function(c){var m=String(c||'').match(/rgba?\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)/i);if(!m)return null;var a=m[4]!==undefined?Number(m[4]):1;if(!isFinite(a)||a<=0.08)return null;return(0.2126*Number(m[1])+0.7152*Number(m[2])+0.0722*Number(m[3]))/255;};var bg=(document.body&&parse(getComputedStyle(document.body).backgroundColor))??parse(getComputedStyle(document.documentElement).backgroundColor);if(bg!==null&&bg<0.44){document.documentElement&&document.documentElement.removeAttribute('data-bansify-fd');var ex=document.getElementById(id);if(ex&&ex.parentNode)ex.parentNode.removeChild(ex);return;}document.documentElement&&document.documentElement.setAttribute('data-bansify-fd','dynamic');var css='html[data-bansify-fd=\"dynamic\"],html[data-bansify-fd=\"dynamic\"] body{background-color:#131318!important;color:#e6e6ee!important;color-scheme:dark!important;min-height:100vh!important;}html[data-bansify-fd=\"dynamic\"] a{color:#8ab4f8!important;}html[data-bansify-fd=\"dynamic\"] input,html[data-bansify-fd=\"dynamic\"] textarea,html[data-bansify-fd=\"dynamic\"] select{background-color:#202028!important;color:#f1f1f6!important;border-color:#444452!important;}';var el=document.getElementById(id);if(el){el.textContent=css;}else{el=document.createElement('style');el.id=id;el.textContent=css;(document.head||document.documentElement).appendChild(el);}}catch(_){}})();"
         }
 
         managedSessions.values.forEach { managed ->

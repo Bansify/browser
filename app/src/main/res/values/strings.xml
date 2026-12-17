@@ -992,7 +992,7 @@
     <string name="blocking_rfp_title">Resist Fingerprinting (RFP)</string>
     <string name="blocking_rfp_subtitle">Normalizes hardware &amp; screen properties to reduce cross-site browser fingerprinting</string>
     <string name="blocking_ublock_row_title">Ad blocking via uBlock Origin &amp; Extensions</string>
-    <string name="blocking_ublock_row_subtitle">uBlock Origin ships installed by default; tap to configure filter lists or add Firefox extensions</string>
+    <string name="blocking_ublock_row_subtitle">uBlock Origin installs automatically in Default Extensions; tap to configure filter lists or add add-ons</string>
 
     <!-- Site Permission Status & Expanded Safety Check Audit -->
     <string name="site_permission_status_allowed">Allowed</string>

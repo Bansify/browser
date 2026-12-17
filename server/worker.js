@@ -814,10 +814,10 @@ export default {
       return json({ backups: rows.results || [] }, 200, request, false);
     }
 
-    const backupPath = url.pathname.match(/^\/v1\/backup\/([a-z_]+)$/);
+    const backupPath = url.pathname.match(/^\/v1\/backup\/([a-zA-Z0-9._-]+)$/);
     if (backupPath) {
       const kind = backupPath[1];
-      if (!['settings', 'bookmarks', 'tabs', 'shortcuts'].includes(kind)) {
+      if (!/^(settings|bookmarks|tabs|shortcuts)(?:__[a-zA-Z0-9._-]{1,48})?$/.test(kind)) {
         return json({ error: 'unknown_backup_kind' }, 400, request, false);
       }
 

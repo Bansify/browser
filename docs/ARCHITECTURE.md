@@ -48,7 +48,8 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
   `MediaPlaybackForegroundService` media controls, and
   `SessionFinder`), gates session restore and navigation on `GeckoRuntimeProvider.whenClearComplete`,
   pauses background rendering via `session.setActive(false)` on hidden tabs, preserves
-  `SessionState` across LRU background eviction and `Application.onTrimMemory` cleanup, isolates
+  `SessionState` across LRU background eviction and  `Application.onTrimMemory` (only under genuine running-critical or background memory pressure,
+  never on normal `TRIM_MEMORY_UI_HIDDEN` app switching) cleanup, isolates
   secondary profiles via GeckoView `contextId` (`BrowserProfileStore` & `ServiceScreenGecko`), and isolates Incognito
   tabs via `usePrivateMode(true)`.
 - **`browser/gecko/GeckoSessionSettingsMapper.kt` & `browser/GeckoEngineController.kt`**:
@@ -65,18 +66,20 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
 - **`browser/gecko/EngineCookieSyncBridge.kt` & `assets/extensions/bansify-cookie-sync/`**:
   Built-in system WebExtension connected via `WebExtension.Port` native messaging for smooth
   real-time page zoom scaling (`page_zoom.js`), `browserSettings.overrideContentColorScheme`
-  enforcement (`background.js`), all-frame adaptive/selective website force-dark styling
-  (`dark_mode.js`), rendered DOM snapshots for offline pages, HTML5 `<video>` bridge telemetry/controls,
-  and tab-scoped HTTPS login-form detection/autofill (`password_bridge.js`) without
-  legacy script bridges.
+  enforcement (`background.js`), non-filter dynamic/selective website force-dark styling
+  (`dark_mode.js`), rendered DOM snapshots & authenticated Web App Manifest inspection (`GeckoPageHelper`),
+  HTML5 `<video>` bridge telemetry/controls, and tab-scoped HTTPS login-form detection/autofill (`password_bridge.js`).
 - **`browser/ExitDataCleaner.kt` & `browser/ExitCleanupService.kt`**: Opt-in Clear Data on Exit
   across Back-exit, Recents swipe-away, `MainActivity.onDestroy()`, cold boot, and warm-process
   fresh relaunch after `MainActivity.onStop()` background reclaim; closes active `GeckoSession`s
   on cookie/cache exit wipes and keeps disk pending flags durable until `storageController.clearData()`
   confirms completion.
 - **`browser/gecko/ExtensionManager.kt` & `ui/screens/ExtensionsScreen.kt`**: Wraps
-  `GeckoRuntime.webExtensionController` to pre-install **uBlock Origin** (`assets/extensions/ublock_origin.xpi`)
-  by default (respecting user removal/disable choices), support browsing and one-tap installation from
+  `GeckoRuntime.webExtensionController` with a dedicated **Default Extensions** catalog
+  (`DEFAULT_EXTENSIONS`, currently **uBlock Origin** `uBlock0@raymondhill.net`) that is **not**
+  bundled inside the APK, instead auto-downloading and activating directly from `addons.mozilla.org`
+  on first launch (with connectivity-callback retry when offline and AMO v5 API fallback,
+  respecting user removal/disable choices). Also supports browsing and one-tap installation from
   `addons.mozilla.org` (AMO), local `.xpi` package import with ZIP + `manifest.json`
   validation, install permission prompt (`ExtensionInstallDialog`), extension action popups,
   enable/disable toggles, private-browsing allowance, and removal.
@@ -148,16 +151,11 @@ Sign-in is real OAuth 2.0 + PKCE (S256) against `accounts.bansify.com`:
 - `data/BansifyOAuth.kt` — authorize/token/userinfo/revoke endpoints, PKCE generation.
 - `data/RealBansifyAccountProvider.kt` — begins/completes the flow, stores profile in
   DataStore, encrypts access/refresh tokens with Android Keystore before they touch disk.
-- `sync/SyncEngine.kt` + `sync/SyncApi.kt` — two-way push/pull of bookmarks, open tabs and
-  already-encrypted credentials against the `browser` worker (`api.browser.bansify.com`),
-  last-write-wins on the server clock. History is never read by the engine.
+- `sync/SyncEngine.kt` + `sync/SyncApi.kt` — two-way profile-scoped push/pull of bookmarks,
+  open/closed tab tombstones, and portable PBKDF2 + AES-GCM end-to-end encrypted (`SyncCrypto`)
+  credentials, shortcuts, and settings against the `browser` worker (`api.browser.bansify.com`),
+  preserving passphrase mismatch safety. History is never read by the engine.
 - `data/BansifyAccount.kt` — account state model and per-category sync toggles.
-
-**Cross-device credential limitation:** each device stores website passwords with its own
-Android Keystore AES-GCM key (`PasswordCrypto`). Sync ships the ciphertext unchanged, so
-the receiving device cannot decrypt passwords synced from another device until a shared
-key (or server-side re-encryption) is implemented. Do not describe credential sync as
-usable across devices until then.
 
 The consent page opens in a tab; the redirect returns to
 `com.bansify.browser:/oauth/callback` (single slash, no authority) which

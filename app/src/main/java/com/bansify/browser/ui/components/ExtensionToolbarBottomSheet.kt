@@ -87,9 +87,19 @@ fun ExtensionToolbarBottomSheet(
     val context = LocalContext.current
     val isDark = LocalIsDarkBrowserTheme.current
     val extensions by ExtensionManager.extensions.collectAsState()
+    val defaultStatuses by ExtensionManager.defaultExtensionStatuses.collectAsState()
     val actionSnapshots by ExtensionActionController.actionSnapshots.collectAsState()
     val extensionIcons by ExtensionActionController.extensionIcons.collectAsState()
     val host = UrlUtils.extractDisplayHost(activeTab.url).ifBlank { activeTab.title }
+    val installingDefaultSpecs = remember(defaultStatuses) {
+        defaultStatuses.values.filter { it.phase == ExtensionManager.DefaultExtensionPhase.INSTALLING }
+    }
+    val pendingDefaultSpecs = remember(defaultStatuses) {
+        defaultStatuses.values.filter {
+            it.phase != ExtensionManager.DefaultExtensionPhase.INSTALLED &&
+                it.phase != ExtensionManager.DefaultExtensionPhase.INSTALLING
+        }
+    }
 
     LaunchedEffect(Unit) {
         ExtensionManager.ensureBound(context)
@@ -167,6 +177,35 @@ fun ExtensionToolbarBottomSheet(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             )
 
+            if (installingDefaultSpecs.isNotEmpty()) {
+                installingDefaultSpecs.forEach { st ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = "Installing Default Extension (${st.spec.name})…",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
             if (extensions.isEmpty()) {
                 Column(
                     modifier = Modifier
@@ -175,18 +214,41 @@ fun ExtensionToolbarBottomSheet(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "No Firefox extensions installed yet",
+                        text = if (installingDefaultSpecs.isNotEmpty()) {
+                            "Setting up Default Extensions…"
+                        } else {
+                            "No Firefox extensions active yet"
+                        },
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Install uBlock Origin, Dark Reader, Bitwarden, or custom .xpi add-ons from Mozilla Add-ons.",
+                        text = "Install uBlock Origin (Default Extensions), Dark Reader, Bitwarden, or custom .xpi add-ons.",
                         fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(14.dp))
+                    val firstPending = pendingDefaultSpecs.firstOrNull()
+                    if (firstPending != null) {
+                        Button(
+                            onClick = {
+                                BansifyFeedback.click()
+                                ExtensionManager.installDefaultExtension(context, firstPending.spec.id) { res ->
+                                    res.onFailure { err ->
+                                        onShowSnackbar(err.message ?: "Failed to install ${firstPending.spec.name}")
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Install Default: ${firstPending.spec.name}")
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = {
@@ -206,7 +268,7 @@ fun ExtensionToolbarBottomSheet(
                                 onOpenExtensionsManager()
                             }
                         ) {
-                            Text("Import .XPI")
+                            Text("Manage")
                         }
                     }
                 }
@@ -222,6 +284,7 @@ fun ExtensionToolbarBottomSheet(
                         val iconBmp = snapshot?.iconBitmap ?: extensionIcons[ext.id]
                         ExtensionQuickActionRow(
                             extension = ext,
+                            isDefaultExtension = ExtensionManager.isDefaultExtension(ext.id),
                             snapshot = snapshot,
                             iconBitmap = iconBmp,
                             isDark = isDark,
@@ -287,6 +350,7 @@ fun ExtensionToolbarBottomSheet(
 @Composable
 private fun ExtensionQuickActionRow(
     extension: WebExtension,
+    isDefaultExtension: Boolean,
     snapshot: ExtensionActionController.ExtensionActionSnapshot?,
     iconBitmap: Bitmap?,
     isDark: Boolean,
@@ -383,6 +447,20 @@ private fun ExtensionQuickActionRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
+                        if (isDefaultExtension) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "Default",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                         if (badgeText != null && isEnabled) {
                             val badgeBg = snapshot?.badgeBackgroundColor?.let { Color(it) }
                                 ?: MaterialTheme.colorScheme.primary

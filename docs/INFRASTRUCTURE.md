@@ -55,8 +55,8 @@ Base URL: **`https://api.browser.bansify.com`** (Workers custom domain; the
 | `GET /v1/me` | Bearer | user + device list + backup metadata |
 | `POST /v1/sync/push` | Bearer | user-scoped upsert of bookmarks (max 500) / tabs (max 200) / E2E-encrypted credentials (max 500) |
 | `GET /v1/sync/pull?since=<ms>` | Bearer | changes since a cursor (bookmarks, tabs, credentials, devices) |
-| `GET /v1/backup` | Bearer | list backup kinds (`settings`, `bookmarks`, `tabs`, `shortcuts`) |
-| `GET/PUT/DELETE /v1/backup/<kind>` | Bearer | atomic chunked E2E-encrypted snapshot storage in a single D1 batch (used for shortcuts & settings sync) |
+| `GET /v1/backup` | Bearer | list backup kinds (`settings`, `bookmarks`, `tabs`, `shortcuts`, plus profile-scoped `settings__<profile>` / `shortcuts__<profile>`) |
+| `GET/PUT/DELETE /v1/backup/<kind>` | Bearer | atomic chunked E2E-encrypted snapshot storage in a single D1 batch (used for profile-scoped shortcuts & settings sync) |
 
 Every authenticated request verifies the bearer token against
 `https://accounts.bansify.com/api/oauth/userinfo` (cached for 15s in isolate memory keyed by

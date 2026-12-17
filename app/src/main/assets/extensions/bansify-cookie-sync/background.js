@@ -113,6 +113,34 @@
     }
   }
 
+  async function handleInspectWebManifestRequest(msg) {
+    const requestId = String(msg.requestId || "");
+    if (!requestId || !port) return;
+    try {
+      const tab = await findSingleTargetTab(
+        typeof msg.geckoTabId === "number" ? msg.geckoTabId : -1,
+        String(msg.targetUrl || ""),
+        "",
+        typeof msg.incognito === "boolean" ? msg.incognito : null
+      );
+      if (!tab || typeof tab.id !== "number") {
+        port.postMessage({ type: "web_manifest_result", requestId: requestId, ok: false });
+        return;
+      }
+      const res = await browser.tabs.sendMessage(tab.id, { type: "inspect_web_manifest" });
+      port.postMessage(
+        Object.assign(
+          { type: "web_manifest_result", requestId: requestId, ok: false },
+          res && typeof res === "object" ? res : {}
+        )
+      );
+    } catch (_) {
+      try {
+        if (port) port.postMessage({ type: "web_manifest_result", requestId: requestId, ok: false });
+      } catch (_) {}
+    }
+  }
+
   async function handleDomVideoRequest(msg) {
     const requestId = String(msg.requestId || "");
     if (!requestId || !port) return;
@@ -205,6 +233,8 @@
           broadcastDarkMode(msg.isDark, msg.forceDark);
         } else if (msg.type === "capture_dom_snapshot") {
           handleDomSnapshotRequest(msg);
+        } else if (msg.type === "inspect_web_manifest") {
+          handleInspectWebManifestRequest(msg);
         } else if (msg.type === "dom_video_query" || msg.type === "dom_video_command") {
           handleDomVideoRequest(msg);
         }
