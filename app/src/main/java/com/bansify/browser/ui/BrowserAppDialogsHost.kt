@@ -65,7 +65,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
                     val alreadyGranted = androidPermission == null ||
                         ContextCompat.checkSelfPermission(context, androidPermission) ==
                         PackageManager.PERMISSION_GRANTED
-                    if (alreadyGranted || androidPermission == null) {
+                    if (alreadyGranted) {
                         viewModel.answerPendingPermission(true, remember)
                     } else {
                         onRequestOsPermission(androidPermission, remember)
@@ -117,7 +117,11 @@ internal fun BrowserAppDialogsAndSheetsHost(
             cookiesAllowed = settings.cookiesEnabled,
             onToggleSiteGeckoEtp = { enabled ->
                 com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(viewModel.tabs.value, settings)
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                    activeTab.id,
+                    fallbackUrl = activeTab.url,
+                    bypassCache = true
+                )
                 viewModel.showSnackbar(
                     if (enabled) "Gecko ETP enabled for this site" else "Gecko ETP bypassed for this site"
                 )
@@ -125,7 +129,11 @@ internal fun BrowserAppDialogsAndSheetsHost(
             onDismiss = { viewModel.setPageInfoVisible(false) },
             onClearSiteData = {
                 viewModel.clearSiteDataForActiveSite {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                        activeTab.id,
+                        fallbackUrl = activeTab.url,
+                        bypassCache = true
+                    )
                 }
             },
             onOpenSiteSettings = {
@@ -141,7 +149,10 @@ internal fun BrowserAppDialogsAndSheetsHost(
             activeTab = activeTab,
             onDismiss = { viewModel.setExtensionsToolbarSheetVisible(false) },
             onReloadActiveTab = {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                    activeTab.id,
+                    fallbackUrl = activeTab.url
+                )
             },
             onOpenExtensionPopup = { ext ->
                 val opened = com.bansify.browser.browser.gecko.ExtensionActionController.openExtensionPopupOrOptions(
@@ -156,10 +167,10 @@ internal fun BrowserAppDialogsAndSheetsHost(
             onOpenExtensionOptions = { extUrl, extTitle ->
                 val allowPrivate = activeTab.isIncognito &&
                     com.bansify.browser.browser.gecko.ExtensionManager.extensions.value.any { ext ->
-                        val base = ext.metaData?.baseUrl
+                        val base = ext.metaData.baseUrl
                         !base.isNullOrBlank() &&
                             extUrl.startsWith(base, ignoreCase = true) &&
-                            ext.metaData?.allowedInPrivateBrowsing == true
+                            ext.metaData.allowedInPrivateBrowsing == true
                     }
                 viewModel.createNewTab(
                     url = extUrl,

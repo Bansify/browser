@@ -67,7 +67,10 @@ internal fun BrowserAppOverflowMenuHost(
             if (activeTab.isLoading) {
                 com.bansify.browser.browser.gecko.GeckoSessionRegistry.stopLoading(activeTab.id)
             } else {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                    activeTab.id,
+                    fallbackUrl = activeTab.url
+                )
             }
         },
         onNewTab = { viewModel.createNewTab(isIncognito = false) },
@@ -443,10 +446,10 @@ internal fun BrowserAppOverlaysHost(
                 onOpenExtensionPage = { extUrl, extTitle ->
                     val allowPrivateExt = activeTab.isIncognito &&
                         com.bansify.browser.browser.gecko.ExtensionManager.extensions.value.any { ext ->
-                            val base = ext.metaData?.baseUrl
+                            val base = ext.metaData.baseUrl
                             !base.isNullOrBlank() &&
                                 extUrl.startsWith(base, ignoreCase = true) &&
-                                ext.metaData?.allowedInPrivateBrowsing == true
+                                ext.metaData.allowedInPrivateBrowsing == true
                         }
                     viewModel.createNewTab(
                         url = extUrl,

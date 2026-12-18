@@ -115,6 +115,18 @@ internal fun DevDeviceInfoScreen(
         ),
         DiagnosticRowItem("Installed WebExtensions", "${diagnostics.loadedExtensionsCount} active"),
         DiagnosticRowItem(
+            "Live Sessions / RAM Pool",
+            "${diagnostics.liveSessionsCount} live / ${diagnostics.liveSessionCapacity} max in RAM (${diagnostics.hibernatedStatesCount} hibernated states)"
+        ),
+        DiagnosticRowItem(
+            "Session Lifecycle Telemetry",
+            "hibernations=${diagnostics.totalHibernations}, restores=${diagnostics.restoreStateHits}, kills=${diagnostics.totalKills}, crashes=${diagnostics.totalCrashes}, watchdogs=${diagnostics.watchdogFallbacks}"
+        ),
+        DiagnosticRowItem(
+            "Last Tab Switch to Paint",
+            if (diagnostics.lastSwitchToPaintMs > 0L) "${diagnostics.lastSwitchToPaintMs} ms" else "N/A"
+        ),
+        DiagnosticRowItem(
             stringResource(R.string.dev_info_default_ua),
             deviceDefaultUserAgent.ifBlank { diagnostics.defaultUserAgent }
         )

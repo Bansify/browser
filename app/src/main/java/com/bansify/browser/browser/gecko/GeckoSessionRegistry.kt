@@ -35,7 +35,21 @@ import org.mozilla.geckoview.WebResponse
 object GeckoSessionRegistry {
 
     private const val TAG = "GeckoSessionRegistry"
-    const val MAX_CONCURRENT_SESSIONS = 8
+    const val MAX_CONCURRENT_SESSIONS = 12
+    internal const val MIN_CONCURRENT_SESSIONS = 4
+    internal const val DEFAULT_IDLE_HIBERNATION_MS = 180_000L
+    private const val RESTORE_WATCHDOG_DELAY_MS = 2_200L
+    private const val STATE_PERSIST_DEBOUNCE_MS = 2_500L
+
+    // Android ComponentCallbacks2 numeric trim levels preserved here without deprecated field warnings.
+    internal const val TRIM_THRESHOLD_RUNNING_MODERATE = 5
+    internal const val TRIM_THRESHOLD_RUNNING_LOW = 10
+    internal const val TRIM_THRESHOLD_RUNNING_CRITICAL = 15
+    internal const val TRIM_THRESHOLD_UI_HIDDEN = 20
+    internal const val TRIM_THRESHOLD_BACKGROUND = 40
+    internal const val TRIM_THRESHOLD_MODERATE = 60
+    internal const val TRIM_THRESHOLD_COMPLETE = 80
+
     private val INTERNAL_GECKO_SCHEMES = setOf(
         "http",
         "https",
@@ -47,6 +61,18 @@ object GeckoSessionRegistry {
         "resource",
         "chrome",
         "view-source"
+    )
+
+    data class GeckoTelemetrySnapshot(
+        val liveSessionsCount: Int,
+        val liveSessionCapacity: Int,
+        val hibernatedStatesCount: Int,
+        val totalHibernations: Long,
+        val totalKills: Long,
+        val totalCrashes: Long,
+        val restoreStateHits: Long,
+        val watchdogFallbacks: Long,
+        val lastSwitchToPaintMs: Long
     )
 
     interface SessionCallbacks {
@@ -65,6 +91,17 @@ object GeckoSessionRegistry {
         fun onPageError(tabId: String, url: String, message: String, isSslError: Boolean)
         fun onExternalUrlError(message: String) {}
         fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int) {}
+        fun onRequestSessionRecoveryLoad(tabId: String, url: String) {}
+        fun onSessionStatePersisted(tabId: String, serializedState: String) {}
+        fun onDevError(
+            tabId: String,
+            isSslError: Boolean,
+            isCrash: Boolean,
+            url: String,
+            code: String,
+            description: String,
+            isMainFrame: Boolean
+        ) {}
         fun onDownloadStarted(fileName: String, url: String, mimeType: String, sizeBytes: Long, localPath: String, managerId: Long, isIncognito: Boolean = false) {}
         fun onDownloadFailed(fileName: String, url: String, mimeType: String, sizeBytes: Long, isIncognito: Boolean = false) {}
         suspend fun onStreamDownloadStarted(fileName: String, url: String, mimeType: String, totalBytes: Long, isIncognito: Boolean = false): Long = -1L
@@ -99,6 +136,8 @@ object GeckoSessionRegistry {
         val progress: StateFlow<Int> = _progress.asStateFlow()
         internal val _isSecure = MutableStateFlow(false)
         val isSecure: StateFlow<Boolean> = _isSecure.asStateFlow()
+        internal val _hasRenderedFirstComposite = MutableStateFlow(false)
+        val hasRenderedFirstComposite: StateFlow<Boolean> = _hasRenderedFirstComposite.asStateFlow()
         @Volatile var attachedView: GeckoView? = null
         @Volatile var lastAccessedAt: Long = System.currentTimeMillis()
         @Volatile var lastLoadRequestUrl: String = ""
@@ -107,19 +146,49 @@ object GeckoSessionRegistry {
         @Volatile var awaitingExternalOpen: Boolean = false
         @Volatile var isDestroyed: Boolean = false
         @Volatile var lastSavedSessionState: GeckoSession.SessionState? = null
+        @Volatile var lastPersistedStateTimeMs: Long = 0L
         @Volatile var lastSecurityOrigin: String = ""
+        @Volatile var verifiedSecurityOrigin: String = ""
+        @Volatile var verifiedSecurityIsSecure: Boolean? = null
+        @Volatile var committedLocationUrl: String = ""
+        @Volatile var hasCommittedDocument: Boolean = false
+        @Volatile var needsRecovery: Boolean = false
+        @Volatile var isUserStopped: Boolean = false
+        @Volatile var restoreAttemptToken: Long = 0L
+        @Volatile var receivedRealLoadForToken: Long = 0L
+        @Volatile var viewAttachStartMs: Long = 0L
+        @Volatile var lastAppliedSettingsSignature: String = ""
         internal val crashTimestamps = ArrayDeque<Long>()
     }
 
     private const val MAX_SAVED_STATE_BYTES = 180 * 1024
     private const val MAX_SAVED_STATE_TABS = 3
     private const val MAX_PENDING_SESSION_STATES = 24
+    private const val MAX_PENDING_SERIALIZED_STATES = 48
+    private const val MAX_SERIALIZED_STATE_CHARS = 180_000
     private const val STATE_KEY_PREFIX = "gecko_state_"
 
     private val managedSessions = ConcurrentHashMap<String, ManagedGeckoSession>()
     private val pendingSessionStates = ConcurrentHashMap<String, GeckoSession.SessionState>()
+    private val pendingSerializedStates = ConcurrentHashMap<String, String>()
     private val lock = Any()
     private val popupCounter = java.util.concurrent.atomic.AtomicInteger(0)
+    private val restoreTokenSeq = java.util.concurrent.atomic.AtomicLong(0L)
+
+    private val hibernatedTotalCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val killCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val crashCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val restoreStateHitCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val watchdogFallbackCounter = java.util.concurrent.atomic.AtomicLong(0L)
+
+    @Volatile
+    private var lastSwitchToPaintMs: Long = 0L
+
+    @Volatile
+    private var cachedLiveCapacity: Int? = null
+
+    @Volatile
+    private var lastDarkSyncSignature: String = ""
 
     @Volatile
     var activeProfileId: String = com.bansify.browser.data.BrowserProfileStore.DEFAULT_PROFILE_ID
@@ -136,8 +205,252 @@ object GeckoSessionRegistry {
     @Volatile
     private var lastSyncedZoomPercent: Int = 100
 
+    private fun runOnMainThread(action: () -> Unit) {
+        val mainLooper = runCatching { android.os.Looper.getMainLooper() }.getOrNull()
+        if (mainLooper == null || android.os.Looper.myLooper() === mainLooper) {
+            action()
+        } else {
+            android.os.Handler(mainLooper).post { action() }
+        }
+    }
+
+    private fun postDelayedMain(delayMs: Long, action: () -> Unit) {
+        val mainLooper = runCatching { android.os.Looper.getMainLooper() }.getOrNull() ?: return
+        android.os.Handler(mainLooper).postDelayed({ action() }, delayMs)
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun isExpectedSecureUrl(url: String): Boolean {
+        val clean = url.trim()
+        return clean.startsWith("https://", ignoreCase = true) ||
+            clean.startsWith("moz-extension://", ignoreCase = true) ||
+            clean.startsWith("about:", ignoreCase = true) ||
+            GeckoEngineController.isGeckoDiagnosticUrl(clean)
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun isTransientBlankUrl(url: String): Boolean {
+        val clean = url.trim()
+        return clean.isBlank() ||
+            clean.equals("about:blank", ignoreCase = true) ||
+            clean == BrowserTab.NEW_TAB_URL ||
+            clean.startsWith("data:text/html", ignoreCase = true)
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun isRestorableSessionState(state: GeckoSession.SessionState?): Boolean {
+        if (state == null || state.isEmpty()) return false
+        val idx = state.currentIndex
+        if (idx in 0 until state.size) {
+            val currentUri = state[idx].uri.orEmpty().trim()
+            if (!isTransientBlankUrl(currentUri)) return true
+        }
+        return state.any { item -> !isTransientBlankUrl(item.uri.orEmpty()) }
+    }
+
+    private fun resolveRestorableUrlFromState(state: GeckoSession.SessionState?): String {
+        if (state == null || state.isEmpty()) return ""
+        val idx = state.currentIndex
+        if (idx in 0 until state.size) {
+            val currentUri = state[idx].uri.orEmpty().trim()
+            if (!isTransientBlankUrl(currentUri)) return currentUri
+        }
+        return state.lastOrNull { !isTransientBlankUrl(it.uri.orEmpty()) }?.uri.orEmpty().trim()
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun resolveSecurityChangeUpdate(
+        currentUrl: String,
+        committedUrl: String,
+        hasCommittedDocument: Boolean,
+        secIsSecure: Boolean,
+        secIsException: Boolean,
+        secSecurityMode: Int,
+        secHost: String?,
+        secOrigin: String?
+    ): Boolean? {
+        val effectiveUrl = committedUrl.ifBlank { currentUrl }.trim()
+        if (effectiveUrl.isBlank() ||
+            effectiveUrl.equals("about:blank", ignoreCase = true) ||
+            effectiveUrl == BrowserTab.NEW_TAB_URL ||
+            effectiveUrl.startsWith("about:", ignoreCase = true) ||
+            effectiveUrl.startsWith("moz-extension://", ignoreCase = true) ||
+            effectiveUrl.startsWith("data:", ignoreCase = true) ||
+            GeckoEngineController.isGeckoDiagnosticUrl(effectiveUrl)
+        ) {
+            return null
+        }
+
+        val cleanSecOrigin = secOrigin.orEmpty().trim()
+        val cleanSecHost = secHost.orEmpty().trim()
+        if (cleanSecOrigin.equals("null", ignoreCase = true) ||
+            cleanSecOrigin.startsWith("about:", ignoreCase = true) ||
+            cleanSecOrigin.startsWith("data:", ignoreCase = true)
+        ) {
+            return null
+        }
+
+        if (effectiveUrl.startsWith("https://", ignoreCase = true) && !secIsSecure && !secIsException) {
+            // Ignore transient pre-commit or process-teardown SECURITY_MODE_UNKNOWN resets that
+            // happen before the HTTPS document commits (which otherwise permanently latch WarningAmber).
+            if (!hasCommittedDocument &&
+                secSecurityMode == GeckoSession.ProgressDelegate.SecurityInformation.SECURITY_MODE_UNKNOWN &&
+                cleanSecHost.isBlank()
+            ) {
+                return null
+            }
+        }
+        return secIsSecure
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun resolveLocationSecurityState(
+        url: String,
+        verifiedOrigin: String,
+        verifiedIsSecure: Boolean?
+    ): Boolean {
+        val cleanUrl = url.trim()
+        return when {
+            cleanUrl.startsWith("moz-extension://", ignoreCase = true) ||
+                cleanUrl.startsWith("about:", ignoreCase = true) ||
+                GeckoEngineController.isGeckoDiagnosticUrl(cleanUrl) -> true
+            cleanUrl.startsWith("https://", ignoreCase = true) -> {
+                val newOrigin = PasswordCrypto.extractOrigin(cleanUrl)
+                if (newOrigin.isNotEmpty() && verifiedOrigin == newOrigin && verifiedIsSecure != null) {
+                    verifiedIsSecure
+                } else {
+                    true
+                }
+            }
+            else -> false
+        }
+    }
+
+    private fun clearVerifiedSecurity(managed: ManagedGeckoSession, nextUrl: String? = null) {
+        managed.lastSecurityOrigin = ""
+        managed.verifiedSecurityOrigin = ""
+        managed.verifiedSecurityIsSecure = null
+        if (!nextUrl.isNullOrBlank()) {
+            managed._isSecure.value = isExpectedSecureUrl(nextUrl)
+        }
+    }
+
     val count: Int
         get() = managedSessions.size
+
+    @androidx.annotation.VisibleForTesting
+    internal fun resolveLiveSessionCapacity(
+        totalRamBytes: Long,
+        memoryClassMb: Int,
+        isLowRamDevice: Boolean
+    ): Int {
+        return when {
+            isLowRamDevice ||
+                (totalRamBytes in 1L..2_147_483_648L) ||
+                (memoryClassMb in 1..128) -> MIN_CONCURRENT_SESSIONS
+            (totalRamBytes in 1L..4_294_967_296L) ||
+                (memoryClassMb in 1..256) -> 6
+            totalRamBytes in 1L..6_442_450_944L -> 8
+            totalRamBytes > 6_442_450_944L -> MAX_CONCURRENT_SESSIONS
+            else -> 8
+        }
+    }
+
+    fun currentLiveSessionCapacity(context: Context? = appContextRef): Int {
+        cachedLiveCapacity?.let { return it }
+        if (context == null) return 8
+        val resolved = runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            val memInfo = android.app.ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(memInfo)
+            resolveLiveSessionCapacity(
+                totalRamBytes = memInfo.totalMem,
+                memoryClassMb = am?.memoryClass ?: 0,
+                isLowRamDevice = am?.isLowRamDevice == true
+            )
+        }.getOrDefault(8)
+        cachedLiveCapacity = resolved
+        return resolved
+    }
+
+    fun getTelemetrySnapshot(): GeckoTelemetrySnapshot {
+        val uniqueHibernated = (pendingSessionStates.keys + pendingSerializedStates.keys).size
+        return GeckoTelemetrySnapshot(
+            liveSessionsCount = managedSessions.size,
+            liveSessionCapacity = currentLiveSessionCapacity(),
+            hibernatedStatesCount = uniqueHibernated,
+            totalHibernations = hibernatedTotalCounter.get(),
+            totalKills = killCounter.get(),
+            totalCrashes = crashCounter.get(),
+            restoreStateHits = restoreStateHitCounter.get(),
+            watchdogFallbacks = watchdogFallbackCounter.get(),
+            lastSwitchToPaintMs = lastSwitchToPaintMs
+        )
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun serializeSessionState(
+        state: GeckoSession.SessionState?,
+        maxChars: Int = MAX_SERIALIZED_STATE_CHARS
+    ): String? {
+        if (!isRestorableSessionState(state)) return null
+        val raw = runCatching { state?.toString() }.getOrNull()?.trim().orEmpty()
+        if (raw.isEmpty() || raw.length > maxChars) return null
+        return raw
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun deserializeSessionState(raw: String?): GeckoSession.SessionState? {
+        val clean = raw?.trim().orEmpty()
+        if (clean.isEmpty() || clean.length > MAX_SERIALIZED_STATE_CHARS) return null
+        val parsed = runCatching { GeckoSession.SessionState.fromString(clean) }.getOrNull()
+        return parsed?.takeIf { isRestorableSessionState(it) }
+    }
+
+    /**
+     * Populates lightweight serialized [GeckoSession.SessionState] strings (loaded from Room DB)
+     * into memory without allocating heavyweight Gecko objects until a hibernated tab is selected.
+     */
+    fun restoreSerializedStates(states: Map<String, String>, replaceExisting: Boolean = false) {
+        if (replaceExisting) {
+            pendingSerializedStates.clear()
+            pendingSessionStates.clear()
+        }
+        states.entries
+            .take(MAX_PENDING_SERIALIZED_STATES)
+            .forEach { (tabId, raw) ->
+                if (tabId.isNotBlank() && raw.isNotBlank() && raw.length <= MAX_SERIALIZED_STATE_CHARS) {
+                    if (replaceExisting || (!pendingSerializedStates.containsKey(tabId) && !pendingSessionStates.containsKey(tabId))) {
+                        pendingSerializedStates[tabId] = raw
+                    }
+                }
+            }
+    }
+
+    fun exportSerializedSessionStates(onlyTabIds: Set<String>? = null): Map<String, String> {
+        val result = LinkedHashMap<String, String>()
+        pendingSerializedStates.forEach { (tabId, raw) ->
+            if ((onlyTabIds == null || tabId in onlyTabIds) && raw.length <= MAX_SERIALIZED_STATE_CHARS) {
+                result[tabId] = raw
+            }
+        }
+        pendingSessionStates.forEach { (tabId, state) ->
+            if (onlyTabIds == null || tabId in onlyTabIds) {
+                serializeSessionState(state)?.let { result[tabId] = it }
+            }
+        }
+        managedSessions.values.forEach { managed ->
+            if (!managed.isIncognito && (onlyTabIds == null || managed.tabId in onlyTabIds)) {
+                serializeSessionState(managed.lastSavedSessionState)?.let { result[managed.tabId] = it }
+            }
+        }
+        return result
+    }
+
+    fun clearAllSerializedStates() {
+        pendingSerializedStates.clear()
+        pendingSessionStates.clear()
+    }
 
     /**
      * Saves up to [MAX_SAVED_STATE_TABS] non-incognito [GeckoSession.SessionState] snapshots
@@ -200,7 +513,7 @@ object GeckoSessionRegistry {
 
     /**
      * Pauses active GeckoView rendering when the activity moves to background (unless background
-     * media playback is enabled for the active tab) to reduce CPU/battery drain.
+     * media playback is enabled for the active tab) and hibernates stale inactive background tabs.
      */
     fun onActivityPaused(activeTabId: String?, allowBackgroundMedia: Boolean) {
         if (!allowBackgroundMedia) {
@@ -210,9 +523,13 @@ object GeckoSessionRegistry {
             val keepActive = allowBackgroundMedia &&
                 (managed.tabId == activeTabId || GeckoMediaSessionController.isTabPlaying(managed.tabId))
             if (!keepActive && !managed.isDestroyed && managed.session.isOpen) {
-                runCatching { managed.session.setActive(false) }
+                runCatching {
+                    managed.session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+                    managed.session.setActive(false)
+                }
             }
         }
+        hibernateIdleBackgroundTabs(activeTabId = activeTabId)
     }
 
     /**
@@ -224,15 +541,25 @@ object GeckoSessionRegistry {
             ?: managedSessions.values.firstOrNull { !it.isDestroyed && it.attachedView != null }
             ?: return
         if (active.isDestroyed) return
-        if (active.attachedView != null) {
+        val attached = active.attachedView
+        if (attached != null) {
             runCatching {
                 val rt = GeckoRuntimeProvider.currentOrNull
                 if (rt != null) {
-                    reopenManagedSessionIfNeeded(active, rt)
+                    val didReopen = reopenManagedSessionIfNeeded(
+                        managed = active,
+                        runtime = rt,
+                        fallbackUrl = active._url.value,
+                        autoRecoverContent = true
+                    )
+                    if (didReopen && !active.isDestroyed && active.session.isOpen) {
+                        rebindSessionToView(attached, active)
+                    }
                 } else if (active.session.isOpen) {
                     active.awaitingExternalOpen = false
                 }
                 if (!active.isDestroyed && active.session.isOpen) {
+                    active.session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
                     active.session.setActive(true)
                     ExtensionActionController.setTabActive(active.tabId, active.session, true)
                 }
@@ -240,49 +567,164 @@ object GeckoSessionRegistry {
         }
     }
 
-    private fun reopenManagedSessionIfNeeded(
+    private fun rebindSessionToView(
+        view: GeckoView,
         managed: ManagedGeckoSession,
-        runtime: org.mozilla.geckoview.GeckoRuntime
+        coverColor: Int? = null
     ) {
-        if (managed.session.isOpen) {
-            managed.awaitingExternalOpen = false
-            return
+        if (managed.isDestroyed || !managed.session.isOpen) return
+        managed._hasRenderedFirstComposite.value = false
+        managed.viewAttachStartMs = System.currentTimeMillis()
+        if (view.session === managed.session) {
+            runCatching { view.releaseSession() }
         }
-        if (managed.awaitingExternalOpen || managed.isDestroyed) return
-        managed.session.open(runtime)
+        if (coverColor != null) {
+            runCatching { view.coverUntilFirstPaint(coverColor) }
+        }
+        runCatching {
+            managed.session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+            managed.session.setActive(true)
+            view.setSession(managed.session)
+        }
+    }
+
+    private fun consumeRestorablePendingState(tabId: String): GeckoSession.SessionState? {
+        val inMemory = pendingSessionStates.remove(tabId)
+        val rawSerialized = pendingSerializedStates.remove(tabId)
+        if (isRestorableSessionState(inMemory)) return inMemory
+        return deserializeSessionState(rawSerialized)
+    }
+
+    private fun restoreOrReloadSessionContent(
+        managed: ManagedGeckoSession,
+        fallbackUrl: String
+    ) {
+        if (managed.isDestroyed) return
         val pending = if (!managed.isIncognito) {
-            managed.lastSavedSessionState ?: pendingSessionStates.remove(managed.tabId)
-        } else {
-            null
-        }
-        if (pending != null) {
-            GeckoRuntimeProvider.whenClearComplete {
-                if (!managed.isDestroyed && managed.session.isOpen) {
-                    runCatching { managed.session.restoreState(pending) }
-                        .onFailure {
-                            val lastUrl = managed._url.value
-                            if (lastUrl.isNotBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
-                                runCatching { managed.session.loadUri(lastUrl) }
-                            }
-                        }
-                }
+            val existingSaved = managed.lastSavedSessionState
+            val pendingSaved = consumeRestorablePendingState(managed.tabId)
+            when {
+                isRestorableSessionState(existingSaved) -> existingSaved
+                isRestorableSessionState(pendingSaved) -> pendingSaved
+                else -> null
             }
         } else {
-            val lastUrl = managed._url.value
-            if (lastUrl.isNotBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
-                GeckoRuntimeProvider.whenClearComplete {
-                    if (!managed.isDestroyed && managed.session.isOpen) {
-                        runCatching { managed.session.loadUri(lastUrl) }
+            pendingSessionStates.remove(managed.tabId)
+            pendingSerializedStates.remove(managed.tabId)
+            null
+        }
+        val stateUrl = resolveRestorableUrlFromState(pending)
+        val targetUrl = listOf(fallbackUrl, managed._url.value, stateUrl)
+            .firstOrNull { !isTransientBlankUrl(it) }
+            .orEmpty()
+
+        managed.needsRecovery = false
+        managed.isUserStopped = false
+        managed.lastLoadRequestTimeMs = 0L
+        managed.lastLoadRequestUrl = ""
+        clearVerifiedSecurity(managed, targetUrl.ifBlank { null })
+
+        if (targetUrl.isNotBlank()) {
+            managed._url.value = targetUrl
+            managed._isLoading.value = true
+            managed._progress.value = 15
+            callbacks?.onPageStarted(managed.tabId, targetUrl)
+        }
+
+        if (pending != null && !GeckoEngineController.isGeckoDiagnosticUrl(targetUrl)) {
+            restoreStateHitCounter.incrementAndGet()
+            managed.lastSavedSessionState = pending
+            val token = restoreTokenSeq.incrementAndGet()
+            managed.restoreAttemptToken = token
+            GeckoRuntimeProvider.whenClearComplete {
+                runOnMainThread {
+                    if (managed.isDestroyed || !managed.session.isOpen) return@runOnMainThread
+                    runCatching {
+                        managed.session.restoreState(pending)
+                    }.onFailure {
+                        if (targetUrl.isNotBlank()) {
+                            loadUrl(managed.tabId, targetUrl, latestSettings)
+                        }
+                    }
+                    if (targetUrl.isNotBlank()) {
+                        postDelayedMain(RESTORE_WATCHDOG_DELAY_MS) {
+                            if (!managed.isDestroyed &&
+                                managed.session.isOpen &&
+                                managed.restoreAttemptToken == token &&
+                                managed.receivedRealLoadForToken != token &&
+                                !managed.hasCommittedDocument &&
+                                !managed.isUserStopped &&
+                                managed.attachedView != null
+                            ) {
+                                watchdogFallbackCounter.incrementAndGet()
+                                Log.i(TAG, "restoreState watchdog fallback loadUrl for tab=${managed.tabId} url=$targetUrl")
+                                managed.lastLoadRequestTimeMs = 0L
+                                managed.lastLoadRequestUrl = ""
+                                loadUrl(managed.tabId, targetUrl, latestSettings)
+                            }
+                        }
                     }
                 }
             }
+        } else if (targetUrl.isNotBlank()) {
+            loadUrl(managed.tabId, targetUrl, latestSettings)
         }
+    }
+
+    /**
+     * Reopens a closed [ManagedGeckoSession] (e.g. after background `onKill`/`onCrash`) or recovers
+     * an uncommitted blank session. Returns `true` if `session.open(runtime)` was performed.
+     */
+    private fun reopenManagedSessionIfNeeded(
+        managed: ManagedGeckoSession,
+        runtime: org.mozilla.geckoview.GeckoRuntime,
+        fallbackUrl: String = managed._url.value,
+        autoRecoverContent: Boolean = true
+    ): Boolean {
+        if (managed.isDestroyed) return false
+        var openedNow = false
+        if (!managed.session.isOpen) {
+            if (managed.awaitingExternalOpen) return false
+            openedNow = runCatching {
+                managed.session.open(runtime)
+                true
+            }.getOrDefault(false)
+            if (!openedNow || !managed.session.isOpen) {
+                return false
+            }
+            managed.awaitingExternalOpen = false
+            managed.needsRecovery = true
+        } else {
+            managed.awaitingExternalOpen = false
+        }
+
+        if (!autoRecoverContent) {
+            managed.needsRecovery = false
+            return openedNow
+        }
+
+        val targetUrl = listOf(fallbackUrl, managed._url.value)
+            .firstOrNull { !isTransientBlankUrl(it) }
+            .orEmpty()
+        val stalledBlank = !managed.hasCommittedDocument &&
+            !managed._isLoading.value &&
+            !managed.isUserStopped &&
+            targetUrl.isNotBlank() &&
+            managed.attachedView != null
+
+        if (openedNow || managed.needsRecovery || stalledBlank) {
+            restoreOrReloadSessionContent(managed, targetUrl)
+        }
+        return openedNow
     }
 
     fun getAllManaged(): List<ManagedGeckoSession> = managedSessions.values.toList()
 
     fun findTabIdForSession(session: GeckoSession): String? =
         managedSessions.values.firstOrNull { it.session === session }?.tabId
+
+    /** Non-mutating lookup safe to invoke during Compose recomposition. */
+    fun peekManaged(tabId: String): ManagedGeckoSession? = managedSessions[tabId]
 
     fun getManaged(tabId: String): ManagedGeckoSession? = managedSessions[tabId]?.also {
         it.lastAccessedAt = System.currentTimeMillis()
@@ -295,7 +737,12 @@ object GeckoSessionRegistry {
      * reference first so a later `DisposableEffect.onDispose` for the previous tab can never
      * accidentally release [managed]'s active session and freeze the tab.
      */
-    fun attachView(managed: ManagedGeckoSession, view: GeckoView) {
+    fun attachView(
+        managed: ManagedGeckoSession,
+        view: GeckoView,
+        fallbackUrl: String = managed._url.value,
+        coverColor: Int? = null
+    ) {
         if (managed.isDestroyed || managedSessions[managed.tabId] !== managed) return
         runCatching {
             val previousSession = view.session
@@ -308,32 +755,58 @@ object GeckoSessionRegistry {
                     ExtensionActionController.setTabActive(prevManaged.tabId, previousSession, false)
                 }
                 if (previousSession.isOpen) {
-                    runCatching { previousSession.setActive(false) }
+                    val prevPlaying = prevManaged != null && GeckoMediaSessionController.isTabPlaying(prevManaged.tabId)
+                    if (!prevPlaying) {
+                        runCatching {
+                            previousSession.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+                            previousSession.setActive(false)
+                        }
+                    }
                 }
                 runCatching { view.releaseSession() }
             }
             if (managed.isDestroyed) return
+
+            managed.attachedView = view
+            managed.lastAccessedAt = System.currentTimeMillis()
+
+            val rt = GeckoRuntimeProvider.currentOrNull
+            val reopenedNow = if (rt != null) {
+                reopenManagedSessionIfNeeded(
+                    managed = managed,
+                    runtime = rt,
+                    fallbackUrl = fallbackUrl,
+                    autoRecoverContent = true
+                )
+            } else {
+                if (managed.session.isOpen) managed.awaitingExternalOpen = false
+                false
+            }
+            if (managed.isDestroyed) return
+
             if (view.session !== managed.session) {
-                val rt = GeckoRuntimeProvider.currentOrNull
-                if (rt != null) {
-                    reopenManagedSessionIfNeeded(managed, rt)
-                } else if (managed.session.isOpen) {
-                    managed.awaitingExternalOpen = false
+                managed._hasRenderedFirstComposite.value = false
+                managed.viewAttachStartMs = System.currentTimeMillis()
+                if (coverColor != null) {
+                    runCatching { view.coverUntilFirstPaint(coverColor) }
                 }
-                if (managed.isDestroyed) return
                 if (managed.session.isOpen) {
-                    managed.session.setActive(true)
+                    runCatching {
+                        managed.session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+                        managed.session.setActive(true)
+                    }
                 }
                 view.setSession(managed.session)
-            } else {
-                if (managed.session.isOpen) {
-                    managed.awaitingExternalOpen = false
+            } else if (reopenedNow) {
+                rebindSessionToView(view, managed, coverColor = coverColor)
+            } else if (managed.session.isOpen) {
+                managed.awaitingExternalOpen = false
+                runCatching {
+                    managed.session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
                     managed.session.setActive(true)
                 }
             }
             if (!managed.isDestroyed) {
-                managed.attachedView = view
-                managed.lastAccessedAt = System.currentTimeMillis()
                 ExtensionActionController.setTabActive(managed.tabId, managed.session, true)
             }
         }.onFailure { t ->
@@ -352,7 +825,9 @@ object GeckoSessionRegistry {
             if (view != null && view.session === managed.session) {
                 view.releaseSession()
             }
-            if (!managed.isDestroyed && managed.session.isOpen) {
+            val isPlaying = GeckoMediaSessionController.isTabPlaying(managed.tabId)
+            if (!managed.isDestroyed && managed.session.isOpen && !isPlaying) {
+                managed.session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
                 managed.session.setActive(false)
             }
             ExtensionActionController.setTabActive(managed.tabId, managed.session, false)
@@ -374,8 +849,12 @@ object GeckoSessionRegistry {
                     }
                     ExtensionActionController.setTabActive(owner.tabId, currentSession, false)
                 }
-                if (currentSession.isOpen) {
-                    runCatching { currentSession.setActive(false) }
+                val isPlaying = owner != null && GeckoMediaSessionController.isTabPlaying(owner.tabId)
+                if (currentSession.isOpen && !isPlaying) {
+                    runCatching {
+                        currentSession.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+                        currentSession.setActive(false)
+                    }
                 }
                 view.releaseSession()
             }
@@ -443,6 +922,7 @@ object GeckoSessionRegistry {
                     cleanUrl.startsWith("about:", ignoreCase = true)
             }
             synchronized(lock) {
+                hibernateIdleBackgroundTabs(activeTabId = tabId)
                 evictLruBackgroundSessionIfNeeded(keepTabId = tabId)
                 wireDelegates(appContext, managed)
                 managedSessions[tabId] = managed
@@ -499,6 +979,9 @@ object GeckoSessionRegistry {
                     existing.awaitingExternalOpen = false
                     existing.lastAccessedAt = System.currentTimeMillis()
                     applyTabAndSettings(existing, tab, settings)
+                    if (autoLoadInitialUrl && existing.needsRecovery && !tab.isNewTab) {
+                        restoreOrReloadSessionContent(existing, tab.url)
+                    }
                     return existing
                 }
                 if (existing.awaitingExternalOpen) {
@@ -520,13 +1003,17 @@ object GeckoSessionRegistry {
                         return existing
                     }
                     if (!existing.session.isOpen) {
-                        val reopened = runCatching {
-                            existing.session.open(runtime)
-                            true
-                        }.getOrDefault(false)
-                        if (!reopened) {
+                        val reopened = reopenManagedSessionIfNeeded(
+                            managed = existing,
+                            runtime = runtime,
+                            fallbackUrl = tab.url,
+                            autoRecoverContent = autoLoadInitialUrl
+                        )
+                        if (!reopened && !existing.session.isOpen) {
                             managedSessions.remove(tab.id)
                         }
+                    } else if (autoLoadInitialUrl && existing.needsRecovery && !tab.isNewTab) {
+                        restoreOrReloadSessionContent(existing, tab.url)
                     }
                     if (existing.session.isOpen && managedSessions[tab.id] === existing) {
                         existing.awaitingExternalOpen = false
@@ -536,6 +1023,7 @@ object GeckoSessionRegistry {
                     }
                 }
             }
+            hibernateIdleBackgroundTabs(activeTabId = tab.id)
             evictLruBackgroundSessionIfNeeded(keepTabId = tab.id)
             return try {
                 val useEtp = GeckoSessionSettingsMapper.shouldUseTrackingProtectionForTab(tab, settings)
@@ -583,24 +1071,18 @@ object GeckoSessionRegistry {
                 managedSessions[tab.id] = managed
                 ExtensionActionController.attachSessionDelegates(managed)
 
-                val savedState = if (!tab.isIncognito) pendingSessionStates.remove(tab.id) else null
-                if (savedState != null) {
-                    managed._url.value = tab.url
+                val savedState = if (!tab.isIncognito) consumeRestorablePendingState(tab.id) else {
+                    pendingSessionStates.remove(tab.id)
+                    pendingSerializedStates.remove(tab.id)
+                    null
+                }
+                if (autoLoadInitialUrl && isRestorableSessionState(savedState)) {
                     managed.lastSavedSessionState = savedState
-                    GeckoRuntimeProvider.whenClearComplete {
-                        if (!managed.isDestroyed && geckoSession.isOpen) {
-                            runCatching { geckoSession.restoreState(savedState) }
-                                .onFailure {
-                                    if (autoLoadInitialUrl && !tab.isNewTab) {
-                                        loadUrl(tab.id, tab.url, settings)
-                                    }
-                                }
-                        }
-                    }
+                    restoreOrReloadSessionContent(managed, tab.url)
                 } else if (autoLoadInitialUrl && !tab.isNewTab) {
                     loadUrl(tab.id, tab.url, settings)
                 }
-                Log.i(TAG, "Created real GeckoSession for tab=${tab.id} (incognito=${tab.isIncognito})")
+                Log.i(TAG, "Created real GeckoSession for tab=${tab.id} (incognito=${tab.isIncognito}, live=${managedSessions.size}/${currentLiveSessionCapacity()})")
                 managed
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to create GeckoSession for tab=${tab.id}", t)
@@ -609,16 +1091,70 @@ object GeckoSessionRegistry {
         }
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal fun selectIdleTabsToHibernate(
+        candidates: List<Triple<String, Long, Boolean>>,
+        activeTabId: String?,
+        nowMs: Long,
+        idleAfterMs: Long = DEFAULT_IDLE_HIBERNATION_MS,
+        minWarmBackgroundTabs: Int = 2
+    ): List<String> {
+        if (candidates.isEmpty()) return emptyList()
+        val eligible = candidates.filter { (tabId, _, keepHot) ->
+            tabId != activeTabId && !keepHot
+        }
+        return eligible
+            .sortedByDescending { it.second }
+            .drop(minWarmBackgroundTabs.coerceAtLeast(0))
+            .filter { (_, lastAccessedAt, _) ->
+                lastAccessedAt > 0L && (nowMs - lastAccessedAt) >= idleAfterMs
+            }
+            .map { it.first }
+    }
+
+    /**
+     * Hibernates idle background [GeckoSession] child processes while preserving their serialized
+     * [GeckoSession.SessionState] in memory & Room DB. Never deletes or limits user tabs.
+     */
+    fun hibernateIdleBackgroundTabs(
+        activeTabId: String? = null,
+        idleAfterMs: Long = DEFAULT_IDLE_HIBERNATION_MS,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        if (managedSessions.size <= 3) return
+        val snapshot = managedSessions.values.map { managed ->
+            val keepHot = managed.attachedView != null || GeckoMediaSessionController.isTabPlaying(managed.tabId)
+            Triple(managed.tabId, managed.lastAccessedAt, keepHot)
+        }
+        val toHibernate = selectIdleTabsToHibernate(
+            candidates = snapshot,
+            activeTabId = activeTabId,
+            nowMs = nowMs,
+            idleAfterMs = idleAfterMs,
+            minWarmBackgroundTabs = 2
+        )
+        toHibernate.forEach { tabId ->
+            hibernatedTotalCounter.incrementAndGet()
+            Log.i(TAG, "Auto-hibernating idle background GeckoSession tab=$tabId")
+            destroy(tabId, preserveState = true)
+        }
+    }
+
     private fun evictLruBackgroundSessionIfNeeded(keepTabId: String) {
-        if (managedSessions.size < MAX_CONCURRENT_SESSIONS) return
-        val candidate = managedSessions.values
-            .filter { it.tabId != keepTabId && it.attachedView == null }
-            .minByOrNull { it.lastAccessedAt }
-            ?: managedSessions.values
-                .filter { it.tabId != keepTabId }
+        val liveCapacity = currentLiveSessionCapacity()
+        while (managedSessions.size >= liveCapacity) {
+            val candidate = managedSessions.values
+                .filter { it.tabId != keepTabId && it.attachedView == null && !GeckoMediaSessionController.isTabPlaying(it.tabId) }
                 .minByOrNull { it.lastAccessedAt }
-        if (candidate != null) {
-            Log.i(TAG, "LRU evicting background GeckoSession for tab=${candidate.tabId} (limit=$MAX_CONCURRENT_SESSIONS)")
+                ?: managedSessions.values
+                    .filter { it.tabId != keepTabId && it.attachedView == null }
+                    .minByOrNull { it.lastAccessedAt }
+                ?: managedSessions.values
+                    .filter { it.tabId != keepTabId }
+                    .minByOrNull { it.lastAccessedAt }
+                ?: break
+            hibernatedTotalCounter.incrementAndGet()
+            Log.i(TAG, "LRU hibernating background GeckoSession for tab=${candidate.tabId} (live=${managedSessions.size}, cap=$liveCapacity)")
             destroy(candidate.tabId, preserveState = true)
         }
     }
@@ -628,8 +1164,29 @@ object GeckoSessionRegistry {
         // ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN (20) is numerically greater than
         // TRIM_MEMORY_RUNNING_LOW (10) and fires on every normal Home/app switch;
         // only evict on critical running pressure or genuine background LRU trim.
-        return level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
-            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
+        return level == TRIM_THRESHOLD_RUNNING_CRITICAL ||
+            level >= TRIM_THRESHOLD_BACKGROUND
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun selectBackgroundTabIdsToEvict(
+        level: Int,
+        candidates: List<Pair<String, Long>>
+    ): List<String> {
+        if (!shouldEvictBackgroundSessionsForTrimLevel(level) || candidates.isEmpty()) {
+            return emptyList()
+        }
+        // Keep the most recently used background tabs warm during transient memory pressure so
+        // rapid A <-> B tab switching stays instant like Firefox, evicting older tabs first.
+        val keepWarmCount = when {
+            level >= TRIM_THRESHOLD_COMPLETE -> 0
+            level >= TRIM_THRESHOLD_MODERATE -> 1
+            else -> 2
+        }
+        return candidates
+            .sortedByDescending { it.second }
+            .drop(keepWarmCount)
+            .map { it.first }
     }
 
     /**
@@ -638,15 +1195,17 @@ object GeckoSessionRegistry {
     fun onTrimMemory(level: Int) {
         if (managedSessions.isEmpty()) return
         if (!shouldEvictBackgroundSessionsForTrimLevel(level)) return
-        val backgroundTabIds = managedSessions.values
+        val candidates = managedSessions.values
             .filter { managed ->
                 managed.attachedView == null &&
-                    (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE ||
+                    (level >= TRIM_THRESHOLD_COMPLETE ||
                         !GeckoMediaSessionController.isTabPlaying(managed.tabId))
             }
-            .map { it.tabId }
+            .map { it.tabId to it.lastAccessedAt }
+        val backgroundTabIds = selectBackgroundTabIdsToEvict(level, candidates)
         backgroundTabIds.forEach { tabId ->
-            Log.i(TAG, "onTrimMemory($level): closing background GeckoSession tab=$tabId")
+            hibernatedTotalCounter.incrementAndGet()
+            Log.i(TAG, "onTrimMemory($level): hibernating background GeckoSession tab=$tabId")
             destroy(tabId, preserveState = true)
         }
     }
@@ -678,6 +1237,19 @@ object GeckoSessionRegistry {
         settings: BrowserSettings
     ) {
         val currentUrl = managed._url.value.ifBlank { tab.url }
+        val bypassed = GeckoEngineController.isHostEtpBypassed(currentUrl)
+        val sig = buildString {
+            append(currentUrl).append('|')
+            append(tab.isDesktopSite).append('|')
+            append(tab.userAgentPreset.name).append('|')
+            append(tab.customUserAgent).append('|')
+            append(settings.javascriptEnabled).append('|')
+            append(settings.geckoEtpLevel.name).append('|')
+            append(settings.thirdPartyCookiePolicy.name).append('|')
+            append(bypassed)
+        }
+        if (managed.lastAppliedSettingsSignature == sig) return
+        managed.lastAppliedSettingsSignature = sig
         GeckoSessionSettingsMapper.applySessionSettings(managed.session, tab, settings, currentUrl)
     }
 
@@ -750,6 +1322,15 @@ object GeckoSessionRegistry {
                     else -> "This page could not be loaded (error ${error.code})"
                 }
                 callbacks?.onPageError(tabId, failedUrl, message, isSsl)
+                callbacks?.onDevError(
+                    tabId = tabId,
+                    isSslError = isSsl,
+                    isCrash = false,
+                    url = failedUrl,
+                    code = "WEB_ERR_${error.code}",
+                    description = message,
+                    isMainFrame = failedUrl == managed._url.value || uri.isNullOrBlank()
+                )
                 return GeckoResult.fromValue(null)
             }
 
@@ -760,31 +1341,33 @@ object GeckoSessionRegistry {
                 hasUserGesture: Boolean
             ) {
                 val cleanUrl = url.orEmpty().trim()
+                val isAboutBlank = cleanUrl.equals("about:blank", ignoreCase = true)
                 val isTransientBlank = cleanUrl.isBlank() ||
                     cleanUrl.startsWith("data:text/html", ignoreCase = true) ||
-                    (cleanUrl.equals("about:blank", ignoreCase = true) &&
+                    (isAboutBlank &&
                         managed._url.value.isNotBlank() &&
                         !managed._url.value.equals("about:blank", ignoreCase = true))
                 if (!isTransientBlank) {
-                    managed._url.value = cleanUrl
-                    val nextIsSecure = when {
-                        cleanUrl.startsWith("moz-extension://", ignoreCase = true) ||
-                            cleanUrl.startsWith("about:", ignoreCase = true) ||
-                            GeckoEngineController.isGeckoDiagnosticUrl(cleanUrl) -> true
-                        cleanUrl.startsWith("https://", ignoreCase = true) -> {
-                            val newOrigin = PasswordCrypto.extractOrigin(cleanUrl)
-                            if (newOrigin.isNotEmpty() && managed.lastSecurityOrigin == newOrigin) {
-                                managed._isSecure.value
-                            } else {
-                                managed.lastSecurityOrigin = ""
-                                true
-                            }
-                        }
-                        else -> {
-                            managed.lastSecurityOrigin = ""
-                            false
-                        }
+                    val prevOrigin = PasswordCrypto.extractOrigin(managed._url.value)
+                    val newOrigin = PasswordCrypto.extractOrigin(cleanUrl)
+                    if (prevOrigin != newOrigin) {
+                        managed.verifiedSecurityOrigin = ""
+                        managed.verifiedSecurityIsSecure = null
+                        managed.lastSecurityOrigin = ""
                     }
+                    managed.needsRecovery = false
+                    managed.isUserStopped = false
+                    managed.hasCommittedDocument = !isAboutBlank && cleanUrl != BrowserTab.NEW_TAB_URL
+                    managed.committedLocationUrl = if (managed.hasCommittedDocument) cleanUrl else ""
+                    if (managed.hasCommittedDocument && managed.restoreAttemptToken != 0L) {
+                        managed.receivedRealLoadForToken = managed.restoreAttemptToken
+                    }
+                    managed._url.value = cleanUrl
+                    val nextIsSecure = resolveLocationSecurityState(
+                        url = cleanUrl,
+                        verifiedOrigin = managed.verifiedSecurityOrigin,
+                        verifiedIsSecure = managed.verifiedSecurityIsSecure
+                    )
                     managed._isSecure.value = nextIsSecure
                     // Dynamically update ETP from user settings & per-site ETP bypasses
                     runCatching {
@@ -902,6 +1485,19 @@ object GeckoSessionRegistry {
         }
 
         session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onFirstComposite(session: GeckoSession) {
+                managed._hasRenderedFirstComposite.value = true
+                val startedAt = managed.viewAttachStartMs
+                if (startedAt > 0L) {
+                    lastSwitchToPaintMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+                    managed.viewAttachStartMs = 0L
+                }
+            }
+
+            override fun onPaintStatusReset(session: GeckoSession) {
+                managed._hasRenderedFirstComposite.value = false
+            }
+
             override fun onCloseRequest(session: GeckoSession) {
                 callbacks?.onCloseTabRequest(tabId)
             }
@@ -983,6 +1579,7 @@ object GeckoSessionRegistry {
             }
 
             override fun onCrash(session: GeckoSession) {
+                crashCounter.incrementAndGet()
                 val now = System.currentTimeMillis()
                 val recentCrashes = synchronized(managed.crashTimestamps) {
                     while (managed.crashTimestamps.isNotEmpty() && now - managed.crashTimestamps.first() > 60_000L) {
@@ -992,11 +1589,36 @@ object GeckoSessionRegistry {
                     managed.crashTimestamps.size
                 }
                 val lastUrl = managed._url.value
-                if (managed.attachedView == null) {
+                managed.hasCommittedDocument = false
+                managed._hasRenderedFirstComposite.value = false
+                managed.committedLocationUrl = ""
+                managed.needsRecovery = true
+                managed.lastLoadRequestTimeMs = 0L
+                managed.lastLoadRequestUrl = ""
+                clearVerifiedSecurity(managed, lastUrl.ifBlank { null })
+                if (!lastUrl.isBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
+                    callbacks?.onSecurityChanged(tabId, managed._isSecure.value)
+                }
+                callbacks?.onDevError(
+                    tabId = tabId,
+                    isSslError = false,
+                    isCrash = true,
+                    url = lastUrl,
+                    code = "GECKO_CRASH",
+                    description = "Gecko content process crashed (recent60s=$recentCrashes)",
+                    isMainFrame = true
+                )
+
+                val attached = managed.attachedView
+                if (attached == null) {
+                    managed._isLoading.value = false
+                    managed._progress.value = 0
                     Log.w(TAG, "Background Gecko content process crashed for tab=$tabId; deferring reopen")
                     return
                 }
                 if (recentCrashes > 2) {
+                    managed._isLoading.value = false
+                    managed._progress.value = 100
                     Log.e(TAG, "Gecko tab=$tabId crashed $recentCrashes times in 60s; halting auto-reload")
                     callbacks?.onPageError(
                         tabId = tabId,
@@ -1007,30 +1629,68 @@ object GeckoSessionRegistry {
                     return
                 }
                 Log.w(TAG, "Gecko content process crashed for tab=$tabId (attempt $recentCrashes); reopening")
-                runCatching {
+                runOnMainThread {
+                    if (managed.isDestroyed) return@runOnMainThread
                     val rt = GeckoRuntimeProvider.currentOrNull
-                    if (rt != null && !session.isOpen) {
-                        session.open(rt)
-                        if (lastUrl.isNotBlank()) {
-                            session.loadUri(lastUrl)
+                    if (rt != null) {
+                        val reopened = reopenManagedSessionIfNeeded(
+                            managed = managed,
+                            runtime = rt,
+                            fallbackUrl = lastUrl,
+                            autoRecoverContent = true
+                        )
+                        val currentAttached = managed.attachedView
+                        if ((reopened || managed.session.isOpen) && currentAttached != null) {
+                            rebindSessionToView(currentAttached, managed)
                         }
                     }
                 }
             }
 
             override fun onKill(session: GeckoSession) {
-                if (managed.attachedView == null) {
+                killCounter.incrementAndGet()
+                val lastUrl = managed._url.value
+                managed.hasCommittedDocument = false
+                managed._hasRenderedFirstComposite.value = false
+                managed.committedLocationUrl = ""
+                managed.needsRecovery = true
+                managed.lastLoadRequestTimeMs = 0L
+                managed.lastLoadRequestUrl = ""
+                clearVerifiedSecurity(managed, lastUrl.ifBlank { null })
+                if (!lastUrl.isBlank() && lastUrl != BrowserTab.NEW_TAB_URL) {
+                    callbacks?.onSecurityChanged(tabId, managed._isSecure.value)
+                }
+
+                val attached = managed.attachedView
+                callbacks?.onDevError(
+                    tabId = tabId,
+                    isSslError = false,
+                    isCrash = true,
+                    url = lastUrl,
+                    code = "OS_PROCESS_KILL",
+                    description = "Gecko content process killed by Android OS while ${if (attached != null) "foreground" else "background"}",
+                    isMainFrame = true
+                )
+                if (attached == null) {
+                    managed._isLoading.value = false
+                    managed._progress.value = 0
                     Log.i(TAG, "Background Gecko content process killed by OS for tab=$tabId; will reopen lazily")
                     return
                 }
                 Log.i(TAG, "Foreground Gecko content process killed by OS for tab=$tabId; reopening")
-                runCatching {
+                runOnMainThread {
+                    if (managed.isDestroyed) return@runOnMainThread
                     val rt = GeckoRuntimeProvider.currentOrNull
-                    if (rt != null && !session.isOpen) {
-                        session.open(rt)
-                        val lastUrl = managed._url.value
-                        if (lastUrl.isNotBlank()) {
-                            session.loadUri(lastUrl)
+                    if (rt != null) {
+                        val reopened = reopenManagedSessionIfNeeded(
+                            managed = managed,
+                            runtime = rt,
+                            fallbackUrl = lastUrl,
+                            autoRecoverContent = true
+                        )
+                        val currentAttached = managed.attachedView
+                        if ((reopened || managed.session.isOpen) && currentAttached != null) {
+                            rebindSessionToView(currentAttached, managed)
                         }
                     }
                 }
@@ -1149,6 +1809,8 @@ object GeckoSessionRegistry {
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 managed.awaitingExternalOpen = false
+                managed.needsRecovery = false
+                managed.isUserStopped = false
                 managed.scrollY = 0
                 managed._isLoading.value = true
                 managed._progress.value = 15
@@ -1157,6 +1819,14 @@ object GeckoSessionRegistry {
                     cleanUrl.equals("about:blank", ignoreCase = true) ||
                     cleanUrl.startsWith("data:text/html", ignoreCase = true)
                 if (!isTransientBlank) {
+                    if (managed.restoreAttemptToken != 0L) {
+                        managed.receivedRealLoadForToken = managed.restoreAttemptToken
+                    }
+                    val prevOrigin = PasswordCrypto.extractOrigin(managed._url.value)
+                    val nextOrigin = PasswordCrypto.extractOrigin(cleanUrl)
+                    if (prevOrigin != nextOrigin || !managed.hasCommittedDocument) {
+                        clearVerifiedSecurity(managed, cleanUrl)
+                    }
                     managed._url.value = cleanUrl
                     if (!managed.isIncognito) {
                         callbacks?.onPasswordFieldDetected(tabId, PasswordCrypto.extractOrigin(cleanUrl), false)
@@ -1180,17 +1850,39 @@ object GeckoSessionRegistry {
                 session: GeckoSession,
                 securityInfo: GeckoSession.ProgressDelegate.SecurityInformation
             ) {
-                managed.lastSecurityOrigin = PasswordCrypto.extractOrigin(managed._url.value)
-                managed._isSecure.value = securityInfo.isSecure
-                callbacks?.onSecurityChanged(tabId, securityInfo.isSecure)
+                val resolvedSecure = resolveSecurityChangeUpdate(
+                    currentUrl = managed._url.value,
+                    committedUrl = managed.committedLocationUrl,
+                    hasCommittedDocument = managed.hasCommittedDocument,
+                    secIsSecure = securityInfo.isSecure,
+                    secIsException = securityInfo.isException,
+                    secSecurityMode = securityInfo.securityMode,
+                    secHost = securityInfo.host,
+                    secOrigin = securityInfo.origin
+                ) ?: return
+                val origin = PasswordCrypto.extractOrigin(
+                    managed.committedLocationUrl.ifBlank { managed._url.value }
+                )
+                managed.verifiedSecurityOrigin = origin
+                managed.verifiedSecurityIsSecure = resolvedSecure
+                managed.lastSecurityOrigin = origin
+                managed._isSecure.value = resolvedSecure
+                callbacks?.onSecurityChanged(tabId, resolvedSecure)
             }
 
             override fun onSessionStateChange(
                 session: GeckoSession,
                 sessionState: GeckoSession.SessionState
             ) {
-                if (!managed.isIncognito) {
+                if (!managed.isIncognito && isRestorableSessionState(sessionState)) {
                     managed.lastSavedSessionState = sessionState
+                    val now = System.currentTimeMillis()
+                    if (now - managed.lastPersistedStateTimeMs >= STATE_PERSIST_DEBOUNCE_MS) {
+                        serializeSessionState(sessionState)?.let { serialized ->
+                            managed.lastPersistedStateTimeMs = now
+                            callbacks?.onSessionStatePersisted(tabId, serialized)
+                        }
+                    }
                 }
             }
 
@@ -1202,6 +1894,12 @@ object GeckoSessionRegistry {
                     // Initial about:blank popup/redirect document finished before the target URL arrived;
                     // never overwrite the tab's URL with blank (which would flash the Home page).
                     return
+                }
+                if (success && !isTransientBlankUrl(currentUrl)) {
+                    managed.hasCommittedDocument = true
+                    if (managed.committedLocationUrl.isBlank()) {
+                        managed.committedLocationUrl = currentUrl
+                    }
                 }
                 val currentTitle = managed._title.value
                 callbacks?.onPageFinished(
@@ -1243,11 +1941,16 @@ object GeckoSessionRegistry {
             val rt = GeckoRuntimeProvider.currentOrNull
             if (!managed.session.isOpen && rt != null) {
                 managed.session.open(rt)
+                managed.attachedView?.let { rebindSessionToView(it, managed) }
             }
+            managed.needsRecovery = false
+            managed.isUserStopped = false
             if (GeckoEngineController.isGeckoDiagnosticUrl(url)) {
                 managed._url.value = GeckoEngineController.ABOUT_GECKO_URL
                 managed._title.value = "about:gecko"
-                managed._isSecure.value = true
+                managed.committedLocationUrl = GeckoEngineController.ABOUT_GECKO_URL
+                managed.hasCommittedDocument = true
+                clearVerifiedSecurity(managed, GeckoEngineController.ABOUT_GECKO_URL)
                 val html = GeckoEngineController.buildAboutGeckoHtml(
                     settings = settings ?: BrowserSettings()
                 )
@@ -1269,7 +1972,8 @@ object GeckoSessionRegistry {
             val now = System.currentTimeMillis()
             if (managed.lastLoadRequestUrl == url &&
                 (now - managed.lastLoadRequestTimeMs) < 900L &&
-                managed._isLoading.value
+                managed._isLoading.value &&
+                managed.session.isOpen
             ) {
                 return
             }
@@ -1277,9 +1981,12 @@ object GeckoSessionRegistry {
             managed.lastLoadRequestTimeMs = now
             managed._url.value = url
             managed._isLoading.value = true
+            clearVerifiedSecurity(managed, url)
             GeckoRuntimeProvider.whenClearComplete {
-                if (!managed.isDestroyed && managed.session.isOpen) {
-                    runCatching { managed.session.loadUri(url) }
+                runOnMainThread {
+                    if (!managed.isDestroyed && managed.session.isOpen) {
+                        runCatching { managed.session.loadUri(url) }
+                    }
                 }
             }
         }.onFailure { t ->
@@ -1348,12 +2055,111 @@ object GeckoSessionRegistry {
         return true
     }
 
-    fun reload(tabId: String) {
-        managedSessions[tabId]?.let { runCatching { it.session.reload() } }
+    @androidx.annotation.VisibleForTesting
+    internal fun shouldLoadUrlInsteadOfSessionReload(
+        isSessionOpen: Boolean,
+        hasCommittedDocument: Boolean,
+        needsRecovery: Boolean,
+        committedLocationUrl: String,
+        targetUrl: String
+    ): Boolean {
+        if (!isSessionOpen || !hasCommittedDocument || needsRecovery) return true
+        val cleanCommitted = committedLocationUrl.trim()
+        if (cleanCommitted.isBlank() ||
+            cleanCommitted.equals("about:blank", ignoreCase = true) ||
+            cleanCommitted.startsWith("about:neterror", ignoreCase = true) ||
+            cleanCommitted.startsWith("about:certerror", ignoreCase = true)
+        ) {
+            return true
+        }
+        return GeckoEngineController.isGeckoDiagnosticUrl(targetUrl)
+    }
+
+    fun reload(tabId: String, fallbackUrl: String? = null, bypassCache: Boolean = false) {
+        val managed = managedSessions[tabId]
+        val stateUrl = resolveRestorableUrlFromState(managed?.lastSavedSessionState)
+        val candidateUrl = listOf(managed?._url?.value, fallbackUrl, stateUrl)
+            .firstOrNull { !isTransientBlankUrl(it.orEmpty()) }
+            .orEmpty()
+
+        if (managed == null || managed.isDestroyed) {
+            if (candidateUrl.isNotBlank()) {
+                callbacks?.onRequestSessionRecoveryLoad(tabId, candidateUrl)
+            }
+            return
+        }
+
+        managed.lastLoadRequestTimeMs = 0L
+        managed.lastLoadRequestUrl = ""
+        managed.isUserStopped = false
+        clearVerifiedSecurity(managed, candidateUrl.ifBlank { null })
+        if (candidateUrl.isNotBlank()) {
+            callbacks?.onSecurityChanged(tabId, managed._isSecure.value)
+        }
+
+        runOnMainThread {
+            if (managed.isDestroyed) return@runOnMainThread
+            if (!managed.session.isOpen) {
+                val rt = GeckoRuntimeProvider.currentOrNull
+                    ?: appContextRef?.let { GeckoRuntimeProvider.get(it, latestSettings) }
+                if (rt != null) {
+                    val reopened = runCatching {
+                        managed.session.open(rt)
+                        true
+                    }.getOrDefault(false)
+                    if (reopened && managed.session.isOpen) {
+                        managed.awaitingExternalOpen = false
+                        managed.attachedView?.let { rebindSessionToView(it, managed) }
+                    }
+                }
+            }
+            if (!managed.session.isOpen) {
+                if (candidateUrl.isNotBlank()) {
+                    callbacks?.onRequestSessionRecoveryLoad(tabId, candidateUrl)
+                }
+                return@runOnMainThread
+            }
+
+            val useLoadUrl = shouldLoadUrlInsteadOfSessionReload(
+                isSessionOpen = managed.session.isOpen,
+                hasCommittedDocument = managed.hasCommittedDocument,
+                needsRecovery = managed.needsRecovery,
+                committedLocationUrl = managed.committedLocationUrl,
+                targetUrl = candidateUrl
+            )
+            if (useLoadUrl && candidateUrl.isNotBlank()) {
+                managed._isLoading.value = true
+                managed._progress.value = 15
+                callbacks?.onPageStarted(tabId, candidateUrl)
+                loadUrl(tabId, candidateUrl, latestSettings)
+            } else {
+                val displayUrl = candidateUrl.ifBlank { managed._url.value }
+                if (displayUrl.isNotBlank() && !isTransientBlankUrl(displayUrl)) {
+                    managed._isLoading.value = true
+                    managed._progress.value = 15
+                    callbacks?.onPageStarted(tabId, displayUrl)
+                }
+                runCatching {
+                    if (bypassCache) {
+                        managed.session.reload(GeckoSession.LOAD_FLAGS_BYPASS_CACHE)
+                    } else {
+                        managed.session.reload()
+                    }
+                }.onFailure {
+                    if (candidateUrl.isNotBlank()) {
+                        loadUrl(tabId, candidateUrl, latestSettings)
+                    }
+                }
+            }
+        }
     }
 
     fun stopLoading(tabId: String) {
-        managedSessions[tabId]?.let { runCatching { it.session.stop() } }
+        managedSessions[tabId]?.let {
+            it.isUserStopped = true
+            it._isLoading.value = false
+            runCatching { it.session.stop() }
+        }
     }
 
     fun setDesktopSite(tabId: String, enabled: Boolean) {
@@ -1453,6 +2259,11 @@ object GeckoSessionRegistry {
         forceDark: Boolean,
         settings: BrowserSettings = latestSettings
     ) {
+        val nextSig = "$isDark|$forceDark|${settings.javascriptEnabled}|${EngineCookieSyncBridge.isPortConnected}"
+        if (lastDarkSyncSignature == nextSig && EngineCookieSyncBridge.isPortConnected) {
+            return
+        }
+        lastDarkSyncSignature = nextSig
         latestSettings = settings.copy(forceDarkWebsites = forceDark)
         EngineCookieSyncBridge.updateDarkModeState(isDark, forceDark)
         if (!settings.javascriptEnabled) return
@@ -1514,6 +2325,7 @@ object GeckoSessionRegistry {
         }
         EngineCookieSyncBridge.clearTabMapping(tabId)
         GeckoMediaSessionController.clearIfMatches(tabId)
+        var serializedToPersist: String? = null
         synchronized(lock) {
             val managed = managedSessions.remove(tabId)
             if (preserveState && managed != null && !managed.isIncognito) {
@@ -1526,9 +2338,21 @@ object GeckoSessionRegistry {
                         if (oldestKey != null) pendingSessionStates.remove(oldestKey)
                     }
                     pendingSessionStates[tabId] = saved
+                    val serializedState = serializeSessionState(saved)
+                    serializedToPersist = serializedState
+                    if (serializedState != null) {
+                        if (pendingSerializedStates.size >= MAX_PENDING_SERIALIZED_STATES &&
+                            !pendingSerializedStates.containsKey(tabId)
+                        ) {
+                            val oldestSerializedKey = pendingSerializedStates.keys.firstOrNull { it != tabId }
+                            if (oldestSerializedKey != null) pendingSerializedStates.remove(oldestSerializedKey)
+                        }
+                        pendingSerializedStates[tabId] = serializedState
+                    }
                 }
             } else {
                 pendingSessionStates.remove(tabId)
+                pendingSerializedStates.remove(tabId)
             }
             managed?.let { target ->
                 target.isDestroyed = true
@@ -1547,6 +2371,9 @@ object GeckoSessionRegistry {
                 Log.i(TAG, "Destroyed GeckoSession for tab=$tabId (preserveState=$preserveState)")
             }
         }
+        serializedToPersist?.let { raw ->
+            callbacks?.onSessionStatePersisted(tabId, raw)
+        }
     }
 
     fun destroyIncognitoSessions() {
@@ -1557,6 +2384,7 @@ object GeckoSessionRegistry {
     fun destroyAll() {
         GeckoMediaSessionController.clearAll()
         pendingSessionStates.clear()
+        pendingSerializedStates.clear()
         synchronized(lock) {
             val allIds = managedSessions.keys.toList()
             allIds.forEach { destroy(it) }

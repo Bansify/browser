@@ -280,6 +280,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
      * `saveBrowsingHistory` is disabled. Never persisted to disk or synced.
      */
     internal val sessionVisitedUrls = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    internal val tabSerializedStates = java.util.concurrent.ConcurrentHashMap<String, String>()
+    internal var persistTabsJob: Job? = null
 
     internal val _overlay = MutableStateFlow<BrowserOverlay>(BrowserOverlay.None)
     val overlay: StateFlow<BrowserOverlay> = _overlay.asStateFlow()
@@ -550,6 +552,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("LOAD_SAVED_TABS", it, application) }
                 .getOrDefault(emptyList())
 
+            val restoredStateMap = saved.mapNotNull { entity ->
+                entity.sessionStateJson?.takeIf { it.isNotBlank() }?.let { entity.tabId to it }
+            }.toMap()
+            if (restoredStateMap.isNotEmpty()) {
+                tabSerializedStates.putAll(restoredStateMap)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.restoreSerializedStates(restoredStateMap)
+            }
+
             val restoredFromRoom = saved.map {
                 BrowserTab(
                     id = it.tabId,
@@ -645,13 +655,32 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    internal fun onSessionStatePersisted(tabId: String, serializedState: String) {
+        val tab = _tabs.value.firstOrNull { it.id == tabId }
+        if (tab != null && tab.isIncognito) return
+        if (serializedState.isBlank()) return
+        tabSerializedStates[tabId] = serializedState
+        persistNormalTabs()
+    }
+
     internal fun persistNormalTabs() {
         if (!isInitialTabsRestored || com.bansify.browser.browser.ExitDataCleaner.isExiting) return
-        val current = _tabs.value
-        runCatching { profileStore.saveTabsForProfile(activeProfile.value.id, current) }
-        viewModelScope.launch {
+        persistTabsJob?.cancel()
+        persistTabsJob = viewModelScope.launch(Dispatchers.IO) {
             if (com.bansify.browser.browser.ExitDataCleaner.isExiting) return@launch
-            runCatching { repository.persistOpenTabs(current) }
+            val current = _tabs.value
+            val profileId = activeProfile.value.id
+            val validIds = current.filter { !it.isIncognito }.map { it.id }.toSet()
+            tabSerializedStates.keys.retainAll(validIds)
+            val liveExported = com.bansify.browser.browser.gecko.GeckoSessionRegistry
+                .exportSerializedSessionStates(validIds)
+            val combinedStates = HashMap<String, String>(tabSerializedStates.size + liveExported.size).apply {
+                putAll(tabSerializedStates)
+                putAll(liveExported)
+            }
+            tabSerializedStates.putAll(combinedStates)
+            runCatching { profileStore.saveTabsForProfile(profileId, current) }
+            runCatching { repository.persistOpenTabs(current, profileId, combinedStates) }
         }
     }
 

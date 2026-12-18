@@ -8,6 +8,7 @@ import android.view.WindowManager
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.browser.gecko.ExtensionManager
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -297,7 +298,16 @@ object DeveloperModeTools {
         val darkModeSupported: Boolean,
         val trackingProtectionSupported: Boolean,
         val webExtensionsSupported: Boolean,
-        val saveAsPdfSupported: Boolean
+        val saveAsPdfSupported: Boolean,
+        val liveSessionsCount: Int = 0,
+        val liveSessionCapacity: Int = 8,
+        val hibernatedStatesCount: Int = 0,
+        val totalHibernations: Long = 0L,
+        val totalKills: Long = 0L,
+        val totalCrashes: Long = 0L,
+        val restoreStateHits: Long = 0L,
+        val watchdogFallbacks: Long = 0L,
+        val lastSwitchToPaintMs: Long = 0L
     )
 
     fun collectDiagnostics(context: Context): DeviceDiagnostics {
@@ -348,6 +358,8 @@ object DeveloperModeTools {
 
         val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+        val telemetry = runCatching { GeckoSessionRegistry.getTelemetrySnapshot() }.getOrNull()
+
         return DeviceDiagnostics(
             versionName = BuildConfig.VERSION_NAME,
             versionCode = BuildConfig.VERSION_CODE,
@@ -372,7 +384,16 @@ object DeveloperModeTools {
             darkModeSupported = true,
             trackingProtectionSupported = nativeGecko,
             webExtensionsSupported = nativeGecko,
-            saveAsPdfSupported = nativeGecko
+            saveAsPdfSupported = nativeGecko,
+            liveSessionsCount = telemetry?.liveSessionsCount ?: 0,
+            liveSessionCapacity = telemetry?.liveSessionCapacity ?: 8,
+            hibernatedStatesCount = telemetry?.hibernatedStatesCount ?: 0,
+            totalHibernations = telemetry?.totalHibernations ?: 0L,
+            totalKills = telemetry?.totalKills ?: 0L,
+            totalCrashes = telemetry?.totalCrashes ?: 0L,
+            restoreStateHits = telemetry?.restoreStateHits ?: 0L,
+            watchdogFallbacks = telemetry?.watchdogFallbacks ?: 0L,
+            lastSwitchToPaintMs = telemetry?.lastSwitchToPaintMs ?: 0L
         )
     }
 

@@ -620,14 +620,14 @@ class GeckoEngineIntegrationTest {
 
     @Test
     fun `shouldEvictBackgroundSessionsForTrimLevel never evicts tabs on normal UI_HIDDEN app switch`() {
-        assertFalse(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE))
-        assertFalse(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW))
-        assertFalse(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
+        assertFalse(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(GeckoSessionRegistry.TRIM_THRESHOLD_RUNNING_MODERATE))
+        assertFalse(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(GeckoSessionRegistry.TRIM_THRESHOLD_RUNNING_LOW))
+        assertFalse(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(GeckoSessionRegistry.TRIM_THRESHOLD_UI_HIDDEN))
 
-        assertTrue(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL))
-        assertTrue(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND))
-        assertTrue(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE))
-        assertTrue(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE))
+        assertTrue(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(GeckoSessionRegistry.TRIM_THRESHOLD_RUNNING_CRITICAL))
+        assertTrue(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(GeckoSessionRegistry.TRIM_THRESHOLD_BACKGROUND))
+        assertTrue(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(GeckoSessionRegistry.TRIM_THRESHOLD_MODERATE))
+        assertTrue(GeckoSessionRegistry.shouldEvictBackgroundSessionsForTrimLevel(GeckoSessionRegistry.TRIM_THRESHOLD_COMPLETE))
     }
 
     @Test
@@ -636,5 +636,273 @@ class GeckoEngineIntegrationTest {
         assertFalse(GeckoPageHelper.isAllowedFetchUrl("http://example.com/article", httpsOnly = true))
         assertTrue(GeckoPageHelper.isAllowedFetchUrl("http://example.com/article", httpsOnly = false))
         assertFalse(GeckoPageHelper.isAllowedFetchUrl("file:///etc/passwd", httpsOnly = false))
+    }
+
+    @Test
+    fun `selectBackgroundTabIdsToEvict keeps MRU background tabs warm during transient trim pressure`() {
+        val candidates = listOf(
+            "tab_oldest" to 100L,
+            "tab_old" to 200L,
+            "tab_recent" to 300L,
+            "tab_latest" to 400L
+        )
+
+        assertTrue(
+            GeckoSessionRegistry.selectBackgroundTabIdsToEvict(
+                GeckoSessionRegistry.TRIM_THRESHOLD_UI_HIDDEN,
+                candidates
+            ).isEmpty()
+        )
+
+        // RUNNING_CRITICAL & BACKGROUND spare the 2 most recently used background tabs
+        assertEquals(
+            listOf("tab_old", "tab_oldest"),
+            GeckoSessionRegistry.selectBackgroundTabIdsToEvict(
+                GeckoSessionRegistry.TRIM_THRESHOLD_RUNNING_CRITICAL,
+                candidates
+            )
+        )
+        assertEquals(
+            listOf("tab_old", "tab_oldest"),
+            GeckoSessionRegistry.selectBackgroundTabIdsToEvict(
+                GeckoSessionRegistry.TRIM_THRESHOLD_BACKGROUND,
+                candidates
+            )
+        )
+
+        // MODERATE spares the most recently used background tab (instant A <-> B switch)
+        assertEquals(
+            listOf("tab_recent", "tab_old", "tab_oldest"),
+            GeckoSessionRegistry.selectBackgroundTabIdsToEvict(
+                GeckoSessionRegistry.TRIM_THRESHOLD_MODERATE,
+                candidates
+            )
+        )
+
+        // COMPLETE reclaims all unattached non-playing background tabs
+        assertEquals(
+            listOf("tab_latest", "tab_recent", "tab_old", "tab_oldest"),
+            GeckoSessionRegistry.selectBackgroundTabIdsToEvict(
+                GeckoSessionRegistry.TRIM_THRESHOLD_COMPLETE,
+                candidates
+            )
+        )
+    }
+
+    @Test
+    fun `security change resolver ignores transient unknown or blank states and avoids sticky insecure lock`() {
+        val modeUnknown = org.mozilla.geckoview.GeckoSession.ProgressDelegate.SecurityInformation.SECURITY_MODE_UNKNOWN
+        val modeIdentified = org.mozilla.geckoview.GeckoSession.ProgressDelegate.SecurityInformation.SECURITY_MODE_IDENTIFIED
+
+        // Pre-commit about:blank or SECURITY_MODE_UNKNOWN with empty host must NEVER overwrite HTTPS lock
+        assertNull(
+            GeckoSessionRegistry.resolveSecurityChangeUpdate(
+                currentUrl = "https://bansify.com/dashboard",
+                committedUrl = "",
+                hasCommittedDocument = false,
+                secIsSecure = false,
+                secIsException = false,
+                secSecurityMode = modeUnknown,
+                secHost = "",
+                secOrigin = ""
+            )
+        )
+
+        // data:text/html / about:blank transient documents must never poison the tab's HTTPS URL badge
+        assertNull(
+            GeckoSessionRegistry.resolveSecurityChangeUpdate(
+                currentUrl = "https://bansify.com/dashboard",
+                committedUrl = "about:blank",
+                hasCommittedDocument = true,
+                secIsSecure = false,
+                secIsException = false,
+                secSecurityMode = modeUnknown,
+                secHost = "",
+                secOrigin = "data:text/html,..."
+            )
+        )
+
+        // Verified HTTPS commitment returns true
+        assertEquals(
+            true,
+            GeckoSessionRegistry.resolveSecurityChangeUpdate(
+                currentUrl = "https://bansify.com/dashboard",
+                committedUrl = "https://bansify.com/dashboard",
+                hasCommittedDocument = true,
+                secIsSecure = true,
+                secIsException = false,
+                secSecurityMode = modeIdentified,
+                secHost = "bansify.com",
+                secOrigin = "https://bansify.com"
+            )
+        )
+
+        // Genuine downgrade / broken mixed content on the active HTTPS origin returns false
+        assertEquals(
+            false,
+            GeckoSessionRegistry.resolveSecurityChangeUpdate(
+                currentUrl = "https://bansify.com/dashboard",
+                committedUrl = "https://bansify.com/dashboard",
+                hasCommittedDocument = true,
+                secIsSecure = false,
+                secIsException = false,
+                secSecurityMode = modeIdentified,
+                secHost = "bansify.com",
+                secOrigin = "https://bansify.com"
+            )
+        )
+
+        // ViewModel security helpers must never latch stale isSecure=false across same-origin HTTPS reload/navigation
+        assertTrue(
+            com.bansify.browser.viewmodel.resolveTabSecurityOnPageStart(
+                currentUrl = "https://bansify.com/dashboard",
+                currentIsSecure = false,
+                nextUrl = "https://bansify.com/dashboard",
+                isTransientBlank = false
+            )
+        )
+        assertTrue(
+            com.bansify.browser.viewmodel.resolveTabSecurityOnLocationChange(
+                currentUrl = "https://bansify.com/a",
+                currentIsSecure = false,
+                updatedUrl = "https://bansify.com/b",
+                reportedIsSecure = null,
+                isTransientBlank = false
+            )
+        )
+        assertFalse(
+            com.bansify.browser.viewmodel.resolveTabSecurityOnLocationChange(
+                currentUrl = "https://bansify.com/a",
+                currentIsSecure = false,
+                updatedUrl = "https://bansify.com/b",
+                reportedIsSecure = false,
+                isTransientBlank = false
+            )
+        )
+    }
+
+    @Test
+    fun `shouldLoadUrlInsteadOfSessionReload recovers blank, closed, uncommitted, and error sessions`() {
+        assertTrue(
+            GeckoSessionRegistry.shouldLoadUrlInsteadOfSessionReload(
+                isSessionOpen = false,
+                hasCommittedDocument = true,
+                needsRecovery = false,
+                committedLocationUrl = "https://bansify.com",
+                targetUrl = "https://bansify.com"
+            )
+        )
+        assertTrue(
+            GeckoSessionRegistry.shouldLoadUrlInsteadOfSessionReload(
+                isSessionOpen = true,
+                hasCommittedDocument = false,
+                needsRecovery = false,
+                committedLocationUrl = "",
+                targetUrl = "https://bansify.com"
+            )
+        )
+        assertTrue(
+            GeckoSessionRegistry.shouldLoadUrlInsteadOfSessionReload(
+                isSessionOpen = true,
+                hasCommittedDocument = true,
+                needsRecovery = true,
+                committedLocationUrl = "https://bansify.com",
+                targetUrl = "https://bansify.com"
+            )
+        )
+        assertTrue(
+            GeckoSessionRegistry.shouldLoadUrlInsteadOfSessionReload(
+                isSessionOpen = true,
+                hasCommittedDocument = true,
+                needsRecovery = false,
+                committedLocationUrl = "about:blank",
+                targetUrl = "https://bansify.com"
+            )
+        )
+        assertTrue(
+            GeckoSessionRegistry.shouldLoadUrlInsteadOfSessionReload(
+                isSessionOpen = true,
+                hasCommittedDocument = true,
+                needsRecovery = false,
+                committedLocationUrl = "about:neterror?e=connectionFailure",
+                targetUrl = "https://bansify.com"
+            )
+        )
+        assertFalse(
+            GeckoSessionRegistry.shouldLoadUrlInsteadOfSessionReload(
+                isSessionOpen = true,
+                hasCommittedDocument = true,
+                needsRecovery = false,
+                committedLocationUrl = "https://bansify.com/page",
+                targetUrl = "https://bansify.com/page"
+            )
+        )
+        assertFalse(GeckoSessionRegistry.isRestorableSessionState(null))
+    }
+
+    @Test
+    fun `resolveLiveSessionCapacity adapts concurrency to device RAM while user tabs stay unlimited`() {
+        assertEquals(
+            4,
+            GeckoSessionRegistry.resolveLiveSessionCapacity(
+                totalRamBytes = 2L * 1024 * 1024 * 1024,
+                memoryClassMb = 128,
+                isLowRamDevice = true
+            )
+        )
+        assertEquals(
+            6,
+            GeckoSessionRegistry.resolveLiveSessionCapacity(
+                totalRamBytes = 4L * 1024 * 1024 * 1024,
+                memoryClassMb = 256,
+                isLowRamDevice = false
+            )
+        )
+        assertEquals(
+            8,
+            GeckoSessionRegistry.resolveLiveSessionCapacity(
+                totalRamBytes = 6L * 1024 * 1024 * 1024,
+                memoryClassMb = 512,
+                isLowRamDevice = false
+            )
+        )
+        assertEquals(
+            12,
+            GeckoSessionRegistry.resolveLiveSessionCapacity(
+                totalRamBytes = 8L * 1024 * 1024 * 1024,
+                memoryClassMb = 512,
+                isLowRamDevice = false
+            )
+        )
+    }
+
+    @Test
+    fun `selectIdleTabsToHibernate protects active, playing media, and MRU tabs while hibernating stale tabs`() {
+        val nowMs = 1_000_000L
+        val staleMs = nowMs - 240_000L // 4 minutes idle (> 3 min threshold)
+        val freshMs = nowMs - 30_000L  // 30s idle
+        val candidates = listOf(
+            Triple("tab_active", staleMs, false),
+            Triple("tab_media", staleMs - 10_000L, true),
+            Triple("tab_mru_1", staleMs - 1_000L, false),
+            Triple("tab_mru_2", staleMs - 2_000L, false),
+            Triple("tab_stale_old", staleMs - 5_000L, false),
+            Triple("tab_recent_not_idle", freshMs, false)
+        )
+
+        val selected = GeckoSessionRegistry.selectIdleTabsToHibernate(
+            candidates = candidates,
+            activeTabId = "tab_active",
+            nowMs = nowMs,
+            idleAfterMs = 180_000L,
+            minWarmBackgroundTabs = 2
+        )
+
+        // tab_recent_not_idle and tab_mru_1 fill the 2 warm background slots; tab_mru_2 (stale),
+        // tab_stale_old (stale) qualify, while tab_active and tab_media (keepHot=true) are protected.
+        assertFalse(selected.contains("tab_active"))
+        assertFalse(selected.contains("tab_media"))
+        assertFalse(selected.contains("tab_recent_not_idle"))
+        assertTrue(selected.contains("tab_stale_old"))
     }
 }

@@ -379,6 +379,24 @@ object GeckoEngineController {
         val nativePresent = isNativeGeckoArtifactPresent
         val runtimeStatus = com.bansify.browser.browser.gecko.GeckoRuntimeProvider.status.value.name
         val runtimeReady = com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized
+        val telemetry = runCatching {
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.getTelemetrySnapshot()
+        }.getOrNull()
+        val livePoolText = if (telemetry != null) {
+            "${telemetry.liveSessionsCount} / ${telemetry.liveSessionCapacity} live (${telemetry.hibernatedStatesCount} hibernated)"
+        } else {
+            "Unavailable"
+        }
+        val lifecycleText = if (telemetry != null) {
+            "hibernations=${telemetry.totalHibernations}, restores=${telemetry.restoreStateHits}, kills=${telemetry.totalKills}, crashes=${telemetry.totalCrashes}, watchdogs=${telemetry.watchdogFallbacks}"
+        } else {
+            "Unavailable"
+        }
+        val switchPaintText = if (telemetry != null && telemetry.lastSwitchToPaintMs > 0L) {
+            "${telemetry.lastSwitchToPaintMs} ms"
+        } else {
+            "N/A"
+        }
         return """
             <!DOCTYPE html>
             <html lang="en">
@@ -498,7 +516,10 @@ object GeckoEngineController {
                             ['navigator.deviceMemory', String(navigator.deviceMemory)],
                             ['Total Cookie Protection (dFPI)', '${settings.geckoTotalCookieProtection}'],
                             ['Gecko HTTPS-Only Mode', '${settings.geckoHttpsOnlyMode}'],
-                            ['Resist Fingerprinting (RFP)', '${settings.geckoResistFingerprinting}']
+                            ['Resist Fingerprinting (RFP)', '${settings.geckoResistFingerprinting}'],
+                            ['Live GeckoSession RAM Pool', '$livePoolText'],
+                            ['Session Lifecycle Counters', '$lifecycleText'],
+                            ['Last Switch-to-First-Paint', '$switchPaintText']
                         ];
                         var container = document.getElementById('probeRows');
                         container.innerHTML = rows.map(function(r) {

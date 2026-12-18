@@ -979,6 +979,8 @@ fun BrowserViewModel.onExitDataCleared(clearHistory: Boolean, clearTabs: Boolean
         sessionVisitedUrls.clear()
     }
     if (clearTabs) {
+        tabSerializedStates.clear()
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearAllSerializedStates()
         val freshTab = com.bansify.browser.data.BrowserTab(
             isDesktopSite = settings.value.defaultDesktopSite
         )

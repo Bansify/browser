@@ -65,7 +65,8 @@ data class SavedTabEntity(
     val sortOrder: Int = 0,
     @ColumnInfo(defaultValue = "'profile_personal'")
     val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID,
-    val engineOverride: String? = null
+    val engineOverride: String? = null,
+    val sessionStateJson: String? = null
 )
 
 @Entity(tableName = "credentials")

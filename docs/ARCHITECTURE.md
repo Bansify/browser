@@ -124,7 +124,7 @@ logic:
 
 ## Persistence
 
-**Room** (`BrowserDatabase`, version 6 with explicit migrations `MIGRATION_1_2` through `MIGRATION_5_6`, no destructive fallback) — seven profile-scoped tables, all with a DAO in `BrowserDao`:
+**Room** (`BrowserDatabase`, version 7 with explicit migrations `MIGRATION_1_2` through `MIGRATION_6_7`, no destructive fallback) — seven profile-scoped tables, all with a DAO in `BrowserDao`:
 
 | Table | Holds |
 |---|---|
@@ -132,7 +132,7 @@ logic:
 | `history` | title, url, visited timestamp, `profileId` |
 | `downloads` | file name, url, path, status, size, mimeType, downloadManagerId, timestamp, `profileId` |
 | `shortcuts` | new-tab page tiles, `profileId` |
-| `saved_tabs` | open tabs persisted across restarts, including `groupName`, `groupColor`, `sortOrder`, `profileId` |
+| `saved_tabs` | unlimited open tabs persisted across restarts, including `groupName`, `groupColor`, `sortOrder`, `profileId`, and bounded MRU serialized Gecko `sessionStateJson` |
 | `credentials` | origin, username, AES-GCM `passwordCipher`, `iv`, `createdAt`, `profileId` (encrypted via Android Keystore `PasswordCrypto`; never stores plaintext passwords) |
 | `reading_list` | title, url, domain, extracted offline `articleText`, `thumbnailBase64`, `isRead`, `savedAt`, `profileId` |
 

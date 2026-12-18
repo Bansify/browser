@@ -6,7 +6,9 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -64,6 +68,7 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.PanZoomController
 
@@ -307,7 +312,9 @@ fun GeckoViewContainer(
     val hiddenOffsetPx = with(density) { (-48).dp.toPx() }
     val restingRefreshOffsetPx = with(density) { 28.dp.toPx() }
 
-    val liveManaged = GeckoSessionRegistry.getManaged(activeTab.id)
+    val coverColor = if (isDark) 0xFF121118.toInt() else 0xFFF7F5FA.toInt()
+
+    val liveManaged = GeckoSessionRegistry.peekManaged(activeTab.id)
     val managedSession = remember(
         activeTab.id,
         activeTab.isIncognito,
@@ -340,7 +347,7 @@ fun GeckoViewContainer(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Button(
-                        onClick = { GeckoSessionRegistry.reload(activeTab.id) }
+                        onClick = { GeckoSessionRegistry.reload(activeTab.id, fallbackUrl = activeTab.url) }
                     ) {
                         Text("Retry")
                     }
@@ -351,11 +358,31 @@ fun GeckoViewContainer(
     }
 
     val liveSessionUrl by managedSession.url.collectAsState()
+    val hasFirstComposite by managedSession.hasRenderedFirstComposite.collectAsState()
     val pullRefreshAllowed = remember(activeTab.id, activeTab.url, liveSessionUrl, fullscreenTabId) {
         fullscreenTabId != activeTab.id &&
             !isPullRefreshDisabledUrl(activeTab.url) &&
             !isPullRefreshDisabledUrl(liveSessionUrl)
     }
+
+    var coverHold by remember(activeTab.id, managedSession) {
+        mutableStateOf(activeTab.thumbnail != null && !hasFirstComposite)
+    }
+    LaunchedEffect(activeTab.id, managedSession, hasFirstComposite, activeTab.isLoading) {
+        if (hasFirstComposite) {
+            coverHold = false
+        } else if (coverHold) {
+            delay(if (managedSession.hasCommittedDocument && !activeTab.isLoading) 450L else 1_400L)
+            coverHold = false
+        }
+    }
+    val thumbBitmap = activeTab.thumbnail
+    val showThumbCover = thumbBitmap != null && !thumbBitmap.isRecycled && coverHold && !hasFirstComposite
+    val thumbCoverAlpha by animateFloatAsState(
+        targetValue = if (showThumbCover) 1f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "gecko_thumbnail_cover_alpha"
+    )
 
     var livePullPx by remember(activeTab.id) { mutableFloatStateOf(0f) }
     var isArmed by remember(activeTab.id) { mutableStateOf(false) }
@@ -386,7 +413,12 @@ fun GeckoViewContainer(
     }
 
     DisposableEffect(activeTab.id, managedSession) {
-        runCatching { managedSession.session.setActive(true) }
+        runCatching {
+            if (managedSession.session.isOpen) {
+                managedSession.session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+                managedSession.session.setActive(true)
+            }
+        }
         onDispose {
             GeckoSessionRegistry.detachViewIfAttached(managedSession)
         }
@@ -411,9 +443,14 @@ fun GeckoViewContainer(
                 }
                 layout.onRefreshTriggered = {
                     isRefreshingSpinner = true
-                    GeckoSessionRegistry.reload(activeTab.id)
+                    GeckoSessionRegistry.reload(activeTab.id, fallbackUrl = activeTab.url)
                 }
-                GeckoSessionRegistry.attachView(managedSession, layout.geckoView)
+                GeckoSessionRegistry.attachView(
+                    managed = managedSession,
+                    view = layout.geckoView,
+                    fallbackUrl = activeTab.url,
+                    coverColor = coverColor
+                )
             },
             onRelease = { layout ->
                 GeckoSessionRegistry.detachAnyView(layout.geckoView)
@@ -422,6 +459,18 @@ fun GeckoViewContainer(
                 .fillMaxSize()
                 .testTag("geckoview_tab_container_${activeTab.id}")
         )
+
+        if (thumbBitmap != null && !thumbBitmap.isRecycled && thumbCoverAlpha > 0.01f) {
+            val imageBitmap = remember(thumbBitmap) { thumbBitmap.asImageBitmap() }
+            Image(
+                bitmap = imageBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = thumbCoverAlpha }
+            )
+        }
 
         val currentOffset = animatedOffsetPx.value
         if (currentOffset > hiddenOffsetPx + 2f || isRefreshingSpinner) {

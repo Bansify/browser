@@ -451,7 +451,10 @@ internal fun BrowserAppMainScaffold(
                         error = pageError,
                         onRetry = {
                             viewModel.dismissPageError()
-                            com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(pageError.tabId)
+                            com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                                pageError.tabId,
+                                fallbackUrl = pageError.url.ifBlank { activeTab.url }
+                            )
                         },
                         onClose = {
                             viewModel.dismissPageError()

@@ -55,6 +55,12 @@ object GeckoRuntimeProvider {
     @Volatile
     private var lastAppliedSettings: BrowserSettings? = null
 
+    @Volatile
+    private var lastRuntimeSyncKey: Pair<BrowserSettings, Boolean?>? = null
+
+    @Volatile
+    private var lastSyncCookieKey: String = ""
+
     private val _status = MutableStateFlow(RuntimeStatus.UNINITIALIZED)
     val status: StateFlow<RuntimeStatus> = _status.asStateFlow()
 
@@ -241,6 +247,15 @@ object GeckoRuntimeProvider {
     }
 
     /**
+     * Pre-warms [GeckoRuntime] once after initial UI frame renders when onboarding is already
+     * complete so the first URL load starts instantly without cold Gecko process startup delay.
+     */
+    fun prewarmIfNeeded(context: Context, settings: BrowserSettings) {
+        if (instance != null || !settings.onboardingCompleted) return
+        get(context.applicationContext, settings)
+    }
+
+    /**
      * Synchronizes Bansify [BrowserSettings] (ETP level, Total Cookie Protection,
      * JavaScript, remote debugging) with the active [GeckoRuntimeSettings] when initialized.
      */
@@ -313,13 +328,14 @@ object GeckoRuntimeProvider {
     fun syncCookieBehaviorForActiveTab(settings: BrowserSettings, isIncognitoTab: Boolean) {
         isIncognitoModeActive = isIncognitoTab
         val runtime = instance ?: return
+        val normalBehavior = GeckoSessionSettingsMapper.resolveCookieBehavior(settings, isIncognitoTab = false)
+        val privateBehavior = GeckoSessionSettingsMapper.resolveCookieBehavior(settings, isIncognitoTab = true)
+        val nextKey = "$normalBehavior|$privateBehavior"
+        if (lastSyncCookieKey == nextKey) return
+        lastSyncCookieKey = nextKey
         runCatching {
-            runtime.settings.contentBlocking.setCookieBehavior(
-                GeckoSessionSettingsMapper.resolveCookieBehavior(settings, isIncognitoTab = false)
-            )
-            runtime.settings.contentBlocking.setCookieBehaviorPrivateMode(
-                GeckoSessionSettingsMapper.resolveCookieBehavior(settings, isIncognitoTab = true)
-            )
+            runtime.settings.contentBlocking.setCookieBehavior(normalBehavior)
+            runtime.settings.contentBlocking.setCookieBehaviorPrivateMode(privateBehavior)
         }.onFailure { t ->
             Log.w(TAG, "Failed to update GeckoView cookie behavior for incognito=$isIncognitoTab", t)
         }
@@ -498,6 +514,14 @@ object GeckoRuntimeProvider {
     ) {
         try {
             val resolvedDark = isSystemDark ?: lastKnownSystemDark
+            val syncKey = settings to resolvedDark
+            if (instance === runtime && lastRuntimeSyncKey == syncKey) {
+                if (bindCookieSync && !EngineCookieSyncBridge.isPortConnected) {
+                    EngineCookieSyncBridge.bind(runtime)
+                }
+                return
+            }
+            lastRuntimeSyncKey = syncKey
             if (resolvedDark != null) {
                 EngineCookieSyncBridge.updateDarkModeState(
                     isDark = GeckoSessionSettingsMapper.isWebsiteDarkModeActive(settings, resolvedDark),
@@ -528,6 +552,8 @@ object GeckoRuntimeProvider {
             } catch (_: Throwable) {
             }
             instance = null
+            lastRuntimeSyncKey = null
+            lastSyncCookieKey = ""
             _status.value = RuntimeStatus.UNINITIALIZED
         }
     }
