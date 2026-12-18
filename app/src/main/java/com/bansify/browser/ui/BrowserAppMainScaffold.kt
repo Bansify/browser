@@ -375,7 +375,7 @@ internal fun BrowserAppMainScaffold(
                             )
                         },
                         onOpenBrowserAlerts = {
-                            viewModel.openOverlay(BrowserOverlay.BrowserAlerts)
+                            viewModel.openOverlay(BrowserOverlay.BrowserAlerts())
                         },
                         hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
                         discoverState = discoverState,

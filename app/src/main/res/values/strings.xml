@@ -1070,4 +1070,17 @@
     <string name="tabs_external_apps_always_ask_subtitle">Ask before leaving Bansify Browser to open an external app</string>
     <string name="tabs_external_apps_never_open_title">Never open links</string>
     <string name="tabs_external_apps_never_open_subtitle">Ignore external app prompts and keep links inside the browser</string>
+
+    <!-- Compact Update Sheet & Release Catalog -->
+    <string name="update_sheet_title">Update Available</string>
+    <string name="update_sheet_beta_title">Beta Update Available</string>
+    <string name="update_sheet_signed_apk">Signed APK</string>
+    <string name="update_sheet_subtitle_fmt">New build ready • %1$s</string>
+    <string name="update_sheet_downloading_fmt">Downloading… %1$d%%</string>
+    <string name="update_sheet_download_install">Download &amp; Install</string>
+    <string name="update_sheet_install_now">Install Update</string>
+    <string name="update_sheet_retry_download">Retry Download</string>
+    <string name="update_sheet_cancel_download">Cancel Download</string>
+    <string name="update_sheet_about_update">About This Update</string>
+    <string name="browser_alerts_open_release_notes">Open release notes</string>
 </resources>

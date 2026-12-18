@@ -759,7 +759,7 @@ object GeckoSessionRegistry {
                 if (wasStopped && !didReopen) {
                     val resumeTimestamp = System.currentTimeMillis()
                     requestSurfaceRefreshLocked(active, attached, resumeTimestamp)
-                    postDelayedMain(350L) {
+                    postDelayedMain(240L) {
                         if (!isActivityPaused &&
                             !isActivityStopped &&
                             !active.isDestroyed &&

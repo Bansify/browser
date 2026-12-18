@@ -413,7 +413,7 @@ sealed interface BrowserOverlay {
         val closeOnBack: Boolean = false
     ) : BrowserOverlay
     data class Service(val id: ServiceId) : BrowserOverlay
-    data object BrowserAlerts : BrowserOverlay
+    data class BrowserAlerts(val focusReleaseTag: String? = null) : BrowserOverlay
 }
 
 data class FindInPageState(

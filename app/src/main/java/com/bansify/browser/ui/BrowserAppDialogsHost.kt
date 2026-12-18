@@ -345,9 +345,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
             onDownloadAndInstall = { viewModel.downloadUpdate() },
             onCancelDownload = { viewModel.cancelUpdateDownload() },
             onInstallReady = { viewModel.installPendingUpdate() },
-            onOpenOnGitHub = { url -> viewModel.openUpdateOnGitHub(url) },
-            onSkipThisVersion = { rel -> viewModel.skipUpdateVersion(rel) },
-            onRemindMeLater = { viewModel.remindUpdateLater() },
+            onAboutThisUpdate = { rel -> viewModel.openAboutThisUpdate(rel) },
             onDismiss = { viewModel.dismissUpdateSheet() }
         )
     }

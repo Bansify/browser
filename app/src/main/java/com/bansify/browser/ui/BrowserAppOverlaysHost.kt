@@ -501,7 +501,7 @@ internal fun BrowserAppOverlaysHost(
             )
         }
 
-        BrowserOverlay.BrowserAlerts -> {
+        is BrowserOverlay.BrowserAlerts -> {
             val announcements = viewModel.browserAnnouncements.collectAsState().value
             val isLoadingAnnouncements = viewModel.isLoadingAnnouncements.collectAsState().value
             val announcementsError = viewModel.announcementsError.collectAsState().value
@@ -514,6 +514,7 @@ internal fun BrowserAppOverlaysHost(
                 settings = settings,
                 etpBlockedCount = etpBlockedCount,
                 recentWebNotifications = recentWebNotifications,
+                focusReleaseTag = currentOverlay.focusReleaseTag,
                 onClearRecentWebNotifications = { WebNotificationManager.clearRecentNotifications() },
                 onBack = { viewModel.closeOverlay() },
                 onRefresh = { viewModel.loadBrowserAnnouncements(forceRefresh = true) },
