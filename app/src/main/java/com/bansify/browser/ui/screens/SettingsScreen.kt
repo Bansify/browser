@@ -66,6 +66,8 @@ fun SettingsScreen(
     onResetEtpBlockedCount: () -> Unit = {},
     onForgetSitePermission: (String, com.bansify.browser.data.SitePermission) -> Unit = { _, _ -> },
     onForgetAllSitePermissions: () -> Unit = {},
+    onToggleSiteNotification: (String, Boolean) -> Unit = { _, _ -> },
+    onRequestOsNotificationPermission: ((Boolean) -> Unit) -> Unit = { it(false) },
     updateState: com.bansify.browser.updater.UpdateState = com.bansify.browser.updater.UpdateState.Idle,
     autoCheckUpdates: Boolean = true,
     showUpdatePopup: Boolean = true,
@@ -258,6 +260,8 @@ fun SettingsScreen(
                 onResetEtpBlockedCount = onResetEtpBlockedCount,
                 onForgetSitePermission = onForgetSitePermission,
                 onForgetAllSitePermissions = onForgetAllSitePermissions,
+                onToggleSiteNotification = onToggleSiteNotification,
+                onRequestOsNotificationPermission = onRequestOsNotificationPermission,
                 credentials = credentials,
                 onSaveCredential = onSaveCredential,
                 onDeleteCredential = onDeleteCredential,
@@ -265,7 +269,8 @@ fun SettingsScreen(
                 onApplicationVersionClick = onApplicationVersionClick,
                 onOpenGeckoDiagnostics = onOpenGeckoDiagnostics,
                 activeTab = activeTab,
-                onShowSnackbar = onShowSnackbar
+                onShowSnackbar = onShowSnackbar,
+                onOpenUrl = onOpenUrl
             )
         }
     }

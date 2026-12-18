@@ -458,6 +458,25 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _loadUrlCommands = Channel<Pair<String, String>>(Channel.UNLIMITED)
     val loadUrlCommands = _loadUrlCommands.receiveAsFlow()
 
+    internal val _osNotificationPermissionRequests = Channel<(Boolean) -> Unit>(Channel.UNLIMITED)
+    val osNotificationPermissionRequests = _osNotificationPermissionRequests.receiveAsFlow()
+
+    fun requestOsNotificationPermission(onResult: (Boolean) -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+            onResult(true)
+            return
+        }
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+            getApplication(),
+            android.Manifest.permission.POST_NOTIFICATIONS
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            onResult(true)
+        } else {
+            _osNotificationPermissionRequests.trySend(onResult)
+        }
+    }
+
     internal fun emitDestroyedTab(tabId: String) {
         _destroyedTabIds.trySend(tabId)
     }
@@ -524,9 +543,26 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     init {
         runCatching { com.bansify.browser.browser.BansifyCrashGuardian.install(application) }
         runCatching { BansifyFeedback.init(application) }
+        runCatching {
+            com.bansify.browser.browser.WebNotificationManager.init(application, settings.value)
+        }
         repository.setActiveProfile(activeProfile.value.id)
         com.bansify.browser.browser.gecko.GeckoSessionRegistry.activeProfileId = activeProfile.value.id
         (accountProvider as? RealBansifyAccountProvider)?.setActiveProfile(activeProfile.value.id)
+        viewModelScope.launch {
+            settings.collect { currentSettings ->
+                com.bansify.browser.browser.WebNotificationManager.updateSettings(currentSettings)
+            }
+        }
+        viewModelScope.launch {
+            sitePermissionDecisions.collect { decisions ->
+                val blocked = decisions
+                    .filter { it.permission == SitePermission.NOTIFICATIONS && !it.granted }
+                    .map { it.origin }
+                    .toSet()
+                com.bansify.browser.browser.WebNotificationManager.updateBlockedHosts(blocked)
+            }
+        }
         viewModelScope.launch {
             profileAccounts.collect { accountMap ->
                 accountMap.forEach { (profileId, acc) ->

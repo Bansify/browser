@@ -107,6 +107,11 @@ class BrowserPreferences(private val context: Context) {
                 .putBoolean("autofill_addresses", settings.autofillAddressesEnabled)
                 .putBoolean("notifications_enabled", settings.notificationsEnabled)
                 .putBoolean("download_notifications", settings.downloadNotificationsEnabled)
+                .putBoolean("web_notification_sound", settings.webNotificationSoundEnabled)
+                .putBoolean("web_notification_vibrate", settings.webNotificationVibrateEnabled)
+                .putBoolean("quiet_notification_prompts", settings.quietNotificationPrompts)
+                .putBoolean("update_notifications_enabled", settings.updateNotificationsEnabled)
+                .putBoolean("incognito_hide_notif_content", settings.incognitoHideNotificationContent)
                 .putString("preferred_language", settings.preferredLanguage)
                 .putBoolean("javascript_enabled", settings.javascriptEnabled)
                 .putBoolean("cookies_enabled", settings.cookiesEnabled)
@@ -211,6 +216,11 @@ class BrowserPreferences(private val context: Context) {
         val autofillAddressesEnabled = runCatching { bootCache.getBoolean("autofill_addresses", true) }.getOrDefault(true)
         val notificationsEnabled = runCatching { bootCache.getBoolean("notifications_enabled", true) }.getOrDefault(true)
         val downloadNotificationsEnabled = runCatching { bootCache.getBoolean("download_notifications", true) }.getOrDefault(true)
+        val webNotificationSoundEnabled = runCatching { bootCache.getBoolean("web_notification_sound", true) }.getOrDefault(true)
+        val webNotificationVibrateEnabled = runCatching { bootCache.getBoolean("web_notification_vibrate", true) }.getOrDefault(true)
+        val quietNotificationPrompts = runCatching { bootCache.getBoolean("quiet_notification_prompts", false) }.getOrDefault(false)
+        val updateNotificationsEnabled = runCatching { bootCache.getBoolean("update_notifications_enabled", true) }.getOrDefault(true)
+        val incognitoHideNotificationContent = runCatching { bootCache.getBoolean("incognito_hide_notif_content", true) }.getOrDefault(true)
         val preferredLanguage = runCatching { bootCache.getString("preferred_language", null) }.getOrNull()
             ?: "English (United States)"
         val javascriptEnabled = runCatching { bootCache.getBoolean("javascript_enabled", true) }.getOrDefault(true)
@@ -278,6 +288,11 @@ class BrowserPreferences(private val context: Context) {
             autofillAddressesEnabled = autofillAddressesEnabled,
             notificationsEnabled = notificationsEnabled,
             downloadNotificationsEnabled = downloadNotificationsEnabled,
+            webNotificationSoundEnabled = webNotificationSoundEnabled,
+            webNotificationVibrateEnabled = webNotificationVibrateEnabled,
+            quietNotificationPrompts = quietNotificationPrompts,
+            updateNotificationsEnabled = updateNotificationsEnabled,
+            incognitoHideNotificationContent = incognitoHideNotificationContent,
             preferredLanguage = preferredLanguage,
             javascriptEnabled = javascriptEnabled,
             cookiesEnabled = cookiesEnabled,
@@ -339,6 +354,11 @@ class BrowserPreferences(private val context: Context) {
         val AUTOFILL_ADDRESSES = booleanPreferencesKey("autofill_addresses")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val DOWNLOAD_NOTIFICATIONS = booleanPreferencesKey("download_notifications")
+        val WEB_NOTIFICATION_SOUND = booleanPreferencesKey("web_notification_sound")
+        val WEB_NOTIFICATION_VIBRATE = booleanPreferencesKey("web_notification_vibrate")
+        val QUIET_NOTIFICATION_PROMPTS = booleanPreferencesKey("quiet_notification_prompts")
+        val UPDATE_NOTIFICATIONS_ENABLED = booleanPreferencesKey("update_notifications_enabled")
+        val INCOGNITO_HIDE_NOTIF_CONTENT = booleanPreferencesKey("incognito_hide_notif_content")
         val PREFERRED_LANGUAGE = stringPreferencesKey("preferred_language")
         val JAVASCRIPT_ENABLED = booleanPreferencesKey("javascript_enabled")
         val COOKIES_ENABLED = booleanPreferencesKey("cookies_enabled")
@@ -460,6 +480,11 @@ class BrowserPreferences(private val context: Context) {
             autofillAddressesEnabled = prefs[Keys.AUTOFILL_ADDRESSES] ?: true,
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
             downloadNotificationsEnabled = prefs[Keys.DOWNLOAD_NOTIFICATIONS] ?: true,
+            webNotificationSoundEnabled = prefs[Keys.WEB_NOTIFICATION_SOUND] ?: true,
+            webNotificationVibrateEnabled = prefs[Keys.WEB_NOTIFICATION_VIBRATE] ?: true,
+            quietNotificationPrompts = prefs[Keys.QUIET_NOTIFICATION_PROMPTS] ?: false,
+            updateNotificationsEnabled = prefs[Keys.UPDATE_NOTIFICATIONS_ENABLED] ?: true,
+            incognitoHideNotificationContent = prefs[Keys.INCOGNITO_HIDE_NOTIF_CONTENT] ?: true,
             preferredLanguage = prefs[Keys.PREFERRED_LANGUAGE] ?: "English (United States)",
             javascriptEnabled = prefs[Keys.JAVASCRIPT_ENABLED] ?: true,
             cookiesEnabled = prefs[Keys.COOKIES_ENABLED] ?: true,
@@ -610,6 +635,11 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.AUTOFILL_ADDRESSES] = updated.autofillAddressesEnabled
         prefs[Keys.NOTIFICATIONS_ENABLED] = updated.notificationsEnabled
         prefs[Keys.DOWNLOAD_NOTIFICATIONS] = updated.downloadNotificationsEnabled
+        prefs[Keys.WEB_NOTIFICATION_SOUND] = updated.webNotificationSoundEnabled
+        prefs[Keys.WEB_NOTIFICATION_VIBRATE] = updated.webNotificationVibrateEnabled
+        prefs[Keys.QUIET_NOTIFICATION_PROMPTS] = updated.quietNotificationPrompts
+        prefs[Keys.UPDATE_NOTIFICATIONS_ENABLED] = updated.updateNotificationsEnabled
+        prefs[Keys.INCOGNITO_HIDE_NOTIF_CONTENT] = updated.incognitoHideNotificationContent
         prefs[Keys.PREFERRED_LANGUAGE] = updated.preferredLanguage
         prefs[Keys.JAVASCRIPT_ENABLED] = updated.javascriptEnabled
         prefs[Keys.COOKIES_ENABLED] = updated.cookiesEnabled

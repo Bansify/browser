@@ -54,6 +54,11 @@ class SettingsPersistenceTest {
         assertTrue(BrowserSettings().clearOnExitCookies)
         assertTrue(BrowserSettings().clearOnExitCache)
         assertFalse(BrowserSettings().clearOnExitTabs)
+        assertTrue(BrowserSettings().webNotificationSoundEnabled)
+        assertTrue(BrowserSettings().webNotificationVibrateEnabled)
+        assertFalse(BrowserSettings().quietNotificationPrompts)
+        assertTrue(BrowserSettings().updateNotificationsEnabled)
+        assertTrue(BrowserSettings().incognitoHideNotificationContent)
 
         val custom = BrowserSettings(
             geckoEtpLevel = GeckoEtpLevel.STRICT,
@@ -94,6 +99,11 @@ class SettingsPersistenceTest {
             autofillAddressesEnabled = false,
             notificationsEnabled = false,
             downloadNotificationsEnabled = false,
+            webNotificationSoundEnabled = false,
+            webNotificationVibrateEnabled = false,
+            quietNotificationPrompts = true,
+            updateNotificationsEnabled = false,
+            incognitoHideNotificationContent = false,
             preferredLanguage = "Hindi (India)",
             javascriptEnabled = false,
             cookiesEnabled = false,

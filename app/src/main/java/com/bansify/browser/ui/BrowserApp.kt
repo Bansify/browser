@@ -160,9 +160,43 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val osPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        val rememberDecision = pendingOsPermission?.second ?: false
+        val pendingPair = pendingOsPermission
         pendingOsPermission = null
-        viewModel.answerPendingPermission(granted, rememberDecision)
+        val effectiveRemember = if (
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            pendingPair?.first == android.Manifest.permission.POST_NOTIFICATIONS &&
+            !granted
+        ) {
+            false
+        } else {
+            pendingPair?.second ?: false
+        }
+        viewModel.answerPendingPermission(granted, effectiveRemember)
+    }
+
+    var pendingOsNotifCallback by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    val osNotifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val cb = pendingOsNotifCallback
+        pendingOsNotifCallback = null
+        cb?.invoke(granted)
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.osNotificationPermissionRequests.collect { callback ->
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                pendingOsNotifCallback?.invoke(false)
+                pendingOsNotifCallback = callback
+                runCatching {
+                    osNotifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }.onFailure {
+                    pendingOsNotifCallback = null
+                    callback(false)
+                }
+            } else {
+                callback(true)
+            }
+        }
     }
 
     val voiceSearchLauncher = rememberLauncherForActivityResult(
@@ -471,6 +505,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     LaunchedEffect(settings) {
+        com.bansify.browser.browser.WebNotificationManager.updateSettings(settings)
         com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(tabs, settings)
         com.bansify.browser.browser.gecko.GeckoRuntimeProvider.syncDarkMode(
             context = context,
@@ -513,10 +548,12 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             val result = snackbarHostState.showSnackbar(
                 message = event.message,
                 actionLabel = event.actionLabel,
-                duration = SnackbarDuration.Short
+                duration = if (event.durationLong) SnackbarDuration.Long else SnackbarDuration.Short
             )
             if (result == SnackbarResult.ActionPerformed) {
                 event.onAction?.invoke()
+            } else {
+                event.onDismiss?.invoke()
             }
         }
     }

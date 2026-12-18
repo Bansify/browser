@@ -2519,12 +2519,14 @@ object GeckoSessionRegistry {
     fun destroyIncognitoSessions() {
         val incognitoIds = managedSessions.values.filter { it.isIncognito }.map { it.tabId }
         incognitoIds.forEach { destroy(it) }
+        runCatching { com.bansify.browser.browser.WebNotificationManager.clearPrivateNotifications() }
     }
 
     fun destroyAll() {
         cancelPendingPauseGrace()
         pendingPriorityDropRunnables.keys.toList().forEach { cancelPendingPriorityDrop(it) }
         GeckoMediaSessionController.clearAll()
+        runCatching { com.bansify.browser.browser.WebNotificationManager.clearPrivateNotifications() }
         pendingSessionStates.clear()
         pendingSerializedStates.clear()
         synchronized(lock) {

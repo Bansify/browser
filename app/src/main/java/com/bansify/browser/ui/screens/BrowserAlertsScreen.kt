@@ -91,6 +91,8 @@ fun BrowserAlertsScreen(
     announcementsError: String?,
     settings: BrowserSettings,
     etpBlockedCount: Long,
+    recentWebNotifications: List<com.bansify.browser.browser.WebNotificationManager.RecentWebNotification> = emptyList(),
+    onClearRecentWebNotifications: () -> Unit = {},
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onMarkAllRead: () -> Unit,
@@ -276,6 +278,82 @@ fun BrowserAlertsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+            }
+
+            if (recentWebNotifications.isNotEmpty()) {
+                item(key = "alerts_recent_web_heading") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.notifications_recent_section),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = stringResource(R.string.clear_all),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    BansifyFeedback.click()
+                                    onClearRecentWebNotifications()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                itemsIndexed(
+                    items = recentWebNotifications.take(6),
+                    key = { idx, item -> "web_notif_${item.id}_$idx" }
+                ) { index, notif ->
+                    ExpressiveGroupedCard(
+                        index = index,
+                        totalCount = recentWebNotifications.take(6).size,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = notif.sourceUrl.isNotBlank()) {
+                                    BansifyFeedback.click()
+                                    onOpenUrl(notif.sourceUrl)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = notif.host,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = notif.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (notif.text.isNotBlank()) {
+                                Text(
+                                    text = notif.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

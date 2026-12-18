@@ -1020,6 +1020,39 @@
     <string name="safety_check_extensions_none">No Firefox extensions installed</string>
     <string name="safety_check_extensions_ok_fmt">%1$d active extension(s) • private access off</string>
     <string name="safety_check_extensions_private_fmt">%1$d active • %2$d allowed in Private Browsing</string>
+
+    <!-- Chrome-parity Website & Browser Notifications -->
+    <string name="notification_action_site_settings">Site settings</string>
+    <string name="notification_action_mute_site">Mute site</string>
+    <string name="notification_incognito_public_title">Private tab notification</string>
+    <string name="notification_incognito_public_body">Unlock device to view hidden notification details</string>
+    <string name="notifications_system_section">Android permission</string>
+    <string name="notifications_system_allowed_title">System notifications allowed</string>
+    <string name="notifications_system_allowed_subtitle">Tap to customize sound, lock screen &amp; channel settings in Android</string>
+    <string name="notifications_system_blocked_title">System notifications blocked</string>
+    <string name="notifications_system_blocked_subtitle">Required for websites, downloads, and browser updates — tap to allow</string>
+    <string name="notifications_website_section">Website notifications</string>
+    <string name="notifications_show_sites_subtitle">Allow websites you approve to show rich alerts while tabs are active</string>
+    <string name="notifications_quiet_prompts_title">Use quieter notification prompts</string>
+    <string name="notifications_quiet_prompts_subtitle">Show a subtle bottom bar instead of an interrupting permission popup</string>
+    <string name="notifications_sound_title">Sound &amp; heads-up banners</string>
+    <string name="notifications_sound_subtitle">Play sound and drop banners at the top unless a site asks to stay silent</string>
+    <string name="notifications_vibrate_title">Site vibration patterns</string>
+    <string name="notifications_vibrate_subtitle">Allow websites to trigger brief notification vibration patterns</string>
+    <string name="notifications_incognito_redact_title">Hide Incognito content on lock screen</string>
+    <string name="notifications_incognito_redact_subtitle">Mask titles and message text from private tabs until you unlock</string>
+    <string name="notifications_browser_section">Browser &amp; download alerts</string>
+    <string name="notifications_updates_title">Browser &amp; beta update alerts</string>
+    <string name="notifications_updates_subtitle">Notify when a new stable or beta browser release is ready</string>
+    <string name="notifications_test_title">Send test notification</string>
+    <string name="notifications_test_subtitle">Verify heads-up banners, sound, and quick mute actions right now</string>
+    <string name="notifications_test_sent_snackbar">Sample notification sent</string>
+    <string name="notifications_test_blocked_snackbar">Enable Android notifications first to preview alerts</string>
+    <string name="notifications_sites_section">Allowed &amp; blocked sites</string>
+    <string name="notifications_sites_empty">No site notification decisions saved yet. Sites you allow or mute appear here.</string>
+    <string name="notifications_recent_section">Recent website notifications</string>
+    <string name="notifications_recent_empty">No recent alerts from open websites in this session.</string>
+    <string name="notifications_quiet_prompt_fmt">%1$s wants to send notifications</string>
 </resources>
 
 

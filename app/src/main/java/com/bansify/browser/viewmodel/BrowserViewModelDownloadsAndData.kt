@@ -884,8 +884,22 @@ fun BrowserViewModel.updateFindResults(activeOrdinal: Int, total: Int) {
     _findInPage.update { it.copy(activeMatchOrdinal = activeOrdinal, numberOfMatches = total) }
 }
 
-fun BrowserViewModel.showSnackbar(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
-    _snackbarEvents.tryEmit(SnackbarEvent(message, actionLabel, onAction))
+fun BrowserViewModel.showSnackbar(
+    message: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    durationLong: Boolean = false,
+    onDismiss: (() -> Unit)? = null
+) {
+    _snackbarEvents.tryEmit(
+        SnackbarEvent(
+            message = message,
+            actionLabel = actionLabel,
+            durationLong = durationLong,
+            onAction = onAction,
+            onDismiss = onDismiss
+        )
+    )
 }
 
 // --- Bookmarks, History, Downloads, Shortcuts, Settings & Clear Browsing Data ---

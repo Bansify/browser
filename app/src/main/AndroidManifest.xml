@@ -153,6 +153,11 @@
             android:exported="false"
             android:stopWithTask="false" />
 
+        <!-- Handles website notification swipe-dismiss & 1-tap Mute site actions -->
+        <receiver
+            android:name=".browser.WebNotificationActionReceiver"
+            android:exported="false" />
+
         <!-- Lets the user open or share a downloaded file without exposing the whole disk. -->
         <provider
             android:name="androidx.core.content.FileProvider"
