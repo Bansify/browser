@@ -1,10 +1,13 @@
 package com.bansify.browser
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.test.core.app.ApplicationProvider
+import com.bansify.browser.browser.FaviconCache
 import com.bansify.browser.browser.MediaPlaybackForegroundService
 import com.bansify.browser.browser.gecko.GeckoContextMenuBridge
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.data.BrowserPreferences
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.GeckoEtpLevel
@@ -152,5 +155,47 @@ class ReliabilityFixesTest {
             put("alpha", 1)
         }
         assertTrue(SyncEngine.jsonObjectsEqual(objA, objB))
+    }
+
+    @Test
+    fun `GeckoSessionRegistry keeps two MRU detached tabs warm and spares active or playing tabs`() {
+        val candidates = listOf(
+            Triple("tab_active", 50L, false),
+            Triple("tab_playing", 60L, true),
+            Triple("tab_older", 100L, false),
+            Triple("tab_recent_2", 200L, false),
+            Triple("tab_recent_1", 300L, false)
+        )
+
+        val toDemote = GeckoSessionRegistry.selectDetachedTabIdsToDropPriority(
+            detachedCandidates = candidates,
+            activeTabId = "tab_active",
+            maxWarmDetachedTabs = 2
+        )
+
+        assertEquals(listOf("tab_older"), toDemote)
+        assertFalse(toDemote.contains("tab_active"))
+        assertFalse(toDemote.contains("tab_playing"))
+        assertFalse(toDemote.contains("tab_recent_1"))
+        assertFalse(toDemote.contains("tab_recent_2"))
+    }
+
+    @Test
+    fun `FaviconCache retains crisp high-res icons instead of overwriting with small ico`() {
+        val url = "https://highres-icon-test.example/workspace"
+        val crisp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        crisp.eraseColor(android.graphics.Color.BLUE)
+        FaviconCache.put(url, crisp)
+        assertEquals(96, FaviconCache.get(url)?.width)
+
+        val blurry = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        blurry.eraseColor(android.graphics.Color.RED)
+        FaviconCache.put(url, blurry)
+        assertEquals(96, FaviconCache.get(url)?.width)
+
+        val sharper = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        sharper.eraseColor(android.graphics.Color.GREEN)
+        FaviconCache.put(url, sharper)
+        assertEquals(128, FaviconCache.get(url)?.width)
     }
 }

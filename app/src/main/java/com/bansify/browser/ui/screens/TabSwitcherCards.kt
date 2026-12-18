@@ -417,7 +417,8 @@ internal fun TabGridCard(
                                     title = tab.title,
                                     url = tab.url,
                                     favicon = tab.favicon,
-                                    size = 24.dp
+                                    size = 24.dp,
+                                    isIncognito = tab.isIncognito
                                 )
                             }
                         }

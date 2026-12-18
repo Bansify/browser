@@ -71,6 +71,24 @@ All notable changes to this project are recorded here. The format follows
   attribute order; queued concurrent GeckoView `PromptDelegate` dialogs FIFO instead of
   dropping earlier prompts and dismissed prompts when a tab/popup closes; preserved Incognito
   mode across extension tabs and options pages.
+- **Web Input Focus, Crisp DOM/Manifest Favicons, Bottom Bar Clearance & Play-Safe Tab Survival:**
+  - Fixed `GeckoView` focus acquisition in Compose `AndroidView` (`BansifyGeckoView.onTouchEvent` /
+    `PullRefreshGeckoLayout` focusability + `requestFocusFromTouch()`) and restricted APZ
+    pull-to-refresh inspection strictly to eligible top-of-page drags so tapping prompts and inputs
+    opens the soft keyboard reliably.
+  - Upgraded the favicon pipeline (`page_zoom.js` / `background.js` / `EngineCookieSyncBridge` /
+    `GeckoFaviconFetcher` / `FaviconCache` / `SiteAvatar`) to extract page `<link rel="icon">`,
+    `apple-touch-icon`, and Web App Manifest icons up to `128px`, prevent smaller `.ico` icons from
+    overwriting crisp artwork, render unclipped `ContentScale.Fit` avatars, and keep Incognito
+    strictly same-origin & memory-only.
+  - Zeroed `GeckoView.setDynamicToolbarMaxHeight(0)` and raised `FloatingNativeVideoPill` bottom
+    clearance (`68.dp`) so mobile bottom navigation bars stay unobstructed.
+  - Added Play-compliant background & tab-switch priority grace windows
+    (`BACKGROUND_PAUSE_GRACE_MS = 75s`, `TAB_DETACH_PRIORITY_GRACE_MS = 45s`, `300s` idle
+    hibernation) with immediate pause-time `SessionState` persistence in `GeckoSessionRegistry`, plus a
+    **Background tab protection** battery settings card in `Settings → Tabs and tab groups` (using
+    `PowerManager.isIgnoringBatteryOptimizations` + standard system settings intents without restricted
+    permissions or fake persistent foreground services).
 - **Background Tab Retention, Instant Recovery & Self-Healing Reload:** Increased live session
   cache capacity to 12, kept the 2 most-recent background tabs warm across transient memory
   pressure trims (`TRIM_MEMORY_RUNNING_CRITICAL` / `TRIM_MEMORY_BACKGROUND`), prioritized the

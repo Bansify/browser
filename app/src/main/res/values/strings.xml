@@ -377,6 +377,10 @@
     <string name="tabs_auto_close_section">Auto-close inactive tabs</string>
     <string name="tabs_auto_close_never">Never</string>
     <string name="tabs_auto_close_days_fmt">After %1$d days</string>
+    <string name="tabs_background_protection_section">Background tab protection</string>
+    <string name="tabs_battery_protection_title">Keep tabs alive in background</string>
+    <string name="tabs_battery_unrestricted_subtitle">Unrestricted • Android lets Bansify keep recent tabs warm in memory</string>
+    <string name="tabs_battery_optimized_subtitle">Battery saver active • Set to Unrestricted in system settings to stop aggressive tab kills</string>
     <string name="homepage_title">Homepage</string>
     <string name="homepage_show_button_subtitle">Show the Home icon next to the address bar</string>
     <string name="homepage_open_this_page">Open this page</string>

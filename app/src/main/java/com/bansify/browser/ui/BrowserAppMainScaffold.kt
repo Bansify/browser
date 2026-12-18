@@ -434,7 +434,7 @@ internal fun BrowserAppMainScaffold(
                             onDismiss = { viewModel.dismissDetectedVideoForTab(activeTab.id) },
                             modifier = Modifier
                                 .align(androidx.compose.ui.Alignment.BottomEnd)
-                                .padding(end = 16.dp, bottom = 16.dp)
+                                .padding(end = 16.dp, bottom = 68.dp)
                         )
                     }
                 }

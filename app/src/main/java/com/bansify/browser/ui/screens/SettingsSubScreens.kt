@@ -291,7 +291,7 @@ fun SettingsSubScreenContent(
                     }
 
                     SettingsSubScreen.TABS -> {
-                        settingsTabsItems(settings, onUpdateSettings)
+                        settingsTabsItems(context, settings, onUpdateSettings)
                     }
 
                     SettingsSubScreen.NOTIFICATIONS -> {

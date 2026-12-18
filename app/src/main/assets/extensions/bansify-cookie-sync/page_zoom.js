@@ -196,6 +196,135 @@
     }
   }
 
+  function parseMaxIconSize(sizesAttr) {
+    try {
+      const raw = String(sizesAttr || "").trim().toLowerCase();
+      if (!raw) return 0;
+      if (raw === "any") return 512;
+      let best = 0;
+      const parts = raw.split(/\s+/);
+      for (let i = 0; i < parts.length; i++) {
+        const m = parts[i].match(/^(\d+)x(\d+)$/);
+        if (m) {
+          const dim = Math.max(Number(m[1]), Number(m[2]));
+          if (Number.isFinite(dim) && dim > best) best = dim;
+        }
+      }
+      return best;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  function isLikelySvgIcon(href, typeAttr) {
+    const t = String(typeAttr || "").toLowerCase();
+    const u = String(href || "").toLowerCase();
+    return (
+      t.indexOf("svg") !== -1 ||
+      u.indexOf("data:image/svg+xml") === 0 ||
+      /\.svg(?:$|[?#])/i.test(u)
+    );
+  }
+
+  async function extractPageIconsInPage() {
+    const rasterCandidates = [];
+    const seen = Object.create(null);
+    let svgUrl = "";
+    let hasSvgIcon = false;
+
+    function pushRaster(rawUrl, sizeScore, isAppleTouch, isIco) {
+      if (!rawUrl) return;
+      let abs = "";
+      try {
+        abs = new URL(String(rawUrl).trim(), window.location.href).href;
+      } catch (_) {
+        return;
+      }
+      if (!/^https?:\/\//i.test(abs)) return;
+      if (seen[abs]) return;
+      seen[abs] = true;
+      let score = sizeScore || 0;
+      if (isAppleTouch && score === 0) score = 140;
+      if (!isIco && score === 0) score = 48;
+      if (isIco && score === 0) score = 16;
+      rasterCandidates.push({ url: abs, score: score, isIco: Boolean(isIco) });
+    }
+
+    try {
+      const links = document.querySelectorAll('link[rel*="icon"]');
+      for (let i = 0; i < links.length; i++) {
+        const link = links[i];
+        const rel = String(link.getAttribute("rel") || "").toLowerCase();
+        const href = String(link.getAttribute("href") || "").trim();
+        if (!href) continue;
+        if (rel.indexOf("mask-icon") !== -1) continue;
+        const typeAttr = String(link.getAttribute("type") || "").toLowerCase();
+        if (isLikelySvgIcon(href, typeAttr)) {
+          hasSvgIcon = true;
+          if (!svgUrl) {
+            try {
+              svgUrl = new URL(href, window.location.href).href;
+            } catch (_) {}
+          }
+          continue;
+        }
+        const isApple = rel.indexOf("apple-touch-icon") !== -1;
+        const isIco = typeAttr.indexOf("icon") !== -1 && /\.ico(?:$|[?#])/i.test(href);
+        const maxDim = parseMaxIconSize(link.getAttribute("sizes"));
+        pushRaster(href, maxDim, isApple, isIco);
+      }
+
+      const bestSoFar = rasterCandidates.reduce((m, c) => Math.max(m, c.score), 0);
+      if (bestSoFar < 48) {
+        const manifestLink = document.querySelector('link[rel~="manifest"]');
+        const manifestHref = manifestLink ? String(manifestLink.getAttribute("href") || "").trim() : "";
+        if (manifestHref) {
+          try {
+            const manifestUrl = new URL(manifestHref, window.location.href).href;
+            if (/^https?:\/\//i.test(manifestUrl)) {
+              const resp = await fetch(manifestUrl, { credentials: "include" });
+              if (resp && resp.ok) {
+                const json = await resp.json();
+                if (json && Array.isArray(json.icons)) {
+                  for (let j = 0; j < json.icons.length; j++) {
+                    const ic = json.icons[j];
+                    if (!ic || !ic.src) continue;
+                    const icSrc = String(ic.src).trim();
+                    const icType = String(ic.type || "").toLowerCase();
+                    if (isLikelySvgIcon(icSrc, icType)) {
+                      hasSvgIcon = true;
+                      continue;
+                    }
+                    const sz = parseMaxIconSize(ic.sizes);
+                    if (sz <= 512) {
+                      try {
+                        const absIc = new URL(icSrc, manifestUrl).href;
+                        pushRaster(absIc, sz || 96, false, /\.ico(?:$|[?#])/i.test(absIc));
+                      } catch (_) {}
+                    }
+                  }
+                }
+              }
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+
+    rasterCandidates.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (a.isIco !== b.isIco) return a.isIco ? 1 : -1;
+      return 0;
+    });
+
+    return {
+      ok: rasterCandidates.length > 0 || hasSvgIcon,
+      icons: rasterCandidates.slice(0, 6).map((c) => c.url),
+      svgUrl: svgUrl,
+      hasSvgIcon: hasSvgIcon
+    };
+  }
+
   try {
     browser.runtime.onMessage.addListener((msg) => {
       if (!msg || typeof msg !== "object") return undefined;
@@ -219,6 +348,9 @@
       }
       if (msg.type === "inspect_web_manifest") {
         return inspectWebManifestInPage();
+      }
+      if (msg.type === "extract_page_icons") {
+        return extractPageIconsInPage();
       }
       return undefined;
     });

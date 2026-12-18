@@ -74,6 +74,10 @@ object FaviconCache {
         if (key.isEmpty()) return
         val prepared = trimExcessPadding(bitmap)
         synchronized(cache) {
+            val existing = cache.get(key)
+            if (existing != null && !existing.isRecycled && existing.width > prepared.width) {
+                return
+            }
             cache.put(key, prepared)
         }
         failedUntilMs.remove(key)
@@ -197,7 +201,7 @@ object FaviconCache {
     private fun diskFileFor(hostKey: String): File? {
         val dir = appCacheDir ?: return null
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest("v2_$hostKey".toByteArray(Charsets.UTF_8))
+            .digest("v3_$hostKey".toByteArray(Charsets.UTF_8))
             .take(12)
             .joinToString("") { "%02x".format(it) }
         return File(dir, "$digest.png")

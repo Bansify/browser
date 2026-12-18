@@ -86,6 +86,8 @@ internal class BansifyGeckoView(context: Context) : GeckoView(context) {
     var apzBlocksPullRefresh: Boolean = false
         private set
 
+    var shouldInspectPullRefresh: () -> Boolean = { false }
+
     private var activeGestureToken: Int = 0
 
     fun beginGestureTracking() {
@@ -99,31 +101,38 @@ internal class BansifyGeckoView(context: Context) : GeckoView(context) {
         val mask = event.actionMasked
         if (mask == MotionEvent.ACTION_DOWN) {
             beginGestureTracking()
-        }
-        val token = activeGestureToken
-        if (mask == MotionEvent.ACTION_DOWN || (mask == MotionEvent.ACTION_MOVE && !apzDetailReceived)) {
-            onTouchEventForDetailResult(event).accept(
-                { detail ->
-                    if (token == activeGestureToken && detail != null) {
-                        apzDetailReceived = true
-                        val handled = detail.handledResult()
-                        val scrollableDirs = detail.scrollableDirections()
-                        val canInnerScrollUp =
-                            (scrollableDirs and PanZoomController.SCROLLABLE_FLAG_TOP) != 0
-                        apzBlocksPullRefresh =
-                            handled == PanZoomController.INPUT_RESULT_HANDLED_CONTENT ||
-                                handled == PanZoomController.INPUT_RESULT_IGNORED ||
-                                canInnerScrollUp
-                    }
-                },
-                { _ ->
-                    if (token == activeGestureToken) {
-                        apzDetailReceived = true
-                        apzBlocksPullRefresh = false
-                    }
+            // Ensure GeckoView holds Android View focus in Compose AndroidView so
+            // TextInput / InputMethodManager can attach and open the soft keyboard on tap.
+            if (isFocusableInTouchMode && !isFocused) {
+                if (!requestFocusFromTouch()) {
+                    requestFocus()
                 }
-            )
-            return true
+            }
+            if (shouldInspectPullRefresh()) {
+                val token = activeGestureToken
+                onTouchEventForDetailResult(event).accept(
+                    { detail ->
+                        if (token == activeGestureToken && detail != null) {
+                            apzDetailReceived = true
+                            val handled = detail.handledResult()
+                            val scrollableDirs = detail.scrollableDirections()
+                            val canInnerScrollUp =
+                                (scrollableDirs and PanZoomController.SCROLLABLE_FLAG_TOP) != 0
+                            apzBlocksPullRefresh =
+                                handled == PanZoomController.INPUT_RESULT_HANDLED_CONTENT ||
+                                    handled == PanZoomController.INPUT_RESULT_IGNORED ||
+                                    canInnerScrollUp
+                        }
+                    },
+                    { _ ->
+                        if (token == activeGestureToken) {
+                            apzDetailReceived = true
+                            apzBlocksPullRefresh = false
+                        }
+                    }
+                )
+                return true
+            }
         }
         return super.onTouchEvent(event)
     }
@@ -163,6 +172,7 @@ internal class PullRefreshGeckoLayout(
         }
         isFocusable = true
         isFocusableInTouchMode = true
+        runCatching { setDynamicToolbarMaxHeight(0) }
     }
 
     var pullRefreshEnabled: Boolean = true
@@ -179,6 +189,10 @@ internal class PullRefreshGeckoLayout(
     private var wasArmedInGesture: Boolean = false
 
     init {
+        isFocusable = false
+        isFocusableInTouchMode = false
+        descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        geckoView.shouldInspectPullRefresh = { pullRefreshEnabled && isAtTopProvider() }
         addView(geckoView)
     }
 
