@@ -23,8 +23,9 @@ import kotlinx.coroutines.withContext
  */
 object GeckoFaviconFetcher {
 
-    private const val MAX_ICON_PX = 64
-    private const val MAX_ICON_BYTES = 256 * 1024
+    private const val MAX_ICON_PX = 128
+    private const val MIN_CRISP_ICON_PX = 48
+    private const val MAX_ICON_BYTES = 512 * 1024
     private const val CONNECT_TIMEOUT_MS = 3_500
     private const val READ_TIMEOUT_MS = 3_500
 
@@ -36,6 +37,7 @@ object GeckoFaviconFetcher {
     fun fetchForPage(
         url: String,
         isIncognito: Boolean,
+        tabId: String = "",
         onResult: (Bitmap) -> Unit
     ) {
         val cleanUrl = url.trim()
@@ -68,7 +70,9 @@ object GeckoFaviconFetcher {
         val origin = "$scheme://$host$portSuffix"
 
         if (!isIncognito) {
-            cache.get(origin)?.takeIf { !it.isRecycled }?.let { cached ->
+            val cached = cache.get(origin)?.takeIf { !it.isRecycled }
+                ?: com.bansify.browser.browser.FaviconCache.get(cleanUrl)?.takeIf { !it.isRecycled }
+            if (cached != null && cached.width >= MIN_CRISP_ICON_PX) {
                 onResult(cached)
                 return
             }
@@ -79,14 +83,69 @@ object GeckoFaviconFetcher {
 
         scope.launch {
             try {
-                val faviconUrl = "$origin/favicon.ico"
-                val bitmap = downloadAndDecodeIcon(faviconUrl)
-                if (bitmap != null) {
+                val extracted = if (tabId.isNotBlank()) {
+                    EngineCookieSyncBridge.extractPageIcons(
+                        tabId = tabId,
+                        targetUrl = cleanUrl,
+                        isIncognito = isIncognito
+                    )
+                } else {
+                    null
+                }
+
+                val highResCandidates = buildList {
+                    extracted?.rasterUrls?.forEach { candidate ->
+                        if (!candidate.endsWith(".ico", ignoreCase = true)) {
+                            add(candidate)
+                        }
+                    }
+                    add("$origin/apple-touch-icon.png")
+                    add("$origin/apple-touch-icon-precomposed.png")
+                }.distinct()
+
+                var bestDirect: Bitmap? = null
+                for (candidate in highResCandidates) {
+                    val bmp = runCatching { downloadAndDecodeIcon(candidate) }.getOrNull() ?: continue
+                    if (bestDirect == null || bmp.width > bestDirect.width) {
+                        bestDirect = bmp
+                    }
+                    if (bmp.width >= MIN_CRISP_ICON_PX) {
+                        break
+                    }
+                }
+
+                var finalBitmap: Bitmap? = bestDirect?.takeIf { it.width >= MIN_CRISP_ICON_PX }
+
+                if (finalBitmap == null && !isIncognito) {
+                    val explicitNonSvg = extracted?.rasterUrls?.firstOrNull()
+                    finalBitmap = com.bansify.browser.browser.FaviconCache.loadOrFetch(
+                        url = cleanUrl,
+                        explicitIconUrl = explicitNonSvg
+                    )
+                }
+
+                if (finalBitmap == null) {
+                    val fallbackCandidates = buildList {
+                        extracted?.rasterUrls?.filter { it.endsWith(".ico", ignoreCase = true) }?.forEach { add(it) }
+                        add("$origin/favicon.ico")
+                    }.distinct()
+                    for (candidate in fallbackCandidates) {
+                        val bmp = runCatching { downloadAndDecodeIcon(candidate) }.getOrNull()
+                        if (bmp != null && (bestDirect == null || bmp.width > bestDirect.width)) {
+                            bestDirect = bmp
+                            break
+                        }
+                    }
+                    finalBitmap = bestDirect
+                }
+
+                if (finalBitmap != null && !finalBitmap.isRecycled) {
                     if (!isIncognito) {
-                        cache.put(origin, bitmap)
+                        cache.put(origin, finalBitmap)
+                        com.bansify.browser.browser.FaviconCache.put(cleanUrl, finalBitmap)
                     }
                     withContext(Dispatchers.Main) {
-                        onResult(bitmap)
+                        onResult(finalBitmap)
                     }
                 } else if (!isIncognito) {
                     failedOrigins.add(origin)
@@ -136,7 +195,10 @@ object GeckoFaviconFetcher {
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
             if (decoded.width > MAX_ICON_PX || decoded.height > MAX_ICON_PX) {
-                val scaled = Bitmap.createScaledBitmap(decoded, MAX_ICON_PX, MAX_ICON_PX, true)
+                val scale = MAX_ICON_PX.toFloat() / maxOf(decoded.width, decoded.height).toFloat()
+                val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
+                val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
+                val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
                 if (scaled !== decoded) decoded.recycle()
                 scaled
             } else {

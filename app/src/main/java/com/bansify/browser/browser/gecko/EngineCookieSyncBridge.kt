@@ -40,6 +40,12 @@ object EngineCookieSyncBridge {
         val themeColor: String?
     )
 
+    data class ExtractedPageIcons(
+        val rasterUrls: List<String>,
+        val svgUrl: String?,
+        val hasSvgIcon: Boolean
+    )
+
     @Volatile
     private var boundRuntime: GeckoRuntime? = null
 
@@ -63,6 +69,7 @@ object EngineCookieSyncBridge {
     private val lastSubmitMsByTabAndOrigin = ConcurrentHashMap<String, Long>()
     private val pendingDomSnapshots = ConcurrentHashMap<String, CompletableDeferred<String?>>()
     private val pendingManifestQueries = ConcurrentHashMap<String, CompletableDeferred<CapturedManifestInfo?>>()
+    private val pendingIconQueries = ConcurrentHashMap<String, CompletableDeferred<ExtractedPageIcons?>>()
     private val pendingVideoQueries = ConcurrentHashMap<String, CompletableDeferred<DomVideoState>>()
 
     fun clearTabMapping(tabId: String) {
@@ -244,6 +251,35 @@ object EngineCookieSyncBridge {
         }
     }
 
+    suspend fun extractPageIcons(
+        tabId: String,
+        targetUrl: String,
+        isIncognito: Boolean
+    ): ExtractedPageIcons? {
+        val port = activePort ?: return null
+        val requestId = UUID.randomUUID().toString()
+        val deferred = CompletableDeferred<ExtractedPageIcons?>()
+        pendingIconQueries[requestId] = deferred
+        return try {
+            val sent = runCatching {
+                port.postMessage(
+                    JSONObject().apply {
+                        put("type", "extract_page_icons")
+                        put("requestId", requestId)
+                        put("geckoTabId", geckoTabIdByTabId[tabId] ?: -1)
+                        put("targetUrl", targetUrl)
+                        put("incognito", isIncognito)
+                    }
+                )
+                true
+            }.getOrDefault(false)
+            if (!sent) return null
+            withTimeoutOrNull(1_600L) { deferred.await() }
+        } finally {
+            pendingIconQueries.remove(requestId)
+        }
+    }
+
     suspend fun queryDomVideoState(
         tabId: String,
         targetUrl: String,
@@ -395,6 +431,39 @@ object EngineCookieSyncBridge {
                             shortName = json.optString("shortName").trim(),
                             startUrl = json.optString("startUrl").trim(),
                             themeColor = json.optString("themeColor").trim().takeIf { it.isNotBlank() }
+                        )
+                    )
+                }
+            }
+            "page_icons_result" -> {
+                val requestId = json.optString("requestId")
+                val deferred = pendingIconQueries.remove(requestId) ?: return
+                val ok = json.optBoolean("ok", false)
+                if (!ok) {
+                    deferred.complete(null)
+                } else {
+                    val arr = json.optJSONArray("icons")
+                    val urls = buildList {
+                        if (arr != null) {
+                            for (i in 0 until arr.length()) {
+                                val u = arr.optString(i).trim()
+                                if (u.startsWith("https://", ignoreCase = true) ||
+                                    u.startsWith("http://", ignoreCase = true)
+                                ) {
+                                    add(u)
+                                }
+                            }
+                        }
+                    }
+                    val svgUrl = json.optString("svgUrl").trim().takeIf {
+                        it.startsWith("https://", ignoreCase = true) ||
+                            it.startsWith("http://", ignoreCase = true)
+                    }
+                    deferred.complete(
+                        ExtractedPageIcons(
+                            rasterUrls = urls,
+                            svgUrl = svgUrl,
+                            hasSvgIcon = json.optBoolean("hasSvgIcon", false)
                         )
                     )
                 }

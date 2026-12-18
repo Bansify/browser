@@ -37,7 +37,10 @@ object GeckoSessionRegistry {
     private const val TAG = "GeckoSessionRegistry"
     const val MAX_CONCURRENT_SESSIONS = 12
     internal const val MIN_CONCURRENT_SESSIONS = 4
-    internal const val DEFAULT_IDLE_HIBERNATION_MS = 180_000L
+    internal const val DEFAULT_IDLE_HIBERNATION_MS = 300_000L
+    internal const val BACKGROUND_PAUSE_GRACE_MS = 75_000L
+    internal const val TAB_DETACH_PRIORITY_GRACE_MS = 45_000L
+    internal const val MAX_WARM_DETACHED_PRIORITY_TABS = 2
     private const val RESTORE_WATCHDOG_DELAY_MS = 2_200L
     private const val STATE_PERSIST_DEBOUNCE_MS = 2_500L
 
@@ -205,6 +208,19 @@ object GeckoSessionRegistry {
     @Volatile
     private var lastSyncedZoomPercent: Int = 100
 
+    @Volatile
+    private var isActivityPaused: Boolean = false
+
+    @Volatile
+    private var pendingPauseRunnable: Runnable? = null
+
+    private val pendingPriorityDropRunnables = ConcurrentHashMap<String, Runnable>()
+
+    private fun mainHandlerOrNull(): android.os.Handler? {
+        val mainLooper = runCatching { android.os.Looper.getMainLooper() }.getOrNull() ?: return null
+        return runCatching { android.os.Handler(mainLooper) }.getOrNull()
+    }
+
     private fun runOnMainThread(action: () -> Unit) {
         val mainLooper = runCatching { android.os.Looper.getMainLooper() }.getOrNull()
         if (mainLooper == null || android.os.Looper.myLooper() === mainLooper) {
@@ -215,8 +231,103 @@ object GeckoSessionRegistry {
     }
 
     private fun postDelayedMain(delayMs: Long, action: () -> Unit) {
-        val mainLooper = runCatching { android.os.Looper.getMainLooper() }.getOrNull() ?: return
-        android.os.Handler(mainLooper).postDelayed({ action() }, delayMs)
+        val handler = mainHandlerOrNull() ?: return
+        handler.postDelayed({ action() }, delayMs)
+    }
+
+    private fun cancelPendingPauseGrace() {
+        val existing = pendingPauseRunnable ?: return
+        pendingPauseRunnable = null
+        mainHandlerOrNull()?.removeCallbacks(existing)
+    }
+
+    private fun cancelPendingPriorityDrop(tabId: String) {
+        val existing = pendingPriorityDropRunnables.remove(tabId) ?: return
+        mainHandlerOrNull()?.removeCallbacks(existing)
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun selectDetachedTabIdsToDropPriority(
+        detachedCandidates: List<Triple<String, Long, Boolean>>,
+        activeTabId: String?,
+        maxWarmDetachedTabs: Int = MAX_WARM_DETACHED_PRIORITY_TABS
+    ): List<String> {
+        if (detachedCandidates.isEmpty()) return emptyList()
+        val eligible = detachedCandidates.filter { (tabId, _, isPlayingMedia) ->
+            tabId != activeTabId && !isPlayingMedia
+        }
+        return eligible
+            .sortedByDescending { it.second }
+            .drop(maxWarmDetachedTabs.coerceAtLeast(0))
+            .map { it.first }
+    }
+
+    private fun trimWarmDetachedTabPriorities(activeTabId: String?) {
+        val candidates = managedSessions.values
+            .filter { !it.isDestroyed && it.session.isOpen && it.attachedView == null }
+            .map { Triple(it.tabId, it.lastAccessedAt, GeckoMediaSessionController.isTabPlaying(it.tabId)) }
+        val toDemote = selectDetachedTabIdsToDropPriority(
+            detachedCandidates = candidates,
+            activeTabId = activeTabId,
+            maxWarmDetachedTabs = MAX_WARM_DETACHED_PRIORITY_TABS
+        )
+        toDemote.forEach { tabId ->
+            cancelPendingPriorityDrop(tabId)
+            managedSessions[tabId]?.let { managed ->
+                if (!managed.isDestroyed && managed.session.isOpen && managed.attachedView == null) {
+                    runCatching {
+                        managed.session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+                        managed.session.setActive(false)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun scheduleDetachedPriorityDrop(
+        managed: ManagedGeckoSession,
+        activeTabId: String?
+    ) {
+        if (managed.isDestroyed || !managed.session.isOpen) return
+        val tabId = managed.tabId
+        if (GeckoMediaSessionController.isTabPlaying(tabId)) return
+        runCatching {
+            // Keep process importance elevated during the brief grace window so rapid A <-> B tab
+            // switches do not get killed immediately by Android/OEM LMK while stopping offscreen rendering.
+            managed.session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+            managed.session.setActive(false)
+        }
+        trimWarmDetachedTabPriorities(activeTabId = activeTabId)
+        cancelPendingPriorityDrop(tabId)
+        val handler = mainHandlerOrNull() ?: return
+        val runnable = Runnable {
+            pendingPriorityDropRunnables.remove(tabId)
+            val current = managedSessions[tabId] ?: return@Runnable
+            if (current.isDestroyed || !current.session.isOpen) return@Runnable
+            if (current.attachedView != null || GeckoMediaSessionController.isTabPlaying(tabId)) return@Runnable
+            runCatching {
+                current.session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+                current.session.setActive(false)
+            }
+        }
+        pendingPriorityDropRunnables[tabId] = runnable
+        handler.postDelayed(runnable, TAB_DETACH_PRIORITY_GRACE_MS)
+    }
+
+    private fun persistRestorableSessionStatesNow(activeTabId: String?) {
+        val cb = callbacks ?: return
+        val now = System.currentTimeMillis()
+        managedSessions.values
+            .filter { !it.isDestroyed && !it.isIncognito && it.lastSavedSessionState != null }
+            .sortedByDescending { if (it.tabId == activeTabId) Long.MAX_VALUE else it.lastAccessedAt }
+            .take(6)
+            .forEach { managed ->
+                val state = managed.lastSavedSessionState ?: return@forEach
+                serializeSessionState(state)?.let { serialized ->
+                    managed.lastPersistedStateTimeMs = now
+                    cb.onSessionStatePersisted(managed.tabId, serialized)
+                }
+            }
     }
 
     @androidx.annotation.VisibleForTesting
@@ -512,24 +623,49 @@ object GeckoSessionRegistry {
     }
 
     /**
-     * Pauses active GeckoView rendering when the activity moves to background (unless background
-     * media playback is enabled for the active tab) and hibernates stale inactive background tabs.
+     * Persists restorable [GeckoSession.SessionState] snapshots right away and applies a
+     * Play-compliant grace window before demoting the foreground tab so quick app switches
+     * (OTPs, file pickers, UPI, messaging) keep the active page alive without a fake FGS.
      */
     fun onActivityPaused(activeTabId: String?, allowBackgroundMedia: Boolean) {
+        isActivityPaused = true
+        persistRestorableSessionStatesNow(activeTabId)
         if (!allowBackgroundMedia) {
             GeckoMediaSessionController.pausePlayingSessionsOnBackground()
         }
+        cancelPendingPauseGrace()
         managedSessions.values.forEach { managed ->
-            val keepActive = allowBackgroundMedia &&
-                (managed.tabId == activeTabId || GeckoMediaSessionController.isTabPlaying(managed.tabId))
-            if (!keepActive && !managed.isDestroyed && managed.session.isOpen) {
+            val keepGraceHot = managed.tabId == activeTabId ||
+                managed.attachedView != null ||
+                (allowBackgroundMedia && GeckoMediaSessionController.isTabPlaying(managed.tabId))
+            if (!keepGraceHot && !managed.isDestroyed && managed.session.isOpen) {
                 runCatching {
                     managed.session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
                     managed.session.setActive(false)
                 }
             }
         }
-        hibernateIdleBackgroundTabs(activeTabId = activeTabId)
+        val handler = mainHandlerOrNull()
+        if (handler == null) {
+            hibernateIdleBackgroundTabs(activeTabId = activeTabId)
+            return
+        }
+        val pauseRunnable = Runnable {
+            pendingPauseRunnable = null
+            if (!isActivityPaused) return@Runnable
+            managedSessions.values.forEach { managed ->
+                val keepPlaying = allowBackgroundMedia && GeckoMediaSessionController.isTabPlaying(managed.tabId)
+                if (!keepPlaying && !managed.isDestroyed && managed.session.isOpen) {
+                    runCatching {
+                        managed.session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+                        managed.session.setActive(false)
+                    }
+                }
+            }
+            hibernateIdleBackgroundTabs(activeTabId = activeTabId)
+        }
+        pendingPauseRunnable = pauseRunnable
+        handler.postDelayed(pauseRunnable, BACKGROUND_PAUSE_GRACE_MS)
     }
 
     /**
@@ -537,9 +673,12 @@ object GeckoSessionRegistry {
      * surface rendering and extension tab focus resume without blank frames.
      */
     fun onActivityResumed(activeTabId: String?) {
+        isActivityPaused = false
+        cancelPendingPauseGrace()
         val active = activeTabId?.let { managedSessions[it] }
             ?: managedSessions.values.firstOrNull { !it.isDestroyed && it.attachedView != null }
             ?: return
+        cancelPendingPriorityDrop(active.tabId)
         if (active.isDestroyed) return
         val attached = active.attachedView
         if (attached != null) {
@@ -744,6 +883,7 @@ object GeckoSessionRegistry {
         coverColor: Int? = null
     ) {
         if (managed.isDestroyed || managedSessions[managed.tabId] !== managed) return
+        cancelPendingPriorityDrop(managed.tabId)
         runCatching {
             val previousSession = view.session
             if (previousSession != null && previousSession !== managed.session) {
@@ -753,14 +893,11 @@ object GeckoSessionRegistry {
                         prevManaged.attachedView = null
                     }
                     ExtensionActionController.setTabActive(prevManaged.tabId, previousSession, false)
-                }
-                if (previousSession.isOpen) {
-                    val prevPlaying = prevManaged != null && GeckoMediaSessionController.isTabPlaying(prevManaged.tabId)
-                    if (!prevPlaying) {
-                        runCatching {
-                            previousSession.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
-                            previousSession.setActive(false)
-                        }
+                    scheduleDetachedPriorityDrop(prevManaged, activeTabId = managed.tabId)
+                } else if (previousSession.isOpen) {
+                    runCatching {
+                        previousSession.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+                        previousSession.setActive(false)
                     }
                 }
                 runCatching { view.releaseSession() }
@@ -825,10 +962,11 @@ object GeckoSessionRegistry {
             if (view != null && view.session === managed.session) {
                 view.releaseSession()
             }
-            val isPlaying = GeckoMediaSessionController.isTabPlaying(managed.tabId)
-            if (!managed.isDestroyed && managed.session.isOpen && !isPlaying) {
-                managed.session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
-                managed.session.setActive(false)
+            val currentAttachedId = managedSessions.values.firstOrNull {
+                !it.isDestroyed && it.attachedView != null
+            }?.tabId
+            if (!managed.isDestroyed && managed.session.isOpen) {
+                scheduleDetachedPriorityDrop(managed, activeTabId = currentAttachedId)
             }
             ExtensionActionController.setTabActive(managed.tabId, managed.session, false)
         }
@@ -848,9 +986,8 @@ object GeckoSessionRegistry {
                         owner.attachedView = null
                     }
                     ExtensionActionController.setTabActive(owner.tabId, currentSession, false)
-                }
-                val isPlaying = owner != null && GeckoMediaSessionController.isTabPlaying(owner.tabId)
-                if (currentSession.isOpen && !isPlaying) {
+                    scheduleDetachedPriorityDrop(owner, activeTabId = null)
+                } else if (currentSession.isOpen) {
                     runCatching {
                         currentSession.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
                         currentSession.setActive(false)
@@ -1912,7 +2049,8 @@ object GeckoSessionRegistry {
                 )
                 GeckoFaviconFetcher.fetchForPage(
                     url = currentUrl,
-                    isIncognito = managed.isIncognito
+                    isIncognito = managed.isIncognito,
+                    tabId = tabId
                 ) { iconBmp ->
                     callbacks?.onFaviconReceived(tabId, iconBmp)
                 }
@@ -2320,6 +2458,7 @@ object GeckoSessionRegistry {
     }
 
     fun destroy(tabId: String, preserveState: Boolean = false) {
+        cancelPendingPriorityDrop(tabId)
         if (GeckoContextMenuBridge.fullscreenTabId.value == tabId) {
             GeckoContextMenuBridge.setFullscreen(tabId, false)
         }
@@ -2383,6 +2522,8 @@ object GeckoSessionRegistry {
     }
 
     fun destroyAll() {
+        cancelPendingPauseGrace()
+        pendingPriorityDropRunnables.keys.toList().forEach { cancelPendingPriorityDrop(it) }
         GeckoMediaSessionController.clearAll()
         pendingSessionStates.clear()
         pendingSerializedStates.clear()

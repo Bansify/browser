@@ -220,6 +220,34 @@
     } catch (_) {}
   }
 
+  async function handleExtractPageIconsRequest(msg) {
+    const requestId = String(msg.requestId || "");
+    if (!requestId || !port) return;
+    try {
+      const tab = await findSingleTargetTab(
+        typeof msg.geckoTabId === "number" ? msg.geckoTabId : -1,
+        String(msg.targetUrl || ""),
+        "",
+        typeof msg.incognito === "boolean" ? msg.incognito : null
+      );
+      if (!tab || typeof tab.id !== "number") {
+        port.postMessage({ type: "page_icons_result", requestId: requestId, ok: false, icons: [] });
+        return;
+      }
+      const res = await browser.tabs.sendMessage(tab.id, { type: "extract_page_icons" });
+      port.postMessage(
+        Object.assign(
+          { type: "page_icons_result", requestId: requestId, ok: false, icons: [] },
+          res && typeof res === "object" ? res : {}
+        )
+      );
+    } catch (_) {
+      try {
+        if (port) port.postMessage({ type: "page_icons_result", requestId: requestId, ok: false, icons: [] });
+      } catch (_) {}
+    }
+  }
+
   function connectNativePort() {
     try {
       port = browser.runtime.connectNative(NATIVE_APP);
@@ -235,6 +263,8 @@
           handleDomSnapshotRequest(msg);
         } else if (msg.type === "inspect_web_manifest") {
           handleInspectWebManifestRequest(msg);
+        } else if (msg.type === "extract_page_icons") {
+          handleExtractPageIconsRequest(msg);
         } else if (msg.type === "dom_video_query" || msg.type === "dom_video_command") {
           handleDomVideoRequest(msg);
         }

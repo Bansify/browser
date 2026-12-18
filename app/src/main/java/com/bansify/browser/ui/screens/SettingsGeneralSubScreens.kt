@@ -1,5 +1,11 @@
 package com.bansify.browser.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,12 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.Notifications
@@ -24,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +40,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.SearchBarPosition
@@ -197,12 +207,54 @@ internal fun LazyListScope.settingsHomepageItems(
     }
 }
 
+internal fun isIgnoringBatteryOptimizationsSafe(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+    return runCatching { pm.isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(false)
+}
+
+internal fun openBatteryOptimizationSettings(context: Context) {
+    val batteryIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val appDetailsIntent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.fromParts("package", context.packageName, null)
+    ).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching {
+        if (batteryIntent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(batteryIntent)
+        } else {
+            context.startActivity(appDetailsIntent)
+        }
+    }.onFailure {
+        runCatching { context.startActivity(appDetailsIntent) }
+    }
+}
+
 internal fun LazyListScope.settingsTabsItems(
+    context: Context,
     settings: BrowserSettings,
     onUpdateSettings: ((BrowserSettings) -> BrowserSettings) -> Unit
 ) {
     val tokens = BansifyTokens
     item {
+        val lifecycleOwner = LocalLifecycleOwner.current
+        var isBatteryUnrestricted by remember(context) {
+            mutableStateOf(isIgnoringBatteryOptimizationsSafe(context))
+        }
+        DisposableEffect(lifecycleOwner, context) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    isBatteryUnrestricted = isIgnoringBatteryOptimizationsSafe(context)
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+
         ExpressiveSettingsSectionTitle(stringResource(R.string.tabs_behavior_section))
         ExpressiveSwitchCard(
             index = 0,
@@ -235,6 +287,26 @@ internal fun LazyListScope.settingsTabsItems(
             )
             if (idx < options.lastIndex) Spacer(modifier = Modifier.height(2.dp))
         }
+        Spacer(modifier = Modifier.height(14.dp))
+        ExpressiveSettingsSectionTitle(stringResource(R.string.tabs_background_protection_section))
+        ExpressiveSettingsCardRow(
+            index = 0,
+            totalCount = 1,
+            title = stringResource(R.string.tabs_battery_protection_title),
+            subtitle = if (isBatteryUnrestricted) {
+                stringResource(R.string.tabs_battery_unrestricted_subtitle)
+            } else {
+                stringResource(R.string.tabs_battery_optimized_subtitle)
+            },
+            icon = Icons.Outlined.BatteryChargingFull,
+            pastel = if (isBatteryUnrestricted) {
+                BansifyPastelPair(tokens.CardMint, tokens.OnCardMint)
+            } else {
+                BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach)
+            },
+            testTag = "settings_tabs_battery_protection_row",
+            onClick = { openBatteryOptimizationSettings(context) }
+        )
     }
 }
 

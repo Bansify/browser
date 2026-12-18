@@ -257,31 +257,43 @@ fun SiteAvatar(
     favicon: Bitmap? = null,
     accentColor: Long? = null,
     size: Dp = 36.dp,
+    isIncognito: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val cacheRevision by com.bansify.browser.browser.FaviconCache.revision.collectAsState()
-    var cachedFavicon by remember(url, favicon, cacheRevision) {
-        mutableStateOf(favicon ?: com.bansify.browser.browser.FaviconCache.get(url))
+    var cachedFavicon by remember(url, favicon, cacheRevision, isIncognito) {
+        val diskOrMem = if (isIncognito) null else com.bansify.browser.browser.FaviconCache.get(url)
+        val initial = when {
+            diskOrMem != null && favicon != null -> if (diskOrMem.width >= favicon.width) diskOrMem else favicon
+            else -> favicon ?: diskOrMem
+        }
+        mutableStateOf(initial)
     }
-    LaunchedEffect(url, favicon) {
-        if (favicon != null) {
-            com.bansify.browser.browser.FaviconCache.put(url, favicon)
+    LaunchedEffect(url, favicon, isIncognito) {
+        if (isIncognito) {
             cachedFavicon = favicon
-        } else {
-            val existing = com.bansify.browser.browser.FaviconCache.get(url)
-            if (existing != null) {
+            return@LaunchedEffect
+        }
+        val existing = com.bansify.browser.browser.FaviconCache.get(url)
+        if (favicon != null) {
+            if (existing == null || favicon.width >= existing.width) {
+                com.bansify.browser.browser.FaviconCache.put(url, favicon)
+                cachedFavicon = favicon
+            } else {
                 cachedFavicon = existing
-            } else if (url.isNotBlank() && !url.startsWith("bansify://") && !url.startsWith("about:")) {
-                val fetched = com.bansify.browser.browser.FaviconCache.loadOrFetch(
-                    url = url,
-                    context = appContext
-                )
-                if (fetched != null) {
-                    cachedFavicon = fetched
-                }
+            }
+        } else if (existing != null) {
+            cachedFavicon = existing
+        } else if (url.isNotBlank() && !url.startsWith("bansify://") && !url.startsWith("about:")) {
+            val fetched = com.bansify.browser.browser.FaviconCache.loadOrFetch(
+                url = url,
+                context = appContext
+            )
+            if (fetched != null) {
+                cachedFavicon = fetched
             }
         }
     }
@@ -389,8 +401,8 @@ fun SiteAvatar(
                     contentDescription = null,
                     modifier = modifier
                         .size(size)
-                        .clip(CircleShape),
-                    contentScale = ContentScale.Crop
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape((size * 0.24f).coerceAtLeast(4.dp))),
+                    contentScale = ContentScale.Fit
                 )
             }
         }
