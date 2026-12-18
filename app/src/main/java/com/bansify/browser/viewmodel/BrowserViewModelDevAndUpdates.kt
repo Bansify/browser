@@ -313,6 +313,27 @@ fun BrowserViewModel.setShowUpdatePopup(enabled: Boolean) {
     viewModelScope.launch { updatePrefs.setShowPopup(enabled) }
 }
 
+fun BrowserViewModel.setIncludeBetaUpdates(enabled: Boolean) {
+    viewModelScope.launch {
+        updatePrefs.setIncludeBetaUpdates(enabled)
+        val currentState = _updateState.value
+        val currentRelease = activeUpdateRelease()
+        if (!enabled) {
+            val cached = updatePrefs.readMeta().cachedRelease
+            if (cached?.isPrerelease == true) {
+                updatePrefs.clearCachedUpdateInfo()
+            }
+            if (currentRelease?.isPrerelease == true && currentState !is UpdateState.Downloading) {
+                _showUpdateSheet.value = false
+                _updateState.value = UpdateState.Idle
+                checkForUpdates(silent = true)
+            }
+        } else if (currentState !is UpdateState.Downloading && currentState !is UpdateState.Checking) {
+            checkForUpdates(silent = true)
+        }
+    }
+}
+
 fun BrowserViewModel.openUpdateSheet() {
     _showUpdateSheet.value = true
 }
@@ -377,9 +398,10 @@ fun BrowserViewModel.checkForUpdatesOnLaunch() {
 
         val meta = updatePrefs.readMeta()
         val cached = meta.cachedRelease
+        val betaEnabled = meta.includeBetaUpdates
 
-        // 2. If user manually updated to or past the cached release, clear stale cache
-        if (cached != null && !isReleaseNewerThanInstalled(cached, currentName, currentCode)) {
+        // 2. If user manually updated to or past the cached release (or turned off beta), clear stale cache
+        if (cached != null && ((!betaEnabled && cached.isPrerelease) || !isReleaseNewerThanInstalled(cached, currentName, currentCode))) {
             updatePrefs.clearCachedUpdateInfo()
         }
 
@@ -388,7 +410,9 @@ fun BrowserViewModel.checkForUpdatesOnLaunch() {
         // 3. Offline fallback: if offline, surface cached newer release immediately
         val online = isNetworkAvailable()
         if (!online) {
-            val validCached = cached?.takeIf { isReleaseNewerThanInstalled(it, currentName, currentCode) }
+            val validCached = cached?.takeIf {
+                (betaEnabled || !it.isPrerelease) && isReleaseNewerThanInstalled(it, currentName, currentCode)
+            }
             if (validCached != null) {
                 val fromPlay = UpdateInstaller.isInstalledFromPlay(getApplication())
                 _updateState.value = UpdateState.Available(
@@ -452,11 +476,13 @@ fun BrowserViewModel.checkForUpdates(silent: Boolean = false) {
             val currentCode = installedVersionCode().toInt()
             val now = System.currentTimeMillis()
             val meta = updatePrefs.readMeta()
+            val betaEnabled = meta.includeBetaUpdates
 
             UpdateChecker.latest(
                 currentVersion = currentName,
                 currentVersionCode = currentCode,
-                isDebugBuild = BuildConfig.DEBUG
+                isDebugBuild = BuildConfig.DEBUG,
+                includeBetaUpdates = betaEnabled
             ).onSuccess { release ->
                 updatePrefs.recordCheckResult(release, now)
                 if (release == null) {
@@ -478,7 +504,7 @@ fun BrowserViewModel.checkForUpdates(silent: Boolean = false) {
                 }
             }.onFailure {
                 val cached = meta.cachedRelease?.takeIf {
-                    isReleaseNewerThanInstalled(it, currentName, currentCode)
+                    (betaEnabled || !it.isPrerelease) && isReleaseNewerThanInstalled(it, currentName, currentCode)
                 }
                 if (cached != null) {
                     _updateState.value = UpdateState.Available(

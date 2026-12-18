@@ -19,7 +19,7 @@ object UpdateChecker {
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/Bansify/browser/releases/latest"
     private const val RELEASES_LIST_URL =
-        "https://api.github.com/repos/Bansify/browser/releases?per_page=10"
+        "https://api.github.com/repos/Bansify/browser/releases?per_page=15"
     private const val MAX_RELEASE_JSON_BYTES = 2 * 1024 * 1024
 
     internal fun isTrustedReleaseAssetUrl(rawUrl: String): Boolean {
@@ -39,6 +39,12 @@ object UpdateChecker {
 
     @Volatile
     private var cachedReleaseJson: String? = null
+
+    @Volatile
+    private var cachedListEtag: String? = null
+
+    @Volatile
+    private var cachedListJson: String? = null
 
     private fun defaultSupportedAbis(): List<String> =
         runCatching { android.os.Build.SUPPORTED_ABIS?.toList().orEmpty() }
@@ -66,12 +72,14 @@ object UpdateChecker {
         currentVersion: String,
         currentVersionCode: Int = BuildConfig.VERSION_CODE,
         isDebugBuild: Boolean = BuildConfig.DEBUG,
+        includeBetaUpdates: Boolean = false,
         supportedAbis: List<String> = defaultSupportedAbis()
     ): Result<RemoteRelease?> = withContext(Dispatchers.IO) {
         runCatching {
-            val existingEtag = cachedEtag
-            val existingJson = cachedReleaseJson
-            val conn = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
+            val targetUrl = if (includeBetaUpdates) RELEASES_LIST_URL else LATEST_RELEASE_URL
+            val existingEtag = if (includeBetaUpdates) cachedListEtag else cachedEtag
+            val existingJson = if (includeBetaUpdates) cachedListJson else cachedReleaseJson
+            val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 10_000
                 readTimeout = 10_000
@@ -88,20 +96,37 @@ object UpdateChecker {
                     code == HttpURLConnection.HTTP_OK -> {
                         val body = readBoundedUtf8(conn.inputStream, MAX_RELEASE_JSON_BYTES)
                         conn.getHeaderField("ETag")?.takeIf { it.isNotBlank() }?.let { etag ->
-                            cachedEtag = etag
-                            cachedReleaseJson = body
+                            if (includeBetaUpdates) {
+                                cachedListEtag = etag
+                                cachedListJson = body
+                            } else {
+                                cachedEtag = etag
+                                cachedReleaseJson = body
+                            }
                         }
                         body
                     }
                     else -> error("GitHub answered HTTP $code")
                 }
-                parseLatestRelease(
-                    rawJson = raw,
-                    currentVersion = currentVersion,
-                    currentVersionCode = currentVersionCode,
-                    isDebugBuild = isDebugBuild,
-                    supportedAbis = supportedAbis
-                )
+                if (includeBetaUpdates) {
+                    parseLatestReleaseFromArray(
+                        rawJsonArray = raw,
+                        currentVersion = currentVersion,
+                        currentVersionCode = currentVersionCode,
+                        isDebugBuild = isDebugBuild,
+                        supportedAbis = supportedAbis,
+                        allowPrerelease = true
+                    )
+                } else {
+                    parseLatestRelease(
+                        rawJson = raw,
+                        currentVersion = currentVersion,
+                        currentVersionCode = currentVersionCode,
+                        isDebugBuild = isDebugBuild,
+                        supportedAbis = supportedAbis,
+                        allowPrerelease = false
+                    )
+                }
             } finally {
                 conn.disconnect()
             }
@@ -155,6 +180,44 @@ object UpdateChecker {
     }
 
     /**
+     * Scans a GitHub Releases JSON array and returns the highest-version eligible release
+     * newer than [currentVersion]/[currentVersionCode]. When [allowPrerelease] is true,
+     * pre-release tags (beta/rc/alpha) compete alongside stable releases using [compareVersions].
+     */
+    internal fun parseLatestReleaseFromArray(
+        rawJsonArray: String,
+        currentVersion: String,
+        currentVersionCode: Int = 0,
+        isDebugBuild: Boolean = BuildConfig.DEBUG,
+        supportedAbis: List<String> = defaultSupportedAbis(),
+        allowPrerelease: Boolean = true
+    ): RemoteRelease? {
+        val arr = JSONArray(rawJsonArray)
+        var best: RemoteRelease? = null
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val candidate = parseReleaseObject(
+                json = obj,
+                currentVersion = currentVersion,
+                currentVersionCode = currentVersionCode,
+                isDebugBuild = isDebugBuild,
+                supportedAbis = supportedAbis,
+                allowPrerelease = allowPrerelease
+            ) ?: continue
+            val existing = best
+            if (existing == null) {
+                best = candidate
+            } else {
+                val cmp = compareVersions(candidate.versionName, existing.versionName)
+                if (cmp > 0 || (cmp == 0 && candidate.versionCode > existing.versionCode)) {
+                    best = candidate
+                }
+            }
+        }
+        return best
+    }
+
+    /**
      * Parses a GitHub Release JSON payload and selects the APK asset matching [isDebugBuild]
      * and the device's [supportedAbis]:
      * - Prefers the device's primary ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`),
@@ -166,10 +229,28 @@ object UpdateChecker {
         currentVersion: String,
         currentVersionCode: Int = 0,
         isDebugBuild: Boolean = BuildConfig.DEBUG,
-        supportedAbis: List<String> = defaultSupportedAbis()
+        supportedAbis: List<String> = defaultSupportedAbis(),
+        allowPrerelease: Boolean = false
+    ): RemoteRelease? = parseReleaseObject(
+        json = JSONObject(rawJson),
+        currentVersion = currentVersion,
+        currentVersionCode = currentVersionCode,
+        isDebugBuild = isDebugBuild,
+        supportedAbis = supportedAbis,
+        allowPrerelease = allowPrerelease
+    )
+
+    private fun parseReleaseObject(
+        json: JSONObject,
+        currentVersion: String,
+        currentVersionCode: Int = 0,
+        isDebugBuild: Boolean = BuildConfig.DEBUG,
+        supportedAbis: List<String> = defaultSupportedAbis(),
+        allowPrerelease: Boolean = false
     ): RemoteRelease? {
-        val json = JSONObject(rawJson)
-        if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) {
+        if (json.optBoolean("draft", false)) return null
+        val isPrerelease = json.optBoolean("prerelease", false)
+        if (isPrerelease && !allowPrerelease) {
             return null
         }
         val tag = json.optString("tag_name").removePrefix("v").trim()
@@ -264,7 +345,8 @@ object UpdateChecker {
             sizeBytes = chosenAsset?.size ?: 0L,
             releaseNotes = releaseNotes,
             publishedAt = publishedAt,
-            releasePageUrl = pageUrl
+            releasePageUrl = pageUrl,
+            isPrerelease = isPrerelease
         )
     }
 

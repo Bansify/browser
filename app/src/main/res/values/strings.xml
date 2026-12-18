@@ -805,6 +805,8 @@
     <string name="update_switch_auto_sub">Check for a new build every time Bansify opens</string>
     <string name="update_switch_popup_title">Show popup when a new update is available</string>
     <string name="update_switch_popup_sub">Otherwise the update waits in this screen</string>
+    <string name="update_switch_beta_title">Beta updates</string>
+    <string name="update_switch_beta_sub">Include pre-release builds and get notified about beta updates</string>
 
     <!-- Onboarding: defaults -->
     <string name="onboarding_welcome_headline">Fast, private, and completely yours.</string>

@@ -490,7 +490,10 @@ private fun BrowserUpdateNotificationCard(
 
                 Column(modifier = Modifier.weight(1f)) {
                     val heading = when (updateState) {
-                        is UpdateState.Available -> "Update available: v${updateState.release.versionName.removePrefix("v")}"
+                        is UpdateState.Available -> {
+                            val prefix = if (updateState.release.isPrerelease) "Beta update available" else "Update available"
+                            "$prefix: v${updateState.release.versionName.removePrefix("v")}"
+                        }
                         is UpdateState.Downloading -> "Downloading update… ${(updateState.progress * 100).toInt()}%"
                         is UpdateState.ReadyToInstall -> "Ready to install v${updateState.version.removePrefix("v")}"
                         is UpdateState.Checking -> "Checking for browser updates…"

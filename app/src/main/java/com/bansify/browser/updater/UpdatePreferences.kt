@@ -34,6 +34,7 @@ class UpdatePreferences(private val context: Context) {
     private object Keys {
         val AUTO_CHECK = booleanPreferencesKey("auto_check")
         val SHOW_POPUP = booleanPreferencesKey("show_popup")
+        val INCLUDE_BETA_UPDATES = booleanPreferencesKey("include_beta_updates")
         val FIRST_INSTALL_RECORDED = booleanPreferencesKey("first_install_recorded")
         val LAST_CHECK_AT = longPreferencesKey("last_check_at")
         val SKIPPED_VERSION_CODE = intPreferencesKey("skipped_version_code")
@@ -52,7 +53,8 @@ class UpdatePreferences(private val context: Context) {
         val skippedVersionCode: Int = 0,
         val skippedVersionName: String = "",
         val remindMeLaterUntil: Long = 0L,
-        val cachedRelease: RemoteRelease? = null
+        val cachedRelease: RemoteRelease? = null,
+        val includeBetaUpdates: Boolean = false
     ) {
         fun isVersionSkipped(release: RemoteRelease): Boolean {
             if (skippedVersionCode > 0 && release.versionCode > 0 && release.versionCode == skippedVersionCode) {
@@ -86,6 +88,10 @@ class UpdatePreferences(private val context: Context) {
         .catch { emit(emptyPreferences()) }
         .map { it[Keys.SHOW_POPUP] ?: true }
 
+    val includeBetaUpdates: Flow<Boolean> = context.updateDataStore.data
+        .catch { emit(emptyPreferences()) }
+        .map { it[Keys.INCLUDE_BETA_UPDATES] ?: false }
+
     val lastSeenReleaseTag: Flow<String> = context.updateDataStore.data
         .catch { emit(emptyPreferences()) }
         .map { it[Keys.LAST_SEEN_RELEASE_TAG].orEmpty() }
@@ -96,6 +102,10 @@ class UpdatePreferences(private val context: Context) {
 
     suspend fun setShowPopup(enabled: Boolean) {
         context.updateDataStore.edit { it[Keys.SHOW_POPUP] = enabled }
+    }
+
+    suspend fun setIncludeBetaUpdates(enabled: Boolean) {
+        context.updateDataStore.edit { it[Keys.INCLUDE_BETA_UPDATES] = enabled }
     }
 
     suspend fun markReleaseTagSeen(tag: String) {
@@ -112,7 +122,8 @@ class UpdatePreferences(private val context: Context) {
             skippedVersionCode = p[Keys.SKIPPED_VERSION_CODE] ?: 0,
             skippedVersionName = p[Keys.SKIPPED_VERSION_NAME].orEmpty(),
             remindMeLaterUntil = p[Keys.REMIND_ME_LATER_UNTIL] ?: 0L,
-            cachedRelease = RemoteRelease.fromJsonString(p[Keys.CACHED_UPDATE_INFO])
+            cachedRelease = RemoteRelease.fromJsonString(p[Keys.CACHED_UPDATE_INFO]),
+            includeBetaUpdates = p[Keys.INCLUDE_BETA_UPDATES] ?: false
         )
     }
 

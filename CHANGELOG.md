@@ -7,6 +7,11 @@ All notable changes to this project are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Beta Pre-Release Update Channel (`includeBetaUpdates`):** Added a **Beta updates** toggle in
+  `Settings → About` (`BansifyUpdateCard` / `UpdatePreferences`) that opts into GitHub Releases
+  marked `prerelease: true` alongside stable releases (`UpdateChecker.latest(..., includeBetaUpdates = true)`),
+  surfacing beta updates with `"BETA"` / `"BETA PRE-RELEASE"` badges and the standard `UpdateAvailableSheet`
+  popup and download/install flow when enabled.
 - **Firefox-Parity Tab Performance, Unlimited Open Tabs & Room `SessionState` Persistence (Schema v7):**
   - Replaced `fallbackToDestructiveMigration`-free Room schema v6 with real **`MIGRATION_6_7`** (`saved_tabs.sessionStateJson`) so open tabs can hibernate or survive cold process kills with full back/forward history intact.
   - Preserved **unlimited open user tabs** (no hard cap on how many tabs a user can open) while dynamically sizing the active in-RAM `GeckoSession` concurrency pool (`4` / `6` / `8` / `12` sessions based on device RAM) and auto-hibernating >3 min idle background tabs while keeping the active tab, playing media tabs, and 2 MRU background tabs hot.

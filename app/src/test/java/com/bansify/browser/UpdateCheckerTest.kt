@@ -97,5 +97,125 @@ class UpdateCheckerTest {
         assertEquals("BansifyBrowser-v1.0.221-Debug.apk", debugVariant.assetName)
         assertEquals(true, debugVariant.isDebugAsset)
         assertEquals(24000000L, debugVariant.sizeBytes)
+        assertEquals(false, debugVariant.isPrerelease)
+    }
+
+    @Test
+    fun `parseLatestRelease ignores pre-release unless allowPrerelease is true`() {
+        val betaJson = """
+            {
+              "tag_name": "v1.0.225-beta1",
+              "prerelease": true,
+              "draft": false,
+              "html_url": "https://github.com/Bansify/browser/releases/tag/v1.0.225-beta1",
+              "body": "## Beta\n- Experimental tab pooling",
+              "published_at": "2026-12-10T12:00:00Z",
+              "assets": [
+                {
+                  "name": "BansifyBrowser-v1.0.225-beta1-Release.apk",
+                  "browser_download_url": "https://github.com/Bansify/browser/releases/download/v1.0.225-beta1/BansifyBrowser-v1.0.225-beta1-Release.apk",
+                  "size": 17000000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val blocked = UpdateChecker.parseLatestRelease(
+            rawJson = betaJson,
+            currentVersion = "1.0.221",
+            isDebugBuild = false,
+            allowPrerelease = false
+        )
+        org.junit.Assert.assertNull(blocked)
+
+        val allowed = UpdateChecker.parseLatestRelease(
+            rawJson = betaJson,
+            currentVersion = "1.0.221",
+            isDebugBuild = false,
+            allowPrerelease = true
+        )
+        org.junit.Assert.assertNotNull(allowed)
+        assertEquals("1.0.225-beta1", allowed!!.versionName)
+        assertEquals(225, allowed.versionCode)
+        assertEquals(true, allowed.isPrerelease)
+
+        val roundTripped = com.bansify.browser.updater.RemoteRelease.fromJsonString(allowed.toJsonString())
+        org.junit.Assert.assertNotNull(roundTripped)
+        assertEquals(true, roundTripped!!.isPrerelease)
+        assertEquals("1.0.225-beta1", roundTripped.versionName)
+    }
+
+    @Test
+    fun `parseLatestReleaseFromArray picks highest eligible release respecting beta flag`() {
+        val listJson = """
+            [
+              {
+                "tag_name": "v1.0.226-beta1",
+                "prerelease": true,
+                "draft": false,
+                "html_url": "https://github.com/Bansify/browser/releases/tag/v1.0.226-beta1",
+                "body": "Beta build",
+                "published_at": "2026-12-12T12:00:00Z",
+                "assets": [
+                  {
+                    "name": "BansifyBrowser-v1.0.226-beta1-Release.apk",
+                    "browser_download_url": "https://github.com/Bansify/browser/releases/download/v1.0.226-beta1/BansifyBrowser-v1.0.226-beta1-Release.apk",
+                    "size": 17200000
+                  }
+                ]
+              },
+              {
+                "tag_name": "v1.0.225",
+                "prerelease": false,
+                "draft": false,
+                "html_url": "https://github.com/Bansify/browser/releases/tag/v1.0.225",
+                "body": "Stable build",
+                "published_at": "2026-12-11T12:00:00Z",
+                "assets": [
+                  {
+                    "name": "BansifyBrowser-v1.0.225-Release.apk",
+                    "browser_download_url": "https://github.com/Bansify/browser/releases/download/v1.0.225/BansifyBrowser-v1.0.225-Release.apk",
+                    "size": 17100000
+                  }
+                ]
+              },
+              {
+                "tag_name": "v1.0.225-beta2",
+                "prerelease": true,
+                "draft": false,
+                "html_url": "https://github.com/Bansify/browser/releases/tag/v1.0.225-beta2",
+                "body": "Older beta",
+                "published_at": "2026-12-10T12:00:00Z",
+                "assets": [
+                  {
+                    "name": "BansifyBrowser-v1.0.225-beta2-Release.apk",
+                    "browser_download_url": "https://github.com/Bansify/browser/releases/download/v1.0.225-beta2/BansifyBrowser-v1.0.225-beta2-Release.apk",
+                    "size": 17050000
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val stableOnly = UpdateChecker.parseLatestReleaseFromArray(
+            rawJsonArray = listJson,
+            currentVersion = "1.0.221",
+            isDebugBuild = false,
+            allowPrerelease = false
+        )
+        org.junit.Assert.assertNotNull(stableOnly)
+        assertEquals("1.0.225", stableOnly!!.versionName)
+        assertEquals(false, stableOnly.isPrerelease)
+
+        val withBeta = UpdateChecker.parseLatestReleaseFromArray(
+            rawJsonArray = listJson,
+            currentVersion = "1.0.225",
+            currentVersionCode = 225,
+            isDebugBuild = false,
+            allowPrerelease = true
+        )
+        org.junit.Assert.assertNotNull(withBeta)
+        assertEquals("1.0.226-beta1", withBeta!!.versionName)
+        assertEquals(true, withBeta.isPrerelease)
     }
 }

@@ -16,7 +16,8 @@ data class RemoteRelease(
     val sizeBytes: Long,
     val releaseNotes: String,
     val publishedAt: String,
-    val releasePageUrl: String
+    val releasePageUrl: String,
+    val isPrerelease: Boolean = false
 ) {
     /**
      * Produces a concise "What's changed" summary from [releaseNotes] while preserving the
@@ -45,6 +46,7 @@ data class RemoteRelease(
         put("releaseNotes", releaseNotes)
         put("publishedAt", publishedAt)
         put("releasePageUrl", releasePageUrl)
+        put("isPrerelease", isPrerelease)
     }.toString()
 
     companion object {
@@ -68,7 +70,8 @@ data class RemoteRelease(
                     sizeBytes = obj.optLong("sizeBytes", 0L),
                     releaseNotes = obj.optString("releaseNotes", ""),
                     publishedAt = obj.optString("publishedAt", ""),
-                    releasePageUrl = releasePageUrl
+                    releasePageUrl = releasePageUrl,
+                    isPrerelease = obj.optBoolean("isPrerelease", false)
                 )
             }.getOrNull()
         }
