@@ -89,6 +89,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             .catch { emit(true) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
+    val includeBetaUpdates: StateFlow<Boolean> =
+        updatePrefs.includeBetaUpdates
+            .catch { emit(false) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     internal val _browserAnnouncements = MutableStateFlow<List<com.bansify.browser.updater.ReleaseAnnouncement>>(emptyList())
     val browserAnnouncements: StateFlow<List<com.bansify.browser.updater.ReleaseAnnouncement>> =
         _browserAnnouncements.asStateFlow()
@@ -107,13 +112,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val hasUnreadBrowserAlerts: StateFlow<Boolean> = combine(
         _updateState,
         _browserAnnouncements,
-        lastSeenReleaseTag
-    ) { updState, releases, seenTag ->
+        lastSeenReleaseTag,
+        includeBetaUpdates
+    ) { updState, releases, seenTag, betaEnabled ->
         when (updState) {
             is UpdateState.Available -> !updState.release.versionName.removePrefix("v").equals(seenTag, ignoreCase = true)
             is UpdateState.ReadyToInstall -> !updState.version.removePrefix("v").equals(seenTag, ignoreCase = true)
             else -> {
-                val topTag = releases.firstOrNull()?.cleanTag.orEmpty()
+                val topTag = releases
+                    .filter { betaEnabled || !it.isPrerelease }
+                    .firstOrNull()
+                    ?.cleanTag
+                    .orEmpty()
                 topTag.isNotBlank() &&
                     !topTag.equals(com.bansify.browser.BuildConfig.VERSION_NAME.removePrefix("v"), ignoreCase = true) &&
                     !topTag.equals(seenTag, ignoreCase = true)

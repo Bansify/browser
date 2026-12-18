@@ -45,12 +45,14 @@ fun BansifyUpdateCard(
     state: UpdateState,
     autoCheck: Boolean,
     showPopup: Boolean,
+    includeBetaUpdates: Boolean = false,
     onCheck: () -> Unit,
     onDownload: () -> Unit,
     onInstall: () -> Unit,
     onOpenPlay: () -> Unit,
     onSetAutoCheck: (Boolean) -> Unit,
     onSetShowPopup: (Boolean) -> Unit,
+    onSetIncludeBetaUpdates: (Boolean) -> Unit = {},
     onCancelDownload: () -> Unit = {},
     onOpenUpdateSheet: () -> Unit = {}
 ) {
@@ -112,18 +114,38 @@ fun BansifyUpdateCard(
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
             )
-            Surface(
-                shape = BansifyTokens.FullShape,
-                color = if (BuildConfig.DEBUG) BansifyTokens.CardPeach else BansifyTokens.CardMint
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (BuildConfig.DEBUG) "DEBUG CHANNEL" else "RELEASE CHANNEL",
-                    color = if (BuildConfig.DEBUG) BansifyTokens.OnCardPeach else BansifyTokens.OnCardMint,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
+                if (activeRelease?.isPrerelease == true || includeBetaUpdates) {
+                    Surface(
+                        shape = BansifyTokens.FullShape,
+                        color = BansifyTokens.CardPurple
+                    ) {
+                        Text(
+                            text = if (activeRelease?.isPrerelease == true) "BETA PRE-RELEASE" else "BETA ON",
+                            color = BansifyTokens.OnCardPurple,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Surface(
+                    shape = BansifyTokens.FullShape,
+                    color = if (BuildConfig.DEBUG) BansifyTokens.CardPeach else BansifyTokens.CardMint
+                ) {
+                    Text(
+                        text = if (BuildConfig.DEBUG) "DEBUG CHANNEL" else "RELEASE CHANNEL",
+                        color = if (BuildConfig.DEBUG) BansifyTokens.OnCardPeach else BansifyTokens.OnCardMint,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -222,7 +244,17 @@ fun BansifyUpdateCard(
             checked = showPopup,
             onSurface = onSurface,
             onVariant = onVariant,
-            onCheckedChange = onSetShowPopup
+            onCheckedChange = onSetShowPopup,
+            switchTestTag = "settings_update_popup_switch"
+        )
+        UpdateSwitchRow(
+            title = stringResource(R.string.update_switch_beta_title),
+            subtitle = stringResource(R.string.update_switch_beta_sub),
+            checked = includeBetaUpdates,
+            onSurface = onSurface,
+            onVariant = onVariant,
+            onCheckedChange = onSetIncludeBetaUpdates,
+            switchTestTag = "settings_update_beta_switch"
         )
     }
 }
@@ -234,7 +266,8 @@ private fun UpdateSwitchRow(
     checked: Boolean,
     onSurface: androidx.compose.ui.graphics.Color,
     onVariant: androidx.compose.ui.graphics.Color,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    switchTestTag: String = ""
 ) {
     Row(
         modifier = Modifier
@@ -247,6 +280,10 @@ private fun UpdateSwitchRow(
             Text(subtitle, color = onVariant, fontSize = 12.sp)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = if (switchTestTag.isNotEmpty()) Modifier.testTag(switchTestTag) else Modifier
+        )
     }
 }

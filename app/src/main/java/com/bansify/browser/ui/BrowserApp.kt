@@ -54,6 +54,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsStateWithLifecycle()
     val showUpdatePopup by viewModel.showUpdatePopup.collectAsStateWithLifecycle()
+    val includeBetaUpdates by viewModel.includeBetaUpdates.collectAsStateWithLifecycle()
     val accountState by viewModel.accountState.collectAsStateWithLifecycle()
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
@@ -728,6 +729,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 updateState = updateState,
                 autoCheckUpdates = autoCheckUpdates,
                 showUpdatePopup = showUpdatePopup,
+                includeBetaUpdates = includeBetaUpdates,
                 downloadProgress = downloadProgress,
                 etpBlockedCount = etpBlockedCount,
                 sitePermissionDecisions = sitePermissionDecisions,

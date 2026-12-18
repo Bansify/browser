@@ -164,6 +164,21 @@ fun UpdateAvailableSheet(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
+                            if (release.isPrerelease) {
+                                Surface(
+                                    shape = tokens.FullShape,
+                                    color = tokens.CardPurple
+                                ) {
+                                    Text(
+                                        text = "BETA",
+                                        color = tokens.OnCardPurple,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                             Text(
                                 text = "• $formattedSize",
                                 color = onVariant,
@@ -247,7 +262,7 @@ fun UpdateAvailableSheet(
                         horizontalAlignment = Alignment.End
                     ) {
                         Text(
-                            text = "NEW RELEASE",
+                            text = if (release.isPrerelease) "BETA RELEASE" else "NEW RELEASE",
                             color = accent,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
