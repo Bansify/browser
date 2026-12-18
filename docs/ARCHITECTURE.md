@@ -47,11 +47,17 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
   FIFO-queued `PromptDelegate` with `popupsAllowed` support, multi-tab `MediaSession.Delegate` +
   `MediaPlaybackForegroundService` media controls, and
   `SessionFinder`), gates session restore and navigation on `GeckoRuntimeProvider.whenClearComplete`,
-  pauses background rendering via `session.setActive(false)` on hidden tabs, preserves
-  `SessionState` across LRU background eviction and  `Application.onTrimMemory` (only under genuine running-critical or background memory pressure,
+  pauses background rendering via `session.setActive(false)` on hidden tabs, renders primary web viewports
+  with `BACKEND_SURFACE_VIEW` + `forceDarkAllowed = false` and automatic resume surface recovery
+  (`requestNewSurface()` + 240 ms `rebindSessionToView` fallback) to avoid ColorOS/OEM viewport dimming or black frames, preserves
+  `SessionState` across LRU background eviction and `Application.onTrimMemory` (only under genuine running-critical or background memory pressure,
   never on normal `TRIM_MEMORY_UI_HIDDEN` app switching) cleanup, isolates
   secondary profiles via GeckoView `contextId` (`BrowserProfileStore` & `ServiceScreenGecko`), and isolates Incognito
   tabs via `usePrivateMode(true)`.
+- **`ui/components/UpdateAvailableSheet.kt`, `ChangelogCatalogFormatter.kt` & `ui/screens/BrowserAlertsScreen.kt`**:
+  Presents app/beta updates via a compact two-pill modal (`Download & Install` and `About This Update`)
+  that deep-links directly into the in-app **Updates & Alerts** center with rich parsed Markdown
+  changelog catalogs categorized by `Added`, `Changed`, `Fixed`, `Security`, `Removed`, and `Highlights`.
 - **`browser/gecko/GeckoSessionSettingsMapper.kt` & `browser/GeckoEngineController.kt`**:
   Maps `BrowserSettings` to live Gecko `ContentBlocking` (native `EtpLevel` Strict/Standard/Off
   with Firefox WebCompat shims, Total Cookie Protection dFPI, independent normal and private-mode

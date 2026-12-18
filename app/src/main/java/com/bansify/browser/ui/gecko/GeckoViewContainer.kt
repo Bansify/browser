@@ -167,10 +167,13 @@ internal class PullRefreshGeckoLayout(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         )
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            isForceDarkAllowed = false
+        }
         if (useTextureView) {
             setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
         }
-        setBackgroundColor(android.graphics.Color.TRANSPARENT)
         isFocusable = true
         isFocusableInTouchMode = true
         runCatching { setDynamicToolbarMaxHeight(0) }
@@ -190,6 +193,9 @@ internal class PullRefreshGeckoLayout(
     private var wasArmedInGesture: Boolean = false
 
     init {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            isForceDarkAllowed = false
+        }
         isFocusable = false
         isFocusableInTouchMode = false
         descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
@@ -461,7 +467,7 @@ fun GeckoViewContainer(
     Box(modifier = modifier.fillMaxSize()) {
         AndroidView(
             factory = { ctx ->
-                PullRefreshGeckoLayout(ctx, useTextureView = true).apply {
+                PullRefreshGeckoLayout(ctx, useTextureView = false).apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT

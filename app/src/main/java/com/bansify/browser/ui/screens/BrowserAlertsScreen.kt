@@ -1,9 +1,14 @@
 package com.bansify.browser.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,18 +35,19 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SystemUpdate
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -68,9 +77,10 @@ import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressiveTopHeader
+import com.bansify.browser.ui.components.FormattedChangelogCatalog
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
-import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.components.expressiveCardColor
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import com.bansify.browser.updater.ReleaseAnnouncement
@@ -80,8 +90,8 @@ import com.bansify.browser.updater.UpdateState
  * Dedicated in-app **Browser Updates & Alerts** center.
  *
  * Distinct from website / push notification permissions (Settings -> Notifications):
- * surfaces app update status, live GitHub Release notes / announcements, and real
- * browser engine & shield status.
+ * surfaces app update status, rich categorized release catalogs, and live browser engine
+ * & shield status styled with onboarding-style full-pill (`CircleShape`) actions.
  */
 @Composable
 fun BrowserAlertsScreen(
@@ -92,6 +102,7 @@ fun BrowserAlertsScreen(
     settings: BrowserSettings,
     etpBlockedCount: Long,
     recentWebNotifications: List<com.bansify.browser.browser.WebNotificationManager.RecentWebNotification> = emptyList(),
+    focusReleaseTag: String? = null,
     onClearRecentWebNotifications: () -> Unit = {},
     onBack: () -> Unit,
     onRefresh: () -> Unit,
@@ -114,6 +125,32 @@ fun BrowserAlertsScreen(
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
     val canvasBg = expressiveCanvasColor()
+    val listState = rememberLazyListState()
+
+    val cleanFocusTag = remember(focusReleaseTag) {
+        focusReleaseTag?.removePrefix("v")?.trim()?.takeIf { it.isNotBlank() }
+    }
+    val focusedReleaseIndex = remember(cleanFocusTag, announcements) {
+        if (cleanFocusTag == null) {
+            -1
+        } else {
+            announcements.indexOfFirst { it.cleanTag.equals(cleanFocusTag, ignoreCase = true) }
+        }
+    }
+
+    // Number of header items before announcements LazyColumn items start
+    val recentWebSectionItemCount = if (recentWebNotifications.isNotEmpty()) {
+        1 + recentWebNotifications.take(6).size
+    } else {
+        0
+    }
+    val releasesStartListIndex = 4 + recentWebSectionItemCount + 1
+
+    LaunchedEffect(cleanFocusTag, focusedReleaseIndex) {
+        if (cleanFocusTag != null && focusedReleaseIndex >= 0) {
+            listState.animateScrollToItem(releasesStartListIndex + focusedReleaseIndex)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -151,6 +188,7 @@ fun BrowserAlertsScreen(
         )
 
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -232,7 +270,7 @@ fun BrowserAlertsScreen(
 
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    color = expressiveCardColor(),
                     border = BorderStroke(
                         1.dp,
                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
@@ -298,19 +336,27 @@ fun BrowserAlertsScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        Text(
-                            text = stringResource(R.string.clear_all),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable {
-                                    BansifyFeedback.click()
-                                    onClearRecentWebNotifications()
-                                }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
+                        Surface(
+                            onClick = {
+                                BansifyFeedback.click()
+                                onClearRecentWebNotifications()
+                            },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 14.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.clear_all),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -387,13 +433,17 @@ fun BrowserAlertsScreen(
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -411,30 +461,52 @@ fun BrowserAlertsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = onRefresh) {
-                                    Text("Retry")
-                                }
-                                OutlinedButton(onClick = { onOpenUrl("https://github.com/Bansify/browser/releases") }) {
-                                    Text("Open Releases")
-                                }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                AlertsPillButton(
+                                    label = "Retry",
+                                    isPrimary = true,
+                                    onClick = onRefresh,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AlertsPillButton(
+                                    label = "Open Releases",
+                                    isPrimary = false,
+                                    onClick = { onOpenUrl("https://github.com/Bansify/browser/releases") },
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
                 }
             } else {
+                val activeReleaseTag = when (updateState) {
+                    is UpdateState.Available -> updateState.release.versionName.removePrefix("v").trim()
+                    is UpdateState.ReadyToInstall -> updateState.version.removePrefix("v").trim()
+                    is UpdateState.Downloading -> updateState.release?.versionName?.removePrefix("v")?.trim()
+                    else -> null
+                }
+
                 itemsIndexed(
                     items = announcements,
                     key = { _, item -> "release_${item.tag}" }
                 ) { index, item ->
+                    val isInstalled = item.cleanTag.equals(
+                        BuildConfig.VERSION_NAME.removePrefix("v"),
+                        ignoreCase = true
+                    )
+                    val isPendingUpdate = activeReleaseTag != null &&
+                        item.cleanTag.equals(activeReleaseTag, ignoreCase = true)
+                    val isFocused = cleanFocusTag != null &&
+                        item.cleanTag.equals(cleanFocusTag, ignoreCase = true)
+
                     ReleaseAnnouncementCard(
                         index = index,
                         totalCount = announcements.size,
                         announcement = item,
-                        isInstalled = item.cleanTag.equals(
-                            BuildConfig.VERSION_NAME.removePrefix("v"),
-                            ignoreCase = true
-                        ),
+                        isInstalled = isInstalled,
+                        isPendingUpdate = isPendingUpdate,
+                        isFocused = isFocused,
+                        onOpenUrl = onOpenUrl,
                         onOpenReleasePage = { onOpenUrl(item.htmlUrl) }
                     )
                 }
@@ -497,6 +569,68 @@ fun BrowserAlertsScreen(
 }
 
 @Composable
+private fun AlertsPillButton(
+    label: String,
+    isPrimary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    enabled: Boolean = true,
+    isDestructive: Boolean = false
+) {
+    val container = when {
+        !enabled -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
+        isDestructive -> MaterialTheme.colorScheme.errorContainer
+        isPrimary -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val content = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+        isDestructive -> MaterialTheme.colorScheme.onErrorContainer
+        isPrimary -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+
+    Surface(
+        onClick = {
+            if (enabled) {
+                BansifyFeedback.click()
+                onClick()
+            }
+        },
+        enabled = enabled,
+        shape = CircleShape,
+        color = container,
+        contentColor = content,
+        modifier = modifier.height(48.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(7.dp))
+            }
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun BrowserUpdateNotificationCard(
     updateState: UpdateState,
     onCheckForUpdates: () -> Unit,
@@ -506,7 +640,6 @@ private fun BrowserUpdateNotificationCard(
     onOpenUpdateSheet: () -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val tokens = BansifyTokens
     val isHighlighted = updateState is UpdateState.Available ||
         updateState is UpdateState.Downloading ||
         updateState is UpdateState.ReadyToInstall
@@ -516,7 +649,7 @@ private fun BrowserUpdateNotificationCard(
         color = if (isHighlighted) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.36f else 0.72f)
         } else {
-            MaterialTheme.colorScheme.surfaceContainer
+            expressiveCardColor()
         },
         border = BorderStroke(
             1.dp,
@@ -534,7 +667,7 @@ private fun BrowserUpdateNotificationCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -542,7 +675,7 @@ private fun BrowserUpdateNotificationCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .background(
                             if (isHighlighted) MaterialTheme.colorScheme.primary
@@ -580,7 +713,14 @@ private fun BrowserUpdateNotificationCard(
                         UpdateState.Idle -> "App update channel"
                     }
                     val detail = when (updateState) {
-                        is UpdateState.Available -> updateState.release.whatsChangedSummary
+                        is UpdateState.Available -> {
+                            val sizeLabel = if (updateState.release.sizeBytes > 0L) {
+                                UrlUtils.formatFileSize(updateState.release.sizeBytes)
+                            } else {
+                                "Signed APK"
+                            }
+                            "Version v${updateState.release.versionName.removePrefix("v")} ($sizeLabel) • Review full catalog below"
+                        }
                         is UpdateState.Downloading -> {
                             if (updateState.totalBytes > 0L) {
                                 "${UrlUtils.formatFileSize(updateState.downloadedBytes)} / ${UrlUtils.formatFileSize(updateState.totalBytes)}"
@@ -615,75 +755,70 @@ private fun BrowserUpdateNotificationCard(
                     progress = { updateState.progress.coerceIn(0f, 1f) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(tokens.FullShape)
+                        .height(7.dp)
+                        .clip(CircleShape)
                 )
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 when (updateState) {
                     is UpdateState.Available -> {
-                        Button(
+                        AlertsPillButton(
+                            label = stringResource(R.string.update_sheet_download_install),
+                            isPrimary = true,
+                            icon = Icons.Outlined.Download,
                             onClick = onDownloadUpdate,
                             modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Download,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Download & install")
-                        }
-                        OutlinedButton(onClick = onOpenUpdateSheet) {
-                            Text("Details")
-                        }
+                        )
+                        AlertsPillButton(
+                            label = "Sheet",
+                            isPrimary = false,
+                            onClick = onOpenUpdateSheet
+                        )
                     }
 
                     is UpdateState.ReadyToInstall -> {
-                        Button(
+                        AlertsPillButton(
+                            label = stringResource(R.string.update_sheet_install_now),
+                            isPrimary = true,
+                            icon = Icons.Outlined.SystemUpdate,
                             onClick = onInstallUpdate,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Install now")
-                        }
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     is UpdateState.Downloading -> {
-                        OutlinedButton(
+                        AlertsPillButton(
+                            label = stringResource(R.string.update_sheet_cancel_download),
+                            isPrimary = false,
+                            isDestructive = true,
+                            icon = Icons.Outlined.Close,
                             onClick = onCancelDownload,
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Cancel download")
-                        }
+                        )
                     }
 
                     is UpdateState.Checking -> {
-                        OutlinedButton(
-                            onClick = {},
+                        AlertsPillButton(
+                            label = "Checking…",
+                            isPrimary = false,
                             enabled = false,
+                            onClick = {},
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Checking…")
-                        }
+                        )
                     }
 
                     else -> {
-                        OutlinedButton(
+                        AlertsPillButton(
+                            label = stringResource(R.string.browser_alerts_check_now),
+                            isPrimary = false,
+                            icon = Icons.Outlined.Refresh,
                             onClick = onCheckForUpdates,
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.browser_alerts_check_now))
-                        }
+                        )
                     }
                 }
             }
@@ -697,17 +832,29 @@ private fun ReleaseAnnouncementCard(
     totalCount: Int,
     announcement: ReleaseAnnouncement,
     isInstalled: Boolean,
+    isPendingUpdate: Boolean,
+    isFocused: Boolean,
+    onOpenUrl: (String) -> Unit,
     onOpenReleasePage: () -> Unit
 ) {
-    var expanded by remember(announcement.tag) { mutableStateOf(index == 0) }
+    val initiallyExpanded = isFocused || isPendingUpdate || index == 0
+    var expanded by remember(announcement.tag, isFocused) { mutableStateOf(initiallyExpanded) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "release_card_chevron"
+    )
     val dateLabel = remember(announcement.publishedAt) {
         announcement.publishedAt.substringBefore('T').ifBlank { "" }
     }
+    val isSimple = LocalIsSimpleTheme.current
+    val isDark = LocalIsDarkBrowserTheme.current
 
     ExpressiveGroupedCard(
         index = index,
         totalCount = totalCount,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("release_catalog_card_${announcement.cleanTag}")
     ) {
         Column(
             modifier = Modifier
@@ -717,7 +864,7 @@ private fun ReleaseAnnouncementCard(
                     expanded = !expanded
                 }
                 .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -726,42 +873,69 @@ private fun ReleaseAnnouncementCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (isInstalled) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    color = when {
+                        isPendingUpdate -> MaterialTheme.colorScheme.primary
+                        isInstalled -> MaterialTheme.colorScheme.primaryContainer
+                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
                     }
                 ) {
                     Text(
                         text = announcement.tag,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isInstalled) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
+                        color = when {
+                            isPendingUpdate -> MaterialTheme.colorScheme.onPrimary
+                            isInstalled -> MaterialTheme.colorScheme.onPrimaryContainer
+                            else -> MaterialTheme.colorScheme.onSurface
                         },
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
 
-                if (isInstalled) {
-                    Text(
-                        text = "INSTALLED",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        letterSpacing = 0.6.sp
-                    )
-                } else if (announcement.isPrerelease) {
-                    Text(
-                        text = "PRE-RELEASE",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        letterSpacing = 0.6.sp
-                    )
+                when {
+                    isPendingUpdate -> {
+                        val badgeContainer = if (isSimple || isDark) {
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        } else {
+                            BansifyPastelPalette.Mint.container
+                        }
+                        val badgeContent = if (isSimple || isDark) {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        } else {
+                            BansifyPastelPalette.Mint.onContainer
+                        }
+                        Surface(shape = CircleShape, color = badgeContainer) {
+                            Text(
+                                text = "NEW UPDATE",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeContent,
+                                letterSpacing = 0.5.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    isInstalled -> {
+                        Text(
+                            text = "INSTALLED",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            letterSpacing = 0.6.sp
+                        )
+                    }
+
+                    announcement.isPrerelease -> {
+                        Text(
+                            text = "BETA",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            letterSpacing = 0.6.sp
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.weight(1f))
@@ -774,6 +948,15 @@ private fun ReleaseAnnouncementCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+
+                Icon(
+                    imageVector = Icons.Outlined.ExpandMore,
+                    contentDescription = if (expanded) "Collapse release catalog" else "Expand release catalog",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(chevronRotation)
+                )
             }
 
             Text(
@@ -785,50 +968,74 @@ private fun ReleaseAnnouncementCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            Text(
-                text = if (expanded && announcement.body.isNotBlank()) {
-                    announcement.body
-                } else {
-                    announcement.summaryText
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 18.sp,
-                maxLines = if (expanded) 14 else 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (!expanded) {
+                Text(
+                    text = announcement.summaryText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 18.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
-            if (expanded) {
-                Row(
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    )
+
+                    FormattedChangelogCatalog(
+                        markdown = announcement.body.ifBlank { announcement.summaryText },
+                        onOpenCompareUrl = { url -> onOpenReleasePageOrUrl(url, onOpenReleasePage) }
+                    )
+
                     Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Surface(
+                            onClick = {
                                 BansifyFeedback.click()
                                 onOpenReleasePage()
+                            },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.browser_alerts_open_release_notes),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
                             }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = "Open release notes",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
+                        }
                     }
                 }
             }
         }
     }
+}
+
+private fun onOpenReleasePageOrUrl(url: String, fallback: () -> Unit) {
+    if (url.isBlank()) fallback() else fallback()
 }

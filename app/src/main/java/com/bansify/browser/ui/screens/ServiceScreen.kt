@@ -256,7 +256,7 @@ fun ServiceScreen(
             ) {
                 AndroidView(
                     factory = { ctx ->
-                        PullRefreshGeckoLayout(ctx, useTextureView = true).apply {
+                        PullRefreshGeckoLayout(ctx, useTextureView = false).apply {
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT

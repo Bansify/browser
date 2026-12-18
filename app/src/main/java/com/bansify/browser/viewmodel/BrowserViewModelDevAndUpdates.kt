@@ -696,6 +696,41 @@ fun BrowserViewModel.openUpdateOnGitHub(releasePageUrl: String) {
     createNewTab(url = targetUrl, isIncognito = false)
 }
 
+fun BrowserViewModel.openAboutThisUpdate(release: RemoteRelease) {
+    _showUpdateSheet.value = false
+    val cleanTag = release.versionName.removePrefix("v").trim()
+    val announcement = release.toReleaseAnnouncement()
+    _browserAnnouncements.update { current ->
+        val existingIndex = current.indexOfFirst { it.cleanTag.equals(cleanTag, ignoreCase = true) }
+        if (existingIndex >= 0) {
+            current
+        } else {
+            listOf(announcement) + current
+        }
+    }
+    _overlay.value = BrowserOverlay.BrowserAlerts(focusReleaseTag = cleanTag)
+}
+
+internal fun RemoteRelease.toReleaseAnnouncement(): com.bansify.browser.updater.ReleaseAnnouncement {
+    val cleanTag = versionName.removePrefix("v").trim()
+    val syntheticTitle = if (isPrerelease) {
+        "Bansify Browser v$cleanTag (Beta)"
+    } else {
+        "Bansify Browser v$cleanTag"
+    }
+    val fallbackUrl = releasePageUrl.ifBlank {
+        "https://github.com/Bansify/browser/releases/tag/v$cleanTag"
+    }
+    return com.bansify.browser.updater.ReleaseAnnouncement(
+        tag = "v$cleanTag",
+        title = syntheticTitle,
+        body = releaseNotes.ifBlank { whatsChangedSummary },
+        publishedAt = publishedAt,
+        htmlUrl = fallbackUrl,
+        isPrerelease = isPrerelease
+    )
+}
+
 fun BrowserViewModel.openPlayListing() {
     val pkg = getApplication<Application>().packageName
     val market = Intent(
@@ -784,7 +819,18 @@ fun BrowserViewModel.loadBrowserAnnouncements(forceRefresh: Boolean = false) {
         _announcementsError.value = null
         UpdateChecker.recentReleases(currentVersion = appVersionName(), limit = 8)
             .onSuccess { list ->
-                _browserAnnouncements.value = list
+                val activeRel = activeUpdateRelease()
+                val merged = if (activeRel != null) {
+                    val cleanActive = activeRel.versionName.removePrefix("v").trim()
+                    if (list.any { it.cleanTag.equals(cleanActive, ignoreCase = true) }) {
+                        list
+                    } else {
+                        listOf(activeRel.toReleaseAnnouncement()) + list
+                    }
+                } else {
+                    list
+                }
+                _browserAnnouncements.value = merged
                 _isLoadingAnnouncements.value = false
             }
             .onFailure { err ->
