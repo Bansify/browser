@@ -360,6 +360,14 @@ internal fun BrowserAppDialogsAndSheetsHost(
         com.bansify.browser.ui.components.ExtensionInstallDialog(prompt = prompt)
     }
 
+    val pendingUserscriptInstall = com.bansify.browser.browser.gecko.UserscriptManager
+        .pendingInstallPrompt
+        .collectAsState()
+        .value
+    pendingUserscriptInstall?.let { prompt ->
+        com.bansify.browser.ui.components.UserscriptInstallDialog(prompt = prompt)
+    }
+
     val pendingDownloadConfirm = viewModel.pendingDownloadConfirm.collectAsState().value
     pendingDownloadConfirm?.let { req ->
         com.bansify.browser.ui.components.DownloadConfirmDialog(

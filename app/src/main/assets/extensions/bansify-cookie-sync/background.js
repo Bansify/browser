@@ -12,6 +12,164 @@
   let websiteDarkMode = false;
   let forceDarkWebsites = false;
   const topFrameModeByTab = Object.create(null);
+  let registeredUserscripts = [];
+  const executedScriptsByTab = Object.create(null);
+
+  function escapeRegexLiteral(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function matchPatternToRegex(pattern) {
+    if (!pattern || typeof pattern !== "string") return null;
+    const p = pattern.trim();
+    if (!p) return null;
+    if (p === "<all_urls>" || p === "*://*/*") {
+      return /^https?:\/\/.+$/i;
+    }
+    const m = p.match(/^(\*|https?):\/\/([^/]+)(\/.*)$/i);
+    if (!m) return null;
+    const schemePart = m[1] === "*" ? "https?" : escapeRegexLiteral(m[1].toLowerCase());
+    const hostRaw = m[2].toLowerCase();
+    const pathRaw = m[3];
+    let hostRegex = "";
+    if (hostRaw === "*") {
+      hostRegex = "[^/]+";
+    } else if (hostRaw.startsWith("*.")) {
+      const base = escapeRegexLiteral(hostRaw.slice(2));
+      hostRegex = "(?:[^/]+\\.)?" + base;
+    } else {
+      hostRegex = escapeRegexLiteral(hostRaw);
+    }
+    const pathRegex = escapeRegexLiteral(pathRaw).replace(/\\\*/g, ".*");
+    try {
+      return new RegExp("^" + schemePart + "://" + hostRegex + "(?::\\d+)?" + pathRegex + "$", "i");
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function globOrRegexMatch(pattern, urlStr) {
+    if (!pattern || typeof pattern !== "string") return false;
+    const p = pattern.trim();
+    if (!p) return false;
+    if (p.length >= 2 && p.startsWith("/") && p.endsWith("/")) {
+      try {
+        return new RegExp(p.slice(1, -1), "i").test(urlStr);
+      } catch (_) {
+        return false;
+      }
+    }
+    try {
+      const re = new RegExp("^" + escapeRegexLiteral(p).replace(/\\\*/g, ".*") + "$", "i");
+      return re.test(urlStr);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function doesUserscriptMatchUrl(script, urlStr) {
+    if (!urlStr || (!urlStr.startsWith("http://") && !urlStr.startsWith("https://"))) {
+      return false;
+    }
+    const excludes = Array.isArray(script.excludes) ? script.excludes : [];
+    for (let i = 0; i < excludes.length; i++) {
+      const mRe = matchPatternToRegex(excludes[i]);
+      if (mRe ? mRe.test(urlStr) : globOrRegexMatch(excludes[i], urlStr)) {
+        return false;
+      }
+    }
+    const matches = Array.isArray(script.matches) ? script.matches : [];
+    const includes = Array.isArray(script.includes) ? script.includes : [];
+    if (!matches.length && !includes.length) return true;
+    for (let i = 0; i < matches.length; i++) {
+      const re = matchPatternToRegex(matches[i]);
+      if (re ? re.test(urlStr) : globOrRegexMatch(matches[i], urlStr)) {
+        return true;
+      }
+    }
+    for (let i = 0; i < includes.length; i++) {
+      if (globOrRegexMatch(includes[i], urlStr)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function buildUserscriptEnvelope(script) {
+    const metaJson = JSON.stringify({
+      id: String(script.id || ""),
+      name: String(script.name || "Userscript")
+    });
+    const rawCode = String(script.code || "");
+    return [
+      "(function(){",
+      "try{",
+      "var __bansifyMeta=" + metaJson + ";",
+      "var __bansifyStorePrefix='bansify_us_'+__bansifyMeta.id+'_';",
+      "var GM_info={script:{name:__bansifyMeta.name},scriptHandler:'Bansify Browser'};",
+      "var unsafeWindow=(typeof window!=='undefined'&&window.wrappedJSObject)?window.wrappedJSObject:(typeof window!=='undefined'?window:globalThis);",
+      "function GM_addStyle(css){try{var s=document.createElement('style');s.textContent=String(css||'');(document.head||document.documentElement).appendChild(s);return s;}catch(_){return null;}}",
+      "function GM_getValue(k,d){try{var v=localStorage.getItem(__bansifyStorePrefix+String(k));return v===null?d:JSON.parse(v);}catch(_){return d;}}",
+      "function GM_setValue(k,v){try{localStorage.setItem(__bansifyStorePrefix+String(k),JSON.stringify(v));}catch(_){}}",
+      "function GM_deleteValue(k){try{localStorage.removeItem(__bansifyStorePrefix+String(k));}catch(_){}}",
+      "var GM={info:GM_info,addStyle:GM_addStyle,getValue:function(k,d){return Promise.resolve(GM_getValue(k,d));},setValue:function(k,v){GM_setValue(k,v);return Promise.resolve();},deleteValue:function(k){GM_deleteValue(k);return Promise.resolve();}};",
+      rawCode,
+      "\n}catch(__bansifyErr){try{console.warn('[Bansify Userscript]'," + JSON.stringify(String(script.name || "Userscript")) + ",__bansifyErr);}catch(_){}}",
+      "})();"
+    ].join("\n");
+  }
+
+  function runMatchingUserscriptsForTab(tabId, urlStr, isIncognito, phase) {
+    if (!registeredUserscripts.length || typeof tabId !== "number" || tabId < 0) return;
+    if (!urlStr || (!urlStr.startsWith("http://") && !urlStr.startsWith("https://"))) return;
+    let state = executedScriptsByTab[tabId];
+    if (!state || state.url !== urlStr) {
+      state = { url: urlStr, ran: Object.create(null) };
+      executedScriptsByTab[tabId] = state;
+    }
+    for (let i = 0; i < registeredUserscripts.length; i++) {
+      const script = registeredUserscripts[i];
+      if (!script || !script.id || !script.code) continue;
+      if (isIncognito && !script.allowInPrivateBrowsing) continue;
+      if (state.ran[script.id]) continue;
+      const targetRunAt = script.runAt || "document_end";
+      if (phase === "loading" && targetRunAt !== "document_start") continue;
+      if (!doesUserscriptMatchUrl(script, urlStr)) continue;
+      state.ran[script.id] = true;
+      const geckoRunAt =
+        targetRunAt === "document_start"
+          ? "document_start"
+          : targetRunAt === "document_idle"
+            ? "document_idle"
+            : "document_end";
+      try {
+        const p = browser.tabs.executeScript(tabId, {
+          code: buildUserscriptEnvelope(script),
+          runAt: geckoRunAt,
+          allFrames: false
+        });
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } catch (_) {}
+    }
+  }
+
+  async function applyUserscriptsUpdate(scripts) {
+    registeredUserscripts = Array.isArray(scripts) ? scripts : [];
+    for (const k of Object.keys(executedScriptsByTab)) {
+      delete executedScriptsByTab[k];
+    }
+    if (!registeredUserscripts.length) return;
+    try {
+      const tabs = await browser.tabs.query({});
+      for (let i = 0; i < tabs.length; i++) {
+        const t = tabs[i];
+        if (!t || typeof t.id !== "number" || !t.url) continue;
+        if (t.status === "complete") {
+          runMatchingUserscriptsForTab(t.id, t.url, Boolean(t.incognito), "complete");
+        }
+      }
+    } catch (_) {}
+  }
 
   function syncNativeContentColorScheme(isDark) {
     try {
@@ -267,6 +425,8 @@
           handleExtractPageIconsRequest(msg);
         } else if (msg.type === "dom_video_query" || msg.type === "dom_video_command") {
           handleDomVideoRequest(msg);
+        } else if (msg.type === "update_userscripts") {
+          applyUserscriptsUpdate(msg.scripts);
         }
       });
       port.onDisconnect.addListener(() => {
@@ -282,6 +442,23 @@
     if (browser.tabs && browser.tabs.onRemoved) {
       browser.tabs.onRemoved.addListener((tabId) => {
         delete topFrameModeByTab[tabId];
+        delete executedScriptsByTab[tabId];
+      });
+    }
+    if (browser.tabs && browser.tabs.onUpdated) {
+      browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+        const urlStr = String((changeInfo && changeInfo.url) || (tab && tab.url) || "");
+        if (!urlStr || (!urlStr.startsWith("http://") && !urlStr.startsWith("https://"))) return;
+        const incog = Boolean(tab && tab.incognito);
+        if (changeInfo && changeInfo.url && (!changeInfo.status || changeInfo.status === "loading")) {
+          executedScriptsByTab[tabId] = { url: urlStr, ran: Object.create(null) };
+          runMatchingUserscriptsForTab(tabId, urlStr, incog, "loading");
+        } else if (changeInfo && changeInfo.status === "loading") {
+          executedScriptsByTab[tabId] = { url: urlStr, ran: Object.create(null) };
+          runMatchingUserscriptsForTab(tabId, urlStr, incog, "loading");
+        } else if (changeInfo && changeInfo.status === "complete") {
+          runMatchingUserscriptsForTab(tabId, urlStr, incog, "complete");
+        }
       });
     }
   } catch (_) {}
