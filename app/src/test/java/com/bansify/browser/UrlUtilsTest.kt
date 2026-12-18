@@ -1,9 +1,17 @@
 package com.bansify.browser
 
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import com.bansify.browser.browser.ExternalAppLinkKind
 import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.browser.isBlockedExternalScheme
+import com.bansify.browser.browser.resolveExternalAppCandidate
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.SearchEngine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -146,6 +154,38 @@ class UrlUtilsTest {
             "https://evil.com/@trusted.example.com/login",
             UrlUtils.normalizeBookmarkUrl(spoofed)
         )
+    }
+
+    @Test
+    fun `resolveExternalAppCandidate blocks dangerous schemes and self-package loops while resolving intent and custom links`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+        assertTrue(isBlockedExternalScheme("javascript"))
+        assertTrue(isBlockedExternalScheme("file"))
+        assertTrue(isBlockedExternalScheme("vbscript"))
+        assertNull(resolveExternalAppCandidate(context, Uri.parse("javascript:alert(1)"), allowHttpAppLinks = false))
+        assertNull(resolveExternalAppCandidate(context, Uri.parse("file:///etc/passwd"), allowHttpAppLinks = false))
+
+        // Self-targeted intent:// must not loop back into Bansify Browser
+        val selfIntent = "intent://open#Intent;scheme=https;package=${context.packageName};end"
+        assertNull(resolveExternalAppCandidate(context, Uri.parse(selfIntent), allowHttpAppLinks = false))
+
+        // intent:// with external package & browser_fallback_url parses cleanly
+        val intentUri = Uri.parse(
+            "intent://watch?v=dQw4w9WgXcQ#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=https%3A%2F%2Fm.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ;end"
+        )
+        val parsedIntent = resolveExternalAppCandidate(context, intentUri, allowHttpAppLinks = false)
+        assertNotNull(parsedIntent)
+        assertEquals(ExternalAppLinkKind.INTENT_URI, parsedIntent!!.kind)
+        assertEquals("com.google.android.youtube", parsedIntent.packageName)
+        assertEquals("com.google.android.youtube", parsedIntent.marketFallbackPackage)
+        assertEquals("https://m.youtube.com/watch?v=dQw4w9WgXcQ", parsedIntent.fallbackUrl)
+
+        // Custom external scheme still resolves to a handoff candidate even if PackageManager returns 0 in test sandbox
+        val tgCandidate = resolveExternalAppCandidate(context, Uri.parse("tg://resolve?domain=bansify"), allowHttpAppLinks = false)
+        assertNotNull(tgCandidate)
+        assertEquals(ExternalAppLinkKind.CUSTOM_SCHEME, tgCandidate!!.kind)
+        assertEquals("tg://resolve", tgCandidate.displayTarget)
     }
 }
 

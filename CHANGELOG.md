@@ -7,6 +7,7 @@ All notable changes to this project are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- **External App Links Handling Preference (`externalAppLinksMode`):** Added an **Open links in external apps** setting under `Settings → Tabs and groups` (`Always open links`, `Always ask` default, `Never open links`) plus an interactive confirmation sheet (`ExternalAppHandoffDialog`) with a quick **"Always open links in external apps"** option and **Stay in browser** support for web App Links.
 - **Chrome-Parity Website & Browser Notifications (`WebNotificationManager`, `GeckoRuntime.setWebNotificationDelegate`):**
   - Wired Mozilla GeckoView's `WebNotificationDelegate` (`onShowNotification` / `onCloseNotification`) with O+ channels (`CHANNEL_WEB_HIGH`, `CHANNEL_WEB_SILENT`, `CHANNEL_APP_UPDATES`), Web Notifications API `tag` replacement, `BigTextStyle` / `BigPictureStyle` rich image & `FaviconCache` loading (SSRF-safe + base64 data URI decoding), `silent` mode, `requireInteraction`, bounded custom `vibrate` patterns, `rtl`/`ltr` text direction markers, 1-tap **"Mute site"** & **"Site settings"** quick action buttons, swipe-dismiss (`notification.dismiss()`), and tap-to-focus (`notification.click()` + open/switch to tab).
   - Enforced Android 13+ (`API 33+`) runtime `POST_NOTIFICATIONS` permission flow when websites request notification access, Incognito lock-screen redaction (`setPublicVersion`) with automatic cleanup (`clearPrivateNotifications()`) on closing private tabs, and Chrome-style **"Use quieter notification prompts"** (`quietNotificationPrompts`) snackbar mode.
@@ -64,6 +65,12 @@ All notable changes to this project are recorded here. The format follows
   removed the separate WebView workflow, and updated GitHub & docs to match pure GeckoView.
 
 ### Fixed
+- **Black Browser Viewport After Backgrounding (`GeckoViewContainer`, `GeckoSessionRegistry`, `MainActivity`):**
+  - Switched `PullRefreshGeckoLayout` to `GeckoView.BACKEND_TEXTURE_VIEW` with a transparent view background so ColorOS/Android 13 compositor surface teardown on app-switch or Home does not leave a solid black `SurfaceView` hole over restored web content.
+  - Bound foreground `Activity` `onStart`/`onStop`/`onResume`/`onDestroy` lifecycle state into `GeckoSessionRegistry`, requesting a fresh compositor surface (`requestNewSurface()`, `invalidate()`, `requestLayout()`) on return from `onStop` with a 350 ms fallback `rebindSessionToView(...)` if `onFirstComposite` does not arrive, and deferring `onCrash`/`onKill` recovery while the activity is paused or stopped so killed sessions rebind cleanly on resume.
+- **External App Link Handoff (`UrlUtils`, `GeckoSessionRegistry`, `AndroidManifest.xml`, `ServiceScreenGecko`):**
+  - Expanded `<queries>` intent declarations for Android 11+ package visibility and unified external app resolution (`resolveExternalAppCandidate` & `launchResolvedExternalApp`) across `intent://` URIs, custom schemes (`tel:`, `mailto:`, `tg:`, `upi://`, `whatsapp://`, etc.), and dedicated non-browser HTTP/HTTPS App Links (`shouldCheckHttpAppLinksForNavigation`) while honoring `browser_fallback_url` and `market://` fallbacks and protecting OAuth/SSO flows and same-host browsing.
+  - Wired `onSubframeLoadRequest` and `onNewSession` (`target="_blank"`) external-scheme interception alongside `onLoadRequest`, launched external intents from the foreground `Activity` context, and routed `ServiceScreenGecko` external schemes through the same user preference.
 - **Per-Profile GeckoView Session Isolation (`contextId`):** Replaced destructive cookie wiping
   on profile switch (`BrowserProfileStore.swapCookieJarToProfile`) with native GeckoView
   `GeckoSessionSettings.Builder.contextId(...)` isolation for secondary profiles (preserving

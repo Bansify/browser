@@ -80,6 +80,7 @@ class BrowserPreferences(private val context: Context) {
                 .putString("custom_homepage_url", settings.customHomepageUrl)
                 .putString("toolbar_shortcut", settings.toolbarShortcut.name)
                 .putBoolean("open_external_new_tab", settings.openExternalLinksInNewTab)
+                .putString("external_app_links_mode", settings.externalAppLinksMode.name)
                 .putInt("auto_close_tabs_days", settings.autoCloseTabsDays)
                 .putBoolean("expressive_pastel_cards", settings.expressivePastelCards)
                 .putBoolean("compact_density", settings.compactDensity)
@@ -175,6 +176,9 @@ class BrowserPreferences(private val context: Context) {
             ?.let { runCatching { ToolbarShortcut.valueOf(it) }.getOrNull() }
             ?: ToolbarShortcut.NEW_TAB
         val openExternalLinksInNewTab = runCatching { bootCache.getBoolean("open_external_new_tab", true) }.getOrDefault(true)
+        val externalAppLinksMode = runCatching { bootCache.getString("external_app_links_mode", null) }.getOrNull()
+            ?.let { runCatching { ExternalAppLinksMode.valueOf(it) }.getOrNull() }
+            ?: ExternalAppLinksMode.ALWAYS_ASK
         val autoCloseTabsDays = runCatching { bootCache.getInt("auto_close_tabs_days", 0) }.getOrDefault(0)
         val expressivePastel = runCatching { bootCache.getBoolean("expressive_pastel_cards", true) }.getOrDefault(true)
         val compact = runCatching { bootCache.getBoolean("compact_density", false) }.getOrDefault(false)
@@ -262,6 +266,7 @@ class BrowserPreferences(private val context: Context) {
             customHomepageUrl = customHomepageUrl,
             toolbarShortcut = toolbarShortcut,
             openExternalLinksInNewTab = openExternalLinksInNewTab,
+            externalAppLinksMode = externalAppLinksMode,
             autoCloseTabsDays = autoCloseTabsDays,
             expressivePastelCards = expressivePastel,
             compactDensity = compact,
@@ -337,6 +342,7 @@ class BrowserPreferences(private val context: Context) {
         val CUSTOM_HOMEPAGE_URL = stringPreferencesKey("custom_homepage_url")
         val TOOLBAR_SHORTCUT = stringPreferencesKey("toolbar_shortcut")
         val OPEN_EXTERNAL_NEW_TAB = booleanPreferencesKey("open_external_new_tab")
+        val EXTERNAL_APP_LINKS_MODE = stringPreferencesKey("external_app_links_mode")
         val AUTO_CLOSE_TABS_DAYS = intPreferencesKey("auto_close_tabs_days")
         val SAFE_BROWSING = stringPreferencesKey("safe_browsing")
         val HTTPS_FIRST = booleanPreferencesKey("https_first")
@@ -459,6 +465,9 @@ class BrowserPreferences(private val context: Context) {
                 ?.let { runCatching { ToolbarShortcut.valueOf(it) }.getOrNull() }
                 ?: ToolbarShortcut.NEW_TAB,
             openExternalLinksInNewTab = prefs[Keys.OPEN_EXTERNAL_NEW_TAB] ?: true,
+            externalAppLinksMode = prefs[Keys.EXTERNAL_APP_LINKS_MODE]
+                ?.let { runCatching { ExternalAppLinksMode.valueOf(it) }.getOrNull() }
+                ?: ExternalAppLinksMode.ALWAYS_ASK,
             autoCloseTabsDays = prefs[Keys.AUTO_CLOSE_TABS_DAYS] ?: 0,
             safeBrowsingLevel = prefs[Keys.SAFE_BROWSING]
                 ?.let { runCatching { SafeBrowsingLevel.valueOf(it) }.getOrNull() }
@@ -618,6 +627,7 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.CUSTOM_HOMEPAGE_URL] = updated.customHomepageUrl
         prefs[Keys.TOOLBAR_SHORTCUT] = updated.toolbarShortcut.name
         prefs[Keys.OPEN_EXTERNAL_NEW_TAB] = updated.openExternalLinksInNewTab
+        prefs[Keys.EXTERNAL_APP_LINKS_MODE] = updated.externalAppLinksMode.name
         prefs[Keys.AUTO_CLOSE_TABS_DAYS] = updated.autoCloseTabsDays
         prefs[Keys.SAFE_BROWSING] = updated.safeBrowsingLevel.name
         prefs[Keys.HTTPS_FIRST] = updated.httpsFirstEnabled

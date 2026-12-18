@@ -218,6 +218,61 @@ fun BrowserViewModel.answerPendingPermission(grant: Boolean, remember: Boolean) 
     }
 }
 
+fun BrowserViewModel.requestExternalAppHandoff(
+    request: com.bansify.browser.browser.gecko.GeckoSessionRegistry.PendingExternalAppRequest
+) {
+    val active = _pendingExternalAppPrompt.value
+    if (active != null &&
+        active.tabId == request.tabId &&
+        active.candidate.uriString == request.candidate.uriString
+    ) {
+        return
+    }
+    if (pendingExternalAppQueue.any {
+            it.tabId == request.tabId && it.candidate.uriString == request.candidate.uriString
+        }
+    ) {
+        return
+    }
+    if (active == null) {
+        BansifyFeedback.event(SoundEvent.PROMPT)
+        _pendingExternalAppPrompt.value = request
+    } else {
+        pendingExternalAppQueue.addLast(request)
+    }
+}
+
+fun BrowserViewModel.answerPendingExternalAppPrompt(
+    openApp: Boolean,
+    alwaysOpen: Boolean = false,
+    openInBrowserInstead: Boolean = false
+) {
+    val pending = _pendingExternalAppPrompt.value ?: return
+    val next = if (pendingExternalAppQueue.isNotEmpty()) pendingExternalAppQueue.removeFirst() else null
+    _pendingExternalAppPrompt.value = next
+
+    if (openApp && alwaysOpen) {
+        updateSettings { it.copy(externalAppLinksMode = com.bansify.browser.data.ExternalAppLinksMode.ALWAYS_OPEN) }
+    }
+    if (openApp) {
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.launchExternalCandidateNow(
+            context = getApplication(),
+            candidate = pending.candidate,
+            onFallbackUrl = { fb ->
+                pending.onStayInBrowser?.invoke(fb)
+                    ?: com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrlBypassingExternalApps(pending.tabId, fb)
+            },
+            onError = { msg -> showSnackbar(msg) }
+        )
+    } else if (openInBrowserInstead && !pending.stayInBrowserUrl.isNullOrBlank()) {
+        pending.onStayInBrowser?.invoke(pending.stayInBrowserUrl)
+            ?: com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrlBypassingExternalApps(
+                pending.tabId,
+                pending.stayInBrowserUrl
+            )
+    }
+}
+
 fun BrowserViewModel.setSiteNotificationAllowed(origin: String, allowed: Boolean) {
     viewModelScope.launch {
         sitePermissionStore.remember(origin, SitePermission.NOTIFICATIONS, allowed)
@@ -514,6 +569,15 @@ internal fun BrowserViewModel.cleanupClosedTabState(tabId: String, isIncognito: 
             _pendingPermission.value = null
             runCatching { pending.onResult(false) }
             advancePendingPermissionQueue()
+        }
+    }
+    if (pendingExternalAppQueue.isNotEmpty()) {
+        pendingExternalAppQueue.removeAll { it.tabId == tabId }
+    }
+    _pendingExternalAppPrompt.value?.let { pending ->
+        if (pending.tabId == tabId) {
+            _pendingExternalAppPrompt.value =
+                if (pendingExternalAppQueue.isNotEmpty()) pendingExternalAppQueue.removeFirst() else null
         }
     }
     if (!isIncognito) {

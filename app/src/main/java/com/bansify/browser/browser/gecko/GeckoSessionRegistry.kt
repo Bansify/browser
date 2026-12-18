@@ -1,17 +1,25 @@
 package com.bansify.browser.browser.gecko
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import com.bansify.browser.browser.ExternalAppCandidate
+import com.bansify.browser.browser.ExternalAppLinkKind
 import com.bansify.browser.browser.GeckoEngineController
-import com.bansify.browser.browser.handleExternalBrowserScheme
+import com.bansify.browser.browser.isHttpOrHttpsUrl
+import com.bansify.browser.browser.launchResolvedExternalApp
+import com.bansify.browser.browser.resolveExternalAppCandidate
 import com.bansify.browser.data.BansifyOAuth
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.data.ExternalAppLinksMode
 import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.SitePermission
+import java.lang.ref.WeakReference
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -78,6 +86,14 @@ object GeckoSessionRegistry {
         val lastSwitchToPaintMs: Long
     )
 
+    data class PendingExternalAppRequest(
+        val tabId: String,
+        val candidate: ExternalAppCandidate,
+        val isIncognito: Boolean,
+        val stayInBrowserUrl: String?,
+        val onStayInBrowser: ((String) -> Unit)? = null
+    )
+
     interface SessionCallbacks {
         fun onPageStarted(tabId: String, url: String)
         fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean, isSecure: Boolean)
@@ -93,6 +109,7 @@ object GeckoSessionRegistry {
         fun onCloseTabRequest(tabId: String) {}
         fun onPageError(tabId: String, url: String, message: String, isSslError: Boolean)
         fun onExternalUrlError(message: String) {}
+        fun onExternalAppRequest(request: PendingExternalAppRequest) {}
         fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int) {}
         fun onRequestSessionRecoveryLoad(tabId: String, url: String) {}
         fun onSessionStatePersisted(tabId: String, serializedState: String) {}
@@ -160,6 +177,8 @@ object GeckoSessionRegistry {
         @Volatile var restoreAttemptToken: Long = 0L
         @Volatile var receivedRealLoadForToken: Long = 0L
         @Volatile var viewAttachStartMs: Long = 0L
+        @Volatile var lastFirstCompositeAtMs: Long = 0L
+        @Volatile var lastSurfaceRefreshAtMs: Long = 0L
         @Volatile var lastAppliedSettingsSignature: String = ""
         internal val crashTimestamps = ArrayDeque<Long>()
     }
@@ -203,6 +222,9 @@ object GeckoSessionRegistry {
     private var appContextRef: Context? = null
 
     @Volatile
+    private var foregroundActivityRef: WeakReference<Activity>? = null
+
+    @Volatile
     private var latestSettings: BrowserSettings = BrowserSettings()
 
     @Volatile
@@ -212,9 +234,28 @@ object GeckoSessionRegistry {
     private var isActivityPaused: Boolean = false
 
     @Volatile
+    private var isActivityStopped: Boolean = false
+
+    @Volatile
     private var pendingPauseRunnable: Runnable? = null
 
     private val pendingPriorityDropRunnables = ConcurrentHashMap<String, Runnable>()
+    private val bypassExternalAppPrompts = ConcurrentHashMap<String, Pair<String, Long>>()
+
+    fun bindActivity(activity: Activity) {
+        appContextRef = activity.applicationContext
+        foregroundActivityRef = WeakReference(activity)
+    }
+
+    fun unbindActivity(activity: Activity) {
+        if (foregroundActivityRef?.get() === activity) {
+            foregroundActivityRef = null
+        }
+    }
+
+    fun currentActivityOrNull(): Activity? {
+        return foregroundActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+    }
 
     private fun mainHandlerOrNull(): android.os.Handler? {
         val mainLooper = runCatching { android.os.Looper.getMainLooper() }.getOrNull() ?: return null
@@ -668,42 +709,329 @@ object GeckoSessionRegistry {
         handler.postDelayed(pauseRunnable, BACKGROUND_PAUSE_GRACE_MS)
     }
 
+    fun onActivityStopped() {
+        isActivityPaused = true
+        isActivityStopped = true
+        persistRestorableSessionStatesNow(activeTabId = null)
+    }
+
     /**
-     * Re-activates the currently attached foreground GeckoSession on activity resume so
-     * surface rendering and extension tab focus resume without blank frames.
+     * Re-activates the currently attached foreground GeckoSession on activity resume and forces
+     * a fresh compositor surface when returning from background/another app so OEM GPUs
+     * (e.g. ColorOS 13) never get stuck presenting a black hole-punch frame.
      */
     fun onActivityResumed(activeTabId: String?) {
+        val wasStopped = isActivityStopped
         isActivityPaused = false
+        isActivityStopped = false
         cancelPendingPauseGrace()
         val active = activeTabId?.let { managedSessions[it] }
             ?: managedSessions.values.firstOrNull { !it.isDestroyed && it.attachedView != null }
             ?: return
         cancelPendingPriorityDrop(active.tabId)
         if (active.isDestroyed) return
-        val attached = active.attachedView
-        if (attached != null) {
-            runCatching {
-                val rt = GeckoRuntimeProvider.currentOrNull
-                if (rt != null) {
-                    val didReopen = reopenManagedSessionIfNeeded(
-                        managed = active,
-                        runtime = rt,
-                        fallbackUrl = active._url.value,
-                        autoRecoverContent = true
-                    )
-                    if (didReopen && !active.isDestroyed && active.session.isOpen) {
-                        rebindSessionToView(attached, active)
-                    }
-                } else if (active.session.isOpen) {
-                    active.awaitingExternalOpen = false
+        val attached = active.attachedView ?: return
+        runCatching {
+            val rt = GeckoRuntimeProvider.currentOrNull
+                ?: appContextRef?.let { GeckoRuntimeProvider.get(it, latestSettings) }
+            var didReopen = false
+            if (rt != null) {
+                didReopen = reopenManagedSessionIfNeeded(
+                    managed = active,
+                    runtime = rt,
+                    fallbackUrl = active._url.value,
+                    autoRecoverContent = true
+                )
+                if ((didReopen || attached.session !== active.session) &&
+                    !active.isDestroyed &&
+                    active.session.isOpen
+                ) {
+                    rebindSessionToView(attached, active, coverColor = null)
                 }
-                if (!active.isDestroyed && active.session.isOpen) {
-                    active.session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
-                    active.session.setActive(true)
-                    ExtensionActionController.setTabActive(active.tabId, active.session, true)
+            } else if (active.session.isOpen) {
+                active.awaitingExternalOpen = false
+            }
+            if (!active.isDestroyed && active.session.isOpen) {
+                active.session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+                active.session.setActive(true)
+                ExtensionActionController.setTabActive(active.tabId, active.session, true)
+                if (wasStopped && !didReopen) {
+                    val resumeTimestamp = System.currentTimeMillis()
+                    requestSurfaceRefreshLocked(active, attached, resumeTimestamp)
+                    postDelayedMain(350L) {
+                        if (!isActivityPaused &&
+                            !isActivityStopped &&
+                            !active.isDestroyed &&
+                            active.session.isOpen &&
+                            active.attachedView === attached &&
+                            active.hasCommittedDocument &&
+                            active.lastFirstCompositeAtMs < resumeTimestamp
+                        ) {
+                            rebindSessionToView(attached, active, coverColor = null)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    fun refreshSurfaceOnResume(managed: ManagedGeckoSession, view: GeckoView) {
+        if (managed.isDestroyed || managedSessions[managed.tabId] !== managed) return
+        cancelPendingPriorityDrop(managed.tabId)
+        runCatching {
+            if (!managed.session.isOpen || managed.needsRecovery) {
+                val rt = GeckoRuntimeProvider.currentOrNull
+                    ?: appContextRef?.let { GeckoRuntimeProvider.get(it, latestSettings) }
+                if (rt != null) {
+                    reopenManagedSessionIfNeeded(
+                        managed = managed,
+                        runtime = rt,
+                        fallbackUrl = managed._url.value,
+                        autoRecoverContent = true
+                    )
+                }
+                if (managed.session.isOpen) {
+                    rebindSessionToView(view, managed, coverColor = null)
+                }
+                return
+            }
+            managed.session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+            managed.session.setActive(true)
+            if (view.session !== managed.session) {
+                rebindSessionToView(view, managed, coverColor = null)
+            } else {
+                requestSurfaceRefreshLocked(managed, view, System.currentTimeMillis())
+            }
+        }.onFailure { t ->
+            Log.w(TAG, "refreshSurfaceOnResume failed for tab=${managed.tabId}", t)
+        }
+    }
+
+    private fun requestSurfaceRefreshLocked(
+        managed: ManagedGeckoSession,
+        view: GeckoView,
+        nowMs: Long
+    ) {
+        if (nowMs - managed.lastSurfaceRefreshAtMs < 200L) return
+        managed.lastSurfaceRefreshAtMs = nowMs
+        runCatching {
+            view.requestNewSurface()
+            view.invalidate()
+            view.requestLayout()
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun shouldDeferProcessRecovery(
+        hasAttachedView: Boolean,
+        isActivityPaused: Boolean,
+        isActivityStopped: Boolean
+    ): Boolean = !hasAttachedView || isActivityPaused || isActivityStopped
+
+    private val OAUTH_AND_SSO_HOSTS = setOf(
+        "accounts.google.com",
+        "appleid.apple.com",
+        "login.microsoftonline.com",
+        "login.live.com",
+        "github.com",
+        "oauth.googleusercontent.com"
+    )
+
+    @androidx.annotation.VisibleForTesting
+    internal fun shouldCheckHttpAppLinksForNavigation(
+        currentPageUrl: String,
+        targetUri: Uri,
+        isDirectNavigation: Boolean,
+        hasUserGesture: Boolean,
+        isRedirect: Boolean
+    ): Boolean {
+        if (isDirectNavigation) return false
+        if (!hasUserGesture && !isRedirect) return false
+        val scheme = targetUri.scheme?.lowercase(Locale.US).orEmpty()
+        if (scheme != "http" && scheme != "https") return false
+        val targetHost = targetUri.host?.lowercase(Locale.US)?.trim().orEmpty()
+        if (targetHost.isBlank()) return false
+        if (targetHost in OAUTH_AND_SSO_HOSTS ||
+            targetHost.endsWith(".auth0.com") ||
+            targetHost.endsWith(".okta.com")
+        ) {
+            return false
+        }
+        val pathLower = targetUri.encodedPath?.lowercase(Locale.US).orEmpty()
+        if (pathLower.contains("/oauth") ||
+            pathLower.contains("/authorize") ||
+            pathLower.contains("/sso")
+        ) {
+            return false
+        }
+        val currentHost = runCatching { Uri.parse(currentPageUrl).host }.getOrNull()
+            ?.lowercase(Locale.US)
+            ?.removePrefix("www.")
+            ?.removePrefix("m.")
+            .orEmpty()
+        val normalizedTargetHost = targetHost.removePrefix("www.").removePrefix("m.")
+        if (currentHost.isNotBlank() && currentHost == normalizedTargetHost && !isRedirect) {
+            return false
+        }
+        return true
+    }
+
+    fun loadUrlBypassingExternalApps(tabId: String, url: String) {
+        if (url.isBlank()) return
+        bypassExternalAppPrompts[tabId] = url to (System.currentTimeMillis() + 10_000L)
+        loadUrl(tabId, url, latestSettings)
+    }
+
+    fun launchExternalCandidateNow(
+        context: Context,
+        candidate: ExternalAppCandidate,
+        onFallbackUrl: (String) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val launchContext = currentActivityOrNull() ?: context.applicationContext
+        launchResolvedExternalApp(
+            context = launchContext,
+            candidate = candidate,
+            onFallbackUrl = onFallbackUrl,
+            onError = onError
+        )
+    }
+
+    internal fun dispatchExternalCandidateForMode(
+        tabId: String,
+        appContext: Context,
+        candidate: ExternalAppCandidate,
+        isIncognito: Boolean,
+        mode: ExternalAppLinksMode,
+        onStayInBrowser: (String) -> Unit,
+        onFallbackUrl: (String) -> Unit,
+        onError: (String) -> Unit
+    ): Boolean {
+        return when (mode) {
+            ExternalAppLinksMode.NEVER_OPEN -> {
+                if (candidate.kind == ExternalAppLinkKind.APP_LINK) {
+                    false
+                } else {
+                    if (candidate.kind == ExternalAppLinkKind.INTENT_URI && !candidate.fallbackUrl.isNullOrBlank()) {
+                        onFallbackUrl(candidate.fallbackUrl)
+                    }
+                    true
+                }
+            }
+            ExternalAppLinksMode.ALWAYS_OPEN -> {
+                launchExternalCandidateNow(
+                    context = appContext,
+                    candidate = candidate,
+                    onFallbackUrl = onFallbackUrl,
+                    onError = onError
+                )
+                true
+            }
+            ExternalAppLinksMode.ALWAYS_ASK -> {
+                val cb = callbacks
+                if (cb != null) {
+                    cb.onExternalAppRequest(
+                        PendingExternalAppRequest(
+                            tabId = tabId,
+                            candidate = candidate,
+                            isIncognito = isIncognito,
+                            stayInBrowserUrl = candidate.fallbackUrl,
+                            onStayInBrowser = onStayInBrowser
+                        )
+                    )
+                    true
+                } else {
+                    launchExternalCandidateNow(
+                        context = appContext,
+                        candidate = candidate,
+                        onFallbackUrl = onFallbackUrl,
+                        onError = onError
+                    )
+                    true
+                }
+            }
+        }
+    }
+
+    private fun handleExternalNavigationRequest(
+        appContext: Context,
+        tabId: String,
+        managed: ManagedGeckoSession,
+        targetUriString: String,
+        parsedUri: Uri?,
+        isDirectNavigation: Boolean,
+        hasUserGesture: Boolean,
+        isRedirect: Boolean
+    ): Boolean {
+        if (parsedUri == null || targetUriString.isBlank()) return false
+        val scheme = parsedUri.scheme?.lowercase(Locale.US).orEmpty()
+        if (scheme.isBlank()) return false
+        val mode = latestSettings.externalAppLinksMode
+
+        val isWebScheme = scheme in INTERNAL_GECKO_SCHEMES
+        if (!isWebScheme) {
+            val candidate = resolveExternalAppCandidate(
+                context = appContext,
+                uri = parsedUri,
+                allowHttpAppLinks = false
+            ) ?: return false
+            return dispatchExternalCandidateForMode(
+                tabId = tabId,
+                appContext = appContext,
+                candidate = candidate,
+                isIncognito = managed.isIncognito,
+                mode = mode,
+                onStayInBrowser = { stayUrl ->
+                    if (isHttpOrHttpsUrl(stayUrl)) loadUrlBypassingExternalApps(tabId, stayUrl)
+                },
+                onFallbackUrl = { fb -> loadUrlBypassingExternalApps(tabId, fb) },
+                onError = { msg -> callbacks?.onExternalUrlError(msg) }
+            )
+        }
+
+        if (scheme != "http" && scheme != "https") return false
+
+        val bypassEntry = bypassExternalAppPrompts[tabId]
+        if (bypassEntry != null) {
+            val (bypassUrl, expiresAt) = bypassEntry
+            if (System.currentTimeMillis() > expiresAt) {
+                bypassExternalAppPrompts.remove(tabId)
+            } else if (bypassUrl == targetUriString) {
+                bypassExternalAppPrompts.remove(tabId)
+                return false
+            }
+        }
+
+        if (mode == ExternalAppLinksMode.NEVER_OPEN) return false
+        if (!shouldCheckHttpAppLinksForNavigation(
+                currentPageUrl = managed._url.value,
+                targetUri = parsedUri,
+                isDirectNavigation = isDirectNavigation,
+                hasUserGesture = hasUserGesture,
+                isRedirect = isRedirect
+            )
+        ) {
+            return false
+        }
+
+        val candidate = resolveExternalAppCandidate(
+            context = appContext,
+            uri = parsedUri,
+            allowHttpAppLinks = true
+        ) ?: return false
+
+        return dispatchExternalCandidateForMode(
+            tabId = tabId,
+            appContext = appContext,
+            candidate = candidate,
+            isIncognito = managed.isIncognito,
+            mode = mode,
+            onStayInBrowser = { stayUrl ->
+                if (isHttpOrHttpsUrl(stayUrl)) loadUrlBypassingExternalApps(tabId, stayUrl)
+            },
+            onFallbackUrl = { fb -> loadUrlBypassingExternalApps(tabId, fb) },
+            onError = { msg -> callbacks?.onExternalUrlError(msg) }
+        )
     }
 
     private fun rebindSessionToView(
@@ -1414,30 +1742,62 @@ object GeckoSessionRegistry {
                 }
                 val parsedUri = runCatching { Uri.parse(targetUri) }.getOrNull()
                 if (parsedUri != null && BansifyOAuth.isCallback(parsedUri)) {
+                    val launchContext = currentActivityOrNull() ?: appContext
                     runCatching {
                         val callbackIntent = Intent(Intent.ACTION_VIEW, parsedUri).apply {
                             setPackage(appContext.packageName)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            if (launchContext !is Activity) {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         }
-                        appContext.startActivity(callbackIntent)
+                        launchContext.startActivity(callbackIntent)
                     }.onFailure { t ->
                         Log.w(TAG, "Failed dispatching Bansify OAuth callback from GeckoView", t)
                     }
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
-                val scheme = parsedUri?.scheme?.lowercase().orEmpty()
-                if (parsedUri != null && scheme.isNotBlank() && scheme !in INTERNAL_GECKO_SCHEMES) {
-                    val handled = handleExternalBrowserScheme(
-                        context = appContext,
-                        uri = parsedUri,
-                        onFallbackUrl = { fallback -> loadUrl(tabId, fallback, latestSettings) },
-                        onError = { msg -> callbacks?.onExternalUrlError(msg) }
+                if (handleExternalNavigationRequest(
+                        appContext = appContext,
+                        tabId = tabId,
+                        managed = managed,
+                        targetUriString = targetUri,
+                        parsedUri = parsedUri,
+                        isDirectNavigation = request.isDirectNavigation,
+                        hasUserGesture = request.hasUserGesture,
+                        isRedirect = request.isRedirect
                     )
-                    if (handled) {
-                        return GeckoResult.fromValue(AllowOrDeny.DENY)
-                    }
+                ) {
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
                 return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+            }
+
+            override fun onSubframeLoadRequest(
+                session: GeckoSession,
+                request: GeckoSession.NavigationDelegate.LoadRequest
+            ): GeckoResult<AllowOrDeny>? {
+                if (!request.hasUserGesture && !request.isRedirect) {
+                    return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                }
+                val targetUri = request.uri.trim()
+                val parsedUri = runCatching { Uri.parse(targetUri) }.getOrNull()
+                    ?: return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                val scheme = parsedUri.scheme?.lowercase(Locale.US).orEmpty()
+                if (scheme.isBlank() || scheme in INTERNAL_GECKO_SCHEMES) {
+                    return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                }
+                val handled = handleExternalNavigationRequest(
+                    appContext = appContext,
+                    tabId = tabId,
+                    managed = managed,
+                    targetUriString = targetUri,
+                    parsedUri = parsedUri,
+                    isDirectNavigation = false,
+                    hasUserGesture = request.hasUserGesture,
+                    isRedirect = request.isRedirect
+                )
+                return GeckoResult.fromValue(if (handled) AllowOrDeny.DENY else AllowOrDeny.ALLOW)
             }
 
             override fun onLoadError(
@@ -1551,8 +1911,24 @@ object GeckoSessionRegistry {
                 session: GeckoSession,
                 uri: String
             ): GeckoResult<GeckoSession>? {
-                if (uri.isNotBlank() && ExtensionManager.isAmoInstallUrl(uri)) {
-                    ExtensionManager.install(appContext, uri)
+                val trimmedUri = uri.trim()
+                if (trimmedUri.isNotBlank() && ExtensionManager.isAmoInstallUrl(trimmedUri)) {
+                    ExtensionManager.install(appContext, trimmedUri)
+                    return GeckoResult.fromValue(null)
+                }
+                val parsedUri = trimmedUri.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                if (trimmedUri.isNotBlank() &&
+                    handleExternalNavigationRequest(
+                        appContext = appContext,
+                        tabId = tabId,
+                        managed = managed,
+                        targetUriString = trimmedUri,
+                        parsedUri = parsedUri,
+                        isDirectNavigation = false,
+                        hasUserGesture = true,
+                        isRedirect = false
+                    )
+                ) {
                     return GeckoResult.fromValue(null)
                 }
                 return try {
@@ -1624,6 +2000,7 @@ object GeckoSessionRegistry {
         session.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onFirstComposite(session: GeckoSession) {
                 managed._hasRenderedFirstComposite.value = true
+                managed.lastFirstCompositeAtMs = System.currentTimeMillis()
                 val startedAt = managed.viewAttachStartMs
                 if (startedAt > 0L) {
                     lastSwitchToPaintMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
@@ -1747,10 +2124,10 @@ object GeckoSessionRegistry {
                 )
 
                 val attached = managed.attachedView
-                if (attached == null) {
+                if (shouldDeferProcessRecovery(attached != null, isActivityPaused, isActivityStopped)) {
                     managed._isLoading.value = false
                     managed._progress.value = 0
-                    Log.w(TAG, "Background Gecko content process crashed for tab=$tabId; deferring reopen")
+                    Log.w(TAG, "Background/paused Gecko content process crashed for tab=$tabId; deferring reopen")
                     return
                 }
                 if (recentCrashes > 2) {
@@ -1799,19 +2176,20 @@ object GeckoSessionRegistry {
                 }
 
                 val attached = managed.attachedView
+                val deferBackground = shouldDeferProcessRecovery(attached != null, isActivityPaused, isActivityStopped)
                 callbacks?.onDevError(
                     tabId = tabId,
                     isSslError = false,
                     isCrash = true,
                     url = lastUrl,
                     code = "OS_PROCESS_KILL",
-                    description = "Gecko content process killed by Android OS while ${if (attached != null) "foreground" else "background"}",
+                    description = "Gecko content process killed by Android OS while ${if (!deferBackground) "foreground" else "background"}",
                     isMainFrame = true
                 )
-                if (attached == null) {
+                if (deferBackground) {
                     managed._isLoading.value = false
                     managed._progress.value = 0
-                    Log.i(TAG, "Background Gecko content process killed by OS for tab=$tabId; will reopen lazily")
+                    Log.i(TAG, "Background/paused Gecko content process killed by OS for tab=$tabId; will reopen lazily on resume")
                     return
                 }
                 Log.i(TAG, "Foreground Gecko content process killed by OS for tab=$tabId; reopening")
@@ -2459,6 +2837,7 @@ object GeckoSessionRegistry {
 
     fun destroy(tabId: String, preserveState: Boolean = false) {
         cancelPendingPriorityDrop(tabId)
+        bypassExternalAppPrompts.remove(tabId)
         if (GeckoContextMenuBridge.fullscreenTabId.value == tabId) {
             GeckoContextMenuBridge.setFullscreen(tabId, false)
         }
@@ -2525,6 +2904,7 @@ object GeckoSessionRegistry {
     fun destroyAll() {
         cancelPendingPauseGrace()
         pendingPriorityDropRunnables.keys.toList().forEach { cancelPendingPriorityDrop(it) }
+        bypassExternalAppPrompts.clear()
         GeckoMediaSessionController.clearAll()
         runCatching { com.bansify.browser.browser.WebNotificationManager.clearPrivateNotifications() }
         pendingSessionStates.clear()

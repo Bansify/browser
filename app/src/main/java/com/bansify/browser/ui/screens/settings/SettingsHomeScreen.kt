@@ -166,7 +166,17 @@ fun BansifySettingsHome(
                     add(SettingsRow("Search engine", settings.searchEngine.displayName, SettingsSubScreen.SEARCH_ENGINE, Icons.Outlined.Search, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_search_engine"))
                     add(SettingsRow("Address bar", addressBarSub, SettingsSubScreen.ADDRESS_BAR, Icons.Outlined.Link, BansifyTokens.CardMint, BansifyTokens.OnCardMint, "settings_address_bar"))
                     add(SettingsRow("Homepage", if (settings.homepageEnabled) "On" else "Off", SettingsSubScreen.HOMEPAGE, Icons.Outlined.Home, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_homepage"))
-                    add(SettingsRow("Tabs and groups", "Inactive tabs and external links", SettingsSubScreen.TABS, Icons.Outlined.Tune, BansifyTokens.CardBlue, BansifyTokens.OnCardBlue, "settings_tabs"))
+                    add(
+                        SettingsRow(
+                            "Tabs and groups",
+                            "External apps (${settings.externalAppLinksMode.label}) • Inactive tabs",
+                            SettingsSubScreen.TABS,
+                            Icons.Outlined.Tune,
+                            BansifyTokens.CardBlue,
+                            BansifyTokens.OnCardBlue,
+                            "settings_tabs"
+                        )
+                    )
                     add(SettingsRow("Autofill and passwords", "Saved passwords, forms & addresses", SettingsSubScreen.AUTOFILL, Icons.Outlined.Shield, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_autofill"))
                     add(SettingsRow("Default browser", "Set Bansify as your default", SettingsSubScreen.DEFAULT_BROWSER, Icons.Outlined.CheckCircle, BansifyTokens.CardRose, BansifyTokens.OnCardRose, "settings_default_browser"))
                 }
