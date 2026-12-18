@@ -142,6 +142,19 @@ All notable changes to this project are recorded here. The format follows
   flags (`BansifyCrashGuardian`) clearing both `BrowserProfileStore` and Room `saved_tabs`, pinned
   default uBlock Origin auto-approval strictly to its expected seed URI, and ensured `ExtensionManager`
   callbacks always settle cleanly.
+- **Atomic Profile Switching, Sync Isolation & Reliability Hardening:** Made profile switching and
+  deletion atomic (canceling stale tab persistence and clearing/restoring Room & `SessionState` caches
+  across an isolated placeholder tab); scoped all background Sync Room reads/writes strictly to the
+  synced `profileId` and added v2 shortcut tombstones + semantic JSON equality; kept
+  `MediaPlaybackForegroundService` alive with a 10-minute idle timeout when paused so Android 12+
+  background media resume succeeds; queued overlapping `GeckoContextMenuBridge` Android runtime
+  permission prompts FIFO and wired media/zoom/cleanup into `ServiceScreenGecko`; hydrated all
+  boot-critical GeckoRuntime and browser preferences synchronously via `readFastBootSettings`;
+  prevented stuck `INSTALLING` default extension states and allowed gestured/extension-originated
+  `http(s)` links from extension popups; offloaded `watchDownloads` `DownloadManager` queries and
+  `BansifyCrashGuardian` disk I/O off the main thread; enabled `StreamDownloadForegroundService`
+  progress/cancellation for negative Incognito and fallback stream IDs alongside automatic filename
+  deduplication and MediaStore fallback streaming on `DownloadManager` failures.
 
 ### Removed
 - Android System `WebView` plumbing (`WebViewPool`, `EngineRouter`, dual-engine settings/selectors,

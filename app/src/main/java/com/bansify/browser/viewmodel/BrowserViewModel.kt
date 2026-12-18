@@ -282,6 +282,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val sessionVisitedUrls = java.util.concurrent.ConcurrentHashMap<String, Long>()
     internal val tabSerializedStates = java.util.concurrent.ConcurrentHashMap<String, String>()
     internal var persistTabsJob: Job? = null
+    internal var profileSwitchJob: Job? = null
 
     internal val _overlay = MutableStateFlow<BrowserOverlay>(BrowserOverlay.None)
     val overlay: StateFlow<BrowserOverlay> = _overlay.asStateFlow()
@@ -703,6 +704,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val queued = pendingPermissionQueue.removeFirst()
             runCatching { queued.onResult(false) }
         }
+        persistTabsJob?.cancel()
+        profileSwitchJob?.cancel()
         super.onCleared()
     }
 }

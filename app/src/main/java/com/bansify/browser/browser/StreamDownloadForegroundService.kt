@@ -49,7 +49,7 @@ class StreamDownloadForegroundService : Service() {
         when (intent?.action) {
             ACTION_CANCEL -> {
                 val downloadId = intent.getLongExtra(EXTRA_DOWNLOAD_ID, -1L)
-                if (downloadId > 0L) {
+                if (isValidTrackingId(downloadId)) {
                     activeDownloads.remove(downloadId)
                     onCancelDownloadHandler?.invoke(downloadId)
                 }
@@ -162,13 +162,15 @@ class StreamDownloadForegroundService : Service() {
         @Volatile
         var onCancelDownloadHandler: ((Long) -> Unit)? = null
 
+        private fun isValidTrackingId(downloadId: Long): Boolean = downloadId != 0L && downloadId != -1L
+
         fun onDownloadStarted(
             context: Context,
             downloadId: Long,
             fileName: String,
             indeterminate: Boolean
         ) {
-            if (downloadId <= 0L) return
+            if (!isValidTrackingId(downloadId)) return
             activeDownloads[downloadId] = ActiveEntry(
                 id = downloadId,
                 fileName = fileName,
@@ -215,7 +217,7 @@ class StreamDownloadForegroundService : Service() {
             progress: Float,
             indeterminate: Boolean
         ) {
-            if (downloadId <= 0L) return
+            if (!isValidTrackingId(downloadId)) return
             activeDownloads[downloadId] = ActiveEntry(
                 id = downloadId,
                 fileName = fileName,
@@ -235,7 +237,7 @@ class StreamDownloadForegroundService : Service() {
             cancelled: Boolean,
             notificationsEnabled: Boolean
         ) {
-            if (downloadId > 0L) {
+            if (isValidTrackingId(downloadId)) {
                 activeDownloads.remove(downloadId)
             }
             val appCtx = context.applicationContext
@@ -338,9 +340,10 @@ class StreamDownloadForegroundService : Service() {
                 .setProgress(100, avgProgress, allIndeterminate)
 
             if (entries.size == 1) {
+                val requestCode = (primary.id xor (primary.id ushr 32)).toInt()
                 val cancelIntent = PendingIntent.getService(
                     ctx,
-                    primary.id.toInt(),
+                    requestCode,
                     Intent(ctx, StreamDownloadForegroundService::class.java).apply {
                         action = ACTION_CANCEL
                         putExtra(EXTRA_DOWNLOAD_ID, primary.id)
@@ -391,7 +394,8 @@ class StreamDownloadForegroundService : Service() {
                 .setContentIntent(openIntent)
                 .setAutoCancel(true)
                 .build()
-            val id = COMPLETION_NOTIF_BASE + ((downloadId and 0xFF).toInt())
+            val slot = ((downloadId xor (downloadId ushr 32)) and 0xFFL).toInt()
+            val id = COMPLETION_NOTIF_BASE + slot
             runCatching { nm.notify(id, notif) }
         }
     }

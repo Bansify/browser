@@ -294,6 +294,10 @@ object GeckoMediaSessionController {
         sessionsByTab.values.any { it.isPlaying }
     }
 
+    fun hasAnyActiveMediaSession(): Boolean = synchronized(lock) {
+        sessionsByTab.isNotEmpty()
+    }
+
     fun pausePlayingSessionsOnBackground() {
         val toPause = synchronized(lock) {
             sessionsByTab.values.filter { it.isPlaying }.toList()
@@ -301,7 +305,13 @@ object GeckoMediaSessionController {
         toPause.forEach { st ->
             runCatching { st.geckoMediaSession.pause() }
         }
-        appContext?.let { MediaPlaybackForegroundService.syncPlaybackState(it, isPlaying = false) }
+        appContext?.let {
+            MediaPlaybackForegroundService.syncPlaybackState(
+                context = it,
+                isPlaying = false,
+                hasActiveSession = false
+            )
+        }
     }
 
     fun buildNotificationForService(ctx: Context): Notification? = synchronized(lock) {
@@ -351,7 +361,11 @@ object GeckoMediaSessionController {
             androidMediaSession = null
         }
         appContext?.let { ctx ->
-            MediaPlaybackForegroundService.syncPlaybackState(ctx, isPlaying = false)
+            MediaPlaybackForegroundService.syncPlaybackState(
+                context = ctx,
+                isPlaying = false,
+                hasActiveSession = false
+            )
             runCatching {
                 val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 nm?.cancel(NOTIFICATION_ID)
@@ -483,7 +497,12 @@ object GeckoMediaSessionController {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             runCatching { nm?.notify(NOTIFICATION_ID, notification) }
             val anyPlaying = sessionsByTab.values.any { it.isPlaying }
-            MediaPlaybackForegroundService.syncPlaybackState(ctx, isPlaying = anyPlaying)
+            val hasSession = sessionsByTab.isNotEmpty()
+            MediaPlaybackForegroundService.syncPlaybackState(
+                context = ctx,
+                isPlaying = anyPlaying,
+                hasActiveSession = hasSession
+            )
         }.onFailure { t ->
             Log.w(TAG, "Failed updating media session/notification", t)
         }

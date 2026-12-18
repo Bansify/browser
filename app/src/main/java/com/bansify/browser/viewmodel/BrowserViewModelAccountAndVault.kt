@@ -522,6 +522,10 @@ fun BrowserViewModel.switchBrowserProfile(
         if (startSignInAfterSwitch) startBansifySignIn()
         return
     }
+    persistTabsJob?.cancel()
+    persistTabsJob = null
+    profileSwitchJob?.cancel()
+
     val currentTabs = _tabs.value
     val outgoingValidIds = currentTabs.filter { !it.isIncognito }.map { it.id }.toSet()
     val outgoingStates = HashMap<String, String>().apply {
@@ -537,71 +541,88 @@ fun BrowserViewModel.switchBrowserProfile(
         history.value.take(60).forEach { add(it.url) }
     }
 
-    // Destroy the outgoing profile's live GeckoSessions and transient UI state so they do not leak.
+    // Freeze persistence before swapping profileId so outgoing or placeholder tabs cannot
+    // overwrite the incoming profile's saved Room rows while IO loads complete.
+    isInitialTabsRestored = false
     tabSerializedStates.clear()
     com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearAllSerializedStates()
     currentTabs.forEach { tab -> emitDestroyedTab(tab.id) }
+
+    val transitionPlaceholder = com.bansify.browser.data.BrowserTab(
+        isDesktopSite = settings.value.defaultDesktopSite
+    )
+    _tabs.value = listOf(transitionPlaceholder)
+    _activeTabId.value = transitionPlaceholder.id
     _pageError.value = null
     _findInPage.value = com.bansify.browser.data.FindInPageState()
     _readingModeContent.value = null
     _passwordFieldOrigins.value = emptyMap()
+    _detectedVideos.value = emptyMap()
 
     val target = profileStore.selectProfile(profileId)
     com.bansify.browser.browser.gecko.GeckoSessionRegistry.activeProfileId = target.id
     repository.setActiveProfile(target.id)
     (accountProvider as? RealBansifyAccountProvider)?.setActiveProfile(target.id)
 
-    viewModelScope.launch {
-        runCatching { repository.persistOpenTabs(currentTabs, currentProfile.id, outgoingStates) }
-        // Sync contextual profile state BEFORE creating/loading the target profile's tabs.
-        profileStore.swapCookieJarToProfile(
-            outgoingProfileId = currentProfile.id,
-            targetProfileId = target.id,
-            knownUrls = knownUrlsForCookies
-        )
-
-        val savedTargetRows = runCatching { repository.loadSavedTabs(target.id) }.getOrDefault(emptyList())
-        val restoredTargetStateMap = savedTargetRows.mapNotNull { entity ->
-            entity.sessionStateJson?.takeIf { it.isNotBlank() }?.let { entity.tabId to it }
-        }.toMap()
-        if (restoredTargetStateMap.isNotEmpty()) {
-            tabSerializedStates.putAll(restoredTargetStateMap)
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.restoreSerializedStates(restoredTargetStateMap)
-        }
-        val roomTabs = savedTargetRows.map {
-            com.bansify.browser.data.BrowserTab(
-                id = it.tabId,
-                url = it.url,
-                title = it.title,
-                isIncognito = false,
-                isDesktopSite = it.isDesktopSite,
-                groupName = it.groupName,
-                groupColor = it.groupColor,
-                isSecure = it.url.startsWith("https://", ignoreCase = true),
-                lastAccessedAt = it.lastAccessedAt
+    profileSwitchJob = viewModelScope.launch {
+        try {
+            runCatching { repository.persistOpenTabs(currentTabs, currentProfile.id, outgoingStates) }
+            // Sync contextual profile state BEFORE creating/loading the target profile's tabs.
+            profileStore.swapCookieJarToProfile(
+                outgoingProfileId = currentProfile.id,
+                targetProfileId = target.id,
+                knownUrls = knownUrlsForCookies
             )
-        }
-        val loadedTabs = roomTabs.ifEmpty {
-            profileStore.loadTabsForProfile(target.id).ifEmpty {
-                listOf(com.bansify.browser.data.BrowserTab())
-            }
-        }
-        _tabs.value = loadedTabs
-        val nextActive = loadedTabs.maxByOrNull { it.lastAccessedAt } ?: loadedTabs.last()
-        _activeTabId.value = nextActive.id
-        if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
-            emitLoadUrl(nextActive.id, nextActive.url)
-        }
-        runCatching { repository.ensureDefaultShortcuts(target.id) }
-        runCatching { repository.persistOpenTabs(loadedTabs, target.id, restoredTargetStateMap) }
 
-        val displayName = profileAccounts.value[target.id]
-            ?.takeIf { it.isSignedIn && it.displayName.isNotBlank() }
-            ?.displayName
-            ?: target.name
-        showSnackbar("Switched to $displayName")
-        if (startSignInAfterSwitch) {
-            startBansifySignIn()
+            val savedTargetRows = runCatching { repository.loadSavedTabs(target.id) }.getOrDefault(emptyList())
+            val restoredTargetStateMap = savedTargetRows.mapNotNull { entity ->
+                entity.sessionStateJson?.takeIf { it.isNotBlank() }?.let { entity.tabId to it }
+            }.toMap()
+            if (restoredTargetStateMap.isNotEmpty()) {
+                tabSerializedStates.putAll(restoredTargetStateMap)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.restoreSerializedStates(restoredTargetStateMap)
+            }
+            val roomTabs = savedTargetRows.map {
+                com.bansify.browser.data.BrowserTab(
+                    id = it.tabId,
+                    url = it.url,
+                    title = it.title,
+                    isIncognito = false,
+                    isDesktopSite = it.isDesktopSite,
+                    groupName = it.groupName,
+                    groupColor = it.groupColor,
+                    isSecure = it.url.startsWith("https://", ignoreCase = true),
+                    lastAccessedAt = it.lastAccessedAt
+                )
+            }
+            val loadedTabs = roomTabs.ifEmpty {
+                profileStore.loadTabsForProfile(target.id).ifEmpty {
+                    listOf(com.bansify.browser.data.BrowserTab(isDesktopSite = settings.value.defaultDesktopSite))
+                }
+            }
+            emitDestroyedTab(transitionPlaceholder.id)
+            _tabs.value = loadedTabs
+            val nextActive = loadedTabs.maxByOrNull { it.lastAccessedAt } ?: loadedTabs.last()
+            _activeTabId.value = nextActive.id
+            if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
+                emitLoadUrl(nextActive.id, nextActive.url)
+            }
+            runCatching { repository.ensureDefaultShortcuts(target.id) }
+            runCatching { profileStore.saveTabsForProfile(target.id, loadedTabs) }
+            runCatching { repository.persistOpenTabs(loadedTabs, target.id, restoredTargetStateMap) }
+            isInitialTabsRestored = true
+
+            val displayName = profileAccounts.value[target.id]
+                ?.takeIf { it.isSignedIn && it.displayName.isNotBlank() }
+                ?.displayName
+                ?: target.name
+            showSnackbar("Switched to $displayName")
+            if (startSignInAfterSwitch) {
+                startBansifySignIn()
+            }
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            isInitialTabsRestored = true
         }
     }
 }
@@ -626,41 +647,95 @@ fun BrowserViewModel.renameBrowserProfile(profileId: String, newName: String) {
 fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
     val wasActive = activeProfile.value.id == profileId
     val outgoingTabs = _tabs.value
+    val provider = accountProvider as? RealBansifyAccountProvider
+    var transitionPlaceholder: com.bansify.browser.data.BrowserTab? = null
+
+    if (wasActive) {
+        persistTabsJob?.cancel()
+        persistTabsJob = null
+        profileSwitchJob?.cancel()
+        isInitialTabsRestored = false
+        tabSerializedStates.clear()
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearAllSerializedStates()
+        outgoingTabs.forEach { tab -> emitDestroyedTab(tab.id) }
+        val placeholder = com.bansify.browser.data.BrowserTab(
+            isDesktopSite = settings.value.defaultDesktopSite
+        )
+        transitionPlaceholder = placeholder
+        _tabs.value = listOf(placeholder)
+        _activeTabId.value = placeholder.id
+        _pageError.value = null
+        _findInPage.value = com.bansify.browser.data.FindInPageState()
+        _readingModeContent.value = null
+        _passwordFieldOrigins.value = emptyMap()
+        _detectedVideos.value = emptyMap()
+    }
+
     val fallback = profileStore.deleteProfile(profileId)
     if (wasActive) {
         com.bansify.browser.browser.gecko.GeckoSessionRegistry.activeProfileId = fallback.id
+        repository.setActiveProfile(fallback.id)
+        provider?.setActiveProfile(fallback.id)
     }
     com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearDataForSessionContext(profileId)
-    val provider = accountProvider as? RealBansifyAccountProvider
-    viewModelScope.launch {
-        runCatching { provider?.clearProfileAccount(profileId) }
-        runCatching { repository.clearProfileData(profileId) }
-        runCatching { syncEngine.clearProfileSyncData(profileId) }
-        if (wasActive) {
-            outgoingTabs.forEach { tab -> emitDestroyedTab(tab.id) }
-            _pageError.value = null
-            _findInPage.value = com.bansify.browser.data.FindInPageState()
-            _readingModeContent.value = null
-            _passwordFieldOrigins.value = emptyMap()
-            repository.setActiveProfile(fallback.id)
-            provider?.setActiveProfile(fallback.id)
-            profileStore.swapCookieJarToProfile(
-                outgoingProfileId = null,
-                targetProfileId = fallback.id,
-                knownUrls = emptyList()
-            )
-            val loadedTabs = profileStore.loadTabsForProfile(fallback.id).ifEmpty {
-                listOf(com.bansify.browser.data.BrowserTab())
+
+    val job = viewModelScope.launch {
+        try {
+            runCatching { provider?.clearProfileAccount(profileId) }
+            runCatching { repository.clearProfileData(profileId) }
+            runCatching { syncEngine.clearProfileSyncData(profileId) }
+            if (wasActive) {
+                profileStore.swapCookieJarToProfile(
+                    outgoingProfileId = null,
+                    targetProfileId = fallback.id,
+                    knownUrls = emptyList()
+                )
+                val savedFallbackRows = runCatching { repository.loadSavedTabs(fallback.id) }.getOrDefault(emptyList())
+                val restoredFallbackStateMap = savedFallbackRows.mapNotNull { entity ->
+                    entity.sessionStateJson?.takeIf { it.isNotBlank() }?.let { entity.tabId to it }
+                }.toMap()
+                if (restoredFallbackStateMap.isNotEmpty()) {
+                    tabSerializedStates.putAll(restoredFallbackStateMap)
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.restoreSerializedStates(restoredFallbackStateMap)
+                }
+                val roomTabs = savedFallbackRows.map {
+                    com.bansify.browser.data.BrowserTab(
+                        id = it.tabId,
+                        url = it.url,
+                        title = it.title,
+                        isIncognito = false,
+                        isDesktopSite = it.isDesktopSite,
+                        groupName = it.groupName,
+                        groupColor = it.groupColor,
+                        isSecure = it.url.startsWith("https://", ignoreCase = true),
+                        lastAccessedAt = it.lastAccessedAt
+                    )
+                }
+                val loadedTabs = roomTabs.ifEmpty {
+                    profileStore.loadTabsForProfile(fallback.id).ifEmpty {
+                        listOf(com.bansify.browser.data.BrowserTab(isDesktopSite = settings.value.defaultDesktopSite))
+                    }
+                }
+                transitionPlaceholder?.let { emitDestroyedTab(it.id) }
+                _tabs.value = loadedTabs
+                val nextActive = loadedTabs.maxByOrNull { it.lastAccessedAt } ?: loadedTabs.last()
+                _activeTabId.value = nextActive.id
+                if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
+                    emitLoadUrl(nextActive.id, nextActive.url)
+                }
+                runCatching { repository.ensureDefaultShortcuts(fallback.id) }
+                runCatching { profileStore.saveTabsForProfile(fallback.id, loadedTabs) }
+                runCatching { repository.persistOpenTabs(loadedTabs, fallback.id, restoredFallbackStateMap) }
+                isInitialTabsRestored = true
             }
-            _tabs.value = loadedTabs
-            val nextActive = loadedTabs.maxByOrNull { it.lastAccessedAt } ?: loadedTabs.last()
-            _activeTabId.value = nextActive.id
-            if (!nextActive.isNewTab && nextActive.url.isNotBlank()) {
-                emitLoadUrl(nextActive.id, nextActive.url)
-            }
-            persistNormalTabs()
+            showSnackbar("Profile removed")
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            if (wasActive) isInitialTabsRestored = true
         }
-        showSnackbar("Profile removed")
+    }
+    if (wasActive) {
+        profileSwitchJob = job
     }
 }
 

@@ -2323,6 +2323,7 @@ object GeckoSessionRegistry {
         if (GeckoContextMenuBridge.fullscreenTabId.value == tabId) {
             GeckoContextMenuBridge.setFullscreen(tabId, false)
         }
+        GeckoContextMenuBridge.clearPendingPermissionsForTab(tabId)
         EngineCookieSyncBridge.clearTabMapping(tabId)
         GeckoMediaSessionController.clearIfMatches(tabId)
         var serializedToPersist: String? = null

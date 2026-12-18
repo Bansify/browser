@@ -32,6 +32,9 @@ object GeckoContextMenuBridge {
     private val _fullscreenTabId = MutableStateFlow<String?>(null)
     val fullscreenTabId: StateFlow<String?> = _fullscreenTabId.asStateFlow()
 
+    private val permissionLock = Any()
+    private val pendingPermissionQueue = ArrayDeque<PendingGeckoAndroidPermission>()
+
     private val _pendingAndroidPermission = MutableStateFlow<PendingGeckoAndroidPermission?>(null)
     val pendingAndroidPermission: StateFlow<PendingGeckoAndroidPermission?> = _pendingAndroidPermission.asStateFlow()
 
@@ -69,19 +72,54 @@ object GeckoContextMenuBridge {
             onResult(true)
             return
         }
-        _pendingAndroidPermission.value?.let { previous ->
-            runCatching { previous.onResult(false) }
-        }
-        _pendingAndroidPermission.value = PendingGeckoAndroidPermission(
+        val req = PendingGeckoAndroidPermission(
             tabId = tabId,
             permissions = permissions,
             onResult = onResult
         )
+        synchronized(permissionLock) {
+            if (_pendingAndroidPermission.value == null) {
+                _pendingAndroidPermission.value = req
+            } else {
+                pendingPermissionQueue.addLast(req)
+            }
+        }
     }
 
     fun resolveAndroidPermissions(allGranted: Boolean) {
-        val pending = _pendingAndroidPermission.value ?: return
-        _pendingAndroidPermission.value = null
-        runCatching { pending.onResult(allGranted) }
+        val resolved: PendingGeckoAndroidPermission = synchronized(permissionLock) {
+            val current = _pendingAndroidPermission.value ?: return
+            _pendingAndroidPermission.value = if (pendingPermissionQueue.isNotEmpty()) {
+                pendingPermissionQueue.removeFirst()
+            } else {
+                null
+            }
+            current
+        }
+        runCatching { resolved.onResult(allGranted) }
+    }
+
+    fun clearPendingPermissionsForTab(tabId: String) {
+        val toReject = mutableListOf<PendingGeckoAndroidPermission>()
+        synchronized(permissionLock) {
+            val iter = pendingPermissionQueue.iterator()
+            while (iter.hasNext()) {
+                val queued = iter.next()
+                if (queued.tabId == tabId) {
+                    iter.remove()
+                    toReject.add(queued)
+                }
+            }
+            val active = _pendingAndroidPermission.value
+            if (active != null && active.tabId == tabId) {
+                toReject.add(active)
+                _pendingAndroidPermission.value = if (pendingPermissionQueue.isNotEmpty()) {
+                    pendingPermissionQueue.removeFirst()
+                } else {
+                    null
+                }
+            }
+        }
+        toReject.forEach { req -> runCatching { req.onResult(false) } }
     }
 }

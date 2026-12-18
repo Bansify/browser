@@ -94,8 +94,16 @@ class BrowserRepository(
         }
     }
 
-    suspend fun addBookmark(title: String, url: String, folder: String = "Mobile bookmarks"): Long {
-        val pid = activeProfileId()
+    suspend fun getBookmarksForProfile(profileId: String = activeProfileId()): List<BookmarkEntity> =
+        dao.getAllBookmarks(profileId).first()
+
+    suspend fun addBookmark(
+        title: String,
+        url: String,
+        folder: String = "Mobile bookmarks",
+        profileId: String = activeProfileId()
+    ): Long {
+        val pid = profileId.trim().ifBlank { activeProfileId() }
         val normalized = com.bansify.browser.browser.UrlUtils.normalizeBookmarkUrl(url).ifBlank { url.trim() }
         return dao.insertBookmark(
             BookmarkEntity(
@@ -226,8 +234,16 @@ class BrowserRepository(
     suspend fun clearAllDownloads() = dao.deleteDownloadsForProfile(activeProfileId())
 
     // Shortcuts
-    suspend fun addShortcut(title: String, url: String, accentColor: Long) {
-        val pid = activeProfileId()
+    suspend fun getShortcutsForProfile(profileId: String = activeProfileId()): List<ShortcutEntity> =
+        dao.getAllShortcuts(profileId).first()
+
+    suspend fun addShortcut(
+        title: String,
+        url: String,
+        accentColor: Long,
+        profileId: String = activeProfileId()
+    ) {
+        val pid = profileId.trim().ifBlank { activeProfileId() }
         val nextOrder = dao.getShortcutCount(pid)
         dao.insertShortcut(
             ShortcutEntity(
@@ -292,14 +308,22 @@ class BrowserRepository(
     }
 
     // Credentials (profile-scoped)
+    suspend fun getCredentialsForProfile(profileId: String = activeProfileId()): List<CredentialEntity> =
+        dao.getAllCredentials(profileId).first()
+
     suspend fun getCredentialsForOrigin(origin: String): List<CredentialEntity> =
         dao.getCredentialsForOrigin(origin, activeProfileId())
 
     suspend fun getCredentialByOriginAndUsername(origin: String, username: String): CredentialEntity? =
         dao.getCredentialByOriginAndUsername(origin, username, activeProfileId())
 
-    suspend fun insertCredential(credential: CredentialEntity): Long =
-        dao.insertCredential(credential.copy(profileId = activeProfileId()))
+    suspend fun insertCredential(
+        credential: CredentialEntity,
+        profileId: String = activeProfileId()
+    ): Long {
+        val pid = profileId.trim().ifBlank { activeProfileId() }
+        return dao.insertCredential(credential.copy(profileId = pid))
+    }
 
     suspend fun updateCredential(credential: CredentialEntity) =
         dao.updateCredential(credential.copy(profileId = credential.profileId.ifBlank { activeProfileId() }))

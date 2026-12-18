@@ -8,8 +8,10 @@ import android.util.Log
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.core.net.toUri
+import com.bansify.browser.browser.gecko.EngineCookieSyncBridge
 import com.bansify.browser.browser.gecko.GeckoContextMenuBridge
 import com.bansify.browser.browser.gecko.GeckoDownloadHelper
+import com.bansify.browser.browser.gecko.GeckoMediaSessionController
 import com.bansify.browser.browser.gecko.GeckoPromptBridge
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
@@ -32,6 +34,7 @@ internal class ServiceGeckoHolder(
     initialSettings: BrowserSettings = BrowserSettings()
 ) {
     @Volatile var session: GeckoSession? = null
+    @Volatile var serviceTabId: String? = null
     @Volatile var attachedViewRef: java.lang.ref.WeakReference<org.mozilla.geckoview.GeckoView>? = null
     @Volatile var scrollY: Int = 0
     @Volatile var canGoBack: Boolean = false
@@ -66,6 +69,7 @@ internal fun applyServiceSessionSettings(
     settings: BrowserSettings
 ) {
     holder.latestSettings = settings
+    EngineCookieSyncBridge.updatePageZoomPercent(settings.textZoomPercent)
     val session = holder.session ?: return
     if (!session.isOpen) return
     runCatching {
@@ -154,8 +158,11 @@ internal fun openAndLoadServiceSession(
             .build()
 
         val session = existing ?: GeckoSession(sessionSettings)
+        holder.serviceTabId = serviceTabId
         holder.session = session
 
+        EngineCookieSyncBridge.updatePageZoomPercent(settings.textZoomPercent)
+        session.mediaSessionDelegate = GeckoMediaSessionController.createDelegate(appContext, serviceTabId)
         session.promptDelegate = GeckoPromptBridge.createDelegate()
         session.permissionDelegate = object : GeckoSession.PermissionDelegate {
             override fun onAndroidPermissionsRequest(
@@ -509,9 +516,15 @@ internal fun attachServiceGeckoView(
 
 internal fun destroyServiceGeckoHolder(holder: ServiceGeckoHolder, layout: PullRefreshGeckoLayout?) {
     holder.disposed = true
+    val tabId = holder.serviceTabId
+    holder.serviceTabId = null
     val session = holder.session
     holder.session = null
     holder.attachedViewRef = null
+    if (tabId != null) {
+        GeckoMediaSessionController.clearIfMatches(tabId)
+        GeckoContextMenuBridge.clearPendingPermissionsForTab(tabId)
+    }
     runCatching {
         layout?.geckoView?.let { gv ->
             if (gv.session != null && gv.session === session) {

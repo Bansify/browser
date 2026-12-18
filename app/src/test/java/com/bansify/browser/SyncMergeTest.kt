@@ -2,9 +2,11 @@ package com.bansify.browser
 
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.CredentialEntity
+import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.sync.SyncApi
 import com.bansify.browser.sync.SyncEngine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -181,5 +183,66 @@ class SyncMergeTest {
         assertEquals("settings", SyncApi.backupKindForProfile("settings", "profile_personal"))
         assertEquals("settings__profile_work", SyncApi.backupKindForProfile("settings", "profile_work"))
         assertEquals("shortcuts__profile_work", SyncApi.backupKindForProfile("shortcuts", "profile_work"))
+    }
+
+    @Test
+    fun `shortcut merge propagates deletions via tombstones without zombie resurrection`() {
+        val now = 1_700_000_000_000L
+        val local = listOf(
+            ShortcutEntity(id = 1L, title = "Bansify", url = "https://bansify.com"),
+            ShortcutEntity(id = 2L, title = "Old Site", url = "https://old.example.com")
+        )
+        val remoteBackup = SyncEngine.DecodedShortcutBackup(
+            items = listOf(
+                SyncEngine.ShortcutPayloadItem("Bansify", "https://bansify.com", 0xFF4285F4L),
+                SyncEngine.ShortcutPayloadItem("Stale Deleted", "https://deleted-here.example.com", 0xFF4285F4L),
+                SyncEngine.ShortcutPayloadItem("Remote New", "https://new.example.com", 0xFF00AAFFL)
+            ),
+            tombstones = mapOf("https://old.example.com" to now - 5_000L),
+            isLegacyFormat = false
+        )
+
+        val plan = SyncEngine.planShortcutMerge(
+            localShortcuts = local,
+            remoteBackup = remoteBackup,
+            prevSyncedUrls = setOf("https://bansify.com", "https://old.example.com"),
+            locallyDeletedUrls = setOf("https://deleted-here.example.com"),
+            nowMs = now
+        )
+
+        assertEquals(listOf(2L), plan.idsToDeleteLocally)
+        assertEquals(listOf("https://new.example.com"), plan.toInsert.map { it.url })
+        assertTrue(plan.nextRemoteItems.any { it.url == "https://bansify.com" })
+        assertTrue(plan.nextRemoteItems.any { it.url == "https://new.example.com" })
+        assertFalse(plan.nextRemoteItems.any { it.url == "https://old.example.com" })
+        assertFalse(plan.nextRemoteItems.any { it.url == "https://deleted-here.example.com" })
+        assertTrue("https://deleted-here.example.com" in plan.nextTombstones)
+        assertTrue(plan.shouldPush)
+    }
+
+    @Test
+    fun `shortcut merge allows explicit local re-creation to override older remote tombstone`() {
+        val now = 1_700_000_000_000L
+        val local = listOf(
+            ShortcutEntity(id = 5L, title = "Readded", url = "https://readded.example.com")
+        )
+        val remoteBackup = SyncEngine.DecodedShortcutBackup(
+            items = emptyList(),
+            tombstones = mapOf("https://readded.example.com" to now - 60_000L),
+            isLegacyFormat = false
+        )
+
+        val plan = SyncEngine.planShortcutMerge(
+            localShortcuts = local,
+            remoteBackup = remoteBackup,
+            prevSyncedUrls = setOf("https://bansify.com"),
+            locallyDeletedUrls = emptySet(),
+            nowMs = now
+        )
+
+        assertTrue(plan.idsToDeleteLocally.isEmpty())
+        assertTrue(plan.nextRemoteItems.any { it.url == "https://readded.example.com" })
+        assertFalse("https://readded.example.com" in plan.nextTombstones)
+        assertTrue(plan.shouldPush)
     }
 }
