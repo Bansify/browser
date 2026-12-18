@@ -246,12 +246,29 @@ class BrowserRepository(
 
     suspend fun deleteShortcut(id: Long) = dao.deleteShortcutById(id)
 
-    // Saved Tabs (including Tab Groups, sortOrder, and profileId)
+    // Saved Tabs (including Tab Groups, sortOrder, profileId, and bounded SessionState snapshots)
     suspend fun loadSavedTabs(profileId: String = activeProfileId()): List<SavedTabEntity> =
         dao.getSavedTabsOnce(profileId)
 
-    suspend fun persistOpenTabs(tabs: List<BrowserTab>, profileId: String = activeProfileId()) {
-        val normalTabs = tabs.filter { !it.isIncognito }.mapIndexed { index, it ->
+    suspend fun persistOpenTabs(
+        tabs: List<BrowserTab>,
+        profileId: String = activeProfileId(),
+        serializedSessionStates: Map<String, String> = emptyMap()
+    ) {
+        val eligibleNormalTabs = tabs.filter { !it.isIncognito }
+        val stateKeepIds = eligibleNormalTabs
+            .asSequence()
+            .filter { !it.isNewTab && !serializedSessionStates[it.id].isNullOrBlank() }
+            .sortedByDescending { it.lastAccessedAt }
+            .take(MAX_DISK_SESSION_STATE_TABS)
+            .map { it.id }
+            .toSet()
+
+        val normalTabs = eligibleNormalTabs.mapIndexed { index, it ->
+            val rawState = if (it.id in stateKeepIds) serializedSessionStates[it.id] else null
+            val boundedState = rawState?.takeIf { state ->
+                state.isNotBlank() && state.length <= MAX_SERIALIZED_STATE_CHARS_PER_TAB
+            }
             SavedTabEntity(
                 tabId = it.id,
                 url = it.url,
@@ -262,10 +279,16 @@ class BrowserRepository(
                 groupColor = it.groupColor,
                 sortOrder = index,
                 profileId = profileId,
-                engineOverride = null
+                engineOverride = null,
+                sessionStateJson = boundedState
             )
         }
         dao.replaceSavedTabs(normalTabs, profileId)
+    }
+
+    companion object {
+        const val MAX_DISK_SESSION_STATE_TABS = 20
+        const val MAX_SERIALIZED_STATE_CHARS_PER_TAB = 180_000
     }
 
     // Credentials (profile-scoped)

@@ -5,6 +5,9 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.bansify.browser.browser.WebManifestParser
 import com.bansify.browser.data.BrowserDatabase
+import com.bansify.browser.data.BrowserPreferences
+import com.bansify.browser.data.BrowserRepository
+import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.ReadingListEntity
@@ -122,7 +125,15 @@ class Phase2FeaturesTest {
         dbFile.delete()
 
         val db = Room.databaseBuilder(context, BrowserDatabase::class.java, dbFile.name)
-            .addMigrations(BrowserDatabase.MIGRATION_1_2, BrowserDatabase.MIGRATION_2_3)
+            .addMigrations(
+                BrowserDatabase.MIGRATION_1_2,
+                BrowserDatabase.MIGRATION_2_3,
+                BrowserDatabase.MIGRATION_3_4,
+                BrowserDatabase.MIGRATION_4_3,
+                BrowserDatabase.MIGRATION_4_5,
+                BrowserDatabase.MIGRATION_5_6,
+                BrowserDatabase.MIGRATION_6_7
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -201,6 +212,174 @@ class Phase2FeaturesTest {
                 "SQLite file on disk must never contain plaintext password",
                 rawBytesString.contains("PlaintextCanaryPassword_998877!")
             )
+            dbFile.delete()
+        }
+    }
+
+    @Test
+    fun roomDatabase_migration6To7_preservesExistingTabs_andPersistsUnlimitedTabsWithBoundedSessionState() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbFile = context.getDatabasePath("test_migration_6_to_7.db")
+        dbFile.parentFile?.mkdirs()
+        dbFile.delete()
+
+        val rawDb = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        try {
+            rawDb.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `bookmarks` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `title` TEXT NOT NULL,
+                    `url` TEXT NOT NULL,
+                    `folder` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
+                )
+                """.trimIndent()
+            )
+            rawDb.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `history` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `title` TEXT NOT NULL,
+                    `url` TEXT NOT NULL,
+                    `visitedAt` INTEGER NOT NULL,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
+                )
+                """.trimIndent()
+            )
+            rawDb.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `downloads` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `fileName` TEXT NOT NULL,
+                    `url` TEXT NOT NULL,
+                    `mimeType` TEXT NOT NULL,
+                    `sizeBytes` INTEGER NOT NULL,
+                    `category` TEXT NOT NULL,
+                    `status` TEXT NOT NULL,
+                    `downloadedAt` INTEGER NOT NULL,
+                    `localPath` TEXT NOT NULL,
+                    `managerId` INTEGER NOT NULL DEFAULT -1,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
+                )
+                """.trimIndent()
+            )
+            rawDb.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `shortcuts` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `title` TEXT NOT NULL,
+                    `url` TEXT NOT NULL,
+                    `accentColor` INTEGER NOT NULL,
+                    `sortOrder` INTEGER NOT NULL,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
+                )
+                """.trimIndent()
+            )
+            rawDb.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `saved_tabs` (
+                    `tabId` TEXT NOT NULL,
+                    `url` TEXT NOT NULL,
+                    `title` TEXT NOT NULL,
+                    `isDesktopSite` INTEGER NOT NULL,
+                    `lastAccessedAt` INTEGER NOT NULL,
+                    `groupName` TEXT DEFAULT NULL,
+                    `groupColor` INTEGER DEFAULT NULL,
+                    `sortOrder` INTEGER NOT NULL DEFAULT 0,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal',
+                    `engineOverride` TEXT DEFAULT NULL,
+                    PRIMARY KEY(`tabId`)
+                )
+                """.trimIndent()
+            )
+            rawDb.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `credentials` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `origin` TEXT NOT NULL,
+                    `username` TEXT NOT NULL,
+                    `passwordCipher` TEXT NOT NULL,
+                    `iv` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
+                )
+                """.trimIndent()
+            )
+            rawDb.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `reading_list` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `title` TEXT NOT NULL,
+                    `url` TEXT NOT NULL,
+                    `domain` TEXT NOT NULL,
+                    `articleText` TEXT NOT NULL,
+                    `thumbnailBase64` TEXT NOT NULL,
+                    `isRead` INTEGER NOT NULL DEFAULT 0,
+                    `savedAt` INTEGER NOT NULL,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
+                )
+                """.trimIndent()
+            )
+            rawDb.execSQL(
+                """
+                INSERT INTO `saved_tabs` (`tabId`, `url`, `title`, `isDesktopSite`, `lastAccessedAt`, `sortOrder`, `profileId`)
+                VALUES ('legacy-tab-v6', 'https://bansify.com', 'Bansify Legacy', 0, 123456, 0, 'profile_personal')
+                """.trimIndent()
+            )
+            rawDb.version = 6
+        } finally {
+            rawDb.close()
+        }
+
+        val db = Room.databaseBuilder(context, BrowserDatabase::class.java, dbFile.name)
+            .addMigrations(
+                BrowserDatabase.MIGRATION_1_2,
+                BrowserDatabase.MIGRATION_2_3,
+                BrowserDatabase.MIGRATION_3_4,
+                BrowserDatabase.MIGRATION_4_3,
+                BrowserDatabase.MIGRATION_4_5,
+                BrowserDatabase.MIGRATION_5_6,
+                BrowserDatabase.MIGRATION_6_7
+            )
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val repo = BrowserRepository(db.browserDao(), BrowserPreferences(context))
+            val migrated = repo.loadSavedTabs("profile_personal")
+            assertEquals(1, migrated.size)
+            assertEquals("legacy-tab-v6", migrated.first().tabId)
+            assertEquals("https://bansify.com", migrated.first().url)
+            assertNull(migrated.first().sessionStateJson)
+
+            // Persist 25 open tabs: ALL 25 tabs must persist (zero hard tab cap), while heavy
+            // serialized session states stay bounded to top MAX_DISK_SESSION_STATE_TABS (20) MRU tabs.
+            val manyTabs = (1..25).map { idx ->
+                BrowserTab(
+                    id = "tab-$idx",
+                    url = "https://example.org/page/$idx",
+                    title = "Page $idx",
+                    lastAccessedAt = idx.toLong() * 1_000L
+                )
+            }
+            val states = manyTabs.associate { it.id to "{\"history\":[{\"uri\":\"${it.url}\"}]}" }
+            repo.persistOpenTabs(
+                tabs = manyTabs,
+                profileId = "profile_personal",
+                serializedSessionStates = states
+            )
+
+            val savedAll = repo.loadSavedTabs("profile_personal")
+            assertEquals(25, savedAll.size)
+            val withState = savedAll.filter { !it.sessionStateJson.isNullOrBlank() }
+            val withoutState = savedAll.filter { it.sessionStateJson.isNullOrBlank() }
+            assertEquals(BrowserRepository.MAX_DISK_SESSION_STATE_TABS, withState.size)
+            assertEquals(5, withoutState.size)
+            assertTrue(withoutState.all { it.tabId in setOf("tab-1", "tab-2", "tab-3", "tab-4", "tab-5") })
+        } finally {
+            db.close()
             dbFile.delete()
         }
     }

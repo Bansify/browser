@@ -523,6 +523,11 @@ fun BrowserViewModel.switchBrowserProfile(
         return
     }
     val currentTabs = _tabs.value
+    val outgoingValidIds = currentTabs.filter { !it.isIncognito }.map { it.id }.toSet()
+    val outgoingStates = HashMap<String, String>().apply {
+        putAll(tabSerializedStates.filterKeys { it in outgoingValidIds })
+        putAll(com.bansify.browser.browser.gecko.GeckoSessionRegistry.exportSerializedSessionStates(outgoingValidIds))
+    }
     profileStore.saveTabsForProfile(currentProfile.id, currentTabs)
 
     val knownUrlsForCookies = buildList {
@@ -533,6 +538,8 @@ fun BrowserViewModel.switchBrowserProfile(
     }
 
     // Destroy the outgoing profile's live GeckoSessions and transient UI state so they do not leak.
+    tabSerializedStates.clear()
+    com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearAllSerializedStates()
     currentTabs.forEach { tab -> emitDestroyedTab(tab.id) }
     _pageError.value = null
     _findInPage.value = com.bansify.browser.data.FindInPageState()
@@ -545,6 +552,7 @@ fun BrowserViewModel.switchBrowserProfile(
     (accountProvider as? RealBansifyAccountProvider)?.setActiveProfile(target.id)
 
     viewModelScope.launch {
+        runCatching { repository.persistOpenTabs(currentTabs, currentProfile.id, outgoingStates) }
         // Sync contextual profile state BEFORE creating/loading the target profile's tabs.
         profileStore.swapCookieJarToProfile(
             outgoingProfileId = currentProfile.id,
@@ -552,8 +560,31 @@ fun BrowserViewModel.switchBrowserProfile(
             knownUrls = knownUrlsForCookies
         )
 
-        val loadedTabs = profileStore.loadTabsForProfile(target.id).ifEmpty {
-            listOf(com.bansify.browser.data.BrowserTab())
+        val savedTargetRows = runCatching { repository.loadSavedTabs(target.id) }.getOrDefault(emptyList())
+        val restoredTargetStateMap = savedTargetRows.mapNotNull { entity ->
+            entity.sessionStateJson?.takeIf { it.isNotBlank() }?.let { entity.tabId to it }
+        }.toMap()
+        if (restoredTargetStateMap.isNotEmpty()) {
+            tabSerializedStates.putAll(restoredTargetStateMap)
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.restoreSerializedStates(restoredTargetStateMap)
+        }
+        val roomTabs = savedTargetRows.map {
+            com.bansify.browser.data.BrowserTab(
+                id = it.tabId,
+                url = it.url,
+                title = it.title,
+                isIncognito = false,
+                isDesktopSite = it.isDesktopSite,
+                groupName = it.groupName,
+                groupColor = it.groupColor,
+                isSecure = it.url.startsWith("https://", ignoreCase = true),
+                lastAccessedAt = it.lastAccessedAt
+            )
+        }
+        val loadedTabs = roomTabs.ifEmpty {
+            profileStore.loadTabsForProfile(target.id).ifEmpty {
+                listOf(com.bansify.browser.data.BrowserTab())
+            }
         }
         _tabs.value = loadedTabs
         val nextActive = loadedTabs.maxByOrNull { it.lastAccessedAt } ?: loadedTabs.last()
@@ -562,7 +593,7 @@ fun BrowserViewModel.switchBrowserProfile(
             emitLoadUrl(nextActive.id, nextActive.url)
         }
         runCatching { repository.ensureDefaultShortcuts(target.id) }
-        runCatching { repository.persistOpenTabs(loadedTabs, target.id) }
+        runCatching { repository.persistOpenTabs(loadedTabs, target.id, restoredTargetStateMap) }
 
         val displayName = profileAccounts.value[target.id]
             ?.takeIf { it.isSignedIn && it.displayName.isNotBlank() }

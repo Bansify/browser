@@ -153,7 +153,10 @@ private fun handleBrowserKeyEvent(
         }
         KeyEvent.KEYCODE_F5 -> {
             if (!activeTab.isNewTab) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                    activeTab.id,
+                    fallbackUrl = activeTab.url
+                )
                 return true
             }
         }
@@ -263,7 +266,11 @@ private fun handleBrowserKeyEvent(
         }
         KeyEvent.KEYCODE_R -> {
             if (!activeTab.isNewTab) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(activeTab.id)
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                    activeTab.id,
+                    fallbackUrl = activeTab.url,
+                    bypassCache = isShift
+                )
             }
             true
         }

@@ -274,6 +274,40 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 viewModel.updateFindResults(activeMatchOrdinal, numberOfMatches)
             }
 
+            override fun onRequestSessionRecoveryLoad(tabId: String, url: String) {
+                if (url.isNotBlank()) {
+                    viewModel.emitLoadUrl(tabId, url)
+                }
+            }
+
+            override fun onSessionStatePersisted(tabId: String, serializedState: String) {
+                viewModel.onSessionStatePersisted(tabId, serializedState)
+            }
+
+            override fun onDevError(
+                tabId: String,
+                isSslError: Boolean,
+                isCrash: Boolean,
+                url: String,
+                code: String,
+                description: String,
+                isMainFrame: Boolean
+            ) {
+                val errorType = when {
+                    isCrash -> com.bansify.browser.browser.DeveloperModeTools.DevErrorType.CRASH
+                    isSslError -> com.bansify.browser.browser.DeveloperModeTools.DevErrorType.SSL
+                    else -> com.bansify.browser.browser.DeveloperModeTools.DevErrorType.NETWORK
+                }
+                viewModel.onDevErrorLogged(
+                    tabId = tabId,
+                    type = errorType,
+                    url = url,
+                    code = code,
+                    description = description,
+                    isMainFrame = isMainFrame
+                )
+            }
+
             override fun onDownloadStarted(
                 fileName: String,
                 url: String,

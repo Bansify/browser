@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CredentialEntity::class,
         ReadingListEntity::class
     ],
-    version = 6,
+    version = 7,
     // Schema export needs a dedicated KSP/Room schemaLocation setup that currently
     // crashes this project's KSP runtime (ApplicationManager null). Keep false until
     // the toolchain is upgraded; migrations remain explicit in code (AGENTS.md rule 5).
@@ -129,6 +129,7 @@ abstract class BrowserDatabase : RoomDatabase() {
                     `sortOrder` INTEGER NOT NULL DEFAULT 0,
                     `profileId` TEXT NOT NULL DEFAULT 'profile_personal',
                     `engineOverride` TEXT DEFAULT NULL,
+                    `sessionStateJson` TEXT DEFAULT NULL,
                     PRIMARY KEY(`tabId`)
                 )
                 """.trimIndent()
@@ -147,6 +148,9 @@ abstract class BrowserDatabase : RoomDatabase() {
             }
             if (!hasColumn(db, "saved_tabs", "engineOverride")) {
                 db.execSQL("ALTER TABLE saved_tabs ADD COLUMN engineOverride TEXT DEFAULT NULL")
+            }
+            if (!hasColumn(db, "saved_tabs", "sessionStateJson")) {
+                db.execSQL("ALTER TABLE saved_tabs ADD COLUMN sessionStateJson TEXT DEFAULT NULL")
             }
 
             db.execSQL(
@@ -246,6 +250,17 @@ abstract class BrowserDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 6 -> 7 real schema migration (AGENTS.md Rule 5):
+         * - Adds `sessionStateJson` column to `saved_tabs` so serialized GeckoSession back/forward
+         *   history & scroll state persists across cold kills and background hibernation.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureAllTablesAndColumns(db)
+            }
+        }
+
         fun getInstance(context: Context): BrowserDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -258,7 +273,8 @@ abstract class BrowserDatabase : RoomDatabase() {
                     MIGRATION_3_4,
                     MIGRATION_4_3,
                     MIGRATION_4_5,
-                    MIGRATION_5_6
+                    MIGRATION_5_6,
+                    MIGRATION_6_7
                 )
                     .build()
                     .also { INSTANCE = it }

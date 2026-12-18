@@ -434,7 +434,10 @@ internal fun BrowserViewModel.cleanupClosedTabState(tabId: String, isIncognito: 
         }
     }
     if (!isIncognito) {
+        tabSerializedStates.remove(tabId)
         viewModelScope.launch(Dispatchers.IO) { thumbnails.delete(tabId) }
+    } else {
+        tabSerializedStates.remove(tabId)
     }
     emitDestroyedTab(tabId)
 }
@@ -547,6 +550,34 @@ fun BrowserViewModel.toggleDesktopSiteForActiveTab(): Boolean {
     return newValue
 }
 
+@androidx.annotation.VisibleForTesting
+internal fun resolveTabSecurityOnPageStart(
+    @Suppress("UNUSED_PARAMETER") currentUrl: String,
+    currentIsSecure: Boolean,
+    nextUrl: String,
+    isTransientBlank: Boolean
+): Boolean {
+    if (isTransientBlank) return currentIsSecure
+    return isSecureBrowserUrl(nextUrl)
+}
+
+@androidx.annotation.VisibleForTesting
+internal fun resolveTabSecurityOnLocationChange(
+    currentUrl: String,
+    currentIsSecure: Boolean,
+    updatedUrl: String,
+    reportedIsSecure: Boolean?,
+    isTransientBlank: Boolean
+): Boolean = when {
+    isTransientBlank -> currentIsSecure
+    reportedIsSecure != null -> reportedIsSecure
+    currentIsSecure &&
+        updatedUrl.startsWith("https://", ignoreCase = true) &&
+        com.bansify.browser.data.PasswordCrypto.extractOrigin(updatedUrl) ==
+        com.bansify.browser.data.PasswordCrypto.extractOrigin(currentUrl) -> true
+    else -> isSecureBrowserUrl(updatedUrl)
+}
+
 fun BrowserViewModel.onWebPageStarted(tabId: String, url: String) {
     val trimmedUrl = url.trim()
     _detectedVideos.update { it - tabId }
@@ -560,13 +591,14 @@ fun BrowserViewModel.onWebPageStarted(tabId: String, url: String) {
                 !current.isNewTab &&
                 !current.url.equals("about:blank", ignoreCase = true))
         val nextUrl = if (isTransientBlank) current.url else trimmedUrl
-        val sameSecureOrigin = !isTransientBlank &&
-            nextUrl.startsWith("https://", ignoreCase = true) &&
-            com.bansify.browser.data.PasswordCrypto.extractOrigin(nextUrl) ==
-                com.bansify.browser.data.PasswordCrypto.extractOrigin(current.url)
         current.copy(
             url = nextUrl,
-            isSecure = if (isTransientBlank || sameSecureOrigin) current.isSecure else isSecureBrowserUrl(nextUrl),
+            isSecure = resolveTabSecurityOnPageStart(
+                currentUrl = current.url,
+                currentIsSecure = current.isSecure,
+                nextUrl = nextUrl,
+                isTransientBlank = isTransientBlank
+            ),
             isLoading = true,
             progress = 15
         )
@@ -698,23 +730,23 @@ fun BrowserViewModel.onGeckoLocationChanged(
                 !current.isNewTab &&
                 !current.url.equals("about:blank", ignoreCase = true))
         val updatedUrl = if (isTransientBlank) current.url else trimmedUrl
-        val nextSecure = when {
-            isTransientBlank -> current.isSecure
-            isSecure != null -> isSecure
-            updatedUrl.startsWith("https://", ignoreCase = true) &&
-                com.bansify.browser.data.PasswordCrypto.extractOrigin(updatedUrl) ==
-                com.bansify.browser.data.PasswordCrypto.extractOrigin(current.url) -> current.isSecure
-            else -> isSecureBrowserUrl(updatedUrl)
-        }
         current.copy(
             url = updatedUrl,
             canGoBack = canGoBack,
             canGoForward = canGoForward,
-            isSecure = nextSecure
+            isSecure = resolveTabSecurityOnLocationChange(
+                currentUrl = current.url,
+                currentIsSecure = current.isSecure,
+                updatedUrl = updatedUrl,
+                reportedIsSecure = isSecure,
+                isTransientBlank = isTransientBlank
+            )
         )
     }
 }
 
 fun BrowserViewModel.onGeckoSecurityChanged(tabId: String, isSecure: Boolean) {
-    updateTab(tabId) { it.copy(isSecure = isSecure) }
+    updateTab(tabId) { current ->
+        if (current.isNewTab) current else current.copy(isSecure = isSecure)
+    }
 }

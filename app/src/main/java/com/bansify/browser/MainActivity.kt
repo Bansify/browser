@@ -84,7 +84,17 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
 
         lifecycleScope.launch {
-            delay(1_400L)
+            delay(250L)
+            if (!BansifyCrashGuardian.isSafeRecoveryBoot &&
+                !BansifyCrashGuardian.isCrashRecoveryProcess(applicationContext)
+            ) {
+                runCatching {
+                    val fastSettings = viewModel.preferences.readFastBootSettings()
+                    com.bansify.browser.browser.gecko.GeckoRuntimeProvider
+                        .prewarmIfNeeded(applicationContext, fastSettings)
+                }
+            }
+            delay(1_150L)
             if (!BansifyCrashGuardian.isSafeRecoveryBoot) {
                 runCatching {
                     com.bansify.browser.browser.gecko.ExtensionManager

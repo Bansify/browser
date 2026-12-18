@@ -7,6 +7,11 @@ All notable changes to this project are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Firefox-Parity Tab Performance, Unlimited Open Tabs & Room `SessionState` Persistence (Schema v7):**
+  - Replaced `fallbackToDestructiveMigration`-free Room schema v6 with real **`MIGRATION_6_7`** (`saved_tabs.sessionStateJson`) so open tabs can hibernate or survive cold process kills with full back/forward history intact.
+  - Preserved **unlimited open user tabs** (no hard cap on how many tabs a user can open) while dynamically sizing the active in-RAM `GeckoSession` concurrency pool (`4` / `6` / `8` / `12` sessions based on device RAM) and auto-hibernating >3 min idle background tabs while keeping the active tab, playing media tabs, and 2 MRU background tabs hot.
+  - Kept the cached `ImageBitmap` tab thumbnail gently visible until `ContentDelegate.onFirstComposite` fires (with bounded fade-out watchdog) so switching tabs never flashes blank frames, added post-first-frame GeckoRuntime pre-warming (`MainActivity`), and diffed `GeckoRuntimeSettings` / `GeckoSessionSettings` / dark mode / zoom / cookie sync calls.
+  - Wired live `GeckoSessionRegistry` telemetry (RAM session pool capacity, hibernations, kills, crashes, restores, switch-to-paint timing) and engine/SSL/crash errors into Developer Mode (`DevDeviceInfoScreen`, `DevErrorLogScreen`, and `about:gecko`).
 - **Default Extensions Category & Lightweight Auto-Install (uBlock Origin):** Removed the
   6.2 MB `assets/extensions/ublock_origin.xpi` payload from the APK and added a dedicated
   **Default Extensions** category in `ExtensionsScreen` & `ExtensionManager` (`DEFAULT_EXTENSIONS`)
@@ -66,6 +71,18 @@ All notable changes to this project are recorded here. The format follows
   attribute order; queued concurrent GeckoView `PromptDelegate` dialogs FIFO instead of
   dropping earlier prompts and dismissed prompts when a tab/popup closes; preserved Incognito
   mode across extension tabs and options pages.
+- **Background Tab Retention, Instant Recovery & Self-Healing Reload:** Increased live session
+  cache capacity to 12, kept the 2 most-recent background tabs warm across transient memory
+  pressure trims (`TRIM_MEMORY_RUNNING_CRITICAL` / `TRIM_MEMORY_BACKGROUND`), prioritized the
+  active foreground compositor (`PRIORITY_HIGH`), fixed `getOrCreate`/`attachView`/`onActivityResumed`/
+  `onCrash`/`onKill`/`ServiceScreenGecko` to validate and restore/reload closed or killed sessions
+  with clean `GeckoView` surface rebinding and a 2.2 s `restoreState` watchdog instead of leaving
+  `about:blank` surfaces, made `GeckoSessionRegistry.reload` fall back to full `loadUrl` / ViewModel
+  recovery when a session is uncommitted or blank, and offloaded tab list persistence to `Dispatchers.IO`.
+- **Sticky HTTPS Warning Badge Fix:** Ignored pre-commit `SECURITY_MODE_UNKNOWN`, empty-host, and
+  transient `about:blank`/`data:` security callbacks in `GeckoSessionRegistry`, cleared per-origin
+  security locks on navigation/reload, and prevented `BrowserViewModelTabs` from latching stale
+  `isSecure = false` across same-origin HTTPS navigations.
 - **Background Tab SessionState Preservation:** Retained `GeckoSession.SessionState` across
   background LRU evictions and `onTrimMemory()` releases so returning to an evicted background
   tab restores scroll position and back/forward history without full cold reload loss.

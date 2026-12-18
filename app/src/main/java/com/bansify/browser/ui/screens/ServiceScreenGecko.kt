@@ -32,6 +32,7 @@ internal class ServiceGeckoHolder(
     initialSettings: BrowserSettings = BrowserSettings()
 ) {
     @Volatile var session: GeckoSession? = null
+    @Volatile var attachedViewRef: java.lang.ref.WeakReference<org.mozilla.geckoview.GeckoView>? = null
     @Volatile var scrollY: Int = 0
     @Volatile var canGoBack: Boolean = false
     @Volatile var currentUrl: String = initialUrl
@@ -399,28 +400,46 @@ internal fun openAndLoadServiceSession(
                     runOnMainIfAlive(holder) { onMainFrameError() }
                     return
                 }
-                runCatching {
-                    val rt = GeckoRuntimeProvider.currentOrNull
-                    if (rt != null && !session.isOpen) {
-                        session.open(rt)
-                        session.setActive(true)
-                        session.loadUri(holder.currentUrl.ifBlank { holder.initialUrl })
-                    } else {
-                        runOnMainIfAlive(holder) { onMainFrameError() }
+                runOnMainIfAlive(holder) {
+                    val recovered = runCatching {
+                        val rt = GeckoRuntimeProvider.currentOrNull
+                        if (rt != null && !session.isOpen) {
+                            session.open(rt)
+                            applyServiceSessionSettings(holder, holder.latestSettings)
+                            session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+                            session.setActive(true)
+                            holder.attachedViewRef?.get()?.let { gv ->
+                                if (gv.session === session) gv.releaseSession()
+                                gv.setSession(session)
+                            }
+                            session.loadUri(holder.currentUrl.ifBlank { holder.initialUrl })
+                            true
+                        } else {
+                            false
+                        }
+                    }.getOrDefault(false)
+                    if (!recovered) {
+                        onMainFrameError()
                     }
-                }.onFailure {
-                    runOnMainIfAlive(holder) { onMainFrameError() }
                 }
             }
 
             override fun onKill(session: GeckoSession) {
                 if (holder.disposed) return
-                runCatching {
-                    val rt = GeckoRuntimeProvider.currentOrNull
-                    if (rt != null && !session.isOpen) {
-                        session.open(rt)
-                        session.setActive(true)
-                        session.loadUri(holder.currentUrl.ifBlank { holder.initialUrl })
+                runOnMainIfAlive(holder) {
+                    runCatching {
+                        val rt = GeckoRuntimeProvider.currentOrNull
+                        if (rt != null && !session.isOpen) {
+                            session.open(rt)
+                            applyServiceSessionSettings(holder, holder.latestSettings)
+                            session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+                            session.setActive(true)
+                            holder.attachedViewRef?.get()?.let { gv ->
+                                if (gv.session === session) gv.releaseSession()
+                                gv.setSession(session)
+                            }
+                            session.loadUri(holder.currentUrl.ifBlank { holder.initialUrl })
+                        }
                     }
                 }
             }
@@ -429,6 +448,7 @@ internal fun openAndLoadServiceSession(
         if (!session.isOpen) {
             session.open(runtime)
         }
+        session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
         session.setActive(true)
         session.loadUri(holder.currentUrl.ifBlank { holder.initialUrl })
         true
@@ -454,8 +474,28 @@ internal fun attachServiceGeckoView(
             ViewGroup.LayoutParams.MATCH_PARENT
         )
     }
-    if (!session.isOpen) return
+    holder.attachedViewRef = java.lang.ref.WeakReference(view)
+    if (!session.isOpen) {
+        val rt = GeckoRuntimeProvider.currentOrNull ?: return
+        val reopened = runCatching {
+            session.open(rt)
+            applyServiceSessionSettings(holder, holder.latestSettings)
+            true
+        }.getOrDefault(false)
+        if (!reopened || !session.isOpen) return
+        runCatching {
+            session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+            session.setActive(true)
+            if (view.session === session) view.releaseSession()
+            view.setSession(session)
+            session.loadUri(holder.currentUrl.ifBlank { holder.initialUrl })
+        }.onFailure { t ->
+            Log.w(SERVICE_GECKO_TAG, "attachServiceGeckoView recovery failed", t)
+        }
+        return
+    }
     runCatching {
+        session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
         if (view.session !== session) {
             session.setActive(true)
             view.setSession(session)
@@ -471,6 +511,7 @@ internal fun destroyServiceGeckoHolder(holder: ServiceGeckoHolder, layout: PullR
     holder.disposed = true
     val session = holder.session
     holder.session = null
+    holder.attachedViewRef = null
     runCatching {
         layout?.geckoView?.let { gv ->
             if (gv.session != null && gv.session === session) {
