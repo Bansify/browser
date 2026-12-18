@@ -29,12 +29,16 @@ class MediaPlaybackForegroundService : Service() {
 
     override fun onDestroy() {
         hasCalledStartForeground = false
+        isServiceActive = false
+        cancelIdleStop()
         super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                cancelIdleStop()
+                isServiceActive = false
                 ensureForegroundOnceIfNeeded()
                 stopForegroundCompat()
                 stopSelf()
@@ -42,9 +46,17 @@ class MediaPlaybackForegroundService : Service() {
 
             else -> {
                 val notification = GeckoMediaSessionController.buildNotificationForService(this)
-                if (notification != null && GeckoMediaSessionController.hasActivePlayingMedia()) {
+                if (notification != null && GeckoMediaSessionController.hasAnyActiveMediaSession()) {
+                    isServiceActive = true
                     promoteToForeground(notification)
+                    if (GeckoMediaSessionController.hasActivePlayingMedia()) {
+                        cancelIdleStop()
+                    } else {
+                        scheduleIdleStop(this)
+                    }
                 } else {
+                    cancelIdleStop()
+                    isServiceActive = false
                     ensureForegroundOnceIfNeeded()
                     stopForegroundCompat()
                     stopSelf()
@@ -132,19 +144,64 @@ class MediaPlaybackForegroundService : Service() {
         private const val TAG = "MediaPlaybackFgs"
         private const val ACTION_SYNC = "com.bansify.browser.media_fgs.SYNC"
         private const val ACTION_STOP = "com.bansify.browser.media_fgs.STOP"
+        private const val PAUSED_IDLE_TIMEOUT_MS = 10L * 60L * 1000L
 
-        fun syncPlaybackState(context: Context, isPlaying: Boolean) {
+        private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        private val idleLock = Any()
+        private var idleStopRunnable: Runnable? = null
+
+        @Volatile
+        internal var isServiceActive: Boolean = false
+
+        private fun cancelIdleStop() {
+            synchronized(idleLock) {
+                idleStopRunnable?.let { mainHandler.removeCallbacks(it) }
+                idleStopRunnable = null
+            }
+        }
+
+        private fun scheduleIdleStop(context: Context) {
+            val appCtx = context.applicationContext
+            synchronized(idleLock) {
+                idleStopRunnable?.let { mainHandler.removeCallbacks(it) }
+                val runnable = Runnable {
+                    synchronized(idleLock) { idleStopRunnable = null }
+                    if (!GeckoMediaSessionController.hasActivePlayingMedia()) {
+                        isServiceActive = false
+                        runCatching {
+                            appCtx.stopService(Intent(appCtx, MediaPlaybackForegroundService::class.java))
+                        }
+                    }
+                }
+                idleStopRunnable = runnable
+                mainHandler.postDelayed(runnable, PAUSED_IDLE_TIMEOUT_MS)
+            }
+        }
+
+        fun syncPlaybackState(
+            context: Context,
+            isPlaying: Boolean,
+            hasActiveSession: Boolean = isPlaying
+        ) {
             val appCtx = context.applicationContext
             if (isPlaying) {
+                cancelIdleStop()
                 runCatching {
                     val intent = Intent(appCtx, MediaPlaybackForegroundService::class.java).apply {
                         action = ACTION_SYNC
                     }
                     ContextCompat.startForegroundService(appCtx, intent)
+                    isServiceActive = true
                 }.onFailure { t ->
                     Log.w(TAG, "MediaPlaybackForegroundService start skipped", t)
                 }
+            } else if (hasActiveSession && isServiceActive) {
+                // Keep foreground service alive across pause so user can resume from notification
+                // or headset/lockscreen in background without Android 12+ FGS start blocks.
+                scheduleIdleStop(appCtx)
             } else {
+                cancelIdleStop()
+                isServiceActive = false
                 runCatching {
                     appCtx.stopService(Intent(appCtx, MediaPlaybackForegroundService::class.java))
                 }

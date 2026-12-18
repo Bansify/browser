@@ -14,6 +14,7 @@ import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
@@ -55,6 +56,9 @@ object BansifyCrashGuardian {
     private val installed = AtomicBoolean(false)
     private val handlingFatal = AtomicBoolean(false)
     private val idCounter = AtomicLong(System.currentTimeMillis())
+    private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "bansify-crash-io").apply { isDaemon = true }
+    }
 
     @Volatile
     private var appContext: Context? = null
@@ -140,7 +144,9 @@ object BansifyCrashGuardian {
     fun install(context: Context) {
         val appCtx = context.applicationContext
         appContext = appCtx
-        runCatching { loadReportsFromDisk(appCtx) }
+        ioExecutor.execute {
+            runCatching { loadReportsFromDisk(appCtx, mergeWithInMemory = true) }
+        }
 
         if (!installed.compareAndSet(false, true)) return
 
@@ -225,7 +231,10 @@ object BansifyCrashGuardian {
                 next
             }
             if (context != null) {
-                saveReportsToDisk(context.applicationContext, updated)
+                val appCtx = context.applicationContext
+                ioExecutor.execute {
+                    saveReportsToDisk(appCtx, updated)
+                }
             }
         }
     }
@@ -234,10 +243,12 @@ object BansifyCrashGuardian {
         synchronized(this) {
             _reportsFlow.value = emptyList()
         }
-        runCatching {
-            val ctx = context?.applicationContext ?: return@runCatching
-            File(ctx.filesDir, REPORTS_FILE_NAME).delete()
-            File(ctx.filesDir, LAST_FATAL_FILE_NAME).delete()
+        val appCtx = context?.applicationContext ?: return
+        ioExecutor.execute {
+            runCatching {
+                File(appCtx.filesDir, REPORTS_FILE_NAME).delete()
+                File(appCtx.filesDir, LAST_FATAL_FILE_NAME).delete()
+            }
         }
     }
 
@@ -430,22 +441,36 @@ object BansifyCrashGuardian {
         return "Android $release (SDK ${Build.VERSION.SDK_INT}) • $manufacturer $model"
     }
 
-    private fun loadReportsFromDisk(context: Context): List<CrashReportEntry> {
+    private fun loadReportsFromDisk(
+        context: Context,
+        mergeWithInMemory: Boolean = false
+    ): List<CrashReportEntry> {
         return runCatching {
             val file = File(context.filesDir, REPORTS_FILE_NAME)
-            if (!file.exists()) {
-                _reportsFlow.value = emptyList()
-                return emptyList()
-            }
-            val arr = JSONArray(file.readText())
-            val list = buildList {
-                for (i in 0 until arr.length()) {
-                    val obj = arr.optJSONObject(i) ?: continue
-                    add(CrashReportEntry.fromJson(obj))
+            val diskList = if (!file.exists()) {
+                emptyList()
+            } else {
+                val arr = JSONArray(file.readText())
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        add(CrashReportEntry.fromJson(obj))
+                    }
                 }
             }
-            _reportsFlow.value = list
-            list
+            synchronized(this) {
+                val merged = if (mergeWithInMemory) {
+                    val seenIds = HashSet<Long>()
+                    (_reportsFlow.value + diskList)
+                        .filter { seenIds.add(it.id) }
+                        .sortedByDescending { it.timestampMs }
+                        .take(MAX_STORED_REPORTS)
+                } else {
+                    diskList
+                }
+                _reportsFlow.value = merged
+                merged
+            }
         }.getOrDefault(emptyList())
     }
 

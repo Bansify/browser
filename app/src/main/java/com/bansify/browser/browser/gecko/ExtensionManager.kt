@@ -539,10 +539,14 @@ object ExtensionManager {
         }
         if (_isInstalling.value || _pendingInstallPrompt.value != null) {
             defaultSeedInFlight.set(false)
+            mainHandler.postDelayed({
+                if (boundRuntime === runtime) {
+                    seedDefaultExtensionsIfNeeded(runtime)
+                }
+            }, 1_200L)
             return
         }
 
-        updateDefaultExtensionStatus(spec, DefaultExtensionPhase.INSTALLING)
         attemptAutoInstallDefaultSpec(
             runtime = runtime,
             ctx = ctx,
@@ -564,9 +568,16 @@ object ExtensionManager {
     ) {
         mainHandler.post {
             if (_isInstalling.value || _pendingInstallPrompt.value != null) {
-                onFinished()
+                updateDefaultExtensionStatus(spec, DefaultExtensionPhase.PENDING)
+                defaultSeedInFlight.set(false)
+                mainHandler.postDelayed({
+                    if (boundRuntime === runtime) {
+                        seedDefaultExtensionsIfNeeded(runtime)
+                    }
+                }, 1_200L)
                 return@post
             }
+            updateDefaultExtensionStatus(spec, DefaultExtensionPhase.INSTALLING)
             expectedDefaultExtId = spec.id
             expectedDefaultUri = installUrl
             autoApproveDefaultPending.set(true)

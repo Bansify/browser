@@ -135,25 +135,27 @@ object GeckoRuntimeProvider {
             _status.value = RuntimeStatus.INITIALIZING
             return try {
                 val appContext = context.applicationContext
-                val initialZoomFactor = if (settings != null && !settings.javascriptEnabled) {
-                    settings.textZoomPercent.coerceIn(50, 200) / 100f
+                val effectiveSettings = settings
+                    ?: lastAppliedSettings
+                    ?: com.bansify.browser.data.BrowserPreferences(appContext).readFastBootSettings()
+                lastAppliedSettings = effectiveSettings
+                val initialZoomFactor = if (!effectiveSettings.javascriptEnabled) {
+                    effectiveSettings.textZoomPercent.coerceIn(50, 200) / 100f
                 } else {
                     1.0f
                 }
                 val runtimeSettingsBuilder = GeckoRuntimeSettings.Builder()
                     .aboutConfigEnabled(
-                        settings != null && settings.developerModeUnlocked && settings.developerOptionsEnabled
+                        effectiveSettings.developerModeUnlocked && effectiveSettings.developerOptionsEnabled
                     )
                     .consoleOutput(false)
                     .extensionsWebAPIEnabled(true)
                     .extensionsProcessEnabled(true)
-                    .javaScriptEnabled(settings?.javascriptEnabled ?: true)
+                    .javaScriptEnabled(effectiveSettings.javascriptEnabled)
                     .webFontsEnabled(true)
                     .automaticFontSizeAdjustment(false)
                     .fontSizeFactor(initialZoomFactor)
-                    .forceUserScalableEnabled(settings?.forceEnableZoom ?: false)
-                val effectiveSettings = settings ?: lastAppliedSettings ?: BrowserSettings()
-                lastAppliedSettings = effectiveSettings
+                    .forceUserScalableEnabled(effectiveSettings.forceEnableZoom)
                 val effectiveColorScheme = GeckoSessionSettingsMapper
                     .resolveEffectivePreferredColorScheme(effectiveSettings, systemDark)
                 runtimeSettingsBuilder

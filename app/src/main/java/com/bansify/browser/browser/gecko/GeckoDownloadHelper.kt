@@ -43,6 +43,7 @@ object GeckoDownloadHelper {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeStreamJobs = ConcurrentHashMap<Long, Job>()
     private val activeStreamInputs = ConcurrentHashMap<Long, InputStream>()
+    private val fallbackStreamIds = java.util.concurrent.atomic.AtomicLong(-1_000_000_000L)
 
     init {
         com.bansify.browser.browser.StreamDownloadForegroundService.onCancelDownloadHandler = { id ->
@@ -162,7 +163,10 @@ object GeckoDownloadHelper {
                         cookie = cookieHeader,
                         notificationsEnabled = notificationsEnabled,
                         onDownloadRecorded = onDownloadRecorded,
-                        onDownloadFailed = onDownloadFailed
+                        onDownloadFailed = onDownloadFailed,
+                        onStreamStarted = onStreamStarted,
+                        onStreamProgress = onStreamProgress,
+                        onStreamFinished = onStreamFinished
                     )
                 }
             }
@@ -182,6 +186,15 @@ object GeckoDownloadHelper {
         } else {
             executeDownload(suggestedName)
         }
+    }
+
+    fun resolveUniquePublicDownloadName(fileName: String): String {
+        val safeName = UrlUtils.sanitizeDownloadFileName(fileName)
+        @Suppress("DEPRECATION")
+        val publicDir = runCatching {
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        }.getOrNull() ?: return safeName
+        return resolveUniqueFile(publicDir, safeName).name
     }
 
     private fun resolveUniqueFile(dir: File, fileName: String): File {
@@ -263,6 +276,43 @@ object GeckoDownloadHelper {
         )
     }
 
+    fun enqueueDirectStreamDownload(
+        context: Context,
+        url: String,
+        fileName: String,
+        mimeType: String,
+        isDesktopSite: Boolean = false,
+        userAgentOverride: String? = null,
+        httpsOnly: Boolean = false,
+        referer: String? = null,
+        cookie: String? = null,
+        notificationsEnabled: Boolean,
+        onDownloadRecorded: (String, String, String, Long, String, Long) -> Unit,
+        onDownloadFailed: ((String, String, String, Long) -> Unit)? = null,
+        onStreamStarted: (suspend (String, String, String, Long) -> Long)? = null,
+        onStreamProgress: ((Long, Float) -> Unit)? = null,
+        onStreamFinished: ((Long, String, Boolean, Boolean, Long, String) -> Unit)? = null
+    ) {
+        streamIncognitoUrlToDownloads(
+            context = context.applicationContext,
+            url = url,
+            fileName = UrlUtils.sanitizeDownloadFileName(fileName),
+            mimeType = mimeType.ifBlank { "application/octet-stream" },
+            contentLength = 0L,
+            isDesktopSite = isDesktopSite,
+            userAgentOverride = userAgentOverride,
+            httpsOnly = httpsOnly,
+            referer = referer,
+            cookie = cookie,
+            notificationsEnabled = notificationsEnabled,
+            onDownloadRecorded = onDownloadRecorded,
+            onDownloadFailed = onDownloadFailed,
+            onStreamStarted = onStreamStarted,
+            onStreamProgress = onStreamProgress,
+            onStreamFinished = onStreamFinished
+        )
+    }
+
     private fun streamIncognitoUrlToDownloads(
         context: Context,
         url: String,
@@ -291,12 +341,13 @@ object GeckoDownloadHelper {
         ioScope.launch {
             var connection: java.net.HttpURLConnection? = null
             var downloadRowId = -1L
-            var fgsTrackingId = System.currentTimeMillis()
+            var fgsTrackingId = fallbackStreamIds.decrementAndGet()
             var succeeded = false
             var cancelled = false
             var bytesWritten = 0L
             var finalFileName = fileName
             var activeStreamForCancel: InputStream? = null
+            coroutineContext[Job]?.let { activeStreamJobs[fgsTrackingId] = it }
 
             try {
                 val ua = userAgentOverride?.takeIf { it.isNotBlank() }
@@ -359,11 +410,12 @@ object GeckoDownloadHelper {
                             onStreamStarted(finalFileName, url, resolvedMime, resolvedLength)
                         }
                     }.getOrDefault(-1L)
-                    if (downloadRowId != -1L) {
+                    if (downloadRowId != -1L && downloadRowId != 0L && downloadRowId != fgsTrackingId) {
+                        activeStreamJobs.remove(fgsTrackingId)
                         fgsTrackingId = downloadRowId
-                        coroutineContext[Job]?.let { activeStreamJobs[downloadRowId] = it }
                     }
                 }
+                coroutineContext[Job]?.let { activeStreamJobs[fgsTrackingId] = it }
                 activeStreamInputs[fgsTrackingId] = stream
                 com.bansify.browser.browser.StreamDownloadForegroundService.onDownloadStarted(
                     context = context,
@@ -430,7 +482,8 @@ object GeckoDownloadHelper {
                 }
             } finally {
                 activeStreamInputs.remove(fgsTrackingId)
-                if (downloadRowId != -1L) {
+                activeStreamJobs.remove(fgsTrackingId)
+                if (downloadRowId != -1L && downloadRowId != fgsTrackingId) {
                     activeStreamJobs.remove(downloadRowId)
                 }
                 runCatching { connection?.disconnect() }
@@ -567,7 +620,7 @@ object GeckoDownloadHelper {
     ) {
         ioScope.launch {
             var downloadRowId = -1L
-            var fgsTrackingId = System.currentTimeMillis()
+            var fgsTrackingId = fallbackStreamIds.decrementAndGet()
             var finalFileName = fileName
             val indeterminate = contentLength <= 0L
             var succeeded = false
@@ -579,11 +632,11 @@ object GeckoDownloadHelper {
                             onStreamStarted(fileName, url, mimeType, contentLength)
                         }
                     }.getOrDefault(-1L)
-                    if (downloadRowId != -1L) {
+                    if (downloadRowId != -1L && downloadRowId != 0L) {
                         fgsTrackingId = downloadRowId
-                        coroutineContext[Job]?.let { activeStreamJobs[downloadRowId] = it }
                     }
                 }
+                coroutineContext[Job]?.let { activeStreamJobs[fgsTrackingId] = it }
                 activeStreamInputs[fgsTrackingId] = inputStream
                 com.bansify.browser.browser.StreamDownloadForegroundService.onDownloadStarted(
                     context = context,
@@ -654,7 +707,8 @@ object GeckoDownloadHelper {
                 }
             } finally {
                 activeStreamInputs.remove(fgsTrackingId)
-                if (downloadRowId != -1L) {
+                activeStreamJobs.remove(fgsTrackingId)
+                if (downloadRowId != -1L && downloadRowId != fgsTrackingId) {
                     activeStreamJobs.remove(downloadRowId)
                 }
                 com.bansify.browser.browser.StreamDownloadForegroundService.onDownloadFinished(
@@ -682,7 +736,10 @@ object GeckoDownloadHelper {
         cookie: String?,
         notificationsEnabled: Boolean,
         onDownloadRecorded: (String, String, String, Long, String, Long) -> Unit,
-        onDownloadFailed: ((String, String, String, Long) -> Unit)?
+        onDownloadFailed: ((String, String, String, Long) -> Unit)?,
+        onStreamStarted: (suspend (String, String, String, Long) -> Long)? = null,
+        onStreamProgress: ((Long, Float) -> Unit)? = null,
+        onStreamFinished: ((Long, String, Boolean, Boolean, Long, String) -> Unit)? = null
     ) {
         if ((!url.startsWith("http://", ignoreCase = true) &&
                 !url.startsWith("https://", ignoreCase = true)) ||
@@ -691,6 +748,7 @@ object GeckoDownloadHelper {
             onDownloadFailed?.invoke(fileName, url, mimeType, contentLength)
             return
         }
+        val uniqueName = resolveUniquePublicDownloadName(fileName)
         var managerId = -1L
         runCatching {
             val ua = userAgentOverride?.takeIf { it.isNotBlank() }
@@ -704,7 +762,7 @@ object GeckoDownloadHelper {
                 if (!cookie.isNullOrBlank()) {
                     addRequestHeader("Cookie", cookie)
                 }
-                setTitle(fileName)
+                setTitle(uniqueName)
                 setDescription("Downloading with Bansify Browser")
                 setNotificationVisibility(
                     if (notificationsEnabled) {
@@ -713,7 +771,7 @@ object GeckoDownloadHelper {
                         DownloadManager.Request.VISIBILITY_HIDDEN
                     }
                 )
-                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, uniqueName)
             }
             val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             managerId = dm.enqueue(request)
@@ -722,7 +780,7 @@ object GeckoDownloadHelper {
         }
         if (managerId >= 0L) {
             onDownloadRecorded(
-                fileName,
+                uniqueName,
                 url,
                 mimeType,
                 contentLength,
@@ -730,19 +788,25 @@ object GeckoDownloadHelper {
                 managerId
             )
         } else {
-            if (onDownloadFailed != null) {
-                onDownloadFailed(fileName, url, mimeType, contentLength)
-            } else {
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    runCatching {
-                        android.widget.Toast.makeText(
-                            context,
-                            "Download failed: $fileName",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            }
+            // Fall back to direct isolated MediaStore streaming if DownloadManager rejects headers/path.
+            streamIncognitoUrlToDownloads(
+                context = context,
+                url = url,
+                fileName = uniqueName,
+                mimeType = mimeType,
+                contentLength = contentLength,
+                isDesktopSite = isDesktopSite,
+                userAgentOverride = userAgentOverride,
+                httpsOnly = httpsOnly,
+                referer = referer,
+                cookie = cookie,
+                notificationsEnabled = notificationsEnabled,
+                onDownloadRecorded = onDownloadRecorded,
+                onDownloadFailed = onDownloadFailed,
+                onStreamStarted = onStreamStarted,
+                onStreamProgress = onStreamProgress,
+                onStreamFinished = onStreamFinished
+            )
         }
     }
 }

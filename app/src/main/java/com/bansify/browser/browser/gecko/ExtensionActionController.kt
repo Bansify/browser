@@ -784,7 +784,10 @@ object ExtensionActionController {
                 if (targetUri.startsWith("http://", ignoreCase = true) ||
                     targetUri.startsWith("https://", ignoreCase = true)
                 ) {
-                    if (request.hasUserGesture) {
+                    val triggeredByPopup = _activePopup.value?.session === session &&
+                        (request.hasUserGesture ||
+                            request.triggerUri?.startsWith("moz-extension://", ignoreCase = true) == true)
+                    if (triggeredByPopup) {
                         dismissPopup()
                         runOnMain {
                             tabBridge?.onOpenOptionsPage(targetUri, null, isIncognito)
