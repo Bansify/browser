@@ -14,7 +14,9 @@ import com.bansify.browser.browser.gecko.GeckoDownloadHelper
 import com.bansify.browser.browser.gecko.GeckoMediaSessionController
 import com.bansify.browser.browser.gecko.GeckoPromptBridge
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
+import com.bansify.browser.browser.resolveExternalAppCandidate
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.ui.gecko.PullRefreshGeckoLayout
@@ -284,8 +286,10 @@ internal fun openAndLoadServiceSession(
                     }
                     is ServiceNavAction.OpenExternalScheme -> {
                         runOnMainIfAlive(holder) {
-                            launchExternalScheme(
-                                context = appContext,
+                            launchServiceExternalScheme(
+                                appContext = appContext,
+                                serviceTabId = serviceTabId,
+                                holder = holder,
                                 rawUri = action.uriString,
                                 onFallbackUrl = { fallback -> onOpenInRealTab(fallback) }
                             )
@@ -305,8 +309,10 @@ internal fun openAndLoadServiceSession(
                     when (val action = classifyServiceNavigation(trimmed)) {
                         is ServiceNavAction.OpenExternalScheme -> {
                             runOnMainIfAlive(holder) {
-                                launchExternalScheme(
-                                    context = appContext,
+                                launchServiceExternalScheme(
+                                    appContext = appContext,
+                                    serviceTabId = serviceTabId,
+                                    holder = holder,
                                     rawUri = action.uriString,
                                     onFallbackUrl = { fallback -> onOpenInRealTab(fallback) }
                                 )
@@ -540,58 +546,27 @@ internal fun destroyServiceGeckoHolder(holder: ServiceGeckoHolder, layout: PullR
     }
 }
 
-private val BLOCKED_SERVICE_EXTERNAL_SCHEMES = setOf(
-    "javascript",
-    "file",
-    "content",
-    "data",
-    "blob",
-    "about",
-    "vbscript"
-)
-
-private fun launchExternalScheme(
-    context: Context,
+private fun launchServiceExternalScheme(
+    appContext: Context,
+    serviceTabId: String,
+    holder: ServiceGeckoHolder,
     rawUri: String,
-    onFallbackUrl: ((String) -> Unit)? = null
+    onFallbackUrl: (String) -> Unit
 ) {
-    val uri = runCatching { rawUri.toUri() }.getOrNull() ?: return
-    val scheme = uri.scheme?.lowercase().orEmpty()
-    if (scheme.isBlank() || scheme in BLOCKED_SERVICE_EXTERNAL_SCHEMES) return
-    var fallbackUrl: String? = null
-    runCatching {
-        val intent = if (scheme == "intent") {
-            val parsed = Intent.parseUri(rawUri, Intent.URI_INTENT_SCHEME)
-            fallbackUrl = parsed.getStringExtra("browser_fallback_url")
-                ?.trim()
-                ?.takeIf {
-                    it.startsWith("http://", ignoreCase = true) ||
-                        it.startsWith("https://", ignoreCase = true)
-                }
-            parsed.component = null
-            parsed.selector = null
-            parsed.addCategory(Intent.CATEGORY_BROWSABLE)
-            parsed.flags = parsed.flags and (
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
-                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
-                ).inv()
-            if (parsed.`package`?.equals(context.packageName, ignoreCase = true) == true) return
-            val targetDataScheme = parsed.data?.scheme?.lowercase().orEmpty()
-            if (targetDataScheme in BLOCKED_SERVICE_EXTERNAL_SCHEMES) return
-            parsed
-        } else {
-            Intent(Intent.ACTION_VIEW, uri).apply {
-                addCategory(Intent.CATEGORY_BROWSABLE)
-            }
-        }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
-    }.onFailure {
-        val safeFallback = fallbackUrl
-        if (!safeFallback.isNullOrBlank()) {
-            onFallbackUrl?.invoke(safeFallback)
-        }
-    }
+    val parsedUri = runCatching { rawUri.toUri() }.getOrNull() ?: return
+    val candidate = resolveExternalAppCandidate(
+        context = appContext,
+        uri = parsedUri,
+        allowHttpAppLinks = false
+    ) ?: return
+    GeckoSessionRegistry.dispatchExternalCandidateForMode(
+        tabId = serviceTabId,
+        appContext = appContext,
+        candidate = candidate,
+        isIncognito = false,
+        mode = holder.latestSettings.externalAppLinksMode,
+        onStayInBrowser = onFallbackUrl,
+        onFallbackUrl = onFallbackUrl,
+        onError = { msg -> GeckoSessionRegistry.callbacks?.onExternalUrlError(msg) }
+    )
 }

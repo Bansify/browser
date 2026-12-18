@@ -363,6 +363,7 @@ internal fun ExpressiveRadioCard(
     title: String,
     subtitle: String?,
     selected: Boolean,
+    testTag: String? = null,
     onSelect: () -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
@@ -374,6 +375,7 @@ internal fun ExpressiveRadioCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
                 .clickable {
                     BansifyFeedback.selection()
                     onSelect()

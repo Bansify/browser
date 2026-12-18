@@ -4,12 +4,17 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.test.core.app.ApplicationProvider
+import android.content.Intent
+import android.net.Uri
+import com.bansify.browser.browser.ExternalAppCandidate
+import com.bansify.browser.browser.ExternalAppLinkKind
 import com.bansify.browser.browser.FaviconCache
 import com.bansify.browser.browser.MediaPlaybackForegroundService
 import com.bansify.browser.browser.gecko.GeckoContextMenuBridge
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.data.BrowserPreferences
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.ExternalAppLinksMode
 import com.bansify.browser.data.GeckoEtpLevel
 import com.bansify.browser.data.SafeBrowsingLevel
 import com.bansify.browser.data.ThirdPartyCookiePolicy
@@ -197,5 +202,105 @@ class ReliabilityFixesTest {
         sharper.eraseColor(android.graphics.Color.GREEN)
         FaviconCache.put(url, sharper)
         assertEquals(128, FaviconCache.get(url)?.width)
+    }
+
+    @Test
+    fun `GeckoSessionRegistry defers process recovery while paused or stopped and guards HTTP App Links`() {
+        assertTrue(GeckoSessionRegistry.shouldDeferProcessRecovery(hasAttachedView = false, isActivityPaused = false, isActivityStopped = false))
+        assertTrue(GeckoSessionRegistry.shouldDeferProcessRecovery(hasAttachedView = true, isActivityPaused = true, isActivityStopped = false))
+        assertTrue(GeckoSessionRegistry.shouldDeferProcessRecovery(hasAttachedView = true, isActivityPaused = false, isActivityStopped = true))
+        assertFalse(GeckoSessionRegistry.shouldDeferProcessRecovery(hasAttachedView = true, isActivityPaused = false, isActivityStopped = false))
+
+        // Direct address bar entry or same-host non-redirect navigation stays in browser
+        assertFalse(
+            GeckoSessionRegistry.shouldCheckHttpAppLinksForNavigation(
+                currentPageUrl = "https://google.com",
+                targetUri = Uri.parse("https://www.youtube.com/watch?v=123"),
+                isDirectNavigation = true,
+                hasUserGesture = true,
+                isRedirect = false
+            )
+        )
+        assertFalse(
+            GeckoSessionRegistry.shouldCheckHttpAppLinksForNavigation(
+                currentPageUrl = "https://m.youtube.com/feed/subscriptions",
+                targetUri = Uri.parse("https://www.youtube.com/watch?v=123"),
+                isDirectNavigation = false,
+                hasUserGesture = true,
+                isRedirect = false
+            )
+        )
+        // OAuth/SSO domains & paths stay inside browser
+        assertFalse(
+            GeckoSessionRegistry.shouldCheckHttpAppLinksForNavigation(
+                currentPageUrl = "https://example.com/login",
+                targetUri = Uri.parse("https://accounts.google.com/o/oauth2/v2/auth"),
+                isDirectNavigation = false,
+                hasUserGesture = true,
+                isRedirect = true
+            )
+        )
+        // Cross-host user tap is eligible for App Link resolution
+        assertTrue(
+            GeckoSessionRegistry.shouldCheckHttpAppLinksForNavigation(
+                currentPageUrl = "https://google.com/search?q=yt",
+                targetUri = Uri.parse("https://youtu.be/dQw4w9WgXcQ"),
+                isDirectNavigation = false,
+                hasUserGesture = true,
+                isRedirect = false
+            )
+        )
+    }
+
+    @Test
+    fun `GeckoSessionRegistry dispatchExternalCandidateForMode honors NEVER_OPEN for HTTP App Links and intent fallbacks`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appLinkCandidate = ExternalAppCandidate(
+            uriString = "https://youtu.be/dQw4w9WgXcQ",
+            kind = ExternalAppLinkKind.APP_LINK,
+            displayTarget = "youtu.be",
+            appLabel = "YouTube",
+            packageName = "com.google.android.youtube",
+            launchIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://youtu.be/dQw4w9WgXcQ")),
+            fallbackUrl = "https://youtu.be/dQw4w9WgXcQ",
+            marketFallbackPackage = null
+        )
+        var fallbackLoaded: String? = null
+        val handledAppLink = GeckoSessionRegistry.dispatchExternalCandidateForMode(
+            tabId = "t1",
+            appContext = context,
+            candidate = appLinkCandidate,
+            isIncognito = false,
+            mode = ExternalAppLinksMode.NEVER_OPEN,
+            onStayInBrowser = {},
+            onFallbackUrl = { fallbackLoaded = it },
+            onError = {}
+        )
+        // NEVER_OPEN returns false so GeckoView loads the HTTPS App Link normally inside browser
+        assertFalse(handledAppLink)
+        assertNull(fallbackLoaded)
+
+        val intentCandidate = ExternalAppCandidate(
+            uriString = "intent://open#Intent;scheme=https;package=com.example.app;S.browser_fallback_url=https%3A%2F%2Fexample.com%2Fweb;end",
+            kind = ExternalAppLinkKind.INTENT_URI,
+            displayTarget = "https://example.com",
+            appLabel = "Example",
+            packageName = "com.example.app",
+            launchIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/web")),
+            fallbackUrl = "https://example.com/web",
+            marketFallbackPackage = "com.example.app"
+        )
+        val handledIntent = GeckoSessionRegistry.dispatchExternalCandidateForMode(
+            tabId = "t1",
+            appContext = context,
+            candidate = intentCandidate,
+            isIncognito = false,
+            mode = ExternalAppLinksMode.NEVER_OPEN,
+            onStayInBrowser = {},
+            onFallbackUrl = { fallbackLoaded = it },
+            onError = {}
+        )
+        assertTrue(handledIntent)
+        assertEquals("https://example.com/web", fallbackLoaded)
     }
 }

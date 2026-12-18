@@ -517,6 +517,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _pendingPermission = MutableStateFlow<PendingSitePermission?>(null)
     val pendingPermission: StateFlow<PendingSitePermission?> = _pendingPermission.asStateFlow()
 
+    internal val pendingExternalAppQueue =
+        ArrayDeque<com.bansify.browser.browser.gecko.GeckoSessionRegistry.PendingExternalAppRequest>()
+    internal val _pendingExternalAppPrompt =
+        MutableStateFlow<com.bansify.browser.browser.gecko.GeckoSessionRegistry.PendingExternalAppRequest?>(null)
+    val pendingExternalAppPrompt: StateFlow<com.bansify.browser.browser.gecko.GeckoSessionRegistry.PendingExternalAppRequest?> =
+        _pendingExternalAppPrompt.asStateFlow()
+
     internal var groupCounter = 1
     val groupColors = listOf(
         0xFF8AB4F8L,
@@ -750,6 +757,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val queued = pendingPermissionQueue.removeFirst()
             runCatching { queued.onResult(false) }
         }
+        _pendingExternalAppPrompt.value = null
+        pendingExternalAppQueue.clear()
         persistTabsJob?.cancel()
         profileSwitchJob?.cancel()
         super.onCleared()

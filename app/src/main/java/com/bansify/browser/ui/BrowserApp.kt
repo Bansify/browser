@@ -305,6 +305,12 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 viewModel.showSnackbar(message)
             }
 
+            override fun onExternalAppRequest(
+                request: com.bansify.browser.browser.gecko.GeckoSessionRegistry.PendingExternalAppRequest
+            ) {
+                viewModel.requestExternalAppHandoff(request)
+            }
+
             override fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int) {
                 viewModel.updateFindResults(activeMatchOrdinal, numberOfMatches)
             }

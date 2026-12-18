@@ -154,7 +154,7 @@ private fun isPullRefreshDisabledUrl(url: String): Boolean {
  */
 internal class PullRefreshGeckoLayout(
     context: Context,
-    useTextureView: Boolean = false
+    useTextureView: Boolean = true
 ) : FrameLayout(context) {
 
     private val touchSlop: Float = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
@@ -170,6 +170,7 @@ internal class PullRefreshGeckoLayout(
         if (useTextureView) {
             setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
         }
+        setBackgroundColor(android.graphics.Color.TRANSPARENT)
         isFocusable = true
         isFocusableInTouchMode = true
         runCatching { setDynamicToolbarMaxHeight(0) }
@@ -426,6 +427,25 @@ fun GeckoViewContainer(
         }
     }
 
+    val layoutRef = remember(activeTab.id) {
+        object {
+            var view: PullRefreshGeckoLayout? = null
+        }
+    }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, activeTab.id, managedSession) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val gv = layoutRef.view?.geckoView
+                if (gv != null && !managedSession.isDestroyed) {
+                    GeckoSessionRegistry.refreshSurfaceOnResume(managedSession, gv)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     DisposableEffect(activeTab.id, managedSession) {
         runCatching {
             if (managedSession.session.isOpen) {
@@ -441,14 +461,16 @@ fun GeckoViewContainer(
     Box(modifier = modifier.fillMaxSize()) {
         AndroidView(
             factory = { ctx ->
-                PullRefreshGeckoLayout(ctx).apply {
+                PullRefreshGeckoLayout(ctx, useTextureView = true).apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
+                    layoutRef.view = this
                 }
             },
             update = { layout ->
+                layoutRef.view = layout
                 layout.pullRefreshEnabled = pullRefreshAllowed
                 layout.isAtTopProvider = { managedSession.scrollY <= 0 }
                 layout.onPullChanged = { pullPx, armed ->
@@ -463,10 +485,13 @@ fun GeckoViewContainer(
                     managed = managedSession,
                     view = layout.geckoView,
                     fallbackUrl = activeTab.url,
-                    coverColor = coverColor
+                    coverColor = if (showThumbCover) null else coverColor
                 )
             },
             onRelease = { layout ->
+                if (layoutRef.view === layout) {
+                    layoutRef.view = null
+                }
                 GeckoSessionRegistry.detachAnyView(layout.geckoView)
             },
             modifier = Modifier

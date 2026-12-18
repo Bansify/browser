@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         runCatching {
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.bindActivity(this)
             com.bansify.browser.browser.ExitDataCleaner.registerLiveInMemoryClear { clearHistory, clearTabs ->
                 viewModel.onExitDataCleared(clearHistory = clearHistory, clearTabs = clearTabs)
             }
@@ -125,6 +126,7 @@ class MainActivity : ComponentActivity() {
         BansifySounds.isAppInForeground = true
         val activeId = viewModel.activeTabId.value
         runCatching {
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.bindActivity(this)
             com.bansify.browser.browser.gecko.GeckoSessionRegistry.onActivityResumed(activeId)
         }
         runCatching { viewModel.onActivityResumed() }
@@ -169,12 +171,14 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
+            runCatching { com.bansify.browser.browser.gecko.GeckoSessionRegistry.onActivityStopped() }
             runCatching { com.bansify.browser.browser.ExitDataCleaner.markSessionBackgrounded() }
             runCatching { viewModel.lockIncognitoTabsIfEnabled() }
         }
     }
 
     override fun onDestroy() {
+        runCatching { com.bansify.browser.browser.gecko.GeckoSessionRegistry.unbindActivity(this) }
         if (isFinishing && !isChangingConfigurations) {
             runCatching {
                 if (com.bansify.browser.browser.ExitDataCleaner.isClearOnExitEnabled(applicationContext)) {

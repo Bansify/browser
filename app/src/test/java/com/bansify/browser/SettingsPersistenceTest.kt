@@ -10,6 +10,7 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.DeviceFormFactor
 import com.bansify.browser.browser.gecko.ExtensionManager
+import com.bansify.browser.data.ExternalAppLinksMode
 import com.bansify.browser.data.GeckoEtpLevel
 import com.bansify.browser.data.SafeBrowsingLevel
 import com.bansify.browser.data.SearchBarPosition
@@ -59,6 +60,7 @@ class SettingsPersistenceTest {
         assertFalse(BrowserSettings().quietNotificationPrompts)
         assertTrue(BrowserSettings().updateNotificationsEnabled)
         assertTrue(BrowserSettings().incognitoHideNotificationContent)
+        assertEquals(ExternalAppLinksMode.ALWAYS_ASK, BrowserSettings().externalAppLinksMode)
 
         val custom = BrowserSettings(
             geckoEtpLevel = GeckoEtpLevel.STRICT,
@@ -82,6 +84,7 @@ class SettingsPersistenceTest {
             customHomepageUrl = "https://bansify.com/start",
             toolbarShortcut = ToolbarShortcut.SHARE,
             openExternalLinksInNewTab = false,
+            externalAppLinksMode = ExternalAppLinksMode.NEVER_OPEN,
             autoCloseTabsDays = 7,
             safeBrowsingLevel = SafeBrowsingLevel.ENHANCED,
             httpsFirstEnabled = false,

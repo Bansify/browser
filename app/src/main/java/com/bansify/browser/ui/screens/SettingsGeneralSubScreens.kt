@@ -290,10 +290,42 @@ internal fun LazyListScope.settingsTabsItems(
             checked = settings.openExternalLinksInNewTab,
             icon = Icons.Outlined.OpenInNew,
             pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue),
+            testTag = "settings_tabs_external_new_tab_switch",
             onCheckedChange = { v ->
                 onUpdateSettings { it.copy(openExternalLinksInNewTab = v) }
             }
         )
+        Spacer(modifier = Modifier.height(14.dp))
+        ExpressiveSettingsSectionTitle(stringResource(R.string.tabs_external_apps_section))
+        val externalAppOptions = listOf(
+            Triple(
+                com.bansify.browser.data.ExternalAppLinksMode.ALWAYS_OPEN,
+                R.string.tabs_external_apps_always_open_title to R.string.tabs_external_apps_always_open_subtitle,
+                "settings_external_apps_always_open"
+            ),
+            Triple(
+                com.bansify.browser.data.ExternalAppLinksMode.ALWAYS_ASK,
+                R.string.tabs_external_apps_always_ask_title to R.string.tabs_external_apps_always_ask_subtitle,
+                "settings_external_apps_always_ask"
+            ),
+            Triple(
+                com.bansify.browser.data.ExternalAppLinksMode.NEVER_OPEN,
+                R.string.tabs_external_apps_never_open_title to R.string.tabs_external_apps_never_open_subtitle,
+                "settings_external_apps_never_open"
+            )
+        )
+        externalAppOptions.forEachIndexed { idx, (mode, labelResPair, tag) ->
+            ExpressiveRadioCard(
+                index = idx,
+                totalCount = externalAppOptions.size,
+                title = stringResource(labelResPair.first),
+                subtitle = stringResource(labelResPair.second),
+                selected = settings.externalAppLinksMode == mode,
+                testTag = tag,
+                onSelect = { onUpdateSettings { it.copy(externalAppLinksMode = mode) } }
+            )
+            if (idx < externalAppOptions.lastIndex) Spacer(modifier = Modifier.height(2.dp))
+        }
         Spacer(modifier = Modifier.height(14.dp))
         ExpressiveSettingsSectionTitle(stringResource(R.string.tabs_auto_close_section))
         val options = listOf(

@@ -126,6 +126,24 @@ enum class GeckoEtpLevel(
     )
 }
 
+enum class ExternalAppLinksMode(
+    val label: String,
+    val summary: String
+) {
+    ALWAYS_OPEN(
+        "Always open links",
+        "Automatically hand off external app links to installed apps"
+    ),
+    ALWAYS_ASK(
+        "Always ask",
+        "Ask before leaving Bansify Browser to open another app"
+    ),
+    NEVER_OPEN(
+        "Never open links",
+        "Ignore external app prompts and keep links inside the browser"
+    )
+}
+
 data class BrowserSettings(
     val geckoEtpLevel: GeckoEtpLevel = GeckoEtpLevel.STANDARD,
     val geckoTotalCookieProtection: Boolean = true,
@@ -150,6 +168,7 @@ data class BrowserSettings(
     val customHomepageUrl: String = "https://www.google.com",
     val toolbarShortcut: ToolbarShortcut = ToolbarShortcut.NEW_TAB,
     val openExternalLinksInNewTab: Boolean = true,
+    val externalAppLinksMode: ExternalAppLinksMode = ExternalAppLinksMode.ALWAYS_ASK,
     val autoCloseTabsDays: Int = 0,
     val safeBrowsingLevel: SafeBrowsingLevel = SafeBrowsingLevel.STANDARD,
     val httpsFirstEnabled: Boolean = true,

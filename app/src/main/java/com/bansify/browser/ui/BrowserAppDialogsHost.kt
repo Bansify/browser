@@ -80,6 +80,20 @@ internal fun BrowserAppDialogsAndSheetsHost(
         )
     }
 
+    val pendingExternalApp = viewModel.pendingExternalAppPrompt.collectAsState().value
+    pendingExternalApp?.let { request ->
+        com.bansify.browser.ui.components.ExternalAppHandoffDialog(
+            pending = request,
+            onAnswer = { openApp, alwaysOpen, openInBrowserInstead ->
+                viewModel.answerPendingExternalAppPrompt(
+                    openApp = openApp,
+                    alwaysOpen = alwaysOpen,
+                    openInBrowserInstead = openInBrowserInstead
+                )
+            }
+        )
+    }
+
     signInError?.let { detail ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissSignInError() },
