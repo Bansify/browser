@@ -203,6 +203,14 @@ object GeckoRuntimeProvider {
                     bindCookieSync = deferredFlags == 0L,
                     isSystemDark = systemDark
                 )
+                runCatching {
+                    com.bansify.browser.browser.WebNotificationManager.init(appContext, effectiveSettings)
+                    runtime.setWebNotificationDelegate(
+                        com.bansify.browser.browser.WebNotificationManager.delegate
+                    )
+                }.onFailure { t ->
+                    Log.w(TAG, "Failed to bind WebNotificationDelegate", t)
+                }
                 instance = runtime
                 _lastError.value = null
                 _status.value = RuntimeStatus.READY

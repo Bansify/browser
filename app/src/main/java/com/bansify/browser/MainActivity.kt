@@ -229,6 +229,31 @@ class MainActivity : ComponentActivity() {
                 intent?.data?.let { viewModel.handleBansifyAuthCallback(it) }
                 return
             }
+            when (intent?.action) {
+                com.bansify.browser.browser.WebNotificationManager.ACTION_OPEN_WEB_NOTIFICATION -> {
+                    val key = intent.getStringExtra(
+                        com.bansify.browser.browser.WebNotificationManager.EXTRA_NOTIF_KEY
+                    )
+                    val sourceUrl = intent.getStringExtra(
+                        com.bansify.browser.browser.WebNotificationManager.EXTRA_SOURCE_URL
+                    )
+                    com.bansify.browser.browser.WebNotificationManager.handleNotificationClicked(key)
+                    viewModel.focusOrOpenUrlFromNotification(sourceUrl)
+                    return
+                }
+                com.bansify.browser.browser.WebNotificationManager.ACTION_OPEN_NOTIFICATION_SETTINGS -> {
+                    viewModel.openOverlay(
+                        com.bansify.browser.data.BrowserOverlay.Settings(
+                            com.bansify.browser.data.SettingsSubScreen.NOTIFICATIONS
+                        )
+                    )
+                    return
+                }
+                com.bansify.browser.browser.WebNotificationManager.ACTION_OPEN_UPDATE_SHEET -> {
+                    viewModel.openUpdateSheet()
+                    return
+                }
+            }
             if (intent?.action == Intent.ACTION_VIEW) {
                 val rawUrl = intent.dataString?.trim().orEmpty()
                 val scheme = intent.data?.scheme?.lowercase().orEmpty()

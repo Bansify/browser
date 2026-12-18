@@ -167,6 +167,11 @@ data class BrowserSettings(
     val autofillAddressesEnabled: Boolean = true,
     val notificationsEnabled: Boolean = true,
     val downloadNotificationsEnabled: Boolean = true,
+    val webNotificationSoundEnabled: Boolean = true,
+    val webNotificationVibrateEnabled: Boolean = true,
+    val quietNotificationPrompts: Boolean = false,
+    val updateNotificationsEnabled: Boolean = true,
+    val incognitoHideNotificationContent: Boolean = true,
     val preferredLanguage: String = "English (United States)",
     val javascriptEnabled: Boolean = true,
     val cookiesEnabled: Boolean = true,
@@ -402,5 +407,7 @@ data class FindInPageState(
 data class SnackbarEvent(
     val message: String,
     val actionLabel: String? = null,
-    val onAction: (() -> Unit)? = null
+    val durationLong: Boolean = false,
+    val onAction: (() -> Unit)? = null,
+    val onDismiss: (() -> Unit)? = null
 )

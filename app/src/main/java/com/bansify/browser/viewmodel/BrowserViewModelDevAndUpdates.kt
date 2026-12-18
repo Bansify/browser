@@ -491,6 +491,13 @@ fun BrowserViewModel.checkForUpdates(silent: Boolean = false) {
                 } else {
                     val fromPlay = UpdateInstaller.isInstalledFromPlay(getApplication())
                     _updateState.value = UpdateState.Available(release = release, fromPlay = fromPlay)
+                    runCatching {
+                        com.bansify.browser.browser.WebNotificationManager.postUpdateAvailableNotification(
+                            context = getApplication(),
+                            release = release,
+                            settings = settings.value
+                        )
+                    }
                     // Always prompt on app open when showUpdatePopup is enabled, even if previously skipped/snoozed
                     val shouldPrompt = if (silent) {
                         showUpdatePopup.value

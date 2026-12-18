@@ -7,6 +7,10 @@ All notable changes to this project are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Chrome-Parity Website & Browser Notifications (`WebNotificationManager`, `GeckoRuntime.setWebNotificationDelegate`):**
+  - Wired Mozilla GeckoView's `WebNotificationDelegate` (`onShowNotification` / `onCloseNotification`) with O+ channels (`CHANNEL_WEB_HIGH`, `CHANNEL_WEB_SILENT`, `CHANNEL_APP_UPDATES`), Web Notifications API `tag` replacement, `BigTextStyle` / `BigPictureStyle` rich image & `FaviconCache` loading (SSRF-safe + base64 data URI decoding), `silent` mode, `requireInteraction`, bounded custom `vibrate` patterns, `rtl`/`ltr` text direction markers, 1-tap **"Mute site"** & **"Site settings"** quick action buttons, swipe-dismiss (`notification.dismiss()`), and tap-to-focus (`notification.click()` + open/switch to tab).
+  - Enforced Android 13+ (`API 33+`) runtime `POST_NOTIFICATIONS` permission flow when websites request notification access, Incognito lock-screen redaction (`setPublicVersion`) with automatic cleanup (`clearPrivateNotifications()`) on closing private tabs, and Chrome-style **"Use quieter notification prompts"** (`quietNotificationPrompts`) snackbar mode.
+  - Upgraded `Settings → Notifications` and `Updates & Alerts` (`BrowserAlertsScreen`) with a live Android permission status banner, sound/vibration/incognito redaction/update toggles, **Send test notification** preview, per-site notification rule manager, and recent website notifications feed.
 - **Beta Pre-Release Update Channel (`includeBetaUpdates`):** Added a **Beta updates** toggle in
   `Settings → About` (`BansifyUpdateCard` / `UpdatePreferences`) that opts into GitHub Releases
   marked `prerelease: true` alongside stable releases (`UpdateChecker.latest(..., includeBetaUpdates = true)`),

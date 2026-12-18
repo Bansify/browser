@@ -78,6 +78,8 @@ fun SettingsSubScreenContent(
     onResetEtpBlockedCount: () -> Unit = {},
     onForgetSitePermission: (String, com.bansify.browser.data.SitePermission) -> Unit = { _, _ -> },
     onForgetAllSitePermissions: () -> Unit = {},
+    onToggleSiteNotification: (String, Boolean) -> Unit = { _, _ -> },
+    onRequestOsNotificationPermission: ((Boolean) -> Unit) -> Unit = { it(false) },
     updateState: UpdateState = UpdateState.Idle,
     autoCheckUpdates: Boolean = true,
     showUpdatePopup: Boolean = true,
@@ -98,7 +100,8 @@ fun SettingsSubScreenContent(
     onApplicationVersionClick: () -> Unit = {},
     onOpenGeckoDiagnostics: () -> Unit = {},
     activeTab: BrowserTab = BrowserTab(),
-    onShowSnackbar: (String) -> Unit = {}
+    onShowSnackbar: (String) -> Unit = {},
+    onOpenUrl: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val tokens = BansifyTokens
@@ -297,7 +300,17 @@ fun SettingsSubScreenContent(
                     }
 
                     SettingsSubScreen.NOTIFICATIONS -> {
-                        settingsNotificationsItems(settings, onUpdateSettings)
+                        settingsNotificationsItems(
+                            context = context,
+                            settings = settings,
+                            sitePermissionDecisions = sitePermissionDecisions,
+                            onUpdateSettings = onUpdateSettings,
+                            onToggleSiteNotification = onToggleSiteNotification,
+                            onForgetSitePermission = onForgetSitePermission,
+                            onRequestOsNotificationPermission = onRequestOsNotificationPermission,
+                            onOpenUrl = onOpenUrl,
+                            onShowSnackbar = onShowSnackbar
+                        )
                     }
 
                     SettingsSubScreen.LANGUAGES -> {

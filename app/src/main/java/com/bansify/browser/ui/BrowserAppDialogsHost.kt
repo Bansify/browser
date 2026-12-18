@@ -60,7 +60,12 @@ internal fun BrowserAppDialogsAndSheetsHost(
                         SitePermission.CAMERA -> Manifest.permission.CAMERA
                         SitePermission.MICROPHONE -> Manifest.permission.RECORD_AUDIO
                         SitePermission.LOCATION -> Manifest.permission.ACCESS_FINE_LOCATION
-                        SitePermission.NOTIFICATIONS -> null
+                        SitePermission.NOTIFICATIONS ->
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                Manifest.permission.POST_NOTIFICATIONS
+                            } else {
+                                null
+                            }
                     }
                     val alreadyGranted = androidPermission == null ||
                         ContextCompat.checkSelfPermission(context, androidPermission) ==

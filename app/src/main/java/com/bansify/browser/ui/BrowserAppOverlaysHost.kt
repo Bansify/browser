@@ -390,6 +390,8 @@ internal fun BrowserAppOverlaysHost(
                 onResetEtpBlockedCount = { GeckoEngineController.resetEtpBlockedCount() },
                 onForgetSitePermission = { origin, permission -> viewModel.forgetSitePermission(origin, permission) },
                 onForgetAllSitePermissions = { viewModel.forgetAllSitePermissions() },
+                onToggleSiteNotification = { origin, allowed -> viewModel.setSiteNotificationAllowed(origin, allowed) },
+                onRequestOsNotificationPermission = { cb -> viewModel.requestOsNotificationPermission(cb) },
                 credentials = credentials,
                 onSaveCredential = { id, origin, username, plainPassword ->
                     viewModel.saveManualCredential(id, origin, username, plainPassword)
@@ -503,6 +505,7 @@ internal fun BrowserAppOverlaysHost(
             val announcements = viewModel.browserAnnouncements.collectAsState().value
             val isLoadingAnnouncements = viewModel.isLoadingAnnouncements.collectAsState().value
             val announcementsError = viewModel.announcementsError.collectAsState().value
+            val recentWebNotifications = WebNotificationManager.recentNotifications.collectAsState().value
             com.bansify.browser.ui.screens.BrowserAlertsScreen(
                 updateState = updateState,
                 announcements = announcements,
@@ -510,6 +513,8 @@ internal fun BrowserAppOverlaysHost(
                 announcementsError = announcementsError,
                 settings = settings,
                 etpBlockedCount = etpBlockedCount,
+                recentWebNotifications = recentWebNotifications,
+                onClearRecentWebNotifications = { WebNotificationManager.clearRecentNotifications() },
                 onBack = { viewModel.closeOverlay() },
                 onRefresh = { viewModel.loadBrowserAnnouncements(forceRefresh = true) },
                 onMarkAllRead = { viewModel.markBrowserAlertsSeen() },

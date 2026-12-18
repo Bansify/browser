@@ -99,11 +99,19 @@ fun BrowserViewModel.onSitePermissionRequest(
     onResult: (Boolean) -> Unit
 ) {
     viewModelScope.launch {
+        val currentSettings = settings.value
+        if (permission == SitePermission.NOTIFICATIONS && !currentSettings.notificationsEnabled) {
+            onResult(false)
+            return@launch
+        }
         val remembered = sitePermissionStore.decisionFor(origin, permission)
         when {
             remembered == true -> onResult(true)
             remembered == false -> onResult(false)
-            !settings.value.sitePermissionPromptsEnabled -> onResult(false)
+            !currentSettings.sitePermissionPromptsEnabled -> onResult(false)
+            permission == SitePermission.NOTIFICATIONS && currentSettings.quietNotificationPrompts -> {
+                showQuietNotificationPrompt(origin = origin, onResult = onResult)
+            }
             else -> {
                 val request = PendingSitePermission(
                     tabId = tabId,
@@ -122,12 +130,46 @@ fun BrowserViewModel.onSitePermissionRequest(
     }
 }
 
+private fun BrowserViewModel.showQuietNotificationPrompt(
+    origin: String,
+    onResult: (Boolean) -> Unit
+) {
+    val cleanHost = origin.trim().removePrefix("https://").removePrefix("http://")
+        .substringBefore('/').ifBlank { getString(R.string.site_permission_default_origin) }
+    val resolved = java.util.concurrent.atomic.AtomicBoolean(false)
+    showSnackbar(
+        message = getString(R.string.notifications_quiet_prompt_fmt, cleanHost),
+        actionLabel = getString(R.string.allow),
+        durationLong = true,
+        onAction = {
+            if (resolved.compareAndSet(false, true)) {
+                requestOsNotificationPermission { granted ->
+                    if (granted) {
+                        viewModelScope.launch {
+                            sitePermissionStore.remember(origin, SitePermission.NOTIFICATIONS, true)
+                            runCatching { onResult(true) }
+                        }
+                    } else {
+                        runCatching { onResult(false) }
+                    }
+                }
+            }
+        },
+        onDismiss = {
+            if (resolved.compareAndSet(false, true)) {
+                runCatching { onResult(false) }
+            }
+        }
+    )
+}
+
 internal fun BrowserViewModel.advancePendingPermissionQueue() {
     if (_pendingPermission.value != null || pendingPermissionQueue.isEmpty()) return
     val next = pendingPermissionQueue.removeFirst()
     viewModelScope.launch {
+        val currentSettings = settings.value
         val tabStillOpen = _tabs.value.any { it.id == next.tabId }
-        if (!tabStillOpen) {
+        if (!tabStillOpen || (next.permission == SitePermission.NOTIFICATIONS && !currentSettings.notificationsEnabled)) {
             runCatching { next.onResult(false) }
             advancePendingPermissionQueue()
             return@launch
@@ -142,8 +184,12 @@ internal fun BrowserViewModel.advancePendingPermissionQueue() {
                 runCatching { next.onResult(false) }
                 advancePendingPermissionQueue()
             }
-            !settings.value.sitePermissionPromptsEnabled -> {
+            !currentSettings.sitePermissionPromptsEnabled -> {
                 runCatching { next.onResult(false) }
+                advancePendingPermissionQueue()
+            }
+            next.permission == SitePermission.NOTIFICATIONS && currentSettings.quietNotificationPrompts -> {
+                showQuietNotificationPrompt(origin = next.origin, onResult = next.onResult)
                 advancePendingPermissionQueue()
             }
             _pendingPermission.value == null -> {
@@ -169,6 +215,43 @@ fun BrowserViewModel.answerPendingPermission(grant: Boolean, remember: Boolean) 
     } else {
         runCatching { pending.onResult(grant) }
         advancePendingPermissionQueue()
+    }
+}
+
+fun BrowserViewModel.setSiteNotificationAllowed(origin: String, allowed: Boolean) {
+    viewModelScope.launch {
+        sitePermissionStore.remember(origin, SitePermission.NOTIFICATIONS, allowed)
+    }
+}
+
+fun BrowserViewModel.focusOrOpenUrlFromNotification(sourceUrl: String?) {
+    val cleanUrl = sourceUrl?.trim().orEmpty()
+    if (cleanUrl.isBlank()) {
+        _overlay.value = BrowserOverlay.None
+        return
+    }
+    val targetHost = UrlUtils.extractDisplayHost(cleanUrl)
+    val openTabs = _tabs.value
+    val exactMatch = openTabs.firstOrNull { tab ->
+        !tab.isIncognito && tab.url.equals(cleanUrl, ignoreCase = true)
+    } ?: openTabs.firstOrNull { tab ->
+        tab.url.equals(cleanUrl, ignoreCase = true)
+    }
+    val hostMatch = exactMatch ?: openTabs.firstOrNull { tab ->
+        !tab.isIncognito && targetHost.isNotBlank() &&
+            UrlUtils.extractDisplayHost(tab.url).equals(targetHost, ignoreCase = true)
+    } ?: openTabs.firstOrNull { tab ->
+        targetHost.isNotBlank() &&
+            UrlUtils.extractDisplayHost(tab.url).equals(targetHost, ignoreCase = true)
+    }
+    if (hostMatch != null) {
+        selectTab(hostMatch.id)
+    } else if (cleanUrl.startsWith("https://", ignoreCase = true) ||
+        cleanUrl.startsWith("http://", ignoreCase = true)
+    ) {
+        createNewTab(url = cleanUrl, isIncognito = false)
+    } else {
+        _overlay.value = BrowserOverlay.None
     }
 }
 
