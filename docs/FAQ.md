@@ -34,12 +34,15 @@ system Default Apps settings.
 The UI supports both touch and Android TV D-pad navigation; a remote can drive the toolbar,
 omnibox, and page focus.
 
-**Does it support Firefox Extensions (Add-ons)?**
+**Does it support Firefox Extensions (Add-ons) & Userscripts?**
 Yes — Mozilla GeckoView is the native engine across the whole browser. **uBlock Origin** installs
 and turns ON automatically under the **Default Extensions** category after setup without bloating
-the APK, and you can open **Toolbar Extension Icon → Manage** (or **Settings → Extensions**)
-to browse and install extensions directly from `addons.mozilla.org` (such as Dark Reader,
-Privacy Badger, and Bitwarden) or import a local `.xpi` package from device storage.
+the APK, and you can open **Toolbar Extension Icon** (or **Settings → Extensions**) to browse
+and install extensions directly from `addons.mozilla.org` (such as Dark Reader, Privacy Badger,
+and Bitwarden), tap any direct `https://.../addon.xpi` download link, or import a Mozilla-signed
+`.xpi` package from device storage. Bansify Browser also includes a built-in **Userscripts (`.user.js`)**
+manager & sandboxed runner for uploading `.user.js` files, tapping `.user.js` links, or pasting
+custom JavaScript (Chrome `.crx` files are not supported).
 
 ## Development
 

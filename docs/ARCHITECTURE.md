@@ -66,7 +66,8 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
 - **`browser/gecko/EngineCookieSyncBridge.kt` & `assets/extensions/bansify-cookie-sync/`**:
   Built-in system WebExtension connected via `WebExtension.Port` native messaging for smooth
   real-time page zoom scaling (`page_zoom.js`), `browserSettings.overrideContentColorScheme`
-  enforcement (`background.js`), non-filter dynamic/selective website force-dark styling
+  enforcement (`background.js`, which also hosts the sandboxed `UserscriptManager` runner with
+  `==UserScript==` metadata matching and scoped `GM_*` APIs), non-filter dynamic/selective website force-dark styling
   (`dark_mode.js`), rendered DOM snapshots & authenticated Web App Manifest inspection (`GeckoPageHelper`),
   HTML5 `<video>` bridge telemetry/controls, and tab-scoped HTTPS login-form detection/autofill (`password_bridge.js`).
 - **`browser/ExitDataCleaner.kt` & `browser/ExitCleanupService.kt`**: Opt-in Clear Data on Exit
@@ -74,15 +75,17 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
   fresh relaunch after `MainActivity.onStop()` background reclaim; closes active `GeckoSession`s
   on cookie/cache exit wipes and keeps disk pending flags durable until `storageController.clearData()`
   confirms completion.
-- **`browser/gecko/ExtensionManager.kt` & `ui/screens/ExtensionsScreen.kt`**: Wraps
-  `GeckoRuntime.webExtensionController` with a dedicated **Default Extensions** catalog
+- **`browser/gecko/ExtensionManager.kt`, `UserscriptManager.kt` & `ui/screens/ExtensionsScreen.kt`**:
+  Wraps `GeckoRuntime.webExtensionController` with a dedicated **Default Extensions** catalog
   (`DEFAULT_EXTENSIONS`, currently **uBlock Origin** `uBlock0@raymondhill.net`) that is **not**
   bundled inside the APK, instead auto-downloading and activating directly from `addons.mozilla.org`
   on first launch (with connectivity-callback retry when offline and AMO v5 API fallback,
   respecting user removal/disable choices). Also supports browsing and one-tap installation from
-  `addons.mozilla.org` (AMO), local `.xpi` package import with ZIP + `manifest.json`
-  validation, install permission prompt (`ExtensionInstallDialog`), extension action popups,
-  enable/disable toggles, private-browsing allowance, and removal.
+  `addons.mozilla.org` (AMO), direct `https://.../addon.xpi` URLs anywhere on the web, local
+  `.xpi` package import with ZIP + `manifest.json` validation & clear `.crx`/unsigned guidance,
+  install permission prompt (`ExtensionInstallDialog`), extension action popups, enable/disable
+  toggles, private-browsing allowance, and removal, plus full `.user.js` Userscript import/paste/edit/toggle
+  management (`UserscriptInstallDialog`, `UserscriptEditorDialog`).
 
 ## Camera & ML Features
 

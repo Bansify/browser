@@ -215,6 +215,7 @@ object GeckoRuntimeProvider {
                 _lastError.value = null
                 _status.value = RuntimeStatus.READY
                 runCatching { ExtensionManager.bind(runtime, appContext) }
+                runCatching { UserscriptManager.ensureLoaded(appContext) }
 
                 if (deferredFlags != 0L) {
                     val gateReleased = java.util.concurrent.atomic.AtomicBoolean(false)

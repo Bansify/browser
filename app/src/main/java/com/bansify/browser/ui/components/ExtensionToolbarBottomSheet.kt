@@ -1,6 +1,8 @@
 package com.bansify.browser.ui.components
 
 import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,7 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Security
@@ -60,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.browser.gecko.ExtensionActionController
 import com.bansify.browser.browser.gecko.ExtensionManager
+import com.bansify.browser.browser.gecko.UserscriptManager
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
@@ -101,9 +106,38 @@ fun ExtensionToolbarBottomSheet(
         }
     }
 
+    val userscripts by UserscriptManager.scripts.collectAsState()
+    val xpiPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            ExtensionManager.importXpiFromContentUri(context, uri) { res ->
+                res.onSuccess {
+                    onShowSnackbar("Extension installed")
+                }.onFailure { err ->
+                    onShowSnackbar(err.message ?: "Failed to import .xpi extension")
+                }
+            }
+            onDismiss()
+        }
+    }
+    val scriptPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            UserscriptManager.importFromContentUri(context, uri) { res ->
+                res.onFailure { err ->
+                    onShowSnackbar(err.message ?: "Failed to import .user.js script")
+                }
+            }
+            onDismiss()
+        }
+    }
+
     LaunchedEffect(Unit) {
         ExtensionManager.ensureBound(context)
         ExtensionManager.refresh()
+        UserscriptManager.ensureLoaded(context)
     }
 
     ModalBottomSheet(
@@ -147,10 +181,13 @@ fun ExtensionToolbarBottomSheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (host.isNotBlank()) {
-                            "${extensions.count { it.metaData?.enabled != false }} active on $host"
-                        } else {
-                            "${extensions.count { it.metaData?.enabled != false }} active extensions"
+                        text = buildString {
+                            val activeExtCount = extensions.count { it.metaData?.enabled != false }
+                            val activeScriptCount = userscripts.count { it.enabled }
+                            append(if (host.isNotBlank()) "$activeExtCount active on $host" else "$activeExtCount active extensions")
+                            if (activeScriptCount > 0) {
+                                append(" • $activeScriptCount scripts")
+                            }
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -259,17 +296,31 @@ fun ExtensionToolbarBottomSheet(
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Browse Mozilla Add-ons")
+                            Text("Browse AMO")
                         }
                         OutlinedButton(
                             onClick = {
                                 BansifyFeedback.click()
-                                onDismiss()
-                                onOpenExtensionsManager()
-                            }
+                                xpiPickerLauncher.launch(arrayOf("*/*"))
+                            },
+                            modifier = Modifier.testTag("toolbar_ext_sheet_import_xpi_btn")
                         ) {
-                            Text("Manage")
+                            Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("Import .xpi")
                         }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TextButton(
+                        onClick = {
+                            BansifyFeedback.click()
+                            scriptPickerLauncher.launch(arrayOf("*/*"))
+                        },
+                        modifier = Modifier.testTag("toolbar_ext_sheet_import_script_btn")
+                    ) {
+                        Icon(Icons.Outlined.Code, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Import .user.js Script")
                     }
                 }
             } else {
@@ -314,7 +365,7 @@ fun ExtensionToolbarBottomSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = 18.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -327,7 +378,19 @@ fun ExtensionToolbarBottomSheet(
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Get more add-ons")
+                        Text("AMO Store")
+                    }
+
+                    TextButton(
+                        onClick = {
+                            BansifyFeedback.click()
+                            xpiPickerLauncher.launch(arrayOf("*/*"))
+                        },
+                        modifier = Modifier.testTag("toolbar_ext_sheet_import_xpi_footer_btn")
+                    ) {
+                        Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Import .xpi")
                     }
 
                     TextButton(
@@ -339,7 +402,7 @@ fun ExtensionToolbarBottomSheet(
                     ) {
                         Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reload tab")
+                        Text("Reload")
                     }
                 }
             }

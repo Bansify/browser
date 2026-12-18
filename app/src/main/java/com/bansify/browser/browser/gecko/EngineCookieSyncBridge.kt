@@ -8,6 +8,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.WebExtension
@@ -46,6 +47,17 @@ object EngineCookieSyncBridge {
         val hasSvgIcon: Boolean
     )
 
+    data class UserscriptPayload(
+        val id: String,
+        val name: String,
+        val matches: List<String>,
+        val includes: List<String>,
+        val excludes: List<String>,
+        val runAt: String,
+        val allowInPrivateBrowsing: Boolean,
+        val code: String
+    )
+
     @Volatile
     private var boundRuntime: GeckoRuntime? = null
 
@@ -60,6 +72,9 @@ object EngineCookieSyncBridge {
 
     @Volatile
     private var forceDarkWebsites: Boolean = false
+
+    @Volatile
+    private var activeUserscriptsJson: JSONArray = JSONArray()
 
     val isPortConnected: Boolean
         get() = activePort != null
@@ -124,6 +139,7 @@ object EngineCookieSyncBridge {
                 })
                 pushPageZoomToPort(port)
                 pushDarkModeToPort(port)
+                pushUserscriptsToPort(port)
             }
         }
         extension.setMessageDelegate(messageDelegate, NATIVE_APP_NAME)
@@ -139,6 +155,37 @@ object EngineCookieSyncBridge {
         websiteDarkMode = isDark
         forceDarkWebsites = forceDark
         activePort?.let { pushDarkModeToPort(it) }
+    }
+
+    fun updateUserscripts(scripts: List<UserscriptPayload>) {
+        val arr = JSONArray()
+        scripts.forEach { script ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", script.id)
+                    put("name", script.name)
+                    put("matches", JSONArray(script.matches))
+                    put("includes", JSONArray(script.includes))
+                    put("excludes", JSONArray(script.excludes))
+                    put("runAt", script.runAt)
+                    put("allowInPrivateBrowsing", script.allowInPrivateBrowsing)
+                    put("code", script.code)
+                }
+            )
+        }
+        activeUserscriptsJson = arr
+        activePort?.let { pushUserscriptsToPort(it) }
+    }
+
+    private fun pushUserscriptsToPort(port: WebExtension.Port) {
+        runCatching {
+            port.postMessage(
+                JSONObject().apply {
+                    put("type", "update_userscripts")
+                    put("scripts", activeUserscriptsJson)
+                }
+            )
+        }
     }
 
     private fun pushPageZoomToPort(port: WebExtension.Port) {

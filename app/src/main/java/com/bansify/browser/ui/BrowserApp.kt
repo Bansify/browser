@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -23,7 +25,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -717,7 +721,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         ) {
             BrowserAppMainScaffold(
                 viewModel = viewModel,
-                snackbarHostState = snackbarHostState,
                 tabs = tabs,
                 activeTab = activeTab,
                 tabCountForCurrentMode = tabCountForCurrentMode,
@@ -809,6 +812,26 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 pendingPasswordCapture = pendingPasswordCapture,
                 pendingHomeScreenShortcut = pendingHomeScreenShortcut
             )
+
+            androidx.compose.material3.SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(bottom = if (isBottomAddressBar && overlay == BrowserOverlay.None) 72.dp else 12.dp)
+            ) { data ->
+                androidx.compose.material3.Snackbar(
+                    snackbarData = data,
+                    containerColor = if (isDarkNow) {
+                        Color(0xFF2A2D31)
+                    } else {
+                        Color(0xFF1F2226)
+                    },
+                    contentColor = Color.White,
+                    actionColor = Color(0xFF8AB4F8)
+                )
+            }
 
             TvRemoteAndPointerHost(
                 isTvMode = isTvMode,

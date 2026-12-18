@@ -241,6 +241,7 @@ object GeckoSessionRegistry {
 
     private val pendingPriorityDropRunnables = ConcurrentHashMap<String, Runnable>()
     private val bypassExternalAppPrompts = ConcurrentHashMap<String, Pair<String, Long>>()
+    private val bypassUserscriptPrompts = ConcurrentHashMap<String, Pair<String, Long>>()
 
     fun bindActivity(activity: Activity) {
         appContextRef = activity.applicationContext
@@ -879,6 +880,12 @@ object GeckoSessionRegistry {
     fun loadUrlBypassingExternalApps(tabId: String, url: String) {
         if (url.isBlank()) return
         bypassExternalAppPrompts[tabId] = url to (System.currentTimeMillis() + 10_000L)
+        loadUrl(tabId, url, latestSettings)
+    }
+
+    fun loadUrlBypassingUserscripts(tabId: String, url: String) {
+        if (url.isBlank()) return
+        bypassUserscriptPrompts[tabId] = url to (System.currentTimeMillis() + 10_000L)
         loadUrl(tabId, url, latestSettings)
     }
 
@@ -1736,8 +1743,30 @@ object GeckoSessionRegistry {
                 request: GeckoSession.NavigationDelegate.LoadRequest
             ): GeckoResult<AllowOrDeny>? {
                 val targetUri = request.uri.trim()
-                if (ExtensionManager.isAmoInstallUrl(targetUri)) {
+                if (ExtensionManager.isDirectXpiInstallUrl(targetUri)) {
                     ExtensionManager.install(appContext, targetUri)
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
+                val usBypass = bypassUserscriptPrompts[tabId]
+                val userscriptBypassed = if (usBypass != null && System.currentTimeMillis() <= usBypass.second && usBypass.first == targetUri) {
+                    bypassUserscriptPrompts.remove(tabId)
+                    true
+                } else {
+                    if (usBypass != null && System.currentTimeMillis() > usBypass.second) {
+                        bypassUserscriptPrompts.remove(tabId)
+                    }
+                    false
+                }
+                if (!userscriptBypassed &&
+                    request.hasUserGesture &&
+                    !request.isDirectNavigation &&
+                    UserscriptManager.isUserscriptUrl(targetUri)
+                ) {
+                    UserscriptManager.installFromUrl(
+                        context = appContext,
+                        url = targetUri,
+                        onOpenSourceInTab = { loadUrlBypassingUserscripts(tabId, targetUri) }
+                    )
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
                 val parsedUri = runCatching { Uri.parse(targetUri) }.getOrNull()
@@ -1912,7 +1941,7 @@ object GeckoSessionRegistry {
                 uri: String
             ): GeckoResult<GeckoSession>? {
                 val trimmedUri = uri.trim()
-                if (trimmedUri.isNotBlank() && ExtensionManager.isAmoInstallUrl(trimmedUri)) {
+                if (trimmedUri.isNotBlank() && ExtensionManager.isDirectXpiInstallUrl(trimmedUri)) {
                     ExtensionManager.install(appContext, trimmedUri)
                     return GeckoResult.fromValue(null)
                 }
@@ -2049,8 +2078,16 @@ object GeckoSessionRegistry {
 
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                 val downloadUrl = response.uri
-                if (ExtensionManager.isAmoInstallUrl(downloadUrl)) {
+                if (ExtensionManager.isDirectXpiInstallUrl(downloadUrl)) {
                     ExtensionManager.install(appContext, downloadUrl)
+                    return
+                }
+                if (UserscriptManager.isUserscriptUrl(downloadUrl)) {
+                    UserscriptManager.installFromUrl(
+                        context = appContext,
+                        url = downloadUrl,
+                        onOpenSourceInTab = { loadUrlBypassingUserscripts(tabId, downloadUrl) }
+                    )
                     return
                 }
                 val currentSettings = latestSettings
@@ -2838,6 +2875,7 @@ object GeckoSessionRegistry {
     fun destroy(tabId: String, preserveState: Boolean = false) {
         cancelPendingPriorityDrop(tabId)
         bypassExternalAppPrompts.remove(tabId)
+        bypassUserscriptPrompts.remove(tabId)
         if (GeckoContextMenuBridge.fullscreenTabId.value == tabId) {
             GeckoContextMenuBridge.setFullscreen(tabId, false)
         }
@@ -2905,6 +2943,7 @@ object GeckoSessionRegistry {
         cancelPendingPauseGrace()
         pendingPriorityDropRunnables.keys.toList().forEach { cancelPendingPriorityDrop(it) }
         bypassExternalAppPrompts.clear()
+        bypassUserscriptPrompts.clear()
         GeckoMediaSessionController.clearAll()
         runCatching { com.bansify.browser.browser.WebNotificationManager.clearPrivateNotifications() }
         pendingSessionStates.clear()

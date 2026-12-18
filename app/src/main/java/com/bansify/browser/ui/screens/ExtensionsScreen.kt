@@ -30,7 +30,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Extension
@@ -72,14 +74,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.browser.gecko.ExtensionActionController
 import com.bansify.browser.browser.gecko.ExtensionManager
+import com.bansify.browser.browser.gecko.UserscriptManager
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.BansifyPillSwitch
+import com.bansify.browser.ui.components.DEFAULT_USERSCRIPT_TEMPLATE
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
 import com.bansify.browser.ui.components.ExpressivePastelIconBadge
+import com.bansify.browser.ui.components.InstalledUserscriptCard
+import com.bansify.browser.ui.components.UserscriptEditorDialog
 import com.bansify.browser.ui.components.bansifyPastelPair
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
@@ -120,6 +126,8 @@ fun ExtensionsScreen(
     val actionSnapshots by ExtensionActionController.actionSnapshots.collectAsState()
     val isInstalling by ExtensionManager.isInstalling.collectAsState()
     val statusMessage by ExtensionManager.lastStatusMessage.collectAsState()
+    val userscripts by UserscriptManager.scripts.collectAsState()
+    val userscriptStatusMessage by UserscriptManager.lastStatusMessage.collectAsState()
 
     val installedById = remember(extensions) { extensions.associateBy { it.id } }
     val customExtensions = remember(extensions) {
@@ -128,16 +136,27 @@ fun ExtensionsScreen(
 
     var expandedExtensionId by remember { mutableStateOf<String?>(null) }
     var extensionToRemove by remember { mutableStateOf<WebExtension?>(null) }
+    var expandedUserscriptId by remember { mutableStateOf<String?>(null) }
+    var userscriptToRemove by remember { mutableStateOf<UserscriptManager.InstalledUserscript?>(null) }
+    var editorTargetScript by remember { mutableStateOf<UserscriptManager.InstalledUserscript?>(null) }
+    var editorInitialCode by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         ExtensionManager.ensureBound(context)
         ExtensionManager.refresh()
+        UserscriptManager.ensureLoaded(context)
     }
 
     LaunchedEffect(statusMessage) {
         val msg = statusMessage ?: return@LaunchedEffect
         onShowSnackbar(msg)
         ExtensionManager.clearStatusMessage()
+    }
+
+    LaunchedEffect(userscriptStatusMessage) {
+        val msg = userscriptStatusMessage ?: return@LaunchedEffect
+        onShowSnackbar(msg)
+        UserscriptManager.clearStatusMessage()
     }
 
     val xpiPickerLauncher = rememberLauncherForActivityResult(
@@ -147,6 +166,18 @@ fun ExtensionsScreen(
             ExtensionManager.importXpiFromContentUri(context, uri) { result ->
                 result.onFailure { err ->
                     onShowSnackbar(err.message ?: "Failed to import .xpi extension")
+                }
+            }
+        }
+    }
+
+    val scriptPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            UserscriptManager.importFromContentUri(context, uri) { result ->
+                result.onFailure { err ->
+                    onShowSnackbar(err.message ?: "Failed to import .user.js userscript")
                 }
             }
         }
@@ -177,7 +208,7 @@ fun ExtensionsScreen(
             item(key = "extensions_header") {
                 ExpressivePastelHeroHeader(
                     title = "Extensions",
-                    subtitle = "Firefox WebExtensions (AMO store & .xpi packages) powered by Mozilla GeckoView",
+                    subtitle = "Firefox WebExtensions (AMO store & .xpi packages) and .user.js Userscripts powered by Mozilla GeckoView",
                     icon = Icons.Outlined.Extension,
                     pastel = BansifyPastelPalette.Peach,
                     onBack = onBack,
@@ -186,58 +217,117 @@ fun ExtensionsScreen(
                 )
             }
 
-            // Top Action Buttons: Browse Mozilla Add-ons Store + Import .xpi file
+            // Top Action Buttons: Row 1 (AMO + .xpi) & Row 2 (.user.js import + new script)
             item(key = "extensions_actions_row") {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
-                        onClick = {
-                            BansifyFeedback.click()
-                            onBrowseAmoInGeckoTab(ExtensionManager.AMO_ANDROID_STORE_URL)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("extensions_browse_amo_btn"),
-                        shape = RoundedCornerShape(16.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.TravelExplore,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Browse AMO Store",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Button(
+                            onClick = {
+                                BansifyFeedback.click()
+                                onBrowseAmoInGeckoTab(ExtensionManager.AMO_ANDROID_STORE_URL)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("extensions_browse_amo_btn"),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.TravelExplore,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Browse AMO Store",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        FilledTonalButton(
+                            onClick = {
+                                BansifyFeedback.click()
+                                xpiPickerLauncher.launch(arrayOf("*/*"))
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("extensions_import_xpi_btn"),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.FileOpen,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Import .xpi File",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
 
-                    FilledTonalButton(
-                        onClick = {
-                            BansifyFeedback.click()
-                            xpiPickerLauncher.launch(arrayOf("*/*"))
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("extensions_import_xpi_btn"),
-                        shape = RoundedCornerShape(16.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.FileOpen,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Import .xpi File",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        FilledTonalButton(
+                            onClick = {
+                                BansifyFeedback.click()
+                                scriptPickerLauncher.launch(arrayOf("*/*"))
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("extensions_import_userscript_btn"),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Code,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Import .user.js",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        FilledTonalButton(
+                            onClick = {
+                                BansifyFeedback.click()
+                                editorTargetScript = null
+                                editorInitialCode = DEFAULT_USERSCRIPT_TEMPLATE
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("extensions_new_userscript_btn"),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "New / Paste Script",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -455,7 +545,101 @@ fun ExtensionsScreen(
                 }
             }
 
-            // Category 3: Quick Recommended AMO Extensions Strip
+            // Category 3: Userscripts (.user.js)
+            item(key = "userscripts_section_title") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ExpressiveSettingsSectionTitle("Userscripts (.user.js) (${userscripts.size})")
+                    Text(
+                        text = "Upload a .user.js file, tap any .user.js link on the web, or paste custom JavaScript to run on matching sites.",
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
+            if (userscripts.isEmpty()) {
+                item(key = "userscripts_empty_state") {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("userscripts_empty_state_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(BansifyPastelPalette.Mint.container),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Code,
+                                    contentDescription = null,
+                                    tint = BansifyPastelPalette.Mint.onContainer,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "No userscripts installed",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Supports ==UserScript== headers (@match, @include, @exclude, @run-at) and GM_* APIs.",
+                                    fontSize = 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                itemsIndexed(userscripts, key = { _, script -> "us_${script.id}" }) { index, script ->
+                    val isExpanded = expandedUserscriptId == script.id
+                    InstalledUserscriptCard(
+                        script = script,
+                        index = index,
+                        totalCount = userscripts.size,
+                        expanded = isExpanded,
+                        onToggleExpand = {
+                            BansifyFeedback.click()
+                            expandedUserscriptId = if (isExpanded) null else script.id
+                        },
+                        onToggleEnabled = { enabled ->
+                            BansifyFeedback.selection()
+                            UserscriptManager.setEnabled(context, script.id, enabled)
+                        },
+                        onTogglePrivateBrowsing = { allowed ->
+                            BansifyFeedback.selection()
+                            UserscriptManager.setAllowedInPrivateBrowsing(context, script.id, allowed)
+                        },
+                        onEdit = {
+                            BansifyFeedback.click()
+                            editorTargetScript = script
+                            editorInitialCode = UserscriptManager.readScriptCode(context, script.id)
+                                ?: DEFAULT_USERSCRIPT_TEMPLATE
+                        },
+                        onRequestRemove = {
+                            BansifyFeedback.click()
+                            userscriptToRemove = script
+                        }
+                    )
+                }
+            }
+
+            // Category 4: Quick Recommended AMO Extensions Strip
             item(key = "extensions_featured_amo") {
                 ExpressiveSettingsSectionTitle("Popular on Mozilla Add-ons")
                 Row(
@@ -512,6 +696,71 @@ fun ExtensionsScreen(
             dismissButton = {
                 TextButton(onClick = { extensionToRemove = null }) {
                     Text("Cancel")
+                }
+            }
+        )
+    }
+
+    userscriptToRemove?.let { target ->
+        AlertDialog(
+            onDismissRequest = { userscriptToRemove = null },
+            title = { Text("Remove \"${target.name}\"?") },
+            text = {
+                Text("This will delete the userscript from Bansify Browser and stop running it on websites.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val scriptId = target.id
+                        userscriptToRemove = null
+                        UserscriptManager.removeScript(context, scriptId)
+                    },
+                    modifier = Modifier.testTag("userscript_remove_confirm_btn")
+                ) {
+                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { userscriptToRemove = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    editorInitialCode?.let { initialCode ->
+        val target = editorTargetScript
+        UserscriptEditorDialog(
+            title = if (target != null) "Edit \"${target.name}\"" else "New / Paste Userscript",
+            initialCode = initialCode,
+            onDismiss = {
+                editorTargetScript = null
+                editorInitialCode = null
+            },
+            onSave = { updatedCode ->
+                if (target != null) {
+                    UserscriptManager.updateScriptCode(context, target.id, updatedCode)
+                        .onSuccess {
+                            editorTargetScript = null
+                            editorInitialCode = null
+                        }
+                        .onFailure { err ->
+                            onShowSnackbar(err.message ?: "Failed to update userscript")
+                        }
+                } else {
+                    UserscriptManager.promptAndSaveScript(
+                        context = context,
+                        rawCode = updatedCode,
+                        fileName = "custom.user.js",
+                        requireConfirmation = false
+                    ) { res ->
+                        res.onSuccess {
+                            editorTargetScript = null
+                            editorInitialCode = null
+                        }.onFailure { err ->
+                            onShowSnackbar(err.message ?: "Failed to save userscript")
+                        }
+                    }
                 }
             }
         )

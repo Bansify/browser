@@ -1035,6 +1035,19 @@ object ExtensionManager {
     }
 
     /**
+     * Checks whether a URL points either to Mozilla Add-ons (AMO) or to a direct `https://.../addon.xpi`
+     * package (e.g. GitHub Releases or self-hosted Firefox add-ons).
+     */
+    fun isDirectXpiInstallUrl(url: String?): Boolean {
+        if (isAmoInstallUrl(url)) return true
+        val clean = url?.trim().orEmpty()
+        if (!clean.startsWith("https://", ignoreCase = true)) return false
+        val jUri = runCatching { java.net.URI(clean) }.getOrNull()
+        val path = (jUri?.path ?: runCatching { Uri.parse(clean)?.path }.getOrNull())?.lowercase().orEmpty()
+        return path.endsWith(".xpi")
+    }
+
+    /**
      * Requests installation from an `https://` AMO URI or `file://` URI.
      * Debounces concurrent install requests.
      */
@@ -1133,7 +1146,22 @@ object ExtensionManager {
                 }
 
                 val lowerName = displayName.lowercase()
-                if (!lowerName.endsWith(".xpi") && !lowerName.endsWith(".zip")) {
+                if (lowerName.endsWith(".crx")) {
+                    val msg = "Chrome (.crx) extensions are not supported. Use a Firefox (.xpi) extension or import a .user.js script."
+                    notifyError(IllegalArgumentException(msg), msg)
+                    return@launch
+                }
+                if (lowerName.endsWith(".user.js") || lowerName.endsWith(".js")) {
+                    importInProgress.set(false)
+                    UserscriptManager.importFromContentUri(appCtx, contentUri) { res ->
+                        res.onFailure { err ->
+                            mainHandler.post { onResult(Result.failure(err)) }
+                        }
+                    }
+                    return@launch
+                }
+                val hasExplicitExtension = displayName.contains('.')
+                if (hasExplicitExtension && !lowerName.endsWith(".xpi") && !lowerName.endsWith(".zip")) {
                     val msg = "File is not a valid Firefox extension (.xpi)."
                     notifyError(IllegalArgumentException(msg), msg)
                     return@launch
@@ -1396,8 +1424,8 @@ object ExtensionManager {
             msg.contains("NETWORK", ignoreCase = true) || msg.contains("DOWNLOAD", ignoreCase = true) ->
                 "Download failed. Check your connection and try again."
             msg.contains("CORRUPT", ignoreCase = true) || msg.contains("INVALID", ignoreCase = true) ||
-                msg.contains("MANIFEST", ignoreCase = true) ->
-                "File is not a valid or signed Firefox extension."
+                msg.contains("MANIFEST", ignoreCase = true) || msg.contains("SIGN", ignoreCase = true) ->
+                "Extension must be a valid Mozilla-signed Firefox (.xpi) add-on (unsigned or desktop-only packages are rejected)."
             msg.contains("UNSUPPORTED", ignoreCase = true) || msg.contains("INCOMPATIBLE", ignoreCase = true) ->
                 "This extension is not compatible with Firefox for Android (GeckoView 133)."
             msg.contains("USER_CANCELED", ignoreCase = true) || msg.contains("CANCEL", ignoreCase = true) ->
