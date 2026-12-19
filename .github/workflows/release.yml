@@ -177,12 +177,23 @@ jobs:
           path: output_release/*
           if-no-files-found: error
 
+      - name: Extract Release Notes from CHANGELOG.md
+        env:
+          V_NAME: ${{ steps.version.outputs.name }}
+          EXTRA_NOTES: ${{ inputs.notes }}
+        run: |
+          python3 scripts/extract_release_notes.py \
+            --changelog CHANGELOG.md \
+            --version "$V_NAME" \
+            --extra-notes "$EXTRA_NOTES" \
+            --output RELEASE_NOTES.md
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: "Bansify Browser ${{ steps.version.outputs.tag }}"
-          body: ${{ inputs.notes }}
+          body_path: RELEASE_NOTES.md
           generate_release_notes: ${{ inputs.notes == '' }}
           files: |
             output_release/*-Release.apk

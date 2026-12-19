@@ -4,9 +4,21 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+> **Automated release notes:** `scripts/extract_release_notes.py` automatically
+> attaches the matching version section — or `## [Unreleased]` when no version
+> heading matches yet — to GitHub Pre-releases (`build_apk.yml`) and manual
+> Releases (`release.yml`). See [`docs/RELEASING.md`](docs/RELEASING.md).
+
 ## [Unreleased]
 
 ### Changed
+- **GeckoView Engine Upgrade `133.0.20241121140525` → `162.0.20261214154921` (`gradle/libs.versions.toml`, `app/build.gradle.kts`, `ExtensionManager`, `ExtensionsScreen`, `GeckoEngineController`, `DevDeviceAndUserAgentScreens`, `docs/RELEASING.md`):**
+  - Upgraded Mozilla GeckoView by 29 major releases to **`162.0.20261214154921`** (built 15 Dec 2026), raised `minSdk` from `24` → `26` (Android 8.0+, required by GeckoView 145+), and bumped `compileSdk` from `36.1` → `37` (keeping `targetSdk` at `36`) as required by GeckoView 162 and its transitive AndroidX libraries.
+  - Switched from the fat `geckoview` AAR to **per-ABI artifacts** (`geckoview-arm64-v8a` + extracted `jni/armeabi-v7a/**` via `ExtractGeckoJniLibsTask` for `-PsplitAbis=true` / `-PallAbis=true`, and `jni/x86_64/**` for local debug only) — preserving existing CI workflows with zero duplicate classes or accidental x86 release payloads.
+  - Updated `ExtensionManager` (`WebExtensionController.PromptDelegate` / `PermissionPromptResponse`) and `ExtensionsScreen` (`WebExtension.MetaData`) for GeckoView 162's data-collection permission APIs, defaulting `isTechnicalAndInteractionDataGranted` to `false` (privacy-first).
+  - Updated `GeckoEngineController.GECKO_RELEASE_VERSION`, fallback User-Agent strings, and Developer Mode UA preset labels from `133.0` → `162.0`, and documented the **Monthly GeckoView engine bump** runbook in `docs/RELEASING.md`.
+  - Verified R8 split-ABI release APKs: `arm64-v8a` **`93.36 MB`** (`97,900,186` bytes; baseline `79.0 MB`), `armeabi-v7a` **`90.56 MB`** (`94,961,172` bytes; baseline `76.1 MB`), both within the `110.00 MB` budget with zero `x86`/`x86_64` libraries; all 154 unit tests pass (22 suites, 0 failures).
+  - Added `scripts/extract_release_notes.py` and wired it into `build_apk.yml` and `release.yml` so GitHub Pre-releases and manual Releases automatically attach the matching `CHANGELOG.md` version section (or `## [Unreleased]` with a pre-release version banner).
 - **Six-Category Sync & Delta Push (`BansifyAccountScreen`, `BansifyAccount`, `RealBansifyAccountProvider`, `SyncEngine`, `SyncApi`, `BrowserDatabase`, `SavedAddressStore`, `server/`):**
   - Finalized sync UI to exactly 6 rows (`Sync everything`, `Home shortcuts`, `Bookmarks`, `Settings & preferences`, `Autofills`, `Passwords`), removing `Open tabs & groups` and keeping all 5 individual switches enabled with `Sync everything` ON only when all 5 are ON.
   - Added dedicated D1 tables `shortcut_entries` and `autofill_entries` plus composite `(user_id, updated_at)` indexes (`server/migrations/0004_shortcuts_and_autofill.sql`, auto-bootstrapped by `server/src/schema.js`), one-time legacy `/v1/backup/shortcuts` migration, Room `ShortcutEntity.updatedAt` with real `MIGRATION_7_8`, and `SavedAddressStore` ViewModel wiring.
@@ -14,9 +26,9 @@ All notable changes to this project are recorded here. The format follows
   - Implemented per-category delta push (`updated_at > lastPushAt` plus tombstones, excluding freshly pulled rows) and updated `SyncMergeTest` / `SyncErrorHandlingTest`.
 
 ### Fixed
-- **File Uploads Source Chooser & Hand-off Reliability (`FileUploadChooserSheet`, `FilePickerHelper`, `GeckoPromptBridge`, `GeckoPromptDialogHost`, `file_paths.xml`):**
-  - Replaced direct `OpenDocument` launch with a Material 3 source chooser sheet (`Camera` photo/video, `Photos & videos` via `PickVisualMedia`, `Files`, `Paste image`, `Recent`, and multi-select staged preview before **Attach (N)**) that strictly honors the HTML `accept` attribute.
-  - Added `FileProvider` camera capture URIs, staging of transient URIs into `cacheDir/upload_staging/`, live originating `GeckoSession` `WeakReference` checks (`isOpen`), single-shot prompt ID guards to prevent relaunch loops or double confirm/dismiss, specific MIME/extension normalization, and `FilePickerHelperTest` unit tests.
+- **File Uploads Delivery Root-Cause Fix & Compact Horizontal Chooser (`FileUploadChooserSheet`, `FilePickerHelper`, `GeckoPromptBridge`, `FilePickerHelperTest`):**
+  - Fixed the root cause of websites not receiving uploaded files: GeckoView 133's `PromptDelegate.FilePrompt.getFile()` only accepts `file://` URIs or `content://` cursors exposing `_data` (which `FileProvider` omits). External camera intents still use `FileProvider`, while chosen files are staged into `cacheDir/upload_staging/<token>/<cleanName>` and passed to GeckoView as readable `file://` URIs with clean original filenames and inferred extensions.
+  - Redesigned `FileUploadChooserSheet` from a tall vertical list into a tight, compact horizontal Material 3 sheet: single-line header with filter pills, horizontal rounded source tiles (`Photos`, `Camera`, `Video`, `Files`, `Paste`), horizontal **Recent** thumbnail carousel (persisted across restarts for normal tabs, skipped in Incognito, with one-tap **Clear**), and horizontal multi-select chip preview strip.
 - **Cloud Sync HTTP `503 auth_service_unavailable` / Empty D1 Fix (`server/wrangler.toml`, `server/src/auth.js`, `server/src/config.js`, `server/worker.js`):**
   - Enabled `compatibility_flags = ["global_fetch_strictly_public"]` in `server/wrangler.toml` so the `browser` Cloudflare Worker can reach `accounts.bansify.com/api/oauth/userinfo` on the same `bansify.com` zone without triggering Cloudflare Error 1042 (which blocked every authenticated request with HTTP `503` before any user/sync rows could be written to D1).
   - Updated `whoami(request, env)` to prefer an optional `env.ACCOUNTS` Service Binding when bound, fall back to `api.bansify.com/api/oauth/userinfo` on transient upstream errors, avoid negative-caching non-JSON edge `403` challenge pages, and log non-PII upstream status/`cf-ray`/error codes (`cf_1042`, etc.) for diagnostics.

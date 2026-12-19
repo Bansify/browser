@@ -109,4 +109,85 @@ class FilePickerHelperTest {
         assertTrue(FilePickerHelper.matchesAcceptSpec("application/octet-stream", "invoice.pdf", pdfSpec))
         assertFalse(FilePickerHelper.matchesAcceptSpec("image/png", "pic.png", pdfSpec))
     }
+
+    @Test
+    fun stageUriForGeckoUpload_returnsReadableFileUriWithCleanName() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val sourceFile = java.io.File(context.cacheDir, "sample_invoice.pdf").apply {
+            writeText("%PDF-1.4 sample payload")
+        }
+        try {
+            val staged = FilePickerHelper.stageUriForGeckoUpload(context, Uri.fromFile(sourceFile))
+            assertTrue(staged != null)
+            val result = staged!!
+            // GeckoView 133 FilePrompt.getFile() requires file:// URIs (FileProvider omits _data).
+            assertEquals("file", result.uri.scheme)
+            assertEquals("sample_invoice.pdf", result.displayName)
+            assertEquals("application/pdf", result.mimeType)
+            assertTrue(java.io.File(result.localPath).exists())
+            assertTrue(result.sizeBytes > 0L)
+            assertEquals(listOf(result.uri), FilePickerHelper.filterReadableUploadUris(listOf(result.uri)))
+
+            // Reusing an already-staged file:// URI keeps the exact file without failing.
+            val reused = FilePickerHelper.stageUriForGeckoUpload(context, result.uri)
+            assertEquals(result.localPath, reused?.localPath)
+        } finally {
+            sourceFile.delete()
+        }
+    }
+
+    @Test
+    fun filterReadableUploadUris_rejectsMissingAndEmptyFileUris() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val emptyFile = java.io.File(context.cacheDir, "empty_upload.jpg").apply { writeBytes(ByteArray(0)) }
+        val validFile = java.io.File(context.cacheDir, "valid_upload.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val missingFile = java.io.File(context.cacheDir, "does_not_exist.jpg")
+        try {
+            val filtered = FilePickerHelper.filterReadableUploadUris(
+                listOf(Uri.fromFile(emptyFile), Uri.fromFile(missingFile), Uri.fromFile(validFile))
+            )
+            assertEquals(listOf(Uri.fromFile(validFile)), filtered)
+        } finally {
+            emptyFile.delete()
+            validFile.delete()
+        }
+    }
+
+    @Test
+    fun filenameAndBadgeHelpers_preserveExtensionsAndInferMissingOnes() {
+        assertEquals("photo.jpg", FilePickerHelper.sanitizeFileName("photo.jpg", "image/jpeg"))
+        assertEquals("1000123.jpg", FilePickerHelper.sanitizeFileName("1000123", "image/jpeg"))
+        assertEquals("PDF", FilePickerHelper.fileBadgeLabel("application/pdf", "report"))
+        assertEquals("PNG", FilePickerHelper.fileBadgeLabel("application/octet-stream", "avatar.png"))
+        assertEquals("image/png", FilePickerHelper.guessMimeType("avatar.png", "application/octet-stream"))
+    }
+
+    @Test
+    fun recentUploads_persistRememberedReadableItemsAndClearCleanly() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        FilePickerHelper.clearRecentUploads(context)
+        val file = java.io.File(context.cacheDir, "recent_test.pdf").apply {
+            writeText("%PDF-1.4 recent")
+        }
+        try {
+            val item = FilePickerHelper.RecentUploadItem(
+                uriString = Uri.fromFile(file).toString(),
+                displayName = "recent_test.pdf",
+                mimeType = "application/pdf",
+                sizeBytes = file.length(),
+                timestamp = 1_750_000_000_000L,
+                localPath = file.absolutePath
+            )
+            FilePickerHelper.recordRecentUpload(context, item, persist = true)
+            val loaded = FilePickerHelper.getRecentUploads(FilePickerHelper.normalizeAcceptTypes(arrayOf(".pdf")), context)
+            assertEquals(1, loaded.size)
+            assertEquals("recent_test.pdf", loaded.first().displayName)
+
+            FilePickerHelper.clearRecentUploads(context)
+            assertTrue(FilePickerHelper.getRecentUploads(FilePickerHelper.normalizeAcceptTypes(null), context).isEmpty())
+        } finally {
+            file.delete()
+            FilePickerHelper.clearRecentUploads(context)
+        }
+    }
 }

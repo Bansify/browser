@@ -15,6 +15,7 @@ The CI/CD pipeline under `.github/workflows/` is split into focused workflows wi
    - Triggered automatically on pushes to `main`/`master` **only** when Android runtime/build files (`app/src/main/**`, `app/build.gradle.kts`, `app/proguard-rules.pro`, Gradle files, or `build_apk.yml`) change, and via `workflow_dispatch`.
    - Runs the `AGENTS.md` safety gate, then builds and signs per-ABI GeckoView **Release APKs** (`arm64-v8a`, `armeabi-v7a`).
    - Publishes **4 assets** (2 signed `BansifyBrowser-v{version}-{ABI}-Release.apk` + 2 matching `.apk.sha256` checksums required by `UpdateInstaller.kt`) as a **GitHub Pre-release (`prerelease: true`)**.
+   - Automatically extracts release notes from **`CHANGELOG.md`** via `scripts/extract_release_notes.py` (exact version heading if present, otherwise **`## [Unreleased]`** with a pre-release version banner, followed by GitHub's auto-generated commit/compare link) so every pre-release and the in-app **Updates & Alerts** catalog (`ChangelogCatalogFormatter`) automatically stay in sync with `CHANGELOG.md`.
    - Because it is a pre-release, end users' in-app `UpdateChecker`, `browser.bansify.com`, Obtainium, and Zapstore are **not** spammed on every commit.
    - **1-Click Promotion to Stable:** If a pre-release tests cleanly, open it on GitHub → **Edit** → uncheck **Set as a pre-release** → check **Set as the latest release** → **Update release**. No rebuild is required because the APKs are already R8-minified and signed with the production release keystore.
 
@@ -23,8 +24,8 @@ The CI/CD pipeline under `.github/workflows/` is split into focused workflows wi
    - Inputs:
      - `version_name`: e.g. `v1.0.221` (or `1.0.221`)
      - `version_code`: e.g. `221`
-     - `notes`: Markdown release notes for the GitHub Release body (optional; falls back to auto-generated notes if blank)
-   - Runs the `AGENTS.md` gate and `./gradlew :app:testDebugUnitTest`, creates and pushes git tag `v{version_name}`, and publishes the **4 signed Release APK + `.apk.sha256` assets** (`arm64-v8a` and `armeabi-v7a`) as a stable GitHub Release (`prerelease: false`).
+     - `notes`: Markdown release notes for the GitHub Release body (optional; if blank, `scripts/extract_release_notes.py` automatically pulls the matching version heading or `## [Unreleased]` from `CHANGELOG.md`)
+   - Runs the `AGENTS.md` gate and `./gradlew :app:testDebugUnitTest`, creates and pushes git tag `v{version_name}`, extracts release notes via `scripts/extract_release_notes.py`, and publishes the **4 signed Release APK + `.apk.sha256` assets** (`arm64-v8a` and `armeabi-v7a`) as a stable GitHub Release (`prerelease: false`).
 
 4. **`build_playstore_aab.yml` (Manual Play Store AAB — `workflow_dispatch` Only)**
    - Triggered manually when preparing a Google Play upload.
@@ -95,3 +96,44 @@ The in-app updater (downloading an APK from GitHub Releases) is controlled by a 
 ```
 
 When `SELF_UPDATE_ENABLED` is `false`, `UpdateInstaller.download` refuses to run and the *About* screen opens the release page in a tab instead. Play Store installs are detected at runtime through `PackageManager.getInstallSourceInfo` and always route to the Play listing regardless of this flag.
+
+---
+
+## Monthly GeckoView engine bump
+
+Mozilla ships a new stable GeckoView release roughly every four weeks. Keeping the engine current delivers security fixes and web-compat updates without risking unverified jumps:
+
+1. **Check the latest stable version on Mozilla Maven:**
+   ```sh
+   curl -sS https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/maven-metadata.xml | grep -E '<release>|<lastUpdated>'
+   ```
+   Confirm **both** `geckoview-arm64-v8a` and `geckoview-armeabi-v7a` return HTTP 200 for that exact version (and inspect `AndroidManifest.xml` inside one AAR to confirm `minSdkVersion` has not increased above `app/build.gradle.kts`'s `minSdk = 26`).
+2. **Bump the pinned version:**
+   - Update `geckoview = "<version>"` in `gradle/libs.versions.toml` (all per-ABI artifacts share this version ref).
+   - Update `GECKO_RELEASE_VERSION` and fallback UAs in `GeckoEngineController.kt` to match the major version (e.g. `162.0` → `163.0`).
+   - Do **not** switch back to the fat `geckoview` AAR; `app/build.gradle.kts` extracts only `jni/armeabi-v7a/**` (for split/all-ABI builds) and `jni/x86_64/**` (local debug only) on top of `geckoview-arm64-v8a`.
+3. **Verify compilation, tests, R8, and APK size:**
+   ```sh
+   ./gradlew :app:testDebugUnitTest :app:assembleDebug
+   ./gradlew :app:assembleRelease :app:verifyReleaseApkSize -PsplitAbis=true
+   ```
+   Confirm only `arm64-v8a` and `armeabi-v7a` release APKs are produced, no `x86`/`x86_64` `.so` slipped in, and both APKs stay within budget.
+4. **Update `CHANGELOG.md`** under `[Unreleased]` with the old/new GeckoView versions, any API/R8 fixes, and both APK sizes.
+5. **Ship as a pre-release first:** push to `main` so `build_apk.yml` publishes a GitHub **pre-release** (`prerelease: true`). Do **not** promote to stable until a real-device tester passes the checklist below on **both** `arm64-v8a` and `armeabi-v7a`:
+   - Cold launch speed & zero crash on launch
+   - Heavy JS sites & interactive web editors (typing in Google AI Studio)
+   - Bot checks (Cloudflare Turnstile / Google reCAPTCHA)
+   - ETP tracker blocking without breaking normal page loads (Rule 8)
+   - Desktop mode toggle, viewport, and mouse-wheel scrolling
+   - File upload picker (images + general files delivered to site)
+   - Downloads & Downloads screen
+   - DRM / media playback & foreground audio controls
+   - WebExtension install/update/popup & permission prompts (e.g. uBlock Origin)
+   - Userscripts (`.user.js`) execution
+   - `SessionState` restore after background kill / restart
+   - Incognito isolation & Clear Data on Exit
+   - Website notifications (`WebNotificationDelegate`) & mute action
+   - Save as PDF
+   - Dark theme (`prefers-color-scheme: dark`) & optional Force Dark
+6. **Promote to stable** (1-click in GitHub Releases) and clean up superseded pre-releases once verified.
+

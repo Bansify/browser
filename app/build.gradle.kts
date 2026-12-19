@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.zip.ZipFile
 
 plugins {
   alias(libs.plugins.android.application)
@@ -15,11 +16,11 @@ val universalApk = (project.findProperty("universalApk") as? String)?.toBooleanS
 
 android {
   namespace = "com.bansify.browser"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk { version = release(37) }
 
   defaultConfig {
     applicationId = "com.bansify.browser"
-    minSdk = 24
+    minSdk = 26
     targetSdk = 36
     // CI passes -PversionCode / -PversionName; local builds keep the defaults.
     versionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull() ?: 2
@@ -156,6 +157,38 @@ abstract class StripInstallPackagesPermissionTask : DefaultTask() {
   }
 }
 
+abstract class ExtractGeckoJniLibsTask : DefaultTask() {
+  @get:InputFiles
+  @get:PathSensitive(PathSensitivity.NAME_ONLY)
+  abstract val aarFiles: ConfigurableFileCollection
+
+  @get:Input
+  abstract val targetAbi: Property<String>
+
+  @get:OutputDirectory
+  abstract val outputDir: DirectoryProperty
+
+  @TaskAction
+  fun extract() {
+    val abi = targetAbi.get()
+    val outRoot = outputDir.get().asFile
+    outRoot.deleteRecursively()
+    outRoot.mkdirs()
+    val prefix = "jni/$abi/"
+    ZipFile(aarFiles.singleFile).use { zip ->
+      zip.entries().asSequence()
+        .filter { !it.isDirectory && it.name.startsWith(prefix) }
+        .forEach { entry ->
+          val dest = File(outRoot, entry.name.removePrefix("jni/"))
+          dest.parentFile?.mkdirs()
+          zip.getInputStream(entry).use { input ->
+            dest.outputStream().use { output -> input.copyTo(output) }
+          }
+        }
+    }
+  }
+}
+
 if (!selfUpdateEnabled) {
   androidComponents.onVariants { variant ->
     val taskName = "stripInstallPackagesPermission${variant.name.replaceFirstChar { it.uppercase() }}"
@@ -235,7 +268,33 @@ dependencies {
   // implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
-  implementation(libs.geckoview)
+  implementation(libs.geckoview.arm64.v8a)
+  // Per-ABI native libraries extracted without pulling duplicate classes.jar or the fat AAR.
+  if (splitAbis || allAbis) {
+    val geckoV7aConfig = configurations.detachedConfiguration(
+      dependencies.create(libs.geckoview.armeabi.v7a.get().toString())
+    ).apply { isTransitive = false }
+    val extractGeckoV7aJni = tasks.register<ExtractGeckoJniLibsTask>("extractGeckoV7aJniLibs") {
+      aarFiles.from(geckoV7aConfig)
+      targetAbi.set("armeabi-v7a")
+      outputDir.set(layout.buildDirectory.dir("generated/geckoview_jni/armeabi-v7a"))
+    }
+    androidComponents.onVariants { variant ->
+      variant.sources.jniLibs?.addGeneratedSourceDirectory(extractGeckoV7aJni, ExtractGeckoJniLibsTask::outputDir)
+    }
+  } else {
+    val geckoX8664Config = configurations.detachedConfiguration(
+      dependencies.create(libs.geckoview.x64.get().toString())
+    ).apply { isTransitive = false }
+    val extractGeckoX8664Jni = tasks.register<ExtractGeckoJniLibsTask>("extractGeckoX8664JniLibs") {
+      aarFiles.from(geckoX8664Config)
+      targetAbi.set("x86_64")
+      outputDir.set(layout.buildDirectory.dir("generated/geckoview_jni/x86_64"))
+    }
+    androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+      variant.sources.jniLibs?.addGeneratedSourceDirectory(extractGeckoX8664Jni, ExtractGeckoJniLibsTask::outputDir)
+    }
+  }
   // implementation(libs.coil.compose) // disabled: it pulled okhttp 4.12 into a minified release and broke startup
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)

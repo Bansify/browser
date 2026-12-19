@@ -2,26 +2,35 @@ package com.bansify.browser.browser.gecko
 
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
+import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import java.io.File
 import java.util.Collections
 import java.util.Locale
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * Pure-JVM-safe helpers for HTML `<input type="file">` uploads:
+ * Helpers for HTML `<input type="file">` uploads:
  * - Normalizes `accept` MIME types & extensions without degrading specific requests to wildcard all-types
  * - Tracks single-shot launch & completion guards per prompt ID
- * - Maintains a bounded recent-uploads list
- * - Creates safe `FileProvider` URIs for camera capture and stages transient URIs so GeckoView
- *   never loses read permission across picker/activity boundaries.
+ * - Maintains a persisted, bounded recent-uploads strip (skipped in Incognito)
+ * - Uses `FileProvider` URIs for external camera intents (never exposes `file://` to other apps)
+ * - Stages picked files into `cacheDir/upload_staging/<token>/<cleanName>` and returns `Uri.fromFile(...)`
+ *   specifically for GeckoView's `PromptDelegate.FilePrompt.confirm(...)`, because GeckoView 133 only
+ *   resolves `file://` URIs (or `content://` cursors exposing `_data`, which `FileProvider` omits).
  *
  * Never creates a `Handler(Looper.getMainLooper())` at initialization time so JVM unit tests work.
  */
 object FilePickerHelper {
+
+    private const val TAG = "FilePickerHelper"
 
     enum class VisualMediaMode {
         NONE,
@@ -50,7 +59,7 @@ object FilePickerHelper {
         val summaryLabel: String
             get() = when {
                 acceptsAny -> "Any file"
-                allowsImages && allowsVideos && !allowsOther -> "Photos or videos"
+                allowsImages && allowsVideos && !allowsOther -> "Photos & videos"
                 allowsImages && !allowsVideos && !allowsOther -> "Images"
                 allowsVideos && !allowsImages && !allowsOther -> "Videos"
                 extensions.isNotEmpty() -> extensions.take(3).joinToString(", ") { it.uppercase(Locale.US) }
@@ -63,11 +72,13 @@ object FilePickerHelper {
         val displayName: String,
         val mimeType: String,
         val sizeBytes: Long,
-        val timestamp: Long
+        val timestamp: Long,
+        val localPath: String = ""
     )
 
     data class StagedUploadFile(
         val uri: Uri,
+        val localPath: String,
         val displayName: String,
         val mimeType: String,
         val sizeBytes: Long
@@ -116,14 +127,19 @@ object FilePickerHelper {
 
     val promptGuard = SingleShotPromptGuard()
 
-    private const val MAX_RECENT_ITEMS = 10
-    private const val MAX_STAGED_FILE_BYTES = 100L * 1024L * 1024L
-    private const val STAGING_TTL_MS = 24L * 60L * 60L * 1000L
+    private const val PREFS_RECENT = "bansify_recent_uploads"
+    private const val KEY_RECENT_JSON = "items_json"
+    private const val MAX_RECENT_ITEMS = 12
+    private const val MAX_STAGED_FILE_BYTES = 250L * 1024L * 1024L
+    private const val MIN_FREE_BUFFER_BYTES = 24L * 1024L * 1024L
+    private const val STAGING_TTL_MS = 7L * 24L * 60L * 60L * 1000L
     private const val CAMERA_DIR = "camera_captures"
     private const val STAGING_DIR = "upload_staging"
 
     private val recentLock = Any()
     private val recentItems = ArrayDeque<RecentUploadItem>()
+    @Volatile
+    private var recentLoadedFromDisk = false
 
     private val EXTENSION_MIME_MAP = mapOf(
         ".jpg" to "image/jpeg",
@@ -173,10 +189,19 @@ object FilePickerHelper {
         "image/png" to ".png",
         "image/webp" to ".webp",
         "image/gif" to ".gif",
+        "image/heic" to ".heic",
+        "image/heif" to ".heif",
+        "image/avif" to ".avif",
         "video/mp4" to ".mp4",
+        "video/quicktime" to ".mov",
         "video/webm" to ".webm",
+        "audio/mpeg" to ".mp3",
+        "audio/wav" to ".wav",
         "application/pdf" to ".pdf",
-        "text/plain" to ".txt"
+        "application/zip" to ".zip",
+        "text/plain" to ".txt",
+        "text/csv" to ".csv",
+        "application/json" to ".json"
     )
 
     /**
@@ -225,7 +250,6 @@ object FilePickerHelper {
                             else -> allowsOther = true
                         }
                     } else {
-                        // Keep extension constraint intact without collapsing to */*.
                         allowsOther = true
                     }
                 }
@@ -284,7 +308,7 @@ object FilePickerHelper {
             else -> VisualMediaMode.NONE
         }
         val showPhotosVideos = allowsImages || allowsVideos
-        // Do not offer a dead-end "Files" row when the site strictly requests images or videos only.
+        // Do not offer a dead-end "Files" tile when the site strictly requests images or videos only.
         val showFiles = allowsOther || !showPhotosVideos
 
         return AcceptSpec(
@@ -307,20 +331,197 @@ object FilePickerHelper {
     fun resolveSelection(uris: List<Uri>, allowMultiple: Boolean): List<Uri> =
         if (allowMultiple) uris.distinct() else uris.take(1)
 
-    fun recordRecentUpload(item: RecentUploadItem) {
+    /**
+     * Validates URIs immediately before handing them to GeckoView's `FilePrompt.confirm`.
+     * For `file://` URIs, confirms the underlying file exists and is readable so Gecko never
+     * receives dead paths.
+     */
+    fun filterReadableUploadUris(uris: List<Uri>): List<Uri> = uris.filter { uri ->
+        when (uri.scheme?.lowercase(Locale.US)) {
+            "file" -> {
+                val path = uri.path ?: return@filter false
+                val file = File(path)
+                file.exists() && file.isFile && file.canRead() && file.length() > 0L
+            }
+            "content" -> true
+            else -> false
+        }
+    }
+
+    fun isLikelyImage(mimeType: String, displayName: String): Boolean {
+        val m = mimeType.lowercase(Locale.US)
+        if (m.startsWith("image/")) return true
+        val ext = displayName.substringAfterLast('.', "").lowercase(Locale.US)
+        return ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif")
+    }
+
+    fun isLikelyVideo(mimeType: String, displayName: String): Boolean {
+        val m = mimeType.lowercase(Locale.US)
+        if (m.startsWith("video/")) return true
+        val ext = displayName.substringAfterLast('.', "").lowercase(Locale.US)
+        return ext in setOf("mp4", "mov", "webm", "mkv", "avi", "3gp")
+    }
+
+    fun fileBadgeLabel(mimeType: String, displayName: String): String {
+        val ext = displayName.substringAfterLast('.', "")
+            .trim()
+            .uppercase(Locale.US)
+            .take(4)
+        if (ext.isNotEmpty() && ext != displayName.uppercase(Locale.US)) return ext
+        val m = mimeType.lowercase(Locale.US)
+        return when {
+            m == "application/pdf" -> "PDF"
+            m.startsWith("video/") -> "VID"
+            m.startsWith("audio/") -> "AUD"
+            m.startsWith("image/") -> "IMG"
+            m.contains("zip") || m.contains("rar") || m.contains("tar") -> "ZIP"
+            m.contains("text") -> "TXT"
+            else -> "FILE"
+        }
+    }
+
+    /** Safely decodes a compact thumbnail bitmap for image previews without blowing up memory. */
+    fun loadThumbnailBitmap(localPath: String, maxPx: Int = 180): Bitmap? {
+        if (localPath.isBlank()) return null
+        val file = File(localPath)
+        if (!file.exists() || !file.canRead() || file.length() <= 0L) return null
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(localPath, bounds)
+            val width = bounds.outWidth
+            val height = bounds.outHeight
+            if (width <= 0 || height <= 0) return null
+            var sample = 1
+            while ((width / sample) > maxPx * 2 || (height / sample) > maxPx * 2) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            BitmapFactory.decodeFile(localPath, opts)
+        }.getOrNull()
+    }
+
+    fun recordRecentUpload(context: Context?, item: RecentUploadItem, persist: Boolean = true) {
         synchronized(recentLock) {
-            recentItems.removeAll { it.uriString == item.uriString }
+            if (context != null && !recentLoadedFromDisk) {
+                loadRecentFromPrefsLocked(context)
+            }
+            val key = item.localPath.ifBlank { item.uriString }
+            recentItems.removeAll { it.localPath.ifBlank { it.uriString } == key }
             recentItems.addFirst(item)
             while (recentItems.size > MAX_RECENT_ITEMS) {
                 recentItems.removeLast()
             }
+            if (persist && context != null) {
+                saveRecentToPrefsLocked(context)
+            }
         }
     }
 
-    fun getRecentUploads(acceptSpec: AcceptSpec): List<RecentUploadItem> {
-        val snapshot = synchronized(recentLock) { recentItems.toList() }
+    fun recordRecentUpload(item: RecentUploadItem) {
+        recordRecentUpload(context = null, item = item, persist = false)
+    }
+
+    fun getRecentUploads(acceptSpec: AcceptSpec, context: Context? = null): List<RecentUploadItem> {
+        val snapshot = synchronized(recentLock) {
+            if (context != null && !recentLoadedFromDisk) {
+                loadRecentFromPrefsLocked(context)
+            }
+            // Drop any remembered entry whose staged file was pruned or deleted.
+            val iter = recentItems.iterator()
+            var changed = false
+            while (iter.hasNext()) {
+                val entry = iter.next()
+                if (entry.localPath.isNotBlank()) {
+                    val f = File(entry.localPath)
+                    if (!f.exists() || !f.canRead() || f.length() <= 0L) {
+                        iter.remove()
+                        changed = true
+                    }
+                }
+            }
+            if (changed && context != null) {
+                saveRecentToPrefsLocked(context)
+            }
+            recentItems.toList()
+        }
         if (acceptSpec.acceptsAny) return snapshot
         return snapshot.filter { matchesAcceptSpec(it.mimeType, it.displayName, acceptSpec) }
+    }
+
+    fun clearRecentUploads(context: Context) {
+        synchronized(recentLock) {
+            recentItems.clear()
+            recentLoadedFromDisk = true
+            runCatching {
+                context.applicationContext
+                    .getSharedPreferences(PREFS_RECENT, Context.MODE_PRIVATE)
+                    .edit()
+                    .remove(KEY_RECENT_JSON)
+                    .apply()
+            }
+        }
+    }
+
+    private fun loadRecentFromPrefsLocked(context: Context) {
+        recentLoadedFromDisk = true
+        runCatching {
+            val raw = context.applicationContext
+                .getSharedPreferences(PREFS_RECENT, Context.MODE_PRIVATE)
+                .getString(KEY_RECENT_JSON, null)
+                .orEmpty()
+            if (raw.isBlank()) return
+            val arr = JSONArray(raw)
+            recentItems.clear()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val localPath = obj.optString("localPath")
+                val uriString = obj.optString("uriString")
+                if (localPath.isNotBlank()) {
+                    val f = File(localPath)
+                    if (!f.exists() || !f.canRead() || f.length() <= 0L) continue
+                } else if (uriString.isBlank()) {
+                    continue
+                }
+                recentItems.addLast(
+                    RecentUploadItem(
+                        uriString = uriString.ifBlank { Uri.fromFile(File(localPath)).toString() },
+                        displayName = obj.optString("displayName").ifBlank { "file" },
+                        mimeType = obj.optString("mimeType"),
+                        sizeBytes = obj.optLong("sizeBytes", 0L),
+                        timestamp = obj.optLong("timestamp", 0L),
+                        localPath = localPath
+                    )
+                )
+                if (recentItems.size >= MAX_RECENT_ITEMS) break
+            }
+        }
+    }
+
+    private fun saveRecentToPrefsLocked(context: Context) {
+        runCatching {
+            val arr = JSONArray()
+            for (item in recentItems) {
+                if (item.localPath.isBlank()) continue
+                arr.put(
+                    JSONObject().apply {
+                        put("uriString", item.uriString)
+                        put("displayName", item.displayName)
+                        put("mimeType", item.mimeType)
+                        put("sizeBytes", item.sizeBytes)
+                        put("timestamp", item.timestamp)
+                        put("localPath", item.localPath)
+                    }
+                )
+            }
+            context.applicationContext
+                .getSharedPreferences(PREFS_RECENT, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_RECENT_JSON, arr.toString())
+                .apply()
+        }
     }
 
     fun matchesAcceptSpec(mimeType: String, displayName: String, spec: AcceptSpec): Boolean {
@@ -347,10 +548,10 @@ object FilePickerHelper {
         }
     }
 
-    /** Creates a `FileProvider`-backed capture URI in `cacheDir/camera_captures/` (never `file://`). */
+    /** Creates a `FileProvider`-backed capture URI in `cacheDir/camera_captures/` for external camera apps. */
     fun createCameraCaptureUri(context: Context, isVideo: Boolean): Uri {
         val dir = File(context.cacheDir, CAMERA_DIR).apply { mkdirs() }
-        pruneOldFiles(dir)
+        pruneOldEntries(dir)
         val ext = if (isVideo) ".mp4" else ".jpg"
         val prefix = if (isVideo) "vid_" else "img_"
         val file = File(dir, "$prefix${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}$ext")
@@ -358,66 +559,84 @@ object FilePickerHelper {
     }
 
     /**
-     * Grants/persists read permission where supported and stages transient provider URIs into
-     * `cacheDir/upload_staging/` via `FileProvider` so GeckoView never loses read access.
+     * Stages any chosen URI (Photo Picker, SAF OpenDocument, Camera FileProvider, clipboard image,
+     * or recent upload) into `cacheDir/upload_staging/<token>/<cleanName>` and returns a `file://`
+     * URI because GeckoView 133's `FilePrompt.getFile()` rejects `FileProvider` `content://` URIs
+     * (they do not expose the `_data` column).
      */
     fun stageUriForGeckoUpload(context: Context, sourceUri: Uri): StagedUploadFile? {
-        runCatching {
-            context.contentResolver.takePersistableUriPermission(
-                sourceUri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-        }
-        val (displayName, mimeType, sizeBytes) = queryDisplayMeta(context, sourceUri)
-        val authority = "${context.packageName}.fileprovider"
-        if (sourceUri.scheme == "content" && sourceUri.authority == authority) {
-            return StagedUploadFile(
-                uri = sourceUri,
-                displayName = displayName,
-                mimeType = mimeType,
-                sizeBytes = sizeBytes
-            )
-        }
-        if (sizeBytes > MAX_STAGED_FILE_BYTES) {
-            return StagedUploadFile(sourceUri, displayName, mimeType, sizeBytes)
+        // Reuse an already-staged readable local file directly without copying again.
+        if (sourceUri.scheme?.lowercase(Locale.US) == "file") {
+            val existing = sourceUri.path?.let { File(it) }
+            if (existing != null && existing.exists() && existing.isFile && existing.canRead() && existing.length() > 0L) {
+                val stagingRoot = File(context.cacheDir, STAGING_DIR).canonicalPath
+                if (runCatching { existing.canonicalPath.startsWith(stagingRoot) }.getOrDefault(false)) {
+                    val mime = guessMimeType(existing.name, "")
+                    return StagedUploadFile(
+                        uri = Uri.fromFile(existing),
+                        localPath = existing.absolutePath,
+                        displayName = existing.name,
+                        mimeType = mime,
+                        sizeBytes = existing.length()
+                    )
+                }
+            }
         }
 
+        val (rawName, rawMime, _) = queryDisplayMeta(context, sourceUri)
+        val resolvedMime = guessMimeType(rawName, rawMime)
+        val safeName = sanitizeFileName(rawName, resolvedMime)
+
         return runCatching {
-            val dir = File(context.cacheDir, STAGING_DIR).apply { mkdirs() }
-            pruneOldFiles(dir)
-            val safeName = sanitizeFileName(displayName, mimeType)
-            val target = File(dir, "${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}_$safeName")
-            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            val stagingRoot = File(context.cacheDir, STAGING_DIR).apply { mkdirs() }
+            pruneOldEntries(stagingRoot)
+            if (stagingRoot.usableSpace in 1L..MIN_FREE_BUFFER_BYTES) {
+                Log.w(TAG, "Low cache storage while staging upload")
+                return null
+            }
+            val tokenDir = File(stagingRoot, "${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}")
+            tokenDir.mkdirs()
+            val target = File(tokenDir, safeName)
+
+            val input = context.contentResolver.openInputStream(sourceUri)
+            if (input == null) {
+                tokenDir.deleteRecursively()
+                return null
+            }
+
+            var totalBytes = 0L
+            input.use { stream ->
                 target.outputStream().use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    var total = 0L
+                    val buffer = ByteArray(32 * 1024)
                     while (true) {
-                        val read = input.read(buffer)
+                        val read = stream.read(buffer)
                         if (read <= 0) break
-                        total += read
-                        if (total > MAX_STAGED_FILE_BYTES) {
-                            target.delete()
-                            return@runCatching StagedUploadFile(sourceUri, displayName, mimeType, sizeBytes)
+                        totalBytes += read
+                        if (totalBytes > MAX_STAGED_FILE_BYTES) {
+                            tokenDir.deleteRecursively()
+                            Log.w(TAG, "Selected upload exceeds max staging cap")
+                            return null
                         }
                         output.write(buffer, 0, read)
                     }
+                    output.flush()
                 }
-            } ?: return@runCatching StagedUploadFile(sourceUri, displayName, mimeType, sizeBytes)
-
-            val stagedUri = FileProvider.getUriForFile(context, authority, target)
-            runCatching {
-                context.grantUriPermission(
-                    context.packageName,
-                    stagedUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
             }
+
+            if (totalBytes <= 0L || !target.exists() || target.length() <= 0L) {
+                tokenDir.deleteRecursively()
+                return null
+            }
+
             StagedUploadFile(
-                uri = stagedUri,
-                displayName = displayName.ifBlank { safeName },
-                mimeType = mimeType,
+                uri = Uri.fromFile(target),
+                localPath = target.absolutePath,
+                displayName = safeName,
+                mimeType = resolvedMime,
                 sizeBytes = target.length()
             )
+        }.onFailure { err ->
+            Log.e(TAG, "Failed to stage upload URI", err)
         }.getOrNull()
     }
 
@@ -463,24 +682,44 @@ object FilePickerHelper {
         }.getOrNull()
     }
 
-    private fun sanitizeFileName(raw: String, mimeType: String): String {
-        val cleaned = raw
-            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            .trim('_')
-            .take(64)
-            .ifBlank { "upload" }
-        return if (cleaned.contains('.')) {
-            cleaned
-        } else {
-            cleaned + (MIME_EXTENSION_FALLBACK[mimeType.lowercase(Locale.US)] ?: "")
+    internal fun guessMimeType(displayName: String, reportedMime: String): String {
+        val cleanMime = reportedMime.trim().lowercase(Locale.US)
+        if (cleanMime.isNotEmpty() && cleanMime != "application/octet-stream" && cleanMime != "*/*") {
+            return cleanMime
         }
+        val dotIdx = displayName.lastIndexOf('.')
+        if (dotIdx >= 0 && dotIdx < displayName.lastIndex) {
+            val ext = displayName.substring(dotIdx).lowercase(Locale.US)
+            EXTENSION_MIME_MAP[ext]?.let { return it }
+            runCatching {
+                MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.removePrefix("."))
+            }.getOrNull()?.let { if (it.isNotBlank()) return it.lowercase(Locale.US) }
+        }
+        return cleanMime.ifBlank { "application/octet-stream" }
     }
 
-    private fun pruneOldFiles(dir: File) {
+    internal fun sanitizeFileName(raw: String, mimeType: String): String {
+        val cleaned = raw
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .trim('_', '.')
+            .take(80)
+            .ifBlank { "upload" }
+        val hasExtension = cleaned.contains('.') && cleaned.substringAfterLast('.').length in 1..10
+        if (hasExtension) return cleaned
+        val lowerMime = mimeType.lowercase(Locale.US)
+        val extFromMap = MIME_EXTENSION_FALLBACK[lowerMime]
+            ?: runCatching {
+                MimeTypeMap.getSingleton().getExtensionFromMimeType(lowerMime)?.let { ".$it" }
+            }.getOrNull()
+            .orEmpty()
+        return cleaned + extFromMap
+    }
+
+    private fun pruneOldEntries(dir: File) {
         val cutoff = System.currentTimeMillis() - STAGING_TTL_MS
-        dir.listFiles()?.forEach { file ->
-            if (file.isFile && file.lastModified() < cutoff) {
-                runCatching { file.delete() }
+        dir.listFiles()?.forEach { entry ->
+            if (entry.lastModified() < cutoff) {
+                runCatching { entry.deleteRecursively() }
             }
         }
     }

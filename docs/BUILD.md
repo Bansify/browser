@@ -5,7 +5,7 @@
 | Tool | Version | Notes |
 |---|---|---|
 | JDK | 17 or newer | CI uses Temurin 21 |
-| Android SDK | platform 36, build-tools latest | `compileSdk`/`targetSdk` 36, `minSdk` 24 |
+| Android SDK | platform 37, build-tools latest | `compileSdk` 37, `targetSdk` 36, `minSdk` 26 (Android 8.0+ / GeckoView 162) |
 | Gradle | via the committed wrapper (9.3.1) | never install Gradle globally |
 | Kotlin | 2.4.21 | supplied by the build |
 
