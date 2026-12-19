@@ -197,7 +197,13 @@ fun BrowserViewModel.triggerManualSync() {
                 BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
                 showSnackbar(getString(R.string.snackbar_sync_failed))
             } else {
-                provider?.performSync()
+                provider?.recordCategorySyncTimestamps(
+                    bookmarks = summary.bookmarksSynced,
+                    openTabs = summary.tabsSynced,
+                    shortcuts = summary.shortcutsSynced,
+                    settings = summary.settingsSynced,
+                    passwords = summary.passwordsSynced
+                )
                 if (summary.settingsUpdated) {
                     val refreshedSettings = repository.settings.first()
                     com.bansify.browser.browser.ExitDataCleaner.syncWithSettings(getApplication(), refreshedSettings)

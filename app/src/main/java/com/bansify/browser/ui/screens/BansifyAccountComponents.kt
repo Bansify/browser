@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
@@ -142,9 +143,17 @@ internal fun SyncSwitchRow(
     isActive: Boolean,
     checked: Boolean,
     enabled: Boolean,
+    lastSyncedLabel: String? = null,
+    badgeTintOverride: Color? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val activeGreen = if (LocalIsDarkBrowserTheme.current) SecureGreenDark else SecureGreen
+    val badgeFg = badgeTintOverride ?: if (isActive) activeGreen else MaterialTheme.colorScheme.onSurfaceVariant
+    val badgeBg = when {
+        badgeTintOverride != null -> badgeTintOverride.copy(alpha = 0.14f)
+        isActive -> activeGreen.copy(alpha = 0.16f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
     ExpressiveGroupedCard(index = index, totalCount = totalCount) {
         Row(
             modifier = Modifier
@@ -161,20 +170,21 @@ internal fun SyncSwitchRow(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = if (isActive) {
-                            activeGreen.copy(alpha = 0.16f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        }
+                        color = badgeBg
                     ) {
                         Text(
                             text = statusBadge,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isActive) activeGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = badgeFg,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
@@ -185,6 +195,14 @@ internal fun SyncSwitchRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (!lastSyncedLabel.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = lastSyncedLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isActive) activeGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(12.dp))
             BansifyPillSwitch(

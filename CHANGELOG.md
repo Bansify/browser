@@ -6,6 +6,12 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **Account Sync Per-Category Status & Last-Synced Timestamps (`BansifyAccountScreen`, `BansifyAccountComponents`, `RealBansifyAccountProvider`, `SyncEngine`, `BrowserViewModelAccountAndVault`, `UrlUtils`):**
+  - Replaced the static `"Syncing…"` badge shown on every enabled sync row with real per-category status (`Syncing…` only while syncing, `Synced` once completed, `Pending` before first sync, `Not syncing` when disabled) and an individual `"Last synced: Today, h:mm a"` / date + time timestamp persisted per browser profile in DataStore strictly for categories that succeeded.
+  - Separated `shortcutDecryptionFailed` and `settingsDecryptionFailed` inside `SyncEngine.Summary` so one backup decryption error no longer suppresses the other category's status or shortcut tombstone cleanup.
+  - Fixed the hero sync count display from `/6` to `/5` (matching the 5 real synced categories; History is never synced), removed stale `"history"` copy from sign-in strings, and prevented the **Sync now** / **Sign out** buttons from wrapping to two lines on narrow phones.
+
 ### Added
 - **Desktop Mode Improvements (R1–R8) (`ChromeToolbar`, `DesktopLayoutHelpers`, `DesktopToolbarExtras`, `TabletTabStrip`, `GeckoViewContainer`, `ChromeHomeScreen`, `ChromeHomeWidgets`, `BrowserKeyboardShortcuts`):**
   - **Desktop Navigation & Responsive Actions (R1, R3):** Ordered desktop webpage toolbar `Home → Back → Reload/Stop → Forward → [URL pill] → actions` with live `Reload`/`Stop` toggling and disabled Back/Forward states; content-sized toolbar/pill height (`heightIn(min = ...)`). Prioritized `Bookmark`, `Reader mode`, `Share` (omitted in Incognito), `Desktop site`, and `Site info` after the URL pill, collapsing overflow into the 3-dot menu progressively across `600dp`–`1200dp+`. Phone layout unchanged.

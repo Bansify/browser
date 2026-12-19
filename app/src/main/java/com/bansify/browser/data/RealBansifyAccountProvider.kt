@@ -86,6 +86,11 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         val IMPROVE_SUGGESTIONS = booleanPreferencesKey("${prefix}improve_suggestions")
         val USAGE_REPORTS = booleanPreferencesKey("${prefix}usage_reports")
         val LAST_SYNCED_AT = longPreferencesKey("${prefix}last_synced_at")
+        val LAST_SYNCED_BOOKMARKS_AT = longPreferencesKey("${prefix}last_synced_bookmarks_at")
+        val LAST_SYNCED_TABS_AT = longPreferencesKey("${prefix}last_synced_tabs_at")
+        val LAST_SYNCED_SHORTCUTS_AT = longPreferencesKey("${prefix}last_synced_shortcuts_at")
+        val LAST_SYNCED_SETTINGS_AT = longPreferencesKey("${prefix}last_synced_settings_at")
+        val LAST_SYNCED_PASSWORDS_AT = longPreferencesKey("${prefix}last_synced_passwords_at")
         val SYNC_PASSPHRASE_CIPHER = stringPreferencesKey("${prefix}sync_passphrase_cipher")
         val SYNC_PASSPHRASE_IV = stringPreferencesKey("${prefix}sync_passphrase_iv")
     }
@@ -111,6 +116,11 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
                 improveSearchSuggestions = prefs[keys.IMPROVE_SUGGESTIONS] ?: true,
                 usageReportsEnabled = prefs[keys.USAGE_REPORTS] ?: false,
                 lastSyncedAt = prefs[keys.LAST_SYNCED_AT] ?: 0L,
+                lastSyncedBookmarksAt = prefs[keys.LAST_SYNCED_BOOKMARKS_AT] ?: 0L,
+                lastSyncedTabsAt = prefs[keys.LAST_SYNCED_TABS_AT] ?: 0L,
+                lastSyncedShortcutsAt = prefs[keys.LAST_SYNCED_SHORTCUTS_AT] ?: 0L,
+                lastSyncedSettingsAt = prefs[keys.LAST_SYNCED_SETTINGS_AT] ?: 0L,
+                lastSyncedPasswordsAt = prefs[keys.LAST_SYNCED_PASSWORDS_AT] ?: 0L,
                 isSyncing = false
             )
         }.getOrDefault(BansifyAccountState())
@@ -217,6 +227,11 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             prefs.remove(keys.SYNC_PASSPHRASE_CIPHER)
             prefs.remove(keys.SYNC_PASSPHRASE_IV)
             prefs[keys.LAST_SYNCED_AT] = 0L
+            prefs[keys.LAST_SYNCED_BOOKMARKS_AT] = 0L
+            prefs[keys.LAST_SYNCED_TABS_AT] = 0L
+            prefs[keys.LAST_SYNCED_SHORTCUTS_AT] = 0L
+            prefs[keys.LAST_SYNCED_SETTINGS_AT] = 0L
+            prefs[keys.LAST_SYNCED_PASSWORDS_AT] = 0L
             if (clearPendingFlow || prefs[FlowKeys.PENDING_PROFILE_ID] == profileId) {
                 prefs.remove(FlowKeys.PENDING_VERIFIER)
                 prefs.remove(FlowKeys.PENDING_STATE)
@@ -263,6 +278,33 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         val now = System.currentTimeMillis()
         context.bansifyAccountDataStore.edit { prefs -> prefs[keys.LAST_SYNCED_AT] = now }
         return now
+    }
+
+    /**
+     * Records the overall timestamp plus individual timestamps strictly for categories
+     * that actually succeeded during this sync run.
+     */
+    suspend fun recordCategorySyncTimestamps(
+        bookmarks: Boolean,
+        openTabs: Boolean,
+        shortcuts: Boolean,
+        settings: Boolean,
+        passwords: Boolean,
+        timestamp: Long = System.currentTimeMillis()
+    ): Long {
+        val profileId = _activeProfileId.value
+        val state = readAccountState(context.bansifyAccountDataStore.data.first(), profileId)
+        if (!state.isSignedIn) return 0L
+        val keys = ScopedKeys(profileId)
+        context.bansifyAccountDataStore.edit { prefs ->
+            prefs[keys.LAST_SYNCED_AT] = timestamp
+            if (bookmarks) prefs[keys.LAST_SYNCED_BOOKMARKS_AT] = timestamp
+            if (openTabs) prefs[keys.LAST_SYNCED_TABS_AT] = timestamp
+            if (shortcuts) prefs[keys.LAST_SYNCED_SHORTCUTS_AT] = timestamp
+            if (settings) prefs[keys.LAST_SYNCED_SETTINGS_AT] = timestamp
+            if (passwords) prefs[keys.LAST_SYNCED_PASSWORDS_AT] = timestamp
+        }
+        return timestamp
     }
 
     /**

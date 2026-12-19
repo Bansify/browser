@@ -298,6 +298,21 @@ object UrlUtils {
         return SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(timestamp))
     }
 
+    fun formatSyncTimestamp(timestamp: Long): String {
+        if (timestamp <= 0L) return ""
+        val now = Calendar.getInstance()
+        val target = Calendar.getInstance().apply { timeInMillis = timestamp }
+        val sameYear = now.get(Calendar.YEAR) == target.get(Calendar.YEAR)
+        val dayDiff = now.get(Calendar.DAY_OF_YEAR) - target.get(Calendar.DAY_OF_YEAR)
+        val time = formatShortTime(timestamp)
+        return when {
+            sameYear && dayDiff == 0 -> "Today, $time"
+            sameYear && dayDiff == 1 -> "Yesterday, $time"
+            sameYear -> "${SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(timestamp))}, $time"
+            else -> "${formatShortDate(timestamp)}, $time"
+        }
+    }
+
     fun colorForDomain(url: String): Long {
         val palette = listOf(
             0xFF1A73E8L,

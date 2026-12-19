@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
@@ -91,7 +92,11 @@ fun BansifyAccountScreen(
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showPassphraseDialog by remember { mutableStateOf(false) }
     val syncingBadge = stringResource(R.string.account_badge_syncing)
+    val syncedBadge = stringResource(R.string.account_badge_synced)
+    val pendingBadge = stringResource(R.string.account_badge_pending)
     val notSyncingBadge = stringResource(R.string.account_badge_not_syncing)
+    val notSyncedYetLabel = stringResource(R.string.account_not_synced_yet)
+    val activeAccent = MaterialTheme.colorScheme.primary
 
     CompositionLocalProvider(LocalExpressiveSurfacePastel provides BansifyPastelPalette.Blue) {
         Scaffold(
@@ -177,7 +182,7 @@ fun BansifyAccountScreen(
                                                 accountState.lastSyncedAt > 0L -> stringResource(
                                                     R.string.account_synced_time_fmt,
                                                     accountState.activeSyncCategoriesCount,
-                                                    UrlUtils.formatShortTime(accountState.lastSyncedAt)
+                                                    UrlUtils.formatSyncTimestamp(accountState.lastSyncedAt)
                                                 )
                                                 else -> stringResource(
                                                     R.string.account_sync_active_fmt,
@@ -210,6 +215,7 @@ fun BansifyAccountScreen(
                                         onClick = onSyncNow,
                                         enabled = !accountState.isSyncing,
                                         shape = RoundedCornerShape(22.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("bansify_sync_now_button")
@@ -226,17 +232,21 @@ fun BansifyAccountScreen(
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            stringResource(
+                                            text = stringResource(
                                                 if (accountState.isSyncing) R.string.account_syncing_button else R.string.account_sync_now
-                                            )
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
 
                                     OutlinedButton(
                                         onClick = onSignOut,
                                         shape = RoundedCornerShape(22.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("bansify_sign_out_button")
@@ -246,8 +256,13 @@ fun BansifyAccountScreen(
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(stringResource(R.string.account_sign_out))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.account_sign_out),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
 
@@ -310,15 +325,34 @@ fun BansifyAccountScreen(
 
                     item(key = "sync_bookmarks") {
                         val active = accountState.effectiveBookmarksSync
+                        val lastAt = accountState.lastSyncedBookmarksAt
+                        val badge = when {
+                            !active -> notSyncingBadge
+                            accountState.isSyncing -> syncingBadge
+                            lastAt > 0L -> syncedBadge
+                            else -> pendingBadge
+                        }
+                        val lastLabel = when {
+                            !active -> null
+                            accountState.isSyncing -> null
+                            lastAt > 0L -> stringResource(R.string.account_last_synced_fmt, UrlUtils.formatSyncTimestamp(lastAt))
+                            else -> notSyncedYetLabel
+                        }
                         SyncSwitchRow(
                             index = 1,
                             totalCount = 6,
                             title = stringResource(R.string.bookmarks),
                             subtitle = stringResource(R.string.account_sync_bookmarks_subtitle_fmt, bookmarksCount),
-                            statusBadge = if (active) syncingBadge else notSyncingBadge,
-                            isActive = active,
+                            statusBadge = badge,
+                            isActive = active && lastAt > 0L && !accountState.isSyncing,
                             checked = active,
                             enabled = !accountState.syncEverything,
+                            lastSyncedLabel = lastLabel,
+                            badgeTintOverride = when {
+                                active && accountState.isSyncing -> activeAccent
+                                active && lastAt <= 0L -> MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> null
+                            },
                             onCheckedChange = { enabled ->
                                 onUpdateSync { it.copy(syncBookmarks = enabled) }
                             }
@@ -327,15 +361,34 @@ fun BansifyAccountScreen(
 
                     item(key = "sync_tabs") {
                         val active = accountState.effectiveTabsSync
+                        val lastAt = accountState.lastSyncedTabsAt
+                        val badge = when {
+                            !active -> notSyncingBadge
+                            accountState.isSyncing -> syncingBadge
+                            lastAt > 0L -> syncedBadge
+                            else -> pendingBadge
+                        }
+                        val lastLabel = when {
+                            !active -> null
+                            accountState.isSyncing -> null
+                            lastAt > 0L -> stringResource(R.string.account_last_synced_fmt, UrlUtils.formatSyncTimestamp(lastAt))
+                            else -> notSyncedYetLabel
+                        }
                         SyncSwitchRow(
                             index = 2,
                             totalCount = 6,
                             title = stringResource(R.string.account_sync_open_tabs_title),
                             subtitle = stringResource(R.string.account_sync_open_tabs_subtitle_fmt, openTabsCount),
-                            statusBadge = if (active) syncingBadge else notSyncingBadge,
-                            isActive = active,
+                            statusBadge = badge,
+                            isActive = active && lastAt > 0L && !accountState.isSyncing,
                             checked = active,
                             enabled = !accountState.syncEverything,
+                            lastSyncedLabel = lastLabel,
+                            badgeTintOverride = when {
+                                active && accountState.isSyncing -> activeAccent
+                                active && lastAt <= 0L -> MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> null
+                            },
                             onCheckedChange = { enabled ->
                                 onUpdateSync { it.copy(syncOpenTabs = enabled) }
                             }
@@ -344,15 +397,34 @@ fun BansifyAccountScreen(
 
                     item(key = "sync_shortcuts") {
                         val active = accountState.effectiveShortcutsSync
+                        val lastAt = accountState.lastSyncedShortcutsAt
+                        val badge = when {
+                            !active -> notSyncingBadge
+                            accountState.isSyncing -> syncingBadge
+                            lastAt > 0L -> syncedBadge
+                            else -> pendingBadge
+                        }
+                        val lastLabel = when {
+                            !active -> null
+                            accountState.isSyncing -> null
+                            lastAt > 0L -> stringResource(R.string.account_last_synced_fmt, UrlUtils.formatSyncTimestamp(lastAt))
+                            else -> notSyncedYetLabel
+                        }
                         SyncSwitchRow(
                             index = 3,
                             totalCount = 6,
                             title = stringResource(R.string.account_sync_shortcuts_title),
                             subtitle = stringResource(R.string.account_sync_shortcuts_subtitle_fmt, shortcutsCount),
-                            statusBadge = if (active) syncingBadge else notSyncingBadge,
-                            isActive = active,
+                            statusBadge = badge,
+                            isActive = active && lastAt > 0L && !accountState.isSyncing,
                             checked = active,
                             enabled = !accountState.syncEverything,
+                            lastSyncedLabel = lastLabel,
+                            badgeTintOverride = when {
+                                active && accountState.isSyncing -> activeAccent
+                                active && lastAt <= 0L -> MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> null
+                            },
                             onCheckedChange = { enabled ->
                                 onUpdateSync { it.copy(syncShortcuts = enabled) }
                             }
@@ -361,15 +433,34 @@ fun BansifyAccountScreen(
 
                     item(key = "sync_settings") {
                         val active = accountState.effectiveSettingsSync
+                        val lastAt = accountState.lastSyncedSettingsAt
+                        val badge = when {
+                            !active -> notSyncingBadge
+                            accountState.isSyncing -> syncingBadge
+                            lastAt > 0L -> syncedBadge
+                            else -> pendingBadge
+                        }
+                        val lastLabel = when {
+                            !active -> null
+                            accountState.isSyncing -> null
+                            lastAt > 0L -> stringResource(R.string.account_last_synced_fmt, UrlUtils.formatSyncTimestamp(lastAt))
+                            else -> notSyncedYetLabel
+                        }
                         SyncSwitchRow(
                             index = 4,
                             totalCount = 6,
                             title = stringResource(R.string.account_sync_settings_title),
                             subtitle = stringResource(R.string.account_sync_settings_subtitle),
-                            statusBadge = if (active) syncingBadge else notSyncingBadge,
-                            isActive = active,
+                            statusBadge = badge,
+                            isActive = active && lastAt > 0L && !accountState.isSyncing,
                             checked = active,
                             enabled = !accountState.syncEverything,
+                            lastSyncedLabel = lastLabel,
+                            badgeTintOverride = when {
+                                active && accountState.isSyncing -> activeAccent
+                                active && lastAt <= 0L -> MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> null
+                            },
                             onCheckedChange = { enabled ->
                                 onUpdateSync { it.copy(syncSettings = enabled) }
                             }
@@ -378,15 +469,34 @@ fun BansifyAccountScreen(
 
                     item(key = "sync_passwords") {
                         val active = accountState.effectivePasswordsSync
+                        val lastAt = accountState.lastSyncedPasswordsAt
+                        val badge = when {
+                            !active -> notSyncingBadge
+                            accountState.isSyncing -> syncingBadge
+                            lastAt > 0L -> syncedBadge
+                            else -> pendingBadge
+                        }
+                        val lastLabel = when {
+                            !active -> null
+                            accountState.isSyncing -> null
+                            lastAt > 0L -> stringResource(R.string.account_last_synced_fmt, UrlUtils.formatSyncTimestamp(lastAt))
+                            else -> notSyncedYetLabel
+                        }
                         SyncSwitchRow(
                             index = 5,
                             totalCount = 6,
                             title = stringResource(R.string.account_sync_passwords_title),
                             subtitle = stringResource(R.string.account_sync_passwords_subtitle),
-                            statusBadge = if (active) syncingBadge else notSyncingBadge,
-                            isActive = active,
+                            statusBadge = badge,
+                            isActive = active && lastAt > 0L && !accountState.isSyncing,
                             checked = active,
                             enabled = !accountState.syncEverything,
+                            lastSyncedLabel = lastLabel,
+                            badgeTintOverride = when {
+                                active && accountState.isSyncing -> activeAccent
+                                active && lastAt <= 0L -> MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> null
+                            },
                             onCheckedChange = { enabled ->
                                 onUpdateSync { it.copy(syncPasswords = enabled) }
                             }
