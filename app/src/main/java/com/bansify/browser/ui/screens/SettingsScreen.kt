@@ -188,6 +188,13 @@ fun SettingsScreen(
             )
         }
 
+        SettingsSubScreen.COMMUNITY_CREDITS -> {
+            com.bansify.browser.ui.screens.support.CommunityCreditsScreen(
+                onBack = onBack,
+                onOpenUrl = onOpenUrl
+            )
+        }
+
         SettingsSubScreen.DEVELOPER_OPTIONS,
         SettingsSubScreen.DEV_REMOTE_DEBUGGING,
         SettingsSubScreen.DEV_JS_CONSOLE,

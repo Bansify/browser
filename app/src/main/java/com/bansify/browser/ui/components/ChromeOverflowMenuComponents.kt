@@ -32,12 +32,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -254,6 +259,15 @@ internal fun UnifiedMenuRow(
     val isSimple = LocalIsSimpleTheme.current
     val onSurface = if (isSimple) MaterialTheme.colorScheme.onSurface else if (isDark) BansifyTokens.DarkOnSurface else BansifyTokens.LightOnSurface
     val onVariant = if (isSimple) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) BansifyTokens.DarkOnSurfaceVariant else BansifyTokens.LightOnSurfaceVariant
+    val isHighlighted = highlighted || OverflowMenuDragCoordinator.highlightedRowKey == testTag
+    val currentOnClick by rememberUpdatedState(onClick)
+    val currentEnabled by rememberUpdatedState(enabled)
+
+    DisposableEffect(testTag) {
+        onDispose {
+            OverflowMenuDragCoordinator.unregisterRow(testTag)
+        }
+    }
 
     val badgeBg = when {
         isSimple -> Color.Transparent
@@ -267,7 +281,7 @@ internal fun UnifiedMenuRow(
         expressivePastel -> if (isDark) pastel.container else pastel.onContainer
         else -> MaterialTheme.colorScheme.primary
     }
-    val rowBg = if (highlighted) {
+    val rowBg = if (isHighlighted) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.42f else 0.65f)
     } else {
         Color.Transparent
@@ -277,6 +291,14 @@ internal fun UnifiedMenuRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
+            .onGloballyPositioned { coords ->
+                OverflowMenuDragCoordinator.registerRow(
+                    key = testTag,
+                    bounds = coords.boundsInRoot(),
+                    enabled = currentEnabled,
+                    onAction = { currentOnClick() }
+                )
+            }
             .background(rowBg)
             .clickable(enabled = enabled) {
                 BansifyFeedback.click()

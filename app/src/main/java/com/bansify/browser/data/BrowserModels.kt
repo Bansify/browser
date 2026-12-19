@@ -378,6 +378,7 @@ enum class SettingsSubScreen(val title: String) {
     HELP_SUPPORT("Help & support"),
     FEEDBACK("Send feedback"),
     BUG_REPORT("Report bug & contribute"),
+    COMMUNITY_CREDITS("Creator & Community"),
     ABOUT("About Bansify"),
     DEVELOPER_OPTIONS("Developer options"),
     DEV_REMOTE_DEBUGGING("Remote debugging"),

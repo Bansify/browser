@@ -1,5 +1,10 @@
 package com.bansify.browser.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,21 +17,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import com.bansify.browser.R
 import com.bansify.browser.browser.*
 import com.bansify.browser.data.AddressBarPosition
@@ -85,6 +100,78 @@ internal fun BrowserAppMainScaffold(
     val geckoFullscreenTabId =
         com.bansify.browser.browser.gecko.GeckoContextMenuBridge.fullscreenTabId.collectAsState().value
 
+    val swipeScope = rememberCoroutineScope()
+    val headerDragOffset = remember { Animatable(0f) }
+    var viewportWidthPx by remember { mutableFloatStateOf(0f) }
+    var isSettlingTabSwipe by remember { mutableStateOf(false) }
+
+    val sameModeTabs = remember(tabs, activeTab.isIncognito) {
+        tabs.filter { it.isIncognito == activeTab.isIncognito }
+    }
+    val currentTabIndex = sameModeTabs.indexOfFirst { it.id == activeTab.id }.coerceAtLeast(0)
+    val prevTab = if (sameModeTabs.size > 1) {
+        sameModeTabs[(currentTabIndex - 1 + sameModeTabs.size) % sameModeTabs.size]
+    } else null
+    val nextTab = if (sameModeTabs.size > 1) {
+        sameModeTabs[(currentTabIndex + 1) % sameModeTabs.size]
+    } else null
+
+    LaunchedEffect(activeTab.id) {
+        if (!isSettlingTabSwipe && headerDragOffset.value != 0f) {
+            headerDragOffset.snapTo(0f)
+        }
+    }
+
+    val captureActiveTabThumbnail: () -> Unit = {
+        if (!activeTab.isNewTab) {
+            com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(activeTab.id) { bmp ->
+                viewModel.onThumbnailCaptured(activeTab.id, bmp)
+            }
+        }
+    }
+
+    val handleHeaderHorizontalDragOffset: (Float) -> Unit = { rawDx ->
+        if (!isSettlingTabSwipe) {
+            val maxDrag = viewportWidthPx.coerceAtLeast(1f)
+            val clamped = rawDx.coerceIn(-maxDrag, maxDrag)
+            swipeScope.launch { headerDragOffset.snapTo(clamped) }
+        }
+    }
+
+    val handleHeaderHorizontalDragEnd: (Float, Float) -> Unit = { totalDx, velocityX ->
+        if (!isSettlingTabSwipe) {
+            val width = viewportWidthPx.coerceAtLeast(1f)
+            val commitByDistance = abs(totalDx) >= width * 0.24f
+            val commitByVelocity = abs(velocityX) >= 950f && abs(totalDx) >= width * 0.08f
+            val direction = when {
+                (commitByDistance || commitByVelocity) && totalDx < 0f && nextTab != null -> 1
+                (commitByDistance || commitByVelocity) && totalDx > 0f && prevTab != null -> -1
+                else -> 0
+            }
+            if (direction != 0) {
+                isSettlingTabSwipe = true
+                captureActiveTabThumbnail()
+                swipeScope.launch {
+                    val target = if (direction > 0) -width else width
+                    headerDragOffset.animateTo(
+                        targetValue = target,
+                        animationSpec = tween(durationMillis = 155, easing = FastOutSlowInEasing)
+                    )
+                    viewModel.switchAdjacentTab(direction)
+                    headerDragOffset.snapTo(0f)
+                    isSettlingTabSwipe = false
+                }
+            } else {
+                swipeScope.launch {
+                    headerDragOffset.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+                    )
+                }
+            }
+        }
+    }
+
     val toolbarComposable: @Composable (Boolean) -> Unit = { inScrollableHome ->
         ChromeToolbar(
             activeTab = activeTab,
@@ -130,13 +217,15 @@ internal fun BrowserAppMainScaffold(
             onCloseActiveTabClick = { viewModel.closeTab(activeTab.id) },
             onAddTabToNewGroupClick = { viewModel.addActiveTabToNewGroup() },
             onSwipeSwitchTab = { direction ->
-                if (!activeTab.isNewTab) {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(activeTab.id) { bmp ->
-                        viewModel.onThumbnailCaptured(activeTab.id, bmp)
-                    }
-                }
+                captureActiveTabThumbnail()
                 viewModel.switchAdjacentTab(direction)
             },
+            headerDragOffsetX = headerDragOffset.value,
+            translateHeaderContent = !inScrollableHome,
+            prevTabPreview = prevTab,
+            nextTabPreview = nextTab,
+            onHeaderHorizontalDragOffset = handleHeaderHorizontalDragOffset,
+            onHeaderHorizontalDragEnd = handleHeaderHorizontalDragEnd,
             onCopyUrl = { url -> copyBrowserUrlToClipboard(context, viewModel, url) },
             onPasteAndGo = { input -> viewModel.openUrlInActiveTab(input) },
             onToggleAddressBarPosition = {
@@ -190,14 +279,6 @@ internal fun BrowserAppMainScaffold(
             inScrollableHome = inScrollableHome,
             overflowMenuContent = {}
         )
-    }
-
-    val captureActiveTabThumbnail: () -> Unit = {
-        if (!activeTab.isNewTab) {
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(activeTab.id) { bmp ->
-                viewModel.onThumbnailCaptured(activeTab.id, bmp)
-            }
-        }
     }
 
     val tabletStripComposable: @Composable () -> Unit = {
@@ -323,9 +404,27 @@ internal fun BrowserAppMainScaffold(
                 )
             }
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                if (activeTab.isNewTab) {
-                    ChromeHomeScreen(
+            val dragPx = headerDragOffset.value
+            val incomingPeekTab = when {
+                dragPx > 0f -> prevTab
+                dragPx < 0f -> nextTab
+                else -> null
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .onSizeChanged { viewportWidthPx = it.width.toFloat() }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .offset { IntOffset(dragPx.roundToInt(), 0) }
+                ) {
+                    if (activeTab.isNewTab) {
+                        ChromeHomeScreen(
                         isIncognito = activeTab.isIncognito,
                         settings = settings,
                         shortcuts = shortcuts,
@@ -394,11 +493,22 @@ internal fun BrowserAppMainScaffold(
                             viewModel.openOverlay(BrowserOverlay.Settings())
                         }
                     )
-                } else {
-                    com.bansify.browser.ui.gecko.GeckoViewContainer(
-                        activeTab = activeTab,
-                        settings = settings,
-                        modifier = Modifier.fillMaxSize()
+                    } else {
+                        com.bansify.browser.ui.gecko.GeckoViewContainer(
+                            activeTab = activeTab,
+                            settings = settings,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+
+                if (incomingPeekTab != null && viewportWidthPx > 0f) {
+                    val peekOffsetPx = if (dragPx > 0f) dragPx - viewportWidthPx else dragPx + viewportWidthPx
+                    com.bansify.browser.ui.components.AdjacentTabPeekCard(
+                        tab = incomingPeekTab,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .offset { IntOffset(peekOffsetPx.roundToInt(), 0) }
                     )
                 }
 

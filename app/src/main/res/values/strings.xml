@@ -1083,4 +1083,12 @@
     <string name="update_sheet_cancel_download">Cancel Download</string>
     <string name="update_sheet_about_update">About This Update</string>
     <string name="browser_alerts_open_release_notes">Open release notes</string>
+
+    <!-- Creator & Community Leaderboard -->
+    <string name="community_credits_title">Creator &amp; Community</string>
+    <string name="community_credits_refresh">Refresh leaderboard</string>
+    <string name="community_credits_loading">Loading GitHub rankings…</string>
+    <string name="community_contributors_heading">Top Contributors</string>
+    <string name="community_issue_reporters_heading">Top Issue Reporters</string>
+    <string name="community_top_issues_heading">Most Discussed Issues</string>
 </resources>

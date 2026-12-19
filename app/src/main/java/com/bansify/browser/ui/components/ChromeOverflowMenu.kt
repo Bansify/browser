@@ -55,6 +55,7 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -62,6 +63,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -147,34 +150,17 @@ fun ChromeOverflowMenu(
     }
     val scrollState = rememberScrollState()
 
-    val dragHighlight = OverflowMenuDragCoordinator.highlightedRowIndex
-    val dragTrigger = OverflowMenuDragCoordinator.triggeredRowIndex
-
     LaunchedEffect(expanded) {
         if (expanded) {
             scrollState.scrollTo(0)
         } else {
-            OverflowMenuDragCoordinator.highlightedRowIndex = null
-            OverflowMenuDragCoordinator.triggeredRowIndex = null
+            OverflowMenuDragCoordinator.clear()
         }
     }
 
-    LaunchedEffect(dragTrigger) {
-        val index = dragTrigger ?: return@LaunchedEffect
-        OverflowMenuDragCoordinator.triggeredRowIndex = null
-        OverflowMenuDragCoordinator.highlightedRowIndex = null
-        onDismiss()
-        when (index) {
-            0 -> onNewTab()
-            1 -> onNewIncognitoTab()
-            2 -> onBookmarks()
-            3 -> onHistory()
-            4 -> onDownloads()
-            5 -> onShare()
-            6 -> onFindInPage()
-            7 -> onToggleDesktopSite()
-            8 -> onReloadOrStop()
-            else -> onSettings()
+    DisposableEffect(Unit) {
+        onDispose {
+            OverflowMenuDragCoordinator.clear()
         }
     }
 
@@ -211,6 +197,9 @@ fun ChromeOverflowMenu(
                 modifier = Modifier
                     .width(248.dp)
                     .fillMaxHeight()
+                    .onGloballyPositioned { coords ->
+                        OverflowMenuDragCoordinator.menuBoundsInRoot = coords.boundsInRoot()
+                    }
                     .border(1.dp, menuBorder, menuShape)
                     .clip(menuShape)
                     .clickable(
@@ -252,7 +241,6 @@ fun ChromeOverflowMenu(
                         label = stringResource(R.string.new_tab),
                         pastel = BansifyPastelPalette.Blue,
                         expressivePastel = expressivePastel,
-                        highlighted = dragHighlight == 0,
                         testTag = "menu_new_tab",
                         onClick = { onDismiss(); onNewTab() }
                     )
@@ -261,7 +249,6 @@ fun ChromeOverflowMenu(
                         label = stringResource(R.string.new_incognito_tab),
                         pastel = BansifyPastelPalette.Purple,
                         expressivePastel = expressivePastel,
-                        highlighted = dragHighlight == 1,
                         testTag = "menu_new_incognito_tab",
                         onClick = { onDismiss(); onNewIncognitoTab() }
                     )
@@ -290,7 +277,6 @@ fun ChromeOverflowMenu(
                         label = stringResource(R.string.bookmarks),
                         pastel = BansifyPastelPalette.Peach,
                         expressivePastel = expressivePastel,
-                        highlighted = dragHighlight == 2,
                         testTag = "menu_bookmarks",
                         onClick = { onDismiss(); onBookmarks() }
                     )
@@ -307,7 +293,6 @@ fun ChromeOverflowMenu(
                         label = stringResource(R.string.history),
                         pastel = BansifyPastelPalette.Mint,
                         expressivePastel = expressivePastel,
-                        highlighted = dragHighlight == 3,
                         testTag = "menu_history",
                         onClick = { onDismiss(); onHistory() }
                     )
@@ -316,7 +301,6 @@ fun ChromeOverflowMenu(
                         label = stringResource(R.string.downloads),
                         pastel = BansifyPastelPalette.Blue,
                         expressivePastel = expressivePastel,
-                        highlighted = dragHighlight == 4,
                         testTag = "menu_downloads",
                         onClick = { onDismiss(); onDownloads() }
                     )
@@ -330,7 +314,6 @@ fun ChromeOverflowMenu(
                         pastel = BansifyPastelPalette.Blue,
                         expressivePastel = expressivePastel,
                         enabled = isWebPage,
-                        highlighted = dragHighlight == 5,
                         testTag = "menu_share",
                         onClick = { onDismiss(); onShare() }
                     )
@@ -340,7 +323,6 @@ fun ChromeOverflowMenu(
                         pastel = BansifyPastelPalette.Cyan,
                         expressivePastel = expressivePastel,
                         enabled = isWebPage,
-                        highlighted = dragHighlight == 6,
                         testTag = "menu_find_in_page",
                         onClick = { onDismiss(); onFindInPage() }
                     )
@@ -368,7 +350,6 @@ fun ChromeOverflowMenu(
                         pastel = BansifyPastelPalette.Cyan,
                         expressivePastel = expressivePastel,
                         toggleChecked = activeTab.isDesktopSite,
-                        highlighted = dragHighlight == 7,
                         testTag = "menu_desktop_site",
                         onClick = { onDismiss(); onToggleDesktopSite() }
                     )
@@ -461,7 +442,6 @@ fun ChromeOverflowMenu(
                         pastel = BansifyPastelPalette.Purple,
                         expressivePastel = expressivePastel,
                         showChevron = true,
-                        highlighted = dragHighlight == 11,
                         testTag = "menu_settings",
                         onClick = { onDismiss(); onSettings() }
                     )
