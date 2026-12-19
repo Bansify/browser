@@ -516,7 +516,7 @@ fun NativeVideoPlayerOverlay(
                                 mp.isLooping = false
                                 val vol = if (isMuted) 0f else 1f
                                 runCatching { mp.setVolume(vol, vol) }
-                                if (playbackSpeed != 1.0f && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                                if (playbackSpeed != 1.0f) {
                                     runCatching { mp.playbackParams = mp.playbackParams.setSpeed(playbackSpeed) }
                                 }
                                 start()
@@ -560,11 +560,7 @@ fun NativeVideoPlayerOverlay(
             )
         }
 
-        val inPipMode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-            activity?.isInPictureInPictureMode == true
-        } else {
-            false
-        }
+        val inPipMode = activity?.isInPictureInPictureMode == true
 
         AnimatedVisibility(
             visible = controlsVisible && !inPipMode,

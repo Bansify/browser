@@ -234,7 +234,6 @@ internal fun LazyListScope.settingsHomepageItems(
 }
 
 internal fun isIgnoringBatteryOptimizationsSafe(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
     val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
     return runCatching { pm.isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(false)
 }

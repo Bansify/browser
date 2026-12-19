@@ -1,6 +1,6 @@
 package com.bansify.browser.ui.components
 
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -155,7 +155,7 @@ internal fun AdjacentTabPeekCard(
     val thumbBitmap = remember(tab.thumbnail) { tab.thumbnail?.asImageBitmap() }
     val faviconBitmap = remember(tab.favicon) { tab.favicon?.asImageBitmap() }
     val host = remember(tab.url) {
-        runCatching { Uri.parse(tab.url).host?.removePrefix("www.").orEmpty() }.getOrDefault("")
+        runCatching { tab.url.toUri().host?.removePrefix("www.").orEmpty() }.getOrDefault("")
     }
     val displayTitle = remember(tab.title, host, tab.isNewTab, tab.isIncognito) {
         when {

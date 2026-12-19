@@ -131,12 +131,7 @@ class MediaPlaybackForegroundService : Service() {
     private fun stopForegroundCompat() {
         hasCalledStartForeground = false
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-            } else {
-                @Suppress("DEPRECATION")
-                stopForeground(true)
-            }
+            stopForeground(STOP_FOREGROUND_REMOVE)
         }
     }
 

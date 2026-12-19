@@ -341,7 +341,6 @@
     <!-- Notifications, Passwords, Theme, Appearance, Toolbar Shortcut -->
     <string name="notifications_title">Notifications</string>
     <string name="notifications_show_title">Show notifications</string>
-    <string name="notifications_show_subtitle">Allow Bansify to show download completion alerts and media controls</string>
     <string name="notifications_downloads_title">Download notifications</string>
     <string name="notifications_downloads_subtitle">Notify when files or offline pages finish saving</string>
     <string name="autofill_passwords_title">Passwords &amp; autofill</string>
@@ -862,7 +861,6 @@
     <string name="search_bar_position_bottom_subtitle">Pinned above the bottom bar on the New Tab page</string>
     <string name="home_recent_tabs">Continue with these tabs</string>
     <string name="home_quick_action_safe_browsing">Safe Browsing</string>
-    <string name="home_add_shortcut">Add site</string>
     <string name="bookmark_new_folder_default">New folder</string>
     <string name="bookmark_rename_folder_title">Name folder</string>
     <string name="bookmark_folder_name_label">Folder name</string>
@@ -956,7 +954,6 @@
     <string name="home_quick_report">Report</string>
     <string name="home_quick_idea">Idea</string>
     <string name="home_quick_reports">Reports</string>
-    <string name="home_quick_alerts">Alerts</string>
     <string name="home_quick_community">Community</string>
     <string name="home_quick_help">Help</string>
     <string name="home_quick_settings">Settings</string>
@@ -1003,7 +1000,7 @@
     <string name="blocking_rfp_title">Resist Fingerprinting (RFP)</string>
     <string name="blocking_rfp_subtitle">Normalizes hardware &amp; screen properties to reduce cross-site browser fingerprinting</string>
     <string name="blocking_ublock_row_title">Ad blocking via uBlock Origin &amp; Extensions</string>
-    <string name="blocking_ublock_row_subtitle">uBlock Origin installs automatically in Default Extensions; tap to configure filter lists or add add-ons</string>
+    <string name="blocking_ublock_row_subtitle">uBlock Origin installs automatically in Default Extensions; tap to configure filter lists or install add-ons</string>
 
     <!-- Site Permission Status & Expanded Safety Check Audit -->
     <string name="site_permission_status_allowed">Allowed</string>
@@ -1091,5 +1088,4 @@
     <string name="community_credits_loading">Loading GitHub rankings…</string>
     <string name="community_contributors_heading">Top Contributors</string>
     <string name="community_issue_reporters_heading">Top Issue Reporters</string>
-    <string name="community_top_issues_heading">Most Discussed Issues</string>
 </resources>

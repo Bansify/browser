@@ -1,11 +1,13 @@
 package com.bansify.browser.browser
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Process
+import androidx.core.content.edit
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.ui.crash.CrashRecoveryActivity
 import java.io.File
@@ -201,12 +203,13 @@ object BansifyCrashGuardian {
         return wasSafe
     }
 
+    @SuppressLint("ApplySharedPref")
     fun consumeSafeModeWipeTabsFlag(context: Context): Boolean {
         return runCatching {
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val shouldWipe = prefs.getBoolean(KEY_SAFE_MODE_WIPE_TABS, false)
             if (shouldWipe) {
-                prefs.edit().putBoolean(KEY_SAFE_MODE_WIPE_TABS, false).commit()
+                prefs.edit(commit = true) { putBoolean(KEY_SAFE_MODE_WIPE_TABS, false) }
             }
             shouldWipe
         }.getOrDefault(false)
@@ -337,7 +340,7 @@ object BansifyCrashGuardian {
             } else {
                 1
             }
-            prefs.edit().putInt(KEY_FAST_CRASH_STREAK, streak).commit()
+            prefs.edit(commit = true) { putInt(KEY_FAST_CRASH_STREAK, streak) }
         }
 
         val entry = buildReportEntry(
