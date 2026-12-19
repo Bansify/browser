@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!--
+        AutofillAuthActivity is a ComponentActivity and the app has no androidx.fragment
+        dependency at all, so the "upgrade Fragment to 1.3.0" check cannot apply. Lint still
+        reports it because the class registers an ActivityResult contract. Suppressed for this
+        file only, instead of pulling in a fragment dependency the app never uses.
+    -->
+    <issue id="InvalidFragmentVersionForActivityResult">
+        <ignore path="src/main/java/com/bansify/browser/autofill/AutofillAuthActivity.kt" />
+    </issue>
+</lint>
