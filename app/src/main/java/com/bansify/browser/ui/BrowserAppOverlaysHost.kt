@@ -504,12 +504,16 @@ internal fun BrowserAppOverlaysHost(
         is BrowserOverlay.BrowserAlerts -> {
             val announcements = viewModel.browserAnnouncements.collectAsState().value
             val isLoadingAnnouncements = viewModel.isLoadingAnnouncements.collectAsState().value
+            val isLoadingMoreAnnouncements = viewModel.isLoadingMoreAnnouncements.collectAsState().value
+            val hasMoreAnnouncements = viewModel.hasMoreAnnouncements.collectAsState().value
             val announcementsError = viewModel.announcementsError.collectAsState().value
             val recentWebNotifications = WebNotificationManager.recentNotifications.collectAsState().value
             com.bansify.browser.ui.screens.BrowserAlertsScreen(
                 updateState = updateState,
                 announcements = announcements,
                 isLoadingAnnouncements = isLoadingAnnouncements,
+                isLoadingMoreAnnouncements = isLoadingMoreAnnouncements,
+                hasMoreAnnouncements = hasMoreAnnouncements,
                 announcementsError = announcementsError,
                 settings = settings,
                 etpBlockedCount = etpBlockedCount,
@@ -518,6 +522,7 @@ internal fun BrowserAppOverlaysHost(
                 onClearRecentWebNotifications = { WebNotificationManager.clearRecentNotifications() },
                 onBack = { viewModel.closeOverlay() },
                 onRefresh = { viewModel.loadBrowserAnnouncements(forceRefresh = true) },
+                onLoadMore = { viewModel.loadMoreBrowserAnnouncements() },
                 onMarkAllRead = { viewModel.markBrowserAlertsSeen() },
                 onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
                 onDownloadUpdate = { viewModel.downloadUpdate() },

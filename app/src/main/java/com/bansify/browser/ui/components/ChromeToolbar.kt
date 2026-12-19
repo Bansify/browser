@@ -16,11 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -125,6 +127,8 @@ fun ChromeToolbar(
     onEditUrlClick: () -> Unit = onOmniboxClick,
     onSelectSearchEngine: (com.bansify.browser.data.SearchEngine) -> Unit = {},
     onExtensionsClick: () -> Unit = {},
+    onOpenBrowserAlerts: () -> Unit = {},
+    hasUnreadBrowserAlerts: Boolean = false,
     overflowMenuContent: @Composable () -> Unit
 ) {
     var tabQuickMenuExpanded by remember { mutableStateOf(false) }
@@ -299,6 +303,34 @@ fun ChromeToolbar(
                                         tint = tint,
                                         modifier = Modifier.size(20.dp)
                                     )
+                                }
+
+                                Box {
+                                    HomeFlowerToolbarButton(
+                                        pastel = BansifyPastelPalette.Mint,
+                                        onClick = onOpenBrowserAlerts,
+                                        testTag = "toolbar_browser_notifications_button",
+                                        size = 44.dp
+                                    ) { tint ->
+                                        Icon(
+                                            imageVector = Icons.Outlined.Notifications,
+                                            contentDescription = stringResource(R.string.cd_browser_alerts),
+                                            tint = tint,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    if (hasUnreadBrowserAlerts) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(top = 4.dp, end = 4.dp)
+                                                .size(9.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFEF4444))
+                                                .border(1.5.dp, toolbarBg.takeIf { it != Color.Transparent } ?: expressiveCanvasColor(), CircleShape)
+                                                .testTag("toolbar_browser_notifications_red_dot")
+                                        )
+                                    }
                                 }
                             }
 

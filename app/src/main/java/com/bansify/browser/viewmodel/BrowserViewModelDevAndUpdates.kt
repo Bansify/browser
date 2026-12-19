@@ -811,14 +811,17 @@ internal fun BrowserViewModel.installedVersionCode(): Long = runCatching {
     }
 }.getOrDefault(BuildConfig.VERSION_CODE.toLong())
 
+private const val RELEASES_PAGE_SIZE = 10
+
 fun BrowserViewModel.loadBrowserAnnouncements(forceRefresh: Boolean = false) {
     if (_isLoadingAnnouncements.value) return
     if (!forceRefresh && _browserAnnouncements.value.isNotEmpty()) return
     viewModelScope.launch {
         _isLoadingAnnouncements.value = true
         _announcementsError.value = null
-        UpdateChecker.recentReleases(currentVersion = appVersionName(), limit = 8)
-            .onSuccess { list ->
+        UpdateChecker.releasesPage(page = 1, perPage = RELEASES_PAGE_SIZE, currentVersion = appVersionName())
+            .onSuccess { pageResult ->
+                val list = pageResult.releases
                 val activeRel = activeUpdateRelease()
                 val merged = if (activeRel != null) {
                     val cleanActive = activeRel.versionName.removePrefix("v").trim()
@@ -830,6 +833,8 @@ fun BrowserViewModel.loadBrowserAnnouncements(forceRefresh: Boolean = false) {
                 } else {
                     list
                 }
+                announcementsCurrentPage = pageResult.page
+                _hasMoreAnnouncements.value = pageResult.hasMore
                 _browserAnnouncements.value = merged
                 _isLoadingAnnouncements.value = false
             }
@@ -839,6 +844,31 @@ fun BrowserViewModel.loadBrowserAnnouncements(forceRefresh: Boolean = false) {
                     _announcementsError.value = err.message?.takeIf { it.isNotBlank() }
                         ?: "Could not load release notes right now."
                 }
+            }
+    }
+}
+
+fun BrowserViewModel.loadMoreBrowserAnnouncements() {
+    if (_isLoadingAnnouncements.value || _isLoadingMoreAnnouncements.value || !_hasMoreAnnouncements.value) return
+    val nextPage = (announcementsCurrentPage + 1).coerceAtLeast(2)
+    viewModelScope.launch {
+        _isLoadingMoreAnnouncements.value = true
+        UpdateChecker.releasesPage(page = nextPage, perPage = RELEASES_PAGE_SIZE, currentVersion = appVersionName())
+            .onSuccess { pageResult ->
+                val existingTags = _browserAnnouncements.value.map { it.cleanTag.lowercase() }.toHashSet()
+                val fresh = pageResult.releases.filter { it.cleanTag.lowercase() !in existingTags }
+                announcementsCurrentPage = pageResult.page
+                _hasMoreAnnouncements.value = pageResult.hasMore
+                if (fresh.isNotEmpty()) {
+                    _browserAnnouncements.value = _browserAnnouncements.value + fresh
+                }
+                _isLoadingMoreAnnouncements.value = false
+            }
+            .onFailure { err ->
+                _isLoadingMoreAnnouncements.value = false
+                showSnackbar(
+                    err.message?.takeIf { it.isNotBlank() } ?: "Could not load older releases."
+                )
             }
     }
 }

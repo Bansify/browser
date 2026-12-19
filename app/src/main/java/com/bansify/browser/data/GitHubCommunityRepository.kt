@@ -13,7 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Public GitHub profile metadata for the browser creator / lead developer.
+ * Public GitHub profile metadata for the browser creator/founder org or maintainer.
  */
 data class GitHubUserProfile(
     val login: String,
@@ -34,7 +34,8 @@ data class ContributorRankEntry(
     val avatarUrl: String,
     val contributions: Int,
     val htmlUrl: String,
-    val isCreator: Boolean
+    val isCreator: Boolean,
+    val isManager: Boolean = false
 )
 
 /**
@@ -49,7 +50,8 @@ data class IssueReporterRankEntry(
     val openIssues: Int,
     val closedIssues: Int,
     val commentsReceived: Int,
-    val isCreator: Boolean
+    val isCreator: Boolean,
+    val isManager: Boolean = false
 )
 
 /**
@@ -70,6 +72,7 @@ data class TopDiscussedIssue(
  */
 data class GitHubCommunitySnapshot(
     val creator: GitHubUserProfile?,
+    val manager: GitHubUserProfile?,
     val contributors: List<ContributorRankEntry>,
     val topIssueReporters: List<IssueReporterRankEntry>,
     val topDiscussedIssues: List<TopDiscussedIssue>,
@@ -80,22 +83,28 @@ data class GitHubCommunitySnapshot(
 
 /**
  * Fetches, parses, ranks, and caches live community leaderboard data directly from
- * public GitHub REST APIs (`auroftech` creator profile + `Bansify/browser` contributors & issues).
+ * public GitHub REST APIs (`BansifyOfficial` creator/founder, `PawanGothwaad` manager,
+ * and `Bansify/browser` contributors & issue reporters).
  */
 object GitHubCommunityRepository {
 
-    const val CREATOR_USERNAME = "auroftech"
+    const val CREATOR_USERNAME = "BansifyOfficial"
     const val CREATOR_PROFILE_URL = "https://github.com/$CREATOR_USERNAME"
+    const val MANAGER_USERNAME = "PawanGothwaad"
+    const val MANAGER_DISPLAY_NAME = "Pawan Kumar Meena"
+    const val MANAGER_PROFILE_URL = "https://github.com/$MANAGER_USERNAME"
     const val REPO_SLUG = "Bansify/browser"
     const val REPO_URL = "https://github.com/$REPO_SLUG"
     const val ISSUES_URL = "https://github.com/$REPO_SLUG/issues"
 
     private const val CREATOR_API_URL = "https://api.github.com/users/$CREATOR_USERNAME"
+    private const val MANAGER_API_URL = "https://api.github.com/users/$MANAGER_USERNAME"
     private const val CONTRIBUTORS_API_URL = "https://api.github.com/repos/$REPO_SLUG/contributors?per_page=30"
     private const val ISSUES_API_URL = "https://api.github.com/repos/$REPO_SLUG/issues?state=all&per_page=100"
 
-    private const val PREFS_NAME = "bansify_github_community_cache"
+    private const val PREFS_NAME = "bansify_github_community_cache_v2"
     private const val KEY_CREATOR_JSON = "creator_json"
+    private const val KEY_MANAGER_JSON = "manager_json"
     private const val KEY_CONTRIBUTORS_JSON = "contributors_json"
     private const val KEY_ISSUES_JSON = "issues_json"
     private const val KEY_FETCHED_AT = "fetched_at_ms"
@@ -109,13 +118,19 @@ object GitHubCommunityRepository {
         val fetchedAt = sp.getLong(KEY_FETCHED_AT, 0L)
         if (fetchedAt <= 0L) return null
         val creatorJson = sp.getString(KEY_CREATOR_JSON, null)
+        val managerJson = sp.getString(KEY_MANAGER_JSON, null)
         val contributorsJson = sp.getString(KEY_CONTRIBUTORS_JSON, null)
         val issuesJson = sp.getString(KEY_ISSUES_JSON, null)
-        if (creatorJson.isNullOrBlank() && contributorsJson.isNullOrBlank() && issuesJson.isNullOrBlank()) {
+        if (creatorJson.isNullOrBlank() &&
+            managerJson.isNullOrBlank() &&
+            contributorsJson.isNullOrBlank() &&
+            issuesJson.isNullOrBlank()
+        ) {
             return null
         }
         buildSnapshotFromRawJson(
             creatorJson = creatorJson,
+            managerJson = managerJson,
             contributorsJson = contributorsJson,
             issuesJson = issuesJson,
             fetchedAtMs = fetchedAt
@@ -134,15 +149,20 @@ object GitHubCommunityRepository {
 
         val sp = prefs(context)
         val creatorResult = runCatching { httpGetJson(CREATOR_API_URL) }
+        val managerResult = runCatching { httpGetJson(MANAGER_API_URL) }
         val contributorsResult = runCatching { httpGetJson(CONTRIBUTORS_API_URL) }
         val issuesResult = runCatching { httpGetJson(ISSUES_API_URL) }
 
-        val anyFreshSuccess = creatorResult.isSuccess || contributorsResult.isSuccess || issuesResult.isSuccess
+        val anyFreshSuccess = creatorResult.isSuccess ||
+            managerResult.isSuccess ||
+            contributorsResult.isSuccess ||
+            issuesResult.isSuccess
         if (!anyFreshSuccess) {
             if (cached != null) {
                 return@withContext Result.success(cached)
             }
             val firstError = creatorResult.exceptionOrNull()
+                ?: managerResult.exceptionOrNull()
                 ?: contributorsResult.exceptionOrNull()
                 ?: issuesResult.exceptionOrNull()
             return@withContext Result.failure(
@@ -151,11 +171,13 @@ object GitHubCommunityRepository {
         }
 
         val creatorRaw = creatorResult.getOrNull() ?: sp.getString(KEY_CREATOR_JSON, null)
+        val managerRaw = managerResult.getOrNull() ?: sp.getString(KEY_MANAGER_JSON, null)
         val contributorsRaw = contributorsResult.getOrNull() ?: sp.getString(KEY_CONTRIBUTORS_JSON, null)
         val issuesRaw = issuesResult.getOrNull() ?: sp.getString(KEY_ISSUES_JSON, null)
 
         sp.edit().apply {
             if (creatorResult.isSuccess) putString(KEY_CREATOR_JSON, creatorRaw)
+            if (managerResult.isSuccess) putString(KEY_MANAGER_JSON, managerRaw)
             if (contributorsResult.isSuccess) putString(KEY_CONTRIBUTORS_JSON, contributorsRaw)
             if (issuesResult.isSuccess) putString(KEY_ISSUES_JSON, issuesRaw)
             putLong(KEY_FETCHED_AT, now)
@@ -164,6 +186,7 @@ object GitHubCommunityRepository {
         Result.success(
             buildSnapshotFromRawJson(
                 creatorJson = creatorRaw,
+                managerJson = managerRaw,
                 contributorsJson = contributorsRaw,
                 issuesJson = issuesRaw,
                 fetchedAtMs = now
@@ -196,17 +219,22 @@ object GitHubCommunityRepository {
 
     internal fun buildSnapshotFromRawJson(
         creatorJson: String?,
+        managerJson: String?,
         contributorsJson: String?,
         issuesJson: String?,
         fetchedAtMs: Long
     ): GitHubCommunitySnapshot {
         val creator = creatorJson?.takeIf { it.isNotBlank() }?.let { parseCreatorProfile(it) }
+        val manager = managerJson?.takeIf { it.isNotBlank() }?.let {
+            parseCreatorProfile(it, defaultName = MANAGER_DISPLAY_NAME, defaultUrl = MANAGER_PROFILE_URL)
+        }
         val contributors = contributorsJson?.takeIf { it.isNotBlank() }?.let { parseContributors(it) }.orEmpty()
         val parsedIssues = issuesJson?.takeIf { it.isNotBlank() }?.let { parseIssuesSummary(it) }
             ?: ParsedIssuesSummary(emptyList(), emptyList(), 0, 0)
 
         return GitHubCommunitySnapshot(
             creator = creator,
+            manager = manager,
             contributors = contributors,
             topIssueReporters = parsedIssues.reporters,
             topDiscussedIssues = parsedIssues.topIssues,
@@ -216,12 +244,17 @@ object GitHubCommunityRepository {
         )
     }
 
-    internal fun parseCreatorProfile(rawJson: String): GitHubUserProfile? = runCatching {
+    internal fun parseCreatorProfile(
+        rawJson: String,
+        defaultName: String? = null,
+        defaultUrl: String = CREATOR_PROFILE_URL
+    ): GitHubUserProfile? = runCatching {
         val obj = JSONObject(rawJson)
         val login = obj.optString("login", "").trim()
         if (login.isEmpty()) return null
         val displayName = obj.optString("name", "").trim()
             .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            ?: defaultName
             ?: login
         val bio = obj.optString("bio", "").trim()
             .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
@@ -231,7 +264,7 @@ object GitHubCommunityRepository {
             name = displayName,
             avatarUrl = obj.optString("avatar_url", "").trim(),
             bio = bio,
-            htmlUrl = obj.optString("html_url", CREATOR_PROFILE_URL).trim().ifBlank { CREATOR_PROFILE_URL },
+            htmlUrl = obj.optString("html_url", defaultUrl).trim().ifBlank { defaultUrl },
             publicRepos = obj.optInt("public_repos", 0).coerceAtLeast(0),
             followers = obj.optInt("followers", 0).coerceAtLeast(0)
         )
@@ -257,7 +290,8 @@ object GitHubCommunityRepository {
                     contributions = contributions,
                     htmlUrl = obj.optString("html_url", "https://github.com/$login").trim()
                         .ifBlank { "https://github.com/$login" },
-                    isCreator = login.equals(CREATOR_USERNAME, ignoreCase = true)
+                    isCreator = login.equals(CREATOR_USERNAME, ignoreCase = true),
+                    isManager = login.equals(MANAGER_USERNAME, ignoreCase = true)
                 )
             )
         }
@@ -265,6 +299,7 @@ object GitHubCommunityRepository {
             .sortedWith(
                 compareByDescending<ContributorRankEntry> { it.contributions }
                     .thenByDescending { it.isCreator }
+                    .thenByDescending { it.isManager }
                     .thenBy { it.login.lowercase() }
             )
             .mapIndexed { index, entry -> entry.copy(rank = index + 1) }
@@ -364,7 +399,8 @@ object GitHubCommunityRepository {
                     openIssues = acc.openIssues,
                     closedIssues = acc.closedIssues,
                     commentsReceived = acc.commentsReceived,
-                    isCreator = acc.login.equals(CREATOR_USERNAME, ignoreCase = true)
+                    isCreator = acc.login.equals(CREATOR_USERNAME, ignoreCase = true),
+                    isManager = acc.login.equals(MANAGER_USERNAME, ignoreCase = true)
                 )
             }
 

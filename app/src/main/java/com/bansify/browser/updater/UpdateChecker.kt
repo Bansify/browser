@@ -133,12 +133,58 @@ object UpdateChecker {
         }
     }
 
-    suspend fun recentReleases(
-        currentVersion: String = BuildConfig.VERSION_NAME,
-        limit: Int = 8
-    ): Result<List<ReleaseAnnouncement>> = withContext(Dispatchers.IO) {
+    data class ReleasePageResult(
+        val releases: List<ReleaseAnnouncement>,
+        val hasMore: Boolean,
+        val page: Int
+    )
+
+    internal fun parseReleasesPage(
+        rawJsonArray: String,
+        page: Int,
+        perPage: Int,
+        linkHeader: String? = null
+    ): ReleasePageResult {
+        val arr = JSONArray(rawJsonArray)
+        val parsed = buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                if (obj.optBoolean("draft", false)) continue
+                val tag = obj.optString("tag_name", "").trim()
+                if (tag.isEmpty()) continue
+                val htmlUrl = obj.optString("html_url", "").trim()
+                if (htmlUrl.isNotEmpty() && !isTrustedReleaseAssetUrl(htmlUrl)) continue
+                add(
+                    ReleaseAnnouncement(
+                        tag = tag,
+                        title = obj.optString("name", "").trim().ifBlank { "Bansify Browser $tag" },
+                        body = obj.optString("body", "").trim(),
+                        publishedAt = obj.optString("published_at", "").trim(),
+                        htmlUrl = htmlUrl.ifBlank { "https://github.com/Bansify/browser/releases" },
+                        isPrerelease = obj.optBoolean("prerelease", false)
+                    )
+                )
+            }
+        }
+        val linkHasNext = linkHeader?.contains("rel=\"next\"", ignoreCase = true) == true
+        val hasMore = if (linkHeader != null) linkHasNext else arr.length() >= perPage
+        return ReleasePageResult(
+            releases = parsed,
+            hasMore = hasMore,
+            page = page
+        )
+    }
+
+    suspend fun releasesPage(
+        page: Int = 1,
+        perPage: Int = 10,
+        currentVersion: String = BuildConfig.VERSION_NAME
+    ): Result<ReleasePageResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val conn = (URL(RELEASES_LIST_URL).openConnection() as HttpURLConnection).apply {
+            val safePage = page.coerceAtLeast(1)
+            val safePerPage = perPage.coerceIn(1, 50)
+            val url = "https://api.github.com/repos/Bansify/browser/releases?per_page=$safePerPage&page=$safePage"
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 10_000
                 readTimeout = 10_000
@@ -151,33 +197,25 @@ object UpdateChecker {
                     error("GitHub answered HTTP $code")
                 }
                 val raw = readBoundedUtf8(conn.inputStream, MAX_RELEASE_JSON_BYTES)
-                val arr = JSONArray(raw)
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        if (size >= limit) break
-                        val obj = arr.optJSONObject(i) ?: continue
-                        if (obj.optBoolean("draft", false)) continue
-                        val tag = obj.optString("tag_name", "").trim()
-                        if (tag.isEmpty()) continue
-                        val htmlUrl = obj.optString("html_url", "").trim()
-                        if (htmlUrl.isNotEmpty() && !isTrustedReleaseAssetUrl(htmlUrl)) continue
-                        add(
-                            ReleaseAnnouncement(
-                                tag = tag,
-                                title = obj.optString("name", "").trim().ifBlank { "Bansify Browser $tag" },
-                                body = obj.optString("body", "").trim(),
-                                publishedAt = obj.optString("published_at", "").trim(),
-                                htmlUrl = htmlUrl.ifBlank { "https://github.com/Bansify/browser/releases" },
-                                isPrerelease = obj.optBoolean("prerelease", false)
-                            )
-                        )
-                    }
-                }
+                val linkHeader = conn.getHeaderField("Link")
+                parseReleasesPage(
+                    rawJsonArray = raw,
+                    page = safePage,
+                    perPage = safePerPage,
+                    linkHeader = linkHeader
+                )
             } finally {
                 conn.disconnect()
             }
         }
     }
+
+    suspend fun recentReleases(
+        currentVersion: String = BuildConfig.VERSION_NAME,
+        limit: Int = 10
+    ): Result<List<ReleaseAnnouncement>> =
+        releasesPage(page = 1, perPage = limit, currentVersion = currentVersion)
+            .map { it.releases.take(limit) }
 
     /**
      * Scans a GitHub Releases JSON array and returns the highest-version eligible release

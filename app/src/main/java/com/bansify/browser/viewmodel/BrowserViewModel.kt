@@ -104,6 +104,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _announcementsError = MutableStateFlow<String?>(null)
     val announcementsError: StateFlow<String?> = _announcementsError.asStateFlow()
 
+    internal val _isLoadingMoreAnnouncements = MutableStateFlow(false)
+    val isLoadingMoreAnnouncements: StateFlow<Boolean> = _isLoadingMoreAnnouncements.asStateFlow()
+
+    internal val _hasMoreAnnouncements = MutableStateFlow(false)
+    val hasMoreAnnouncements: StateFlow<Boolean> = _hasMoreAnnouncements.asStateFlow()
+
+    internal var announcementsCurrentPage: Int = 0
+
     val lastSeenReleaseTag: StateFlow<String> =
         updatePrefs.lastSeenReleaseTag
             .catch { emit("") }

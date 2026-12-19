@@ -434,12 +434,13 @@ internal fun BansifyWorkspaceSuiteSection(
 
                 Column(
                     modifier = Modifier
+                        .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
                         .clickable {
                             BansifyFeedback.click()
                             onOpenService(service)
                         }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .padding(horizontal = 2.dp, vertical = 2.dp)
                         .testTag("ntp_service_${service.name.lowercase()}_tile"),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -500,12 +501,13 @@ internal fun BansifyWorkspaceSuiteSection(
 
             Column(
                 modifier = Modifier
+                    .weight(1f)
                     .clip(RoundedCornerShape(14.dp))
                     .clickable {
                         BansifyFeedback.click()
                         onOpenFiles()
                     }
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .padding(horizontal = 2.dp, vertical = 2.dp)
                     .testTag("ntp_service_files_tile"),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {

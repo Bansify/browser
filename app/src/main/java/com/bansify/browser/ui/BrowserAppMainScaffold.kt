@@ -276,6 +276,10 @@ internal fun BrowserAppMainScaffold(
             onExtensionsClick = {
                 viewModel.setExtensionsToolbarSheetVisible(true)
             },
+            onOpenBrowserAlerts = {
+                viewModel.openOverlay(BrowserOverlay.BrowserAlerts())
+            },
+            hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
             inScrollableHome = inScrollableHome,
             overflowMenuContent = {}
         )
@@ -477,6 +481,14 @@ internal fun BrowserAppMainScaffold(
                             viewModel.openOverlay(BrowserOverlay.BrowserAlerts())
                         },
                         hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
+                        onOpenCommunity = {
+                            viewModel.openOverlay(
+                                BrowserOverlay.Settings(
+                                    subScreen = SettingsSubScreen.COMMUNITY_CREDITS,
+                                    closeOnBack = true
+                                )
+                            )
+                        },
                         discoverState = discoverState,
                         onHydrateDiscoverCache = { viewModel.hydrateDiscoverCacheIfPresent() },
                         onDiscoverVisible = { viewModel.onDiscoverVisible() },

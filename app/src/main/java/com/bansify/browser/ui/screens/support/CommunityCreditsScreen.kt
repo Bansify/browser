@@ -1,10 +1,6 @@
 package com.bansify.browser.ui.screens.support
 
 import android.graphics.Bitmap
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,7 +32,7 @@ import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Verified
@@ -63,6 +59,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -77,12 +74,11 @@ import com.bansify.browser.R
 import com.bansify.browser.data.ContributorRankEntry
 import com.bansify.browser.data.DiscoverImageCache
 import com.bansify.browser.data.GitHubCommunityRepository
-import com.bansify.browser.data.GitHubCommunitySnapshot
 import com.bansify.browser.data.GitHubUserProfile
 import com.bansify.browser.data.IssueReporterRankEntry
-import com.bansify.browser.data.TopDiscussedIssue
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.stepScrollSound
+import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
@@ -97,7 +93,8 @@ import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import kotlinx.coroutines.launch
 
 /**
- * Creator Spotlight (`@auroftech`) + Live GitHub Contributors & Issue Reporters Leaderboard.
+ * Creator & Founder Spotlight (`@BansifyOfficial`, managed by Pawan Kumar Meena / `@PawanGothwaad`)
+ * plus live GitHub Contributors & Issue Reporters leaderboard (no raw issue list below reporters).
  */
 @Composable
 fun CommunityCreditsScreen(
@@ -114,7 +111,7 @@ fun CommunityCreditsScreen(
     var snapshot by remember { mutableStateOf(GitHubCommunityRepository.loadCachedSnapshot(context)) }
     var isLoading by remember { mutableStateOf(snapshot == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Contributors, 1 = Issues & Comments
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Contributors, 1 = Issue Reporters
 
     fun refreshLeaderboard(force: Boolean) {
         scope.launch {
@@ -140,14 +137,12 @@ fun CommunityCreditsScreen(
     }
 
     val creatorRank = remember(snapshot) {
-        snapshot?.contributors
-            ?.firstOrNull { it.isCreator }
-            ?.rank
+        snapshot?.contributors?.firstOrNull { it.isCreator }?.rank
+            ?: snapshot?.contributors?.firstOrNull { it.isManager }?.rank
     }
     val creatorContributions = remember(snapshot) {
-        snapshot?.contributors
-            ?.firstOrNull { it.isCreator }
-            ?.contributions
+        snapshot?.contributors?.firstOrNull { it.isCreator }?.contributions
+            ?: snapshot?.contributors?.firstOrNull { it.isManager }?.contributions
     }
 
     CompositionLocalProvider(LocalExpressiveSurfacePastel provides activePastel) {
@@ -193,19 +188,23 @@ fun CommunityCreditsScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1. Creator Hero Card (@auroftech)
+                // 1. Founder & Creator Hero Card (BansifyOfficial • Managed by Pawan Kumar Meena / @PawanGothwaad)
                 item(key = "creator_hero_card") {
                     CreatorSpotlightCard(
-                        profile = snapshot?.creator,
+                        creatorProfile = snapshot?.creator,
+                        managerProfile = snapshot?.manager,
                         rank = creatorRank,
                         contributions = creatorContributions,
-                        onOpenProfile = {
+                        onOpenCreatorProfile = {
                             onOpenUrl(snapshot?.creator?.htmlUrl ?: GitHubCommunityRepository.CREATOR_PROFILE_URL)
+                        },
+                        onOpenManagerProfile = {
+                            onOpenUrl(snapshot?.manager?.htmlUrl ?: GitHubCommunityRepository.MANAGER_PROFILE_URL)
                         }
                     )
                 }
 
-                // 2. Segmented Full-Pill Switcher (Contributors | Issues & Comments)
+                // 2. Segmented Full-Pill Switcher (Contributors | Issue Reporters)
                 item(key = "community_tab_switcher") {
                     CommunitySegmentedTabs(
                         selectedIndex = selectedTab,
@@ -346,7 +345,6 @@ fun CommunityCreditsScreen(
                         }
                     } else {
                         val reporters = data?.topIssueReporters.orEmpty()
-                        val topIssues = data?.topDiscussedIssues.orEmpty()
 
                         item(key = "issues_summary_strip") {
                             IssuesSummaryMetricsRow(
@@ -363,7 +361,7 @@ fun CommunityCreditsScreen(
                         if (reporters.isEmpty()) {
                             item(key = "issue_reporters_empty") {
                                 EmptyLeaderboardCard(
-                                    text = "No public GitHub issues found yet.",
+                                    text = "No public GitHub issue reporters found yet.",
                                     onOpenGitHub = { onOpenUrl(GitHubCommunityRepository.ISSUES_URL) }
                                 )
                             }
@@ -380,25 +378,6 @@ fun CommunityCreditsScreen(
                                 )
                             }
                         }
-
-                        if (topIssues.isNotEmpty()) {
-                            item(key = "top_discussed_heading") {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                ExpressiveSettingsSectionTitle(stringResource(R.string.community_top_issues_heading))
-                            }
-
-                            itemsIndexed(
-                                items = topIssues,
-                                key = { _, item -> "issue_${item.number}" }
-                            ) { index, issue ->
-                                TopDiscussedIssueCard(
-                                    index = index,
-                                    totalCount = topIssues.size,
-                                    issue = issue,
-                                    onClick = { onOpenUrl(issue.htmlUrl) }
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -408,42 +387,55 @@ fun CommunityCreditsScreen(
 
 @Composable
 private fun CreatorSpotlightCard(
-    profile: GitHubUserProfile?,
+    creatorProfile: GitHubUserProfile?,
+    managerProfile: GitHubUserProfile?,
     rank: Int?,
     contributions: Int?,
-    onOpenProfile: () -> Unit
+    onOpenCreatorProfile: () -> Unit,
+    onOpenManagerProfile: () -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
-    val displayName = profile?.name ?: GitHubCommunityRepository.CREATOR_USERNAME
-    val login = profile?.login ?: GitHubCommunityRepository.CREATOR_USERNAME
-    val bio = profile?.bio?.takeIf { it.isNotBlank() }
-        ?: "Founder & Lead Developer of Bansify Browser."
+    val displayName = creatorProfile?.name?.takeIf { it.isNotBlank() } ?: GitHubCommunityRepository.CREATOR_USERNAME
+    val login = creatorProfile?.login?.takeIf { it.isNotBlank() } ?: GitHubCommunityRepository.CREATOR_USERNAME
+    val bio = creatorProfile?.bio?.takeIf { it.isNotBlank() }
+        ?: "Official Creator & Founder of Bansify Browser."
+
+    val managerName = managerProfile?.name?.takeIf { it.isNotBlank() } ?: GitHubCommunityRepository.MANAGER_DISPLAY_NAME
+    val managerLogin = managerProfile?.login?.takeIf { it.isNotBlank() } ?: GitHubCommunityRepository.MANAGER_USERNAME
 
     val borderBrush = if (isSimple) {
         Brush.linearGradient(
             listOf(
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
                 MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
             )
         )
     } else {
         Brush.linearGradient(
             listOf(
-                BansifyPastelPalette.Purple.container.copy(alpha = if (isDark) 0.55f else 0.9f),
-                BansifyPastelPalette.Peach.container.copy(alpha = if (isDark) 0.45f else 0.9f)
+                BansifyPastelPalette.Purple.container.copy(alpha = if (isDark) 0.65f else 0.95f),
+                BansifyPastelPalette.Peach.container.copy(alpha = if (isDark) 0.52f else 0.95f),
+                BansifyPastelPalette.Blue.container.copy(alpha = if (isDark) 0.45f else 0.9f)
+            )
+        )
+    }
+
+    val heroTintBrush = if (isSimple) {
+        Brush.verticalGradient(listOf(expressiveCardColor(), expressiveCardColor()))
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                BansifyPastelPalette.Purple.container.copy(alpha = if (isDark) 0.16f else 0.28f),
+                expressiveCardColor()
             )
         )
     }
 
     Surface(
-        onClick = {
-            BansifyFeedback.click()
-            onOpenProfile()
-        },
-        shape = RoundedCornerShape(26.dp),
-        color = expressiveCardColor(),
-        border = BorderStroke(1.3.dp, borderBrush),
+        shape = RoundedCornerShape(28.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.4.dp, borderBrush),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("community_creator_card")
@@ -451,71 +443,50 @@ private fun CreatorSpotlightCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(heroTintBrush)
                 .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Top badges row: CREATOR & FOUNDER + Rank trophy pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (isSimple || isDark) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        BansifyPastelPalette.Purple.container
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Verified,
-                            contentDescription = null,
-                            tint = if (isSimple || isDark) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                BansifyPastelPalette.Purple.onContainer
-                            },
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = "CREATOR & FOUNDER",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp,
-                            color = if (isSimple || isDark) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                BansifyPastelPalette.Purple.onContainer
-                            }
-                        )
-                    }
-                }
-
+                RoleBadgePill(
+                    label = "CREATOR & FOUNDER",
+                    icon = Icons.Outlined.Verified,
+                    pastel = BansifyPastelPalette.Purple
+                )
                 RankBadgePill(rank = rank ?: 1, isCreatorFallback = true)
             }
 
+            // Creator / Founder profile row (BansifyOfficial)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable {
+                        BansifyFeedback.click()
+                        onOpenCreatorProfile()
+                    }
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 GitHubAvatarCircle(
-                    avatarUrl = profile?.avatarUrl,
-                    fallbackInitial = login.firstOrNull()?.uppercaseChar()?.toString() ?: "A",
-                    size = 60.dp,
+                    avatarUrl = creatorProfile?.avatarUrl,
+                    fallbackInitial = "B",
+                    size = 64.dp,
                     ringColor = MaterialTheme.colorScheme.primary
                 )
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = displayName,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -524,7 +495,7 @@ private fun CreatorSpotlightCard(
                         text = "@$login",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -542,12 +513,13 @@ private fun CreatorSpotlightCard(
 
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                    contentDescription = "Open GitHub profile",
+                    contentDescription = "Open BansifyOfficial GitHub profile",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
             }
 
+            // Stats pills
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -559,16 +531,100 @@ private fun CreatorSpotlightCard(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                if (profile != null) {
+                if (creatorProfile != null) {
                     CreatorStatChip(
                         icon = Icons.Outlined.Star,
-                        label = "${profile.publicRepos} repos",
+                        label = "${creatorProfile.publicRepos} repos",
                         modifier = Modifier.weight(1f)
                     )
                     CreatorStatChip(
                         icon = Icons.Outlined.EmojiEvents,
-                        label = "${profile.followers} followers",
+                        label = "${creatorProfile.followers} followers",
                         modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Managed By nested showcase card (Pawan Kumar Meena / @PawanGothwaad)
+            Surface(
+                onClick = {
+                    BansifyFeedback.click()
+                    onOpenManagerProfile()
+                },
+                shape = RoundedCornerShape(20.dp),
+                color = if (isSimple || isDark) {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                } else {
+                    BansifyPastelPalette.Peach.container.copy(alpha = 0.55f)
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (isSimple || isDark) {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    } else {
+                        BansifyPastelPalette.Peach.onContainer.copy(alpha = 0.14f)
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("community_manager_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    GitHubAvatarCircle(
+                        avatarUrl = managerProfile?.avatarUrl,
+                        fallbackInitial = "P",
+                        size = 46.dp,
+                        ringColor = if (isSimple || isDark) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            BansifyPastelPalette.Peach.onContainer
+                        }
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        RoleBadgePill(
+                            label = "MANAGED BY",
+                            icon = Icons.Outlined.ManageAccounts,
+                            pastel = BansifyPastelPalette.Peach,
+                            compact = true
+                        )
+                        Text(
+                            text = managerName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "@$managerLogin",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSimple || isDark) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                BansifyPastelPalette.Peach.onContainer
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                        contentDescription = "Open PawanGothwaad GitHub profile",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -577,8 +633,54 @@ private fun CreatorSpotlightCard(
 }
 
 @Composable
+private fun RoleBadgePill(
+    label: String,
+    icon: ImageVector? = null,
+    pastel: BansifyPastelPair,
+    compact: Boolean = false
+) {
+    val isDark = LocalIsDarkBrowserTheme.current
+    val isSimple = LocalIsSimpleTheme.current
+    val bg = when {
+        isSimple || isDark -> MaterialTheme.colorScheme.primaryContainer
+        else -> pastel.container
+    }
+    val fg = when {
+        isSimple || isDark -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> pastel.onContainer
+    }
+    Surface(shape = CircleShape, color = bg) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = if (compact) 7.dp else 10.dp,
+                vertical = if (compact) 2.dp else 4.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(if (compact) 11.dp else 13.dp)
+                )
+            }
+            Text(
+                text = label,
+                fontSize = if (compact) 8.5.sp else 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.55.sp,
+                color = fg,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun CreatorStatChip(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier
 ) {
@@ -630,7 +732,7 @@ private fun CommunitySegmentedTabs(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             val contribTitle = if (contributorsCount > 0) "Contributors ($contributorsCount)" else "Contributors"
-            val issuesTitle = if (reportersCount > 0) "Issues & Chat ($reportersCount)" else "Issues & Chat"
+            val issuesTitle = if (reportersCount > 0) "Issues ($reportersCount)" else "Issues"
 
             listOf(contribTitle, issuesTitle).forEachIndexed { idx, label ->
                 val selected = selectedIndex == idx
@@ -724,21 +826,20 @@ private fun ContributorRankCard(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (entry.isCreator) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                text = "CREATOR",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                    when {
+                        entry.isCreator -> RoleBadgePill(
+                            label = "FOUNDER",
+                            pastel = BansifyPastelPalette.Purple,
+                            compact = true
+                        )
+                        entry.isManager -> RoleBadgePill(
+                            label = "MAINTAINER",
+                            pastel = BansifyPastelPalette.Peach,
+                            compact = true
+                        )
                     }
                 }
 
@@ -805,7 +906,7 @@ private fun IssuesSummaryMetricsRow(
 private fun SummaryMetricTile(
     label: String,
     value: String,
-    pastel: com.bansify.browser.ui.components.BansifyPastelPair,
+    pastel: BansifyPastelPair,
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
@@ -891,21 +992,20 @@ private fun IssueReporterRankCard(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (entry.isCreator) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                text = "CREATOR",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                    when {
+                        entry.isCreator -> RoleBadgePill(
+                            label = "FOUNDER",
+                            pastel = BansifyPastelPalette.Purple,
+                            compact = true
+                        )
+                        entry.isManager -> RoleBadgePill(
+                            label = "MAINTAINER",
+                            pastel = BansifyPastelPalette.Peach,
+                            compact = true
+                        )
                     }
                 }
 
@@ -956,125 +1056,6 @@ private fun IssueReporterRankCard(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp)
             )
-        }
-    }
-}
-
-@Composable
-private fun TopDiscussedIssueCard(
-    index: Int,
-    totalCount: Int,
-    issue: TopDiscussedIssue,
-    onClick: () -> Unit
-) {
-    val isDark = LocalIsDarkBrowserTheme.current
-    val isSimple = LocalIsSimpleTheme.current
-    val stateContainer = when {
-        issue.isOpen && (isSimple || isDark) -> MaterialTheme.colorScheme.primaryContainer
-        issue.isOpen -> BansifyPastelPalette.Mint.container
-        isSimple || isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> BansifyPastelPalette.Purple.container
-    }
-    val stateContent = when {
-        issue.isOpen && (isSimple || isDark) -> MaterialTheme.colorScheme.onPrimaryContainer
-        issue.isOpen -> BansifyPastelPalette.Mint.onContainer
-        isSimple || isDark -> MaterialTheme.colorScheme.onSurfaceVariant
-        else -> BansifyPastelPalette.Purple.onContainer
-    }
-
-    ExpressiveGroupedCard(
-        index = index,
-        totalCount = totalCount,
-        pastel = BansifyPastelPalette.Cyan,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("top_issue_card_${issue.number}")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    BansifyFeedback.click()
-                    onClick()
-                }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "#${issue.number}",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Surface(shape = CircleShape, color = stateContainer) {
-                    Text(
-                        text = if (issue.isOpen) "OPEN" else "CLOSED",
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = stateContent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Forum,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "${issue.commentsCount}",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-
-            Text(
-                text = issue.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                GitHubAvatarCircle(
-                    avatarUrl = issue.authorAvatarUrl,
-                    fallbackInitial = issue.authorLogin.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                    size = 20.dp,
-                    ringColor = MaterialTheme.colorScheme.outlineVariant
-                )
-                Text(
-                    text = "@${issue.authorLogin}",
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
         }
     }
 }

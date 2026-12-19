@@ -426,7 +426,7 @@ fun HelpSupportScreen(
 
             item(key = "help_quick_links_group") {
                 val quickLinks = listOf(
-                    Triple("Creator & Community", "Built by @auroftech • Top contributors & issue rankings", SettingsSubScreen.COMMUNITY_CREDITS to Icons.Outlined.Star),
+                    Triple("Creator & Community", "BansifyOfficial • Managed by Pawan Kumar Meena", SettingsSubScreen.COMMUNITY_CREDITS to Icons.Outlined.Star),
                     Triple("Run Safety Check", "Verify HTTPS, Safe Browsing & tracker shields", SettingsSubScreen.SAFETY_CHECK to Icons.Outlined.CheckCircle),
                     Triple("Device & Display DPI", "Form factor (${settings.deviceFormFactor.displayName}) & DPI (${config.densityDpi})", SettingsSubScreen.DEVICE_DISPLAY to Icons.Outlined.Devices),
                     Triple("Sound & Vibration", "Volume ${(settings.soundVolume * 100).toInt()}% • Haptics ${(settings.hapticIntensity * 100).toInt()}%", SettingsSubScreen.SOUND_VIBRATION to Icons.Outlined.VolumeUp),
