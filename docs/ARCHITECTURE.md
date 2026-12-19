@@ -60,8 +60,9 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
   changelog catalogs categorized by `Added`, `Changed`, `Fixed`, `Security`, `Removed`, and `Highlights`,
   plus 10-by-10 paginated release browsing (`UpdateChecker.releasesPage` + `Load more releases (10)`).
 - **`data/GitHubCommunityRepository.kt` & `ui/screens/support/CommunityCreditsScreen.kt`**:
-  Fetches, ranks, and caches (15 min TTL, offline fallback) the Creator & Founder profile (`@BansifyOfficial`),
-  Lead Maintainer (`Pawan Kumar Meena` / `@PawanGothwaad`), ranked repository contributors (bots excluded),
+  Fetches, ranks, and caches (15 min TTL, offline fallback) two equal **Creator** profiles displayed as
+  separate matching cards (`@BansifyOfficial` and `Pawan Kumar Meena` / `@PawanGothwaad`, both badged
+  `CREATOR` with no repo/star/follower/commit counters), ranked repository contributors (bots excluded),
   and ranked issue reporters (PRs excluded; raw bottom issue list omitted), reusing `DiscoverImageCache`
   for avatars without adding Coil.
 - **`ui/components/ChromeToolbar.kt`, `ChromeToolbarGesturesAndMenus.kt`, `TabSwipePeek.kt` & `ChromeOverflowMenu.kt`**:

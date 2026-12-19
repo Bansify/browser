@@ -222,7 +222,7 @@ internal fun LazyListScope.settingsAboutItems(
 
         Spacer(modifier = Modifier.height(10.dp))
         val supportItems = listOf(
-            Triple("Creator & Community", "BansifyOfficial • Managed by Pawan Kumar Meena", com.bansify.browser.data.SettingsSubScreen.COMMUNITY_CREDITS),
+            Triple("Creator & Community", "BansifyOfficial & Pawan Kumar Meena", com.bansify.browser.data.SettingsSubScreen.COMMUNITY_CREDITS),
             Triple("Help & support", "Guides, troubleshooting FAQs & diagnostics", com.bansify.browser.data.SettingsSubScreen.HELP_SUPPORT),
             Triple("Rate & send feedback", "Give 1–5 ★ rating & share suggestions", com.bansify.browser.data.SettingsSubScreen.FEEDBACK),
             Triple("Report bug & contribute", "Report broken sites, adblock misses or issues", com.bansify.browser.data.SettingsSubScreen.BUG_REPORT)

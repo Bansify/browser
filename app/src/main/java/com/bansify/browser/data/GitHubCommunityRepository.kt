@@ -2,6 +2,7 @@ package com.bansify.browser.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.bansify.browser.BuildConfig
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -13,7 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Public GitHub profile metadata for the browser creator/founder org or maintainer.
+ * Public GitHub profile metadata for a Bansify Browser creator.
  */
 data class GitHubUserProfile(
     val login: String,
@@ -83,7 +84,7 @@ data class GitHubCommunitySnapshot(
 
 /**
  * Fetches, parses, ranks, and caches live community leaderboard data directly from
- * public GitHub REST APIs (`BansifyOfficial` creator/founder, `PawanGothwaad` manager,
+ * public GitHub REST APIs (`BansifyOfficial` and `PawanGothwaad` creators,
  * and `Bansify/browser` contributors & issue reporters).
  */
 object GitHubCommunityRepository {
@@ -175,13 +176,13 @@ object GitHubCommunityRepository {
         val contributorsRaw = contributorsResult.getOrNull() ?: sp.getString(KEY_CONTRIBUTORS_JSON, null)
         val issuesRaw = issuesResult.getOrNull() ?: sp.getString(KEY_ISSUES_JSON, null)
 
-        sp.edit().apply {
+        sp.edit {
             if (creatorResult.isSuccess) putString(KEY_CREATOR_JSON, creatorRaw)
             if (managerResult.isSuccess) putString(KEY_MANAGER_JSON, managerRaw)
             if (contributorsResult.isSuccess) putString(KEY_CONTRIBUTORS_JSON, contributorsRaw)
             if (issuesResult.isSuccess) putString(KEY_ISSUES_JSON, issuesRaw)
             putLong(KEY_FETCHED_AT, now)
-        }.apply()
+        }
 
         Result.success(
             buildSnapshotFromRawJson(
