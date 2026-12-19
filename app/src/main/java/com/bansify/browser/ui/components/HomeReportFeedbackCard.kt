@@ -20,8 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +65,7 @@ private data class HomeCommunityAction(
  * 1. Report (Bug Report — with red notification dot)
  * 2. Idea (Feature Feedback)
  * 3. Reports (Public Reports tracker — with red notification dot)
- * 4. Alerts (Browser Updates & Alerts bell — with unread red dot when updates/notices are unseen)
+ * 4. Community (Creator & Community leaderboard)
  * 5. Help (Help & Support)
  * 6. Settings (Browser Settings)
  */
@@ -74,8 +74,7 @@ fun HomeReportFeedbackCard(
     onOpenBugReport: () -> Unit,
     onOpenFeatureFeedback: () -> Unit,
     onOpenPublicReports: (String) -> Unit,
-    onOpenBrowserAlerts: () -> Unit = {},
-    hasUnreadBrowserAlerts: Boolean = false,
+    onOpenCommunity: () -> Unit = {},
     onOpenHelpSupport: () -> Unit,
     onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -124,14 +123,11 @@ fun HomeReportFeedbackCard(
             onClick = { onOpenPublicReports(CommunityReportApi.PUBLIC_REPORTS_URL) }
         ),
         HomeCommunityAction(
-            id = "browser_alerts",
-            labelRes = R.string.home_quick_alerts,
-            icon = Icons.Outlined.Notifications,
+            id = "community_credits",
+            labelRes = R.string.home_quick_community,
+            icon = Icons.Outlined.Groups,
             pastel = BansifyPastelPalette.Mint,
-            showRedDot = hasUnreadBrowserAlerts,
-            testTagOverride = "toolbar_browser_notifications_button",
-            redDotTestTagOverride = "toolbar_browser_notifications_red_dot",
-            onClick = onOpenBrowserAlerts
+            onClick = onOpenCommunity
         ),
         HomeCommunityAction(
             id = "help_support",

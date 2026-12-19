@@ -98,6 +98,8 @@ fun BrowserAlertsScreen(
     updateState: UpdateState,
     announcements: List<ReleaseAnnouncement>,
     isLoadingAnnouncements: Boolean,
+    isLoadingMoreAnnouncements: Boolean = false,
+    hasMoreAnnouncements: Boolean = false,
     announcementsError: String?,
     settings: BrowserSettings,
     etpBlockedCount: Long,
@@ -106,6 +108,7 @@ fun BrowserAlertsScreen(
     onClearRecentWebNotifications: () -> Unit = {},
     onBack: () -> Unit,
     onRefresh: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onMarkAllRead: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: () -> Unit,
@@ -424,6 +427,20 @@ fun BrowserAlertsScreen(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp
                         )
+                    } else if (announcements.isNotEmpty()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Text(
+                                text = "Showing ${announcements.size}",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -509,6 +526,59 @@ fun BrowserAlertsScreen(
                         onOpenUrl = onOpenUrl,
                         onOpenReleasePage = { onOpenUrl(item.htmlUrl) }
                     )
+                }
+
+                if (hasMoreAnnouncements) {
+                    item(key = "alerts_releases_load_more") {
+                        Surface(
+                            onClick = {
+                                if (!isLoadingMoreAnnouncements) {
+                                    BansifyFeedback.click()
+                                    onLoadMore()
+                                }
+                            },
+                            enabled = !isLoadingMoreAnnouncements,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("browser_alerts_load_more_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (isLoadingMoreAnnouncements) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = "Loading older releases…",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ExpandMore,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Load more releases (10)",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

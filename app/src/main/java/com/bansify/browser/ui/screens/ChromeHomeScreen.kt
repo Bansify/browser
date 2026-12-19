@@ -112,6 +112,7 @@ fun ChromeHomeScreen(
     onOpenFeatureFeedback: () -> Unit = {},
     onOpenBrowserAlerts: () -> Unit = {},
     hasUnreadBrowserAlerts: Boolean = false,
+    onOpenCommunity: () -> Unit = {},
     discoverState: DiscoverFeedState = DiscoverFeedState(),
     onHydrateDiscoverCache: () -> Unit = {},
     onDiscoverVisible: () -> Unit = {},
@@ -448,8 +449,7 @@ fun ChromeHomeScreen(
                             onOpenBugReport = onOpenBugReport,
                             onOpenFeatureFeedback = onOpenFeatureFeedback,
                             onOpenPublicReports = onOpenUrl,
-                            onOpenBrowserAlerts = onOpenBrowserAlerts,
-                            hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
+                            onOpenCommunity = onOpenCommunity,
                             onOpenHelpSupport = onOpenHelpSupport,
                             onOpenSettings = onOpenSettings
                         )

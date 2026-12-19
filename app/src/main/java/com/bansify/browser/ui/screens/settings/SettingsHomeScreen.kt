@@ -213,7 +213,7 @@ fun BansifySettingsHome(
                     SettingsRow("Help & support", "Troubleshooting guides, FAQs & diagnostics", SettingsSubScreen.HELP_SUPPORT, Icons.Outlined.HelpOutline, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan, "settings_help_support"),
                     SettingsRow("Rate & send feedback", "Give 1–5 ★ rating & share your ideas", SettingsSubScreen.FEEDBACK, Icons.Outlined.RateReview, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_send_feedback"),
                     SettingsRow("Report bug & contribute", "Broken website, adblock miss or issue", SettingsSubScreen.BUG_REPORT, Icons.Outlined.BugReport, BansifyTokens.CardRose, BansifyTokens.OnCardRose, "settings_bug_report"),
-                    SettingsRow("Creator & Community", "Built by @auroftech • Rankings & top issues", SettingsSubScreen.COMMUNITY_CREDITS, Icons.Outlined.Code, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_community_credits")
+                    SettingsRow("Creator & Community", "BansifyOfficial • Managed by Pawan Kumar Meena", SettingsSubScreen.COMMUNITY_CREDITS, Icons.Outlined.Code, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_community_credits")
                 )
             ),
             SettingsSection(
