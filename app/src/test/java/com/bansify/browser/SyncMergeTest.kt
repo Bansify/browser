@@ -245,4 +245,200 @@ class SyncMergeTest {
         assertFalse("https://readded.example.com" in plan.nextTombstones)
         assertTrue(plan.shouldPush)
     }
+
+    @Test
+    fun `master switch is ON only when all five categories are ON and autofill defaults OFF`() {
+        val initial = com.bansify.browser.data.BansifyAccountState(isSignedIn = true)
+        assertFalse(initial.syncAutofill)
+        assertFalse(initial.effectiveSyncEverything)
+        assertEquals(4, initial.activeSyncCategoriesCount)
+
+        val allOn = initial.withMasterSync(true)
+        assertTrue(allOn.syncShortcuts)
+        assertTrue(allOn.syncBookmarks)
+        assertTrue(allOn.syncSettings)
+        assertTrue(allOn.syncAutofill)
+        assertTrue(allOn.syncPasswords)
+        assertTrue(allOn.effectiveSyncEverything)
+        assertEquals(5, allOn.activeSyncCategoriesCount)
+
+        val oneOff = allOn.withCategorySync(autofill = false)
+        assertFalse(oneOff.syncAutofill)
+        assertFalse(oneOff.syncEverything)
+        assertFalse(oneOff.effectiveSyncEverything)
+        assertEquals(4, oneOff.activeSyncCategoriesCount)
+
+        val turnedBackOn = oneOff.withCategorySync(autofill = true)
+        assertTrue(turnedBackOn.syncEverything)
+        assertTrue(turnedBackOn.effectiveSyncEverything)
+        assertEquals(5, turnedBackOn.activeSyncCategoriesCount)
+
+        val allOff = allOn.withMasterSync(false)
+        assertFalse(allOff.effectiveSyncEverything)
+        assertEquals(0, allOff.activeSyncCategoriesCount)
+    }
+
+    @Test
+    fun `shortcut entry merge resolves conflicts by updated_at and respects tombstones`() {
+        val local = listOf(
+            ShortcutEntity(id = 1L, title = "Old Title", url = "https://keep.example.com", sortOrder = 0, updatedAt = 100L),
+            ShortcutEntity(id = 2L, title = "Delete Me", url = "https://gone.example.com", sortOrder = 1, updatedAt = 100L),
+            ShortcutEntity(id = 3L, title = "Readded", url = "https://readded.example.com", sortOrder = 2, updatedAt = 500L)
+        )
+        val pulled = listOf(
+            SyncApi.RemoteShortcut(
+                id = "sc_1",
+                url = "https://keep.example.com",
+                title = "New Title",
+                accentColor = 0xFF112233L,
+                position = 0,
+                updatedAt = 300L,
+                deleted = false
+            ),
+            SyncApi.RemoteShortcut(
+                id = "sc_2",
+                url = "https://gone.example.com",
+                title = "Delete Me",
+                accentColor = 0L,
+                position = 1,
+                updatedAt = 250L,
+                deleted = true
+            ),
+            SyncApi.RemoteShortcut(
+                id = "sc_3",
+                url = "https://readded.example.com",
+                title = "Readded",
+                accentColor = 0L,
+                position = 2,
+                updatedAt = 200L,
+                deleted = true
+            ),
+            SyncApi.RemoteShortcut(
+                id = "sc_4",
+                url = "https://brandnew.example.com",
+                title = "Brand New",
+                accentColor = 0xFF445566L,
+                position = 3,
+                updatedAt = 350L,
+                deleted = false
+            )
+        )
+
+        val plan = SyncEngine.planShortcutEntryMerge(local, pulled)
+        assertEquals(listOf("https://brandnew.example.com"), plan.toInsert.map { it.url })
+        assertEquals(listOf(2L), plan.idsToDeleteLocally)
+        assertEquals(1, plan.toUpdate.size)
+        assertEquals("New Title", plan.toUpdate.single().second.title)
+    }
+
+    @Test
+    fun `autofill entry merge uses updated_at, tombstones, and skips blank ciphertext`() {
+        val local = listOf(
+            com.bansify.browser.data.SavedAddress(
+                id = "addr_1",
+                fullName = "Alice Old",
+                street = "1 Main St",
+                city = "City",
+                updatedAt = 100L
+            ),
+            com.bansify.browser.data.SavedAddress(
+                id = "addr_2",
+                fullName = "Bob Gone",
+                street = "2 Main St",
+                city = "City",
+                updatedAt = 100L
+            ),
+            com.bansify.browser.data.SavedAddress(
+                id = "addr_3",
+                fullName = "Carol Reedit",
+                street = "3 Main St",
+                city = "City",
+                updatedAt = 500L
+            )
+        )
+        val pulled = listOf(
+            SyncApi.RemoteAutofill(
+                id = SyncApi.autofillSyncId("addr_1"),
+                label = "Address",
+                valueCipher = "e2e2:new",
+                iv = "iv1",
+                kind = "address",
+                updatedAt = 300L,
+                deleted = false
+            ),
+            SyncApi.RemoteAutofill(
+                id = SyncApi.autofillSyncId("addr_2"),
+                label = "Address",
+                valueCipher = "",
+                iv = "",
+                kind = "address",
+                updatedAt = 250L,
+                deleted = true
+            ),
+            SyncApi.RemoteAutofill(
+                id = SyncApi.autofillSyncId("addr_3"),
+                label = "Address",
+                valueCipher = "",
+                iv = "",
+                kind = "address",
+                updatedAt = 200L,
+                deleted = true
+            ),
+            SyncApi.RemoteAutofill(
+                id = SyncApi.autofillSyncId("addr_4"),
+                label = "Address",
+                valueCipher = "e2e2:remote",
+                iv = "iv4",
+                kind = "address",
+                updatedAt = 400L,
+                deleted = false
+            ),
+            SyncApi.RemoteAutofill(
+                id = SyncApi.autofillSyncId("addr_bad"),
+                label = "Address",
+                valueCipher = "",
+                iv = "",
+                kind = "address",
+                updatedAt = 400L,
+                deleted = false
+            )
+        )
+
+        val plan = SyncEngine.planAutofillMerge(local, pulled)
+        assertEquals(listOf(SyncApi.autofillSyncId("addr_4")), plan.toInsert.map { it.id })
+        assertEquals(listOf("addr_2"), plan.idsToDeleteLocally)
+        assertEquals(1, plan.toUpdate.size)
+        assertEquals("addr_1", plan.toUpdate.single().first.id)
+    }
+
+    @Test
+    fun `delta push filters send all rows on initial push and only newer rows afterward`() {
+        val bms = listOf(
+            BookmarkEntity(id = 1L, title = "Old", url = "https://old.example", createdAt = 100L),
+            BookmarkEntity(id = 2L, title = "New", url = "https://new.example", createdAt = 300L)
+        )
+        assertEquals(2, SyncEngine.filterDeltaBookmarks(bms, lastPushAt = 0L).size)
+        assertEquals(listOf(2L), SyncEngine.filterDeltaBookmarks(bms, lastPushAt = 200L).map { it.id })
+
+        val scs = listOf(
+            ShortcutEntity(id = 1L, title = "Old", url = "https://old.example", updatedAt = 100L),
+            ShortcutEntity(id = 2L, title = "New", url = "https://new.example", updatedAt = 250L)
+        )
+        assertEquals(2, SyncEngine.filterDeltaShortcuts(scs, lastPushAt = 0L).size)
+        assertEquals(listOf(2L), SyncEngine.filterDeltaShortcuts(scs, lastPushAt = 200L).map { it.id })
+
+        val creds = listOf(
+            CredentialEntity(id = 1L, origin = "https://a.example", username = "a", passwordCipher = "c", iv = "i", createdAt = 100L),
+            CredentialEntity(id = 2L, origin = "https://b.example", username = "b", passwordCipher = "c", iv = "i", createdAt = 400L)
+        )
+        assertEquals(2, SyncEngine.filterDeltaCredentials(creds, lastPushAt = 0L).size)
+        assertEquals(listOf(2L), SyncEngine.filterDeltaCredentials(creds, lastPushAt = 200L).map { it.id })
+
+        val addrs = listOf(
+            com.bansify.browser.data.SavedAddress(id = "a1", fullName = "A", street = "1", city = "C", updatedAt = 100L),
+            com.bansify.browser.data.SavedAddress(id = "a2", fullName = "B", street = "2", city = "C", updatedAt = 500L)
+        )
+        assertEquals(2, SyncEngine.filterDeltaAutofill(addrs, lastPushAt = 0L).size)
+        assertEquals(listOf("a2"), SyncEngine.filterDeltaAutofill(addrs, lastPushAt = 200L).map { it.id })
+    }
 }

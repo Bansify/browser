@@ -16,7 +16,8 @@ data class SavedAddress(
     val state: String = "",
     val postalCode: String = "",
     val phone: String = "",
-    val email: String = ""
+    val email: String = "",
+    val updatedAt: Long = 0L
 ) {
     val summaryLine: String
         get() = listOf(street, city, state, postalCode)
@@ -56,7 +57,8 @@ class SavedAddressStore(context: Context) {
                             state = obj.optString("state").trim(),
                             postalCode = obj.optString("postalCode").trim(),
                             phone = obj.optString("phone").trim(),
-                            email = obj.optString("email").trim()
+                            email = obj.optString("email").trim(),
+                            updatedAt = obj.optLong("updatedAt", 0L)
                         )
                     )
                 }
@@ -82,6 +84,7 @@ class SavedAddressStore(context: Context) {
                         put("postalCode", a.postalCode)
                         put("phone", a.phone)
                         put("email", a.email)
+                        put("updatedAt", a.updatedAt)
                     }
                 )
             }
@@ -93,7 +96,9 @@ class SavedAddressStore(context: Context) {
         }
     }
 
-    fun saveAddress(address: SavedAddress) {
+    fun getAddressesSnapshot(): List<SavedAddress> = _addresses.value
+
+    fun saveAddress(address: SavedAddress, preserveUpdatedAt: Boolean = false) {
         val clean = address.copy(
             fullName = address.fullName.trim().take(80),
             street = address.street.trim().take(160),
@@ -101,7 +106,8 @@ class SavedAddressStore(context: Context) {
             state = address.state.trim().take(60),
             postalCode = address.postalCode.trim().take(20),
             phone = address.phone.trim().take(30),
-            email = address.email.trim().take(100)
+            email = address.email.trim().take(100),
+            updatedAt = if (preserveUpdatedAt && address.updatedAt > 0L) address.updatedAt else System.currentTimeMillis()
         )
         val current = _addresses.value
         val updated = if (current.any { it.id == clean.id }) {
@@ -113,6 +119,10 @@ class SavedAddressStore(context: Context) {
         persist(updated)
     }
 
+    fun upsertFromSync(address: SavedAddress) {
+        saveAddress(address, preserveUpdatedAt = true)
+    }
+
     fun deleteAddress(id: String) {
         val updated = _addresses.value.filterNot { it.id == id }
         _addresses.value = updated
@@ -122,6 +132,39 @@ class SavedAddressStore(context: Context) {
     companion object {
         private const val KEY_CIPHER = "addresses_cipher"
         private const val KEY_IV = "addresses_iv"
+
+        /** Serializes all PII fields of a [SavedAddress] strictly for device-side E2E encryption. */
+        fun encodeForSync(address: SavedAddress): String = JSONObject().apply {
+            put("id", address.id)
+            put("fullName", address.fullName)
+            put("street", address.street)
+            put("city", address.city)
+            put("state", address.state)
+            put("postalCode", address.postalCode)
+            put("phone", address.phone)
+            put("email", address.email)
+        }.toString()
+
+        /** Parses a decrypted JSON payload produced by [encodeForSync]. */
+        fun decodeFromSync(json: String, fallbackId: String, updatedAt: Long): SavedAddress? = runCatching {
+            val obj = JSONObject(json)
+            val fullName = obj.optString("fullName").trim()
+            val street = obj.optString("street").trim()
+            val phone = obj.optString("phone").trim()
+            val email = obj.optString("email").trim()
+            if (fullName.isBlank() && street.isBlank() && phone.isBlank() && email.isBlank()) return null
+            SavedAddress(
+                id = obj.optString("id").trim().ifBlank { fallbackId },
+                fullName = fullName.take(80),
+                street = street.take(160),
+                city = obj.optString("city").trim().take(60),
+                state = obj.optString("state").trim().take(60),
+                postalCode = obj.optString("postalCode").trim().take(20),
+                phone = phone.take(30),
+                email = email.take(100),
+                updatedAt = updatedAt
+            )
+        }.getOrNull()
 
         /**
          * Builds safe, JSON-encoded JavaScript that fills standard HTML address form fields

@@ -2,6 +2,8 @@ package com.bansify.browser.browser.gecko
 
 import android.content.Context
 import android.net.Uri
+import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +22,8 @@ object GeckoPromptBridge {
 
     @Volatile
     var popupsAllowed: Boolean = false
+
+    private val nextPromptId = AtomicLong(1L)
 
     fun shouldAutoAllowPopup(allowed: Boolean = popupsAllowed): Boolean = allowed
 
@@ -107,23 +111,33 @@ object GeckoPromptBridge {
             val allowMultiple: Boolean,
             val mimeTypes: Array<String>,
             private val prompt: PromptDelegate.FilePrompt,
-            override val result: GeckoResult<PromptDelegate.PromptResponse>
+            override val result: GeckoResult<PromptDelegate.PromptResponse>,
+            val id: Long = nextPromptId.getAndIncrement(),
+            private val sessionRef: WeakReference<GeckoSession> = WeakReference(null)
         ) : PendingPrompt() {
+            fun isSessionAlive(): Boolean {
+                val session = sessionRef.get() ?: return false
+                return runCatching { session.isOpen }.getOrDefault(false)
+            }
+
             fun confirm(context: Context, uris: List<Uri>) {
-                if (uris.isEmpty()) {
+                val capped = FilePickerHelper.resolveSelection(uris, allowMultiple)
+                if (capped.isEmpty() || !isSessionAlive()) {
                     dismiss()
                     return
                 }
+                if (!FilePickerHelper.promptGuard.tryMarkCompleted(id)) return
                 completeOnce(result) {
                     if (allowMultiple) {
-                        prompt.confirm(context, uris.toTypedArray())
+                        prompt.confirm(context, capped.toTypedArray())
                     } else {
-                        prompt.confirm(context, uris.first())
+                        prompt.confirm(context, capped.first())
                     }
                 }
             }
 
             override fun dismiss() {
+                if (!FilePickerHelper.promptGuard.tryMarkCompleted(id)) return
                 completeOnce(result) { prompt.dismiss() }
             }
         }
@@ -431,11 +445,12 @@ object GeckoPromptBridge {
             present(
                 session,
                 PendingPrompt.FilePicker(
-                    title = prompt.title.orEmpty().ifBlank { "Select file" },
+                    title = prompt.title.orEmpty().ifBlank { "Upload file" },
                     allowMultiple = prompt.type == PromptDelegate.FilePrompt.Type.MULTIPLE,
                     mimeTypes = prompt.mimeTypes ?: arrayOf("*/*"),
                     prompt = prompt,
-                    result = res
+                    result = res,
+                    sessionRef = WeakReference(session)
                 )
             )
             return res

@@ -15,7 +15,7 @@ It is deployed by **Cloudflare Workers Builds** on push to `main` with root dire
 | `src/rateLimit.js` | Isolate-local rate limiting, deduplication, and map pruning |
 | `src/auth.js` | Bearer token check against `accounts.bansify.com` (optional `ACCOUNTS` Service Binding, `global_fetch_strictly_public`, `api.bansify.com` fallback, 15s SHA-256 digest cache, 8s timeout, safe upstream error logging, `503` vs `401` distinction) |
 | `src/schema.js` | Idempotent `CREATE TABLE IF NOT EXISTS` bootstrapping for sync, backup, and reports tables (no history table) |
-| `src/sync.js` | `/v1/me`, `/v1/sync/push` (chunked D1 batches of 80), and `/v1/sync/pull` (batched reads) |
+| `src/sync.js` | `/v1/me`, `/v1/sync/push` (chunked D1 batches of 80 for bookmarks, shortcuts, tabs, E2E autofill, credentials), and `/v1/sync/pull` (batched indexed reads) |
 | `src/backup.js` | `/v1/backup` and atomic `GET`/`PUT`/`DELETE /v1/backup/<kind>` with chunk completeness checks |
 | `src/reports.js` | Public anonymous `/v1/reports` listing, submission, and upvote handlers |
 
@@ -28,8 +28,8 @@ It is deployed by **Cloudflare Workers Builds** on push to `main` with root dire
 | POST | `/v1/reports` | none | anonymous bug report / feature request submission |
 | POST | `/v1/reports/:id/upvote` | none | anonymous community upvote |
 | GET | `/v1/me` | Bearer | user, devices, and backup metadata |
-| POST | `/v1/sync/push` | Bearer | user-scoped upsert of bookmarks (max 500), tabs (max 200), encrypted credentials (max 500) |
-| GET | `/v1/sync/pull?since=<ms>` | Bearer | changes since a cursor |
+| POST | `/v1/sync/push` | Bearer | user-scoped upsert of bookmarks (max 500), shortcuts (max 500), tabs (max 200), E2E autofill (max 500), encrypted credentials (max 500) |
+| GET | `/v1/sync/pull?since=<ms>` | Bearer | changes since a cursor (bookmarks, shortcuts, tabs, autofill, credentials, devices) |
 | GET | `/v1/backup` | Bearer | list backups (`kind`, `version`, `chunks`, `bytes`, `updated_at`) |
 | PUT | `/v1/backup/<kind>` | Bearer | upload a chunked encrypted snapshot; body `{ version, data }` |
 | GET | `/v1/backup/<kind>` | Bearer | download and reassemble a snapshot |
@@ -43,6 +43,7 @@ History is never synced or stored on the server.
 - `migrations/0001_backups.sql` — `backups`, `backup_meta`, and lookup index
 - `migrations/0002_community_reports.sql` — anonymous `community_reports` table and indexes
 - `migrations/0003_sync_schema.sql` — canonical `users`, `devices`, `bookmarks`, `tab_sessions`, `credentials` schema (also auto-bootstrapped by `src/schema.js`)
+- `migrations/0004_shortcuts_and_autofill.sql` — `shortcut_entries`, `autofill_entries`, and `(user_id, updated_at)` composite indexes on all sync tables (also auto-bootstrapped by `src/schema.js`)
 
 ## Local check
 

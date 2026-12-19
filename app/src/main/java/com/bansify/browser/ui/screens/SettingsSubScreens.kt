@@ -97,6 +97,9 @@ fun SettingsSubScreenContent(
     onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit = { _, _, _, _ -> },
     onDeleteCredential: (Long) -> Unit = {},
     onDeleteAllCredentials: () -> Unit = {},
+    savedAddresses: List<com.bansify.browser.data.SavedAddress>? = null,
+    onSaveAddress: ((com.bansify.browser.data.SavedAddress) -> Unit)? = null,
+    onDeleteAddress: ((String) -> Unit)? = null,
     onApplicationVersionClick: () -> Unit = {},
     onOpenGeckoDiagnostics: () -> Unit = {},
     activeTab: BrowserTab = BrowserTab(),
@@ -270,6 +273,9 @@ fun SettingsSubScreenContent(
                             onSaveCredential = onSaveCredential,
                             onDeleteCredential = onDeleteCredential,
                             onDeleteAllCredentials = onDeleteAllCredentials,
+                            savedAddresses = savedAddresses,
+                            onSaveAddress = onSaveAddress,
+                            onDeleteAddress = onDeleteAddress,
                             activeTab = activeTab,
                             onShowSnackbar = onShowSnackbar
                         )

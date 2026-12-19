@@ -1,8 +1,12 @@
 import {
+  AUTOFILL_KINDS,
+  MAX_AUTOFILL_LABEL_LEN,
+  MAX_AUTOFILL_PUSH,
   MAX_BOOKMARKS_PUSH,
   MAX_CIPHER_LEN,
   MAX_CREDENTIALS_PUSH,
   MAX_ID_LEN,
+  MAX_SHORTCUTS_PUSH,
   MAX_SYNC_BODY_BYTES,
   MAX_TABS_PUSH,
   MAX_TEXT_LEN,
@@ -42,10 +46,14 @@ export async function handleSyncPush(request, env, user, now) {
   const bookmarks = Array.isArray(body.bookmarks) ? body.bookmarks : [];
   const tabs = Array.isArray(body.tabs) ? body.tabs : [];
   const credentials = Array.isArray(body.credentials) ? body.credentials : [];
+  const shortcuts = Array.isArray(body.shortcuts) ? body.shortcuts : [];
+  const autofill = Array.isArray(body.autofill) ? body.autofill : [];
   if (
     bookmarks.length > MAX_BOOKMARKS_PUSH ||
     tabs.length > MAX_TABS_PUSH ||
-    credentials.length > MAX_CREDENTIALS_PUSH
+    credentials.length > MAX_CREDENTIALS_PUSH ||
+    shortcuts.length > MAX_SHORTCUTS_PUSH ||
+    autofill.length > MAX_AUTOFILL_PUSH
   ) {
     return json(
       {
@@ -54,7 +62,9 @@ export async function handleSyncPush(request, env, user, now) {
         limits: {
           bookmarks: MAX_BOOKMARKS_PUSH,
           tabs: MAX_TABS_PUSH,
-          credentials: MAX_CREDENTIALS_PUSH
+          credentials: MAX_CREDENTIALS_PUSH,
+          shortcuts: MAX_SHORTCUTS_PUSH,
+          autofill: MAX_AUTOFILL_PUSH
         }
       },
       413,
@@ -159,6 +169,62 @@ export async function handleSyncPush(request, env, user, now) {
     );
   }
 
+  for (const s of shortcuts) {
+    if (!s || typeof s !== 'object') continue;
+    const scopedShortcutId = scopeRecordId(user.id, s.id);
+    if (!scopedShortcutId) continue;
+    const itemTs = normalizeClientTimestamp(s.updatedAt, now);
+    const accentColor = Number.isFinite(Number(s.accentColor)) ? Math.trunc(Number(s.accentColor)) : 0;
+    stmts.push(
+      env.DB.prepare(
+        'INSERT INTO shortcut_entries (id,user_id,url,title,accent_color,position,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?) ' +
+        'ON CONFLICT(id) DO UPDATE SET url=excluded.url,title=excluded.title,accent_color=excluded.accent_color,' +
+        'position=excluded.position,updated_at=excluded.updated_at,deleted=excluded.deleted ' +
+        'WHERE shortcut_entries.user_id = excluded.user_id AND excluded.updated_at >= shortcut_entries.updated_at'
+      ).bind(
+        scopedShortcutId,
+        user.id,
+        clampString(s.url, MAX_URL_LEN),
+        clampString(s.title, MAX_TEXT_LEN),
+        accentColor,
+        Number(s.position) || 0,
+        itemTs,
+        s.deleted ? 1 : 0
+      )
+    );
+  }
+
+  for (const a of autofill) {
+    if (!a || typeof a !== 'object') continue;
+    const scopedAutofillId = scopeRecordId(user.id, a.id);
+    if (!scopedAutofillId) continue;
+    const rawKind = clampString(a.kind, 32).trim().toLowerCase();
+    const kind = AUTOFILL_KINDS.has(rawKind) ? rawKind : 'address';
+    const itemTs = normalizeClientTimestamp(a.updatedAt, now);
+    // The server never receives plaintext names, phones, emails, or addresses — only E2E ciphertext + iv.
+    const valueCipher = clampString(a.valueCipher, MAX_CIPHER_LEN);
+    const iv = clampString(a.iv, 256);
+    const deleted = a.deleted ? 1 : 0;
+    if (!deleted && (!valueCipher || !iv)) continue;
+    stmts.push(
+      env.DB.prepare(
+        'INSERT INTO autofill_entries (id,user_id,label,value_cipher,iv,kind,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?) ' +
+        'ON CONFLICT(id) DO UPDATE SET label=excluded.label,value_cipher=excluded.value_cipher,iv=excluded.iv,' +
+        'kind=excluded.kind,updated_at=excluded.updated_at,deleted=excluded.deleted ' +
+        'WHERE autofill_entries.user_id = excluded.user_id AND excluded.updated_at >= autofill_entries.updated_at'
+      ).bind(
+        scopedAutofillId,
+        user.id,
+        clampString(a.label, MAX_AUTOFILL_LABEL_LEN),
+        valueCipher,
+        iv,
+        kind,
+        itemTs,
+        deleted
+      )
+    );
+  }
+
   if (stmts.length) {
     for (let i = 0; i < stmts.length; i += SYNC_BATCH_CHUNK_SIZE) {
       await env.DB.batch(stmts.slice(i, i + SYNC_BATCH_CHUNK_SIZE));
@@ -171,10 +237,12 @@ export async function handleSyncPush(request, env, user, now) {
 export async function handleSyncPull(request, env, url, user, now) {
   const since = Math.max(0, parseInt(url.searchParams.get('since') || '0', 10) || 0);
   // Inclusive >= prevents dropping records pushed in the exact same millisecond as the previous cursor.
-  const [b, t, c, d] = await env.DB.batch([
+  const [b, t, c, s, a, d] = await env.DB.batch([
     env.DB.prepare('SELECT * FROM bookmarks WHERE user_id=? AND updated_at>=? ORDER BY updated_at').bind(user.id, since),
     env.DB.prepare('SELECT * FROM tab_sessions WHERE user_id=? AND updated_at>=? ORDER BY updated_at').bind(user.id, since),
     env.DB.prepare('SELECT * FROM credentials WHERE user_id=? AND updated_at>=? ORDER BY updated_at').bind(user.id, since),
+    env.DB.prepare('SELECT * FROM shortcut_entries WHERE user_id=? AND updated_at>=? ORDER BY updated_at').bind(user.id, since),
+    env.DB.prepare('SELECT * FROM autofill_entries WHERE user_id=? AND updated_at>=? ORDER BY updated_at').bind(user.id, since),
     env.DB.prepare('SELECT id,name,platform,last_seen FROM devices WHERE user_id=? ORDER BY last_seen DESC').bind(user.id)
   ]);
   return json(
@@ -182,6 +250,8 @@ export async function handleSyncPull(request, env, url, user, now) {
       bookmarks: b.results || [],
       tabs: t.results || [],
       credentials: c.results || [],
+      shortcuts: s.results || [],
+      autofill: a.results || [],
       devices: d.results || [],
       cursor: now
     },

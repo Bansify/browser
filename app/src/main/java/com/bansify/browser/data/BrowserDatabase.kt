@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CredentialEntity::class,
         ReadingListEntity::class
     ],
-    version = 7,
+    version = 8,
     // Schema export needs a dedicated KSP/Room schemaLocation setup that currently
     // crashes this project's KSP runtime (ApplicationManager null). Keep false until
     // the toolchain is upgraded; migrations remain explicit in code (AGENTS.md rule 5).
@@ -108,12 +108,16 @@ abstract class BrowserDatabase : RoomDatabase() {
                     `url` TEXT NOT NULL,
                     `accentColor` INTEGER NOT NULL,
                     `sortOrder` INTEGER NOT NULL,
-                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal',
+                    `updatedAt` INTEGER NOT NULL DEFAULT 0
                 )
                 """.trimIndent()
             )
             if (!hasColumn(db, "shortcuts", "profileId")) {
                 db.execSQL("ALTER TABLE shortcuts ADD COLUMN profileId TEXT NOT NULL DEFAULT 'profile_personal'")
+            }
+            if (!hasColumn(db, "shortcuts", "updatedAt")) {
+                db.execSQL("ALTER TABLE shortcuts ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
             }
 
             db.execSQL(
@@ -261,6 +265,17 @@ abstract class BrowserDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 7 -> 8 real schema migration (AGENTS.md Rule 5):
+         * - Adds `updatedAt` column (default 0) to `shortcuts` so delta push and per-item
+         *   `updated_at` conflict resolution work cleanly against D1 `shortcut_entries`.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureAllTablesAndColumns(db)
+            }
+        }
+
         fun getInstance(context: Context): BrowserDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -274,7 +289,8 @@ abstract class BrowserDatabase : RoomDatabase() {
                     MIGRATION_4_3,
                     MIGRATION_4_5,
                     MIGRATION_5_6,
-                    MIGRATION_6_7
+                    MIGRATION_6_7,
+                    MIGRATION_7_8
                 )
                     .build()
                     .also { INSTANCE = it }

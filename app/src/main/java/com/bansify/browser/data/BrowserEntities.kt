@@ -50,7 +50,9 @@ data class ShortcutEntity(
     val accentColor: Long = 0xFF1A73E8,
     val sortOrder: Int = 0,
     @ColumnInfo(defaultValue = "'profile_personal'")
-    val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID,
+    @ColumnInfo(defaultValue = "0")
+    val updatedAt: Long = 0L
 )
 
 @Entity(tableName = "saved_tabs")

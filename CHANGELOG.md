@@ -6,7 +6,17 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Six-Category Sync & Delta Push (`BansifyAccountScreen`, `BansifyAccount`, `RealBansifyAccountProvider`, `SyncEngine`, `SyncApi`, `BrowserDatabase`, `SavedAddressStore`, `server/`):**
+  - Finalized sync UI to exactly 6 rows (`Sync everything`, `Home shortcuts`, `Bookmarks`, `Settings & preferences`, `Autofills`, `Passwords`), removing `Open tabs & groups` and keeping all 5 individual switches enabled with `Sync everything` ON only when all 5 are ON.
+  - Added dedicated D1 tables `shortcut_entries` and `autofill_entries` plus composite `(user_id, updated_at)` indexes (`server/migrations/0004_shortcuts_and_autofill.sql`, auto-bootstrapped by `server/src/schema.js`), one-time legacy `/v1/backup/shortcuts` migration, Room `ShortcutEntity.updatedAt` with real `MIGRATION_7_8`, and `SavedAddressStore` ViewModel wiring.
+  - Made `Autofills` default **OFF** with device-side E2E encryption (`SyncCrypto`, generic non-PII `label = "Address"`) that skips cleanly with a snackbar when no passphrase is configured instead of failing the full sync.
+  - Implemented per-category delta push (`updated_at > lastPushAt` plus tombstones, excluding freshly pulled rows) and updated `SyncMergeTest` / `SyncErrorHandlingTest`.
+
 ### Fixed
+- **File Uploads Source Chooser & Hand-off Reliability (`FileUploadChooserSheet`, `FilePickerHelper`, `GeckoPromptBridge`, `GeckoPromptDialogHost`, `file_paths.xml`):**
+  - Replaced direct `OpenDocument` launch with a Material 3 source chooser sheet (`Camera` photo/video, `Photos & videos` via `PickVisualMedia`, `Files`, `Paste image`, `Recent`, and multi-select staged preview before **Attach (N)**) that strictly honors the HTML `accept` attribute.
+  - Added `FileProvider` camera capture URIs, staging of transient URIs into `cacheDir/upload_staging/`, live originating `GeckoSession` `WeakReference` checks (`isOpen`), single-shot prompt ID guards to prevent relaunch loops or double confirm/dismiss, specific MIME/extension normalization, and `FilePickerHelperTest` unit tests.
 - **Cloud Sync HTTP `503 auth_service_unavailable` / Empty D1 Fix (`server/wrangler.toml`, `server/src/auth.js`, `server/src/config.js`, `server/worker.js`):**
   - Enabled `compatibility_flags = ["global_fetch_strictly_public"]` in `server/wrangler.toml` so the `browser` Cloudflare Worker can reach `accounts.bansify.com/api/oauth/userinfo` on the same `bansify.com` zone without triggering Cloudflare Error 1042 (which blocked every authenticated request with HTTP `503` before any user/sync rows could be written to D1).
   - Updated `whoami(request, env)` to prefer an optional `env.ACCOUNTS` Service Binding when bound, fall back to `api.bansify.com/api/oauth/userinfo` on transient upstream errors, avoid negative-caching non-JSON edge `403` challenge pages, and log non-PII upstream status/`cf-ray`/error codes (`cf_1042`, etc.) for diagnostics.

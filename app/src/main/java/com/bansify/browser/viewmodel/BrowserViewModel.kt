@@ -337,11 +337,23 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveAddress(address: com.bansify.browser.data.SavedAddress) {
         addressStore.saveAddress(address)
+        val accountId = accountState.value.userId
+        val profileId = activeProfile.value.id
+        viewModelScope.launch {
+            syncEngine.clearPendingAutofillDeletion(address.id, accountId, profileId)
+            scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
+        }
         showSnackbar("Saved address")
     }
 
     fun deleteAddress(id: String) {
         addressStore.deleteAddress(id)
+        val accountId = accountState.value.userId
+        val profileId = activeProfile.value.id
+        viewModelScope.launch {
+            syncEngine.recordAutofillDeleted(id, accountId, profileId)
+            scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
+        }
         showSnackbar("Address removed")
     }
 

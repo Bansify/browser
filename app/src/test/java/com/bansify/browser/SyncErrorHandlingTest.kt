@@ -107,5 +107,84 @@ class SyncErrorHandlingTest {
         assertTrue(chunks[0].bookmarks.isEmpty())
         assertTrue(chunks[0].tabs.isEmpty())
         assertTrue(chunks[0].credentials.isEmpty())
+        assertTrue(chunks[0].shortcuts.isEmpty())
+        assertTrue(chunks[0].autofill.isEmpty())
+    }
+
+    @Test
+    fun chunkPushPayloads_chunksShortcutsAndAutofillAtServerCap() {
+        val shortcuts = List(620) { i ->
+            SyncApi.PushShortcut("sc_$i", "https://example.com/s/$i", "Site $i", 0L, i, false, i.toLong())
+        }
+        val autofill = List(1100) { i ->
+            SyncApi.PushAutofill("af_$i", "Address", "e2e2:cipher_$i", "iv_$i", "address", false, i.toLong())
+        }
+
+        val chunks = SyncApi.chunkPushPayloads(
+            bookmarks = emptyList(),
+            tabs = emptyList(),
+            credentials = emptyList(),
+            shortcuts = shortcuts,
+            autofill = autofill
+        )
+        assertEquals(3, chunks.size)
+        assertEquals(500, chunks[0].shortcuts.size)
+        assertEquals(120, chunks[1].shortcuts.size)
+        assertTrue(chunks[2].shortcuts.isEmpty())
+        assertEquals(500, chunks[0].autofill.size)
+        assertEquals(500, chunks[1].autofill.size)
+        assertEquals(100, chunks[2].autofill.size)
+    }
+
+    @Test
+    fun autofillE2eEncryptDecryptRoundTrip_neverExposesPlaintext() {
+        val original = com.bansify.browser.data.SavedAddress(
+            id = "addr_secret_1",
+            fullName = "Priya Sharma",
+            street = "42 MG Road Apartment 9B",
+            city = "Jaipur",
+            state = "Rajasthan",
+            postalCode = "302001",
+            phone = "+919876543210",
+            email = "priya.sharma@example.com",
+            updatedAt = 1_750_000_000_000L
+        )
+        val encoded = com.bansify.browser.data.SavedAddressStore.encodeForSync(original)
+        val env = com.bansify.browser.data.SyncCrypto.encryptForSync(
+            plaintext = encoded,
+            accountId = "user_42",
+            passphrase = "correct-horse-battery-staple",
+            accountEmail = "priya.sharma@example.com"
+        )
+
+        assertTrue(env.cipherField.startsWith(com.bansify.browser.data.SyncCrypto.ENVELOPE_V2_PREFIX))
+        assertTrue(env.ivField.isNotBlank())
+        assertTrue(!env.cipherField.contains("Priya"))
+        assertTrue(!env.cipherField.contains("MG Road"))
+        assertTrue(!env.cipherField.contains("9876543210"))
+        assertTrue(!env.cipherField.contains("priya.sharma@example.com"))
+
+        // Wrong passphrase must fail cleanly.
+        val wrong = com.bansify.browser.data.SyncCrypto.decryptFromSync(
+            cipherField = env.cipherField,
+            accountId = "user_42",
+            passphrase = "wrong-passphrase",
+            accountEmail = "priya.sharma@example.com"
+        )
+        assertEquals(null, wrong)
+
+        // Matching passphrase round-trips every field accurately.
+        val decrypted = com.bansify.browser.data.SyncCrypto.decryptFromSync(
+            cipherField = env.cipherField,
+            accountId = "user_42",
+            passphrase = "correct-horse-battery-staple",
+            accountEmail = "priya.sharma@example.com"
+        )
+        val restored = com.bansify.browser.data.SavedAddressStore.decodeFromSync(
+            json = requireNotNull(decrypted),
+            fallbackId = "fallback",
+            updatedAt = original.updatedAt
+        )
+        assertEquals(original, restored)
     }
 }

@@ -49,6 +49,8 @@ object SyncApi {
     const val MAX_BOOKMARKS_PER_PUSH = 500
     const val MAX_TABS_PER_PUSH = 200
     const val MAX_CREDENTIALS_PER_PUSH = 500
+    const val MAX_SHORTCUTS_PER_PUSH = 500
+    const val MAX_AUTOFILL_PER_PUSH = 500
 
     data class RemoteBookmark(
         val id: String,
@@ -86,10 +88,32 @@ object SyncApi {
         val updatedAt: Long = 0L
     )
 
+    data class RemoteShortcut(
+        val id: String,
+        val url: String,
+        val title: String,
+        val accentColor: Long,
+        val position: Int,
+        val updatedAt: Long,
+        val deleted: Boolean
+    )
+
+    data class RemoteAutofill(
+        val id: String,
+        val label: String,
+        val valueCipher: String,
+        val iv: String,
+        val kind: String,
+        val updatedAt: Long,
+        val deleted: Boolean
+    )
+
     data class Pulled(
         val bookmarks: List<RemoteBookmark>,
         val tabs: List<RemoteTab> = emptyList(),
         val credentials: List<RemoteCredential>,
+        val shortcuts: List<RemoteShortcut> = emptyList(),
+        val autofill: List<RemoteAutofill> = emptyList(),
         val devices: List<RemoteDevice> = emptyList(),
         val cursor: Long
     )
@@ -130,6 +154,26 @@ object SyncApi {
         val url: String,
         val title: String,
         val position: Int,
+        val deleted: Boolean,
+        val updatedAt: Long = 0L
+    )
+
+    data class PushShortcut(
+        val id: String,
+        val url: String,
+        val title: String,
+        val accentColor: Long,
+        val position: Int,
+        val deleted: Boolean,
+        val updatedAt: Long = 0L
+    )
+
+    data class PushAutofill(
+        val id: String,
+        val label: String,
+        val valueCipher: String,
+        val iv: String,
+        val kind: String,
         val deleted: Boolean,
         val updatedAt: Long = 0L
     )
@@ -186,6 +230,16 @@ object SyncApi {
         profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
     ): String = profileTag(profileId) + SyncCrypto.stableHashId("cr", origin.trim().lowercase(), username.trim())
 
+    fun shortcutSyncId(
+        url: String,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): String = profileTag(profileId) + SyncCrypto.stableHashId("sc", url.trim().lowercase().trimEnd('/'))
+
+    fun autofillSyncId(
+        addressId: String,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): String = profileTag(profileId) + SyncCrypto.stableHashId("af", addressId.trim())
+
     fun pushBookmarksFromLocal(
         bookmarks: List<BookmarkEntity>,
         profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
@@ -229,6 +283,16 @@ object SyncApi {
         profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
     ): String = credentialSyncId(origin, username, profileId)
 
+    fun shortcutTombstoneId(
+        url: String,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): String = shortcutSyncId(url, profileId)
+
+    fun autofillTombstoneId(
+        addressId: String,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): String = autofillSyncId(addressId, profileId)
+
     /** Uploads the current local state (plus optional tombstones). Returns rows accepted. */
     fun push(
         token: String,
@@ -258,23 +322,31 @@ object SyncApi {
     data class PushChunk(
         val bookmarks: List<PushBookmark>,
         val tabs: List<PushTab>,
-        val credentials: List<PushCredential>
+        val credentials: List<PushCredential>,
+        val shortcuts: List<PushShortcut> = emptyList(),
+        val autofill: List<PushAutofill> = emptyList()
     )
 
     internal fun chunkPushPayloads(
         bookmarks: List<PushBookmark>,
         tabs: List<PushTab>,
-        credentials: List<PushCredential>
+        credentials: List<PushCredential>,
+        shortcuts: List<PushShortcut> = emptyList(),
+        autofill: List<PushAutofill> = emptyList()
     ): List<PushChunk> {
         val bmChunks = bookmarks.chunked(MAX_BOOKMARKS_PER_PUSH)
         val tabChunks = tabs.chunked(MAX_TABS_PER_PUSH)
         val credChunks = credentials.chunked(MAX_CREDENTIALS_PER_PUSH)
-        val total = maxOf(1, bmChunks.size, tabChunks.size, credChunks.size)
+        val shortcutChunks = shortcuts.chunked(MAX_SHORTCUTS_PER_PUSH)
+        val autofillChunks = autofill.chunked(MAX_AUTOFILL_PER_PUSH)
+        val total = maxOf(1, bmChunks.size, tabChunks.size, credChunks.size, shortcutChunks.size, autofillChunks.size)
         return List(total) { idx ->
             PushChunk(
                 bookmarks = bmChunks.getOrNull(idx).orEmpty(),
                 tabs = tabChunks.getOrNull(idx).orEmpty(),
-                credentials = credChunks.getOrNull(idx).orEmpty()
+                credentials = credChunks.getOrNull(idx).orEmpty(),
+                shortcuts = shortcutChunks.getOrNull(idx).orEmpty(),
+                autofill = autofillChunks.getOrNull(idx).orEmpty()
             )
         }
     }
@@ -334,16 +406,18 @@ object SyncApi {
         )
     }
 
-    /** Uploads bookmarks, open/closed tabs with explicit tombstones, and encrypted credentials. */
+    /** Uploads delta bookmarks, tabs, credentials, shortcuts, and E2E-encrypted autofill rows. */
     fun pushEntries(
         token: String,
         deviceId: String,
         deviceName: String,
         bookmarks: List<PushBookmark>,
         tabs: List<PushTab>,
-        credentials: List<PushCredential>
+        credentials: List<PushCredential>,
+        shortcuts: List<PushShortcut> = emptyList(),
+        autofill: List<PushAutofill> = emptyList()
     ): Result<Int> = runCatching {
-        val chunks = chunkPushPayloads(bookmarks, tabs, credentials)
+        val chunks = chunkPushPayloads(bookmarks, tabs, credentials, shortcuts, autofill)
         var totalPushed = 0
         for (chunk in chunks) {
             val body = JSONObject().apply {
@@ -401,6 +475,41 @@ object SyncApi {
                                 put("deleted", credential.deleted)
                                 if (credential.updatedAt > 0L) {
                                     put("updatedAt", credential.updatedAt)
+                                }
+                            }
+                        )
+                    }
+                })
+                put("shortcuts", JSONArray().apply {
+                    chunk.shortcuts.forEach { shortcut ->
+                        put(
+                            JSONObject().apply {
+                                put("id", shortcut.id)
+                                put("url", shortcut.url)
+                                put("title", shortcut.title)
+                                put("accentColor", shortcut.accentColor)
+                                put("position", shortcut.position)
+                                put("deleted", shortcut.deleted)
+                                if (shortcut.updatedAt > 0L) {
+                                    put("updatedAt", shortcut.updatedAt)
+                                }
+                            }
+                        )
+                    }
+                })
+                put("autofill", JSONArray().apply {
+                    chunk.autofill.forEach { entry ->
+                        put(
+                            JSONObject().apply {
+                                put("id", entry.id)
+                                // Generic non-PII label only; real name/address live inside valueCipher.
+                                put("label", entry.label)
+                                put("valueCipher", entry.valueCipher)
+                                put("iv", entry.iv)
+                                put("kind", entry.kind)
+                                put("deleted", entry.deleted)
+                                if (entry.updatedAt > 0L) {
+                                    put("updatedAt", entry.updatedAt)
                                 }
                             }
                         )
@@ -467,6 +576,42 @@ object SyncApi {
                 )
             }
         }
+        val shortcuts = mutableListOf<RemoteShortcut>()
+        json.optJSONArray("shortcuts")?.let { array ->
+            for (i in 0 until array.length()) {
+                val row = array.optJSONObject(i) ?: continue
+                shortcuts.add(
+                    RemoteShortcut(
+                        id = row.optString("id"),
+                        url = row.optString("url"),
+                        title = row.optString("title"),
+                        accentColor = row.optLong("accent_color", row.optLong("accentColor", 0L)),
+                        position = row.optInt("position", 0),
+                        updatedAt = row.optLong("updated_at", row.optLong("updatedAt", 0L)),
+                        deleted = row.optBoolean("deleted") || row.optInt("deleted", 0) == 1
+                    )
+                )
+            }
+        }
+        val autofill = mutableListOf<RemoteAutofill>()
+        json.optJSONArray("autofill")?.let { array ->
+            for (i in 0 until array.length()) {
+                val row = array.optJSONObject(i) ?: continue
+                autofill.add(
+                    RemoteAutofill(
+                        id = row.optString("id"),
+                        label = row.optString("label"),
+                        valueCipher = row.optString("value_cipher").ifBlank {
+                            row.optString("valueCipher")
+                        },
+                        iv = row.optString("iv"),
+                        kind = row.optString("kind", "address"),
+                        updatedAt = row.optLong("updated_at", row.optLong("updatedAt", 0L)),
+                        deleted = row.optBoolean("deleted") || row.optInt("deleted", 0) == 1
+                    )
+                )
+            }
+        }
         val devices = mutableListOf<RemoteDevice>()
         json.optJSONArray("devices")?.let { array ->
             for (i in 0 until array.length()) {
@@ -489,6 +634,8 @@ object SyncApi {
             bookmarks = bookmarks,
             tabs = tabs,
             credentials = credentials,
+            shortcuts = shortcuts,
+            autofill = autofill,
             devices = devices,
             cursor = cursor
         )

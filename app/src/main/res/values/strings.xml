@@ -416,8 +416,8 @@
     <string name="account_sync_now">Sync now</string>
     <string name="account_sign_out">Sign out</string>
     <string name="account_sign_in_title">Sign in to Bansify</string>
-    <string name="account_sign_in_subtitle">Sync your bookmarks, tabs, shortcuts, passwords, and settings</string>
-    <string name="account_sign_in_card_description">Sign in with your Bansify Account to back up your browser data and keep your bookmarks, tabs, shortcuts, passwords, and settings in sync.</string>
+    <string name="account_sign_in_subtitle">Sync your shortcuts, bookmarks, settings, autofills, and passwords</string>
+    <string name="account_sign_in_card_description">Sign in with your Bansify Account to back up your browser data and keep your shortcuts, bookmarks, settings, autofills, and passwords in sync.</string>
     <string name="account_full_name_label">Full name</string>
     <string name="account_full_name_placeholder">Aarav Sharma</string>
     <string name="account_email_label">Email address</string>
@@ -428,15 +428,20 @@
     <string name="account_edit_profile_title">Edit Bansify profile</string>
     <string name="account_manage_sync_section">Manage what you sync</string>
     <string name="account_sync_everything_title">Sync everything</string>
-    <string name="account_sync_everything_on_subtitle">All browser data categories are synced automatically</string>
-    <string name="account_sync_everything_off_subtitle">Choose individual data categories below</string>
+    <string name="account_sync_everything_on_subtitle">Turn on every category below</string>
+    <string name="account_sync_everything_off_subtitle">Turn on every category below</string>
+    <string name="account_sync_bookmarks_title">Bookmarks</string>
+    <string name="account_sync_bookmarks_subtitle">Saved URLs</string>
     <string name="account_sync_bookmarks_subtitle_fmt">%1$d saved bookmarks</string>
     <string name="account_sync_open_tabs_title">Open tabs &amp; groups</string>
     <string name="account_sync_open_tabs_subtitle_fmt">%1$d active normal tabs</string>
     <string name="account_sync_shortcuts_title">Home shortcuts</string>
+    <string name="account_sync_shortcuts_subtitle">Quick links on your new tab page</string>
     <string name="account_sync_shortcuts_subtitle_fmt">%1$d pinned speed-dial items</string>
     <string name="account_sync_settings_title">Settings &amp; preferences</string>
-    <string name="account_sync_settings_subtitle">Search engine, theme, privacy, and browser preferences</string>
+    <string name="account_sync_settings_subtitle">Privacy, search and downloads</string>
+    <string name="account_sync_autofill_title">Autofills</string>
+    <string name="account_sync_autofill_subtitle">Names and addresses</string>
     <string name="account_syncing_summary_fmt">Syncing to %1$s (%2$d/5 categories)</string>
     <string name="account_badge_syncing">Syncing…</string>
     <string name="account_badge_synced">Synced</string>
@@ -807,9 +812,10 @@
     <string name="onboarding_step_indicator_cd">Onboarding step %1$d of %2$d</string>
     <string name="downloads_title">Downloads</string>
 
-    <!-- Sync categories after the trim: bookmarks, tabs, shortcuts, settings, passwords -->
-    <string name="account_sync_passwords_title">Autofill &amp; passwords</string>
-    <string name="account_sync_passwords_subtitle">Saved passwords and autofill entries, encrypted on this device</string>
+    <!-- Sync categories: shortcuts, bookmarks, settings, autofills, passwords -->
+    <string name="account_sync_passwords_title">Passwords</string>
+    <string name="account_sync_passwords_subtitle">End-to-end encrypted</string>
+    <string name="snackbar_sync_autofill_needs_passphrase">Autofills skipped: set a Sync Passphrase to encrypt names and addresses</string>
     <string name="account_manage_account_button">Manage your Bansify account</string>
 
     <!-- Bansify Services Hub -->

@@ -1,7 +1,5 @@
 package com.bansify.browser.ui.components
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,7 +35,6 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,48 +65,13 @@ import org.mozilla.geckoview.GeckoSession.PromptDelegate
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun GeckoPromptDialogHost() {
-    val context = LocalContext.current
     val activePrompt by GeckoPromptBridge.activePrompt.collectAsState()
-
-    val singleFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        val current = GeckoPromptBridge.activePrompt.value as? PendingPrompt.FilePicker
-        if (current != null) {
-            if (uri != null) current.confirm(context, listOf(uri))
-            else current.dismiss()
-        }
-    }
-
-    val multiFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        val current = GeckoPromptBridge.activePrompt.value as? PendingPrompt.FilePicker
-        if (current != null) {
-            current.confirm(context, uris)
-        }
-    }
 
     when (val prompt = activePrompt) {
         null -> Unit
 
         is PendingPrompt.FilePicker -> {
-            LaunchedEffect(prompt) {
-                val mimes = prompt.mimeTypes
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() && it.contains('/') }
-                    .ifEmpty { listOf("*/*") }
-                    .toTypedArray()
-                runCatching {
-                    if (prompt.allowMultiple) {
-                        multiFileLauncher.launch(mimes)
-                    } else {
-                        singleFileLauncher.launch(mimes)
-                    }
-                }.onFailure {
-                    prompt.dismiss()
-                }
-            }
+            FileUploadChooserSheet(prompt = prompt)
         }
 
         is PendingPrompt.Alert -> {
