@@ -316,7 +316,8 @@ object ExtensionManager {
                 override fun onInstallPromptRequest(
                     extension: WebExtension,
                     permissions: Array<out String>,
-                    origins: Array<out String>
+                    origins: Array<out String>,
+                    dataCollectionPermissions: Array<out String>
                 ): GeckoResult<WebExtension.PermissionPromptResponse>? {
                     val result = GeckoResult<WebExtension.PermissionPromptResponse>()
                     val expectedId = expectedDefaultExtId
@@ -336,7 +337,8 @@ object ExtensionManager {
                         result.complete(
                             WebExtension.PermissionPromptResponse(
                                 true, // isPermissionsGranted
-                                spec.defaultAllowPrivateBrowsing
+                                spec.defaultAllowPrivateBrowsing,
+                                false // isTechnicalAndInteractionDataGranted (privacy-first default)
                             )
                         )
                         return result
@@ -345,7 +347,7 @@ object ExtensionManager {
                     val extName = meta?.name?.takeIf { it.isNotBlank() } ?: extension.id
                     val extVersion = meta?.version.orEmpty()
                     val extDesc = meta?.description.orEmpty()
-                    val combinedPerms = (permissions.toList() + origins.toList())
+                    val combinedPerms = (permissions.toList() + origins.toList() + dataCollectionPermissions.toList())
                         .map { formatPermissionLabel(it) }
                         .distinct()
 
@@ -362,7 +364,8 @@ object ExtensionManager {
                             result.complete(
                                 WebExtension.PermissionPromptResponse(
                                     true, // isPermissionsGranted
-                                    false // isPrivateBrowsingAllowed (secure default OFF)
+                                    false, // isPrivateBrowsingAllowed (secure default OFF)
+                                    false // isTechnicalAndInteractionDataGranted (privacy-first default)
                                 )
                             )
                         },
@@ -371,6 +374,7 @@ object ExtensionManager {
                             _isInstalling.value = false
                             result.complete(
                                 WebExtension.PermissionPromptResponse(
+                                    false,
                                     false,
                                     false
                                 )
@@ -381,15 +385,19 @@ object ExtensionManager {
                 }
 
                 override fun onUpdatePrompt(
-                    currentlyInstalled: WebExtension,
                     updatedExtension: WebExtension,
                     newPermissions: Array<out String>,
-                    newOrigins: Array<out String>
+                    newOrigins: Array<out String>,
+                    newDataCollectionPermissions: Array<out String>
                 ): GeckoResult<AllowOrDeny>? {
                     val result = GeckoResult<AllowOrDeny>()
                     val meta = updatedExtension.metaData
                     val extName = meta?.name?.takeIf { it.isNotBlank() } ?: updatedExtension.id
-                    val combinedPerms = (newPermissions.toList() + newOrigins.toList())
+                    val combinedPerms = (
+                        newPermissions.toList() +
+                            newOrigins.toList() +
+                            newDataCollectionPermissions.toList()
+                        )
                         .map { formatPermissionLabel(it) }
                         .distinct()
                     _pendingInstallPrompt.value = PendingInstallPrompt(
@@ -416,12 +424,13 @@ object ExtensionManager {
                 override fun onOptionalPrompt(
                     extension: WebExtension,
                     permissions: Array<out String>,
-                    origins: Array<out String>
+                    origins: Array<out String>,
+                    dataCollectionPermissions: Array<out String>
                 ): GeckoResult<AllowOrDeny>? {
                     val result = GeckoResult<AllowOrDeny>()
                     val meta = extension.metaData
                     val extName = meta?.name?.takeIf { it.isNotBlank() } ?: extension.id
-                    val combinedPerms = (permissions.toList() + origins.toList())
+                    val combinedPerms = (permissions.toList() + origins.toList() + dataCollectionPermissions.toList())
                         .map { formatPermissionLabel(it) }
                         .distinct()
                     _pendingInstallPrompt.value = PendingInstallPrompt(

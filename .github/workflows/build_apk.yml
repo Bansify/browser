@@ -175,6 +175,16 @@ jobs:
           path: output_apks/*
           if-no-files-found: error
 
+      - name: Extract Release Notes from CHANGELOG.md
+        env:
+          V_NAME: ${{ needs.prepare.outputs.name }}
+        run: |
+          python3 scripts/extract_release_notes.py \
+            --changelog CHANGELOG.md \
+            --version "$V_NAME" \
+            --prerelease \
+            --output RELEASE_NOTES.md
+
       - name: Create Automatic GitHub Pre-Release
         uses: softprops/action-gh-release@v2
         env:
@@ -184,6 +194,7 @@ jobs:
           name: v${{ needs.prepare.outputs.name }}
           draft: false
           prerelease: true
+          body_path: RELEASE_NOTES.md
           generate_release_notes: true
           files: |
             output_apks/*-Release.apk

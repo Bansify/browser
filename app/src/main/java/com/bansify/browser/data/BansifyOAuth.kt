@@ -267,7 +267,7 @@ object BansifyOAuth {
         }
     }
 
-    /** URL-safe, unpadded base64 — android.util keeps this working on API 24. */
+    /** URL-safe, unpadded base64 via android.util (consistent across Android 8.0 / API 26+). */
     private fun base64Url(bytes: ByteArray): String =
         Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
 }

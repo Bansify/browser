@@ -26,7 +26,7 @@ In a local Room database (`bansify_browser.db`, scoped by browser profile) insid
 private storage. Nothing is uploaded. Incognito tabs never write history.
 
 **Can I set it as the default browser?**
-Yes on Android 7+ once the app declares the HTTP/HTTPS intent filters for its build. If the
+Yes on Android 8.0+ once the app declares the HTTP/HTTPS intent filters for its build. If the
 system picker does not offer it, open **Settings → Set as default browser** or check your
 system Default Apps settings.
 

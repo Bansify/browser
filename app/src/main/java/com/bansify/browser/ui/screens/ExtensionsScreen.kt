@@ -982,9 +982,10 @@ private fun InstalledExtensionCard(
     val optionsUrl = meta?.optionsPageUrl?.takeIf { it.isNotBlank() }
     val imageBitmap = remember(iconBitmap) { iconBitmap?.asImageBitmap() }
     val rawPermissions = remember(extension.id, meta) {
-        val perms = meta?.permissions?.toList().orEmpty()
-        val origins = meta?.origins?.toList().orEmpty()
-        (perms + origins).map { ExtensionManager.formatPermissionLabel(it) }.distinct()
+        val perms = meta?.requiredPermissions?.toList().orEmpty()
+        val origins = meta?.requiredOrigins?.toList().orEmpty()
+        val dataPerms = meta?.requiredDataCollectionPermissions?.toList().orEmpty()
+        (perms + origins + dataPerms).map { ExtensionManager.formatPermissionLabel(it) }.distinct()
     }
 
     ExpressiveGroupedCard(

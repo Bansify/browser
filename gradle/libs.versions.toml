@@ -43,7 +43,7 @@ googleid = "1.1.1"
 mlkitBarcodeScanning = "18.3.1"
 mlkitTranslate = "17.0.3"
 mlkitLanguageId = "17.0.0"
-geckoview = "133.0.20241121140525"
+geckoview = "162.0.20261214154921"
 
 
 [libraries]
@@ -102,6 +102,9 @@ mlkit-barcode-scanning = { group = "com.google.android.gms", name = "play-servic
 mlkit-translate = { group = "com.google.mlkit", name = "translate", version.ref = "mlkitTranslate" }
 mlkit-language-id = { group = "com.google.android.gms", name = "play-services-mlkit-language-id", version.ref = "mlkitLanguageId" }
 geckoview = { group = "org.mozilla.geckoview", name = "geckoview", version.ref = "geckoview" }
+geckoview-arm64-v8a = { group = "org.mozilla.geckoview", name = "geckoview-arm64-v8a", version.ref = "geckoview" }
+geckoview-armeabi-v7a = { group = "org.mozilla.geckoview", name = "geckoview-armeabi-v7a", version.ref = "geckoview" }
+geckoview-x64 = { group = "org.mozilla.geckoview", name = "geckoview-x86_64", version.ref = "geckoview" }
 
 
 [plugins]

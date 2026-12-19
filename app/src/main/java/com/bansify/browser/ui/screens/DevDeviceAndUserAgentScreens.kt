@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.browser.DeveloperModeTools
+import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.browser.UserAgentUtils
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.UserAgentPreset
@@ -300,8 +301,8 @@ internal fun DevUserAgentScreen(
         UserAgentPreset.DEFAULT to stringResource(R.string.dev_ua_preset_default),
         UserAgentPreset.CHROME_ANDROID to stringResource(R.string.dev_ua_preset_chrome_android),
         UserAgentPreset.DESKTOP_CHROME to stringResource(R.string.dev_ua_preset_desktop_chrome),
-        UserAgentPreset.FIREFOX_ANDROID to "Firefox Android (GeckoView 133.0)",
-        UserAgentPreset.DESKTOP_FIREFOX to "Desktop Firefox (GeckoView 133.0)",
+        UserAgentPreset.FIREFOX_ANDROID to "Firefox Android (GeckoView ${GeckoEngineController.GECKO_RELEASE_VERSION})",
+        UserAgentPreset.DESKTOP_FIREFOX to "Desktop Firefox (GeckoView ${GeckoEngineController.GECKO_RELEASE_VERSION})",
         UserAgentPreset.CUSTOM to stringResource(R.string.dev_ua_preset_custom)
     )
 

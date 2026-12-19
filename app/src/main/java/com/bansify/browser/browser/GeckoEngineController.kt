@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * Runtime Controller for Mozilla GeckoView (Quantum / SpiderMonkey).
  *
  * Provides:
- * 1. Authentic Mozilla Gecko 133.0 mobile & desktop User-Agent strings.
+ * 1. Authentic Mozilla Gecko 162.0 mobile & desktop User-Agent strings.
  * 2. Categorized Gecko Enhanced Tracking Protection (ETP) against cryptominers, fingerprinters,
  *    social trackers, and cross-site analytics (never blocking main frames per Rule 8), plus
  *    per-domain ETP allowlist support.
@@ -26,14 +26,14 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 object GeckoEngineController {
 
-    const val GECKO_RELEASE_VERSION = "133.0"
+    const val GECKO_RELEASE_VERSION = "162.0"
     const val ABOUT_GECKO_URL = "about:gecko"
 
     const val FALLBACK_FIREFOX_ANDROID_UA =
-        "Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0"
+        "Mozilla/5.0 (Android 14; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0"
 
     const val FALLBACK_DESKTOP_FIREFOX_UA =
-        "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
+        "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0"
 
     data class EtpCategoryStats(
         val cryptominers: Long = 0L,

@@ -113,7 +113,8 @@ object GeckoPromptBridge {
             private val prompt: PromptDelegate.FilePrompt,
             override val result: GeckoResult<PromptDelegate.PromptResponse>,
             val id: Long = nextPromptId.getAndIncrement(),
-            private val sessionRef: WeakReference<GeckoSession> = WeakReference(null)
+            private val sessionRef: WeakReference<GeckoSession> = WeakReference(null),
+            val isPrivate: Boolean = false
         ) : PendingPrompt() {
             fun isSessionAlive(): Boolean {
                 val session = sessionRef.get() ?: return false
@@ -121,17 +122,24 @@ object GeckoPromptBridge {
             }
 
             fun confirm(context: Context, uris: List<Uri>) {
-                val capped = FilePickerHelper.resolveSelection(uris, allowMultiple)
+                val capped = FilePickerHelper.filterReadableUploadUris(
+                    FilePickerHelper.resolveSelection(uris, allowMultiple)
+                )
                 if (capped.isEmpty() || !isSessionAlive()) {
+                    android.util.Log.w(
+                        "GeckoPromptBridge",
+                        "FilePicker confirm aborted: valid=${capped.size}, alive=${isSessionAlive()}"
+                    )
                     dismiss()
                     return
                 }
                 if (!FilePickerHelper.promptGuard.tryMarkCompleted(id)) return
+                val appCtx = context.applicationContext ?: context
                 completeOnce(result) {
                     if (allowMultiple) {
-                        prompt.confirm(context, capped.toTypedArray())
+                        prompt.confirm(appCtx, capped.toTypedArray())
                     } else {
-                        prompt.confirm(context, capped.first())
+                        prompt.confirm(appCtx, capped.first())
                     }
                 }
             }
@@ -289,6 +297,7 @@ object GeckoPromptBridge {
         }
         if (shouldComplete) {
             runCatching { result.complete(buildResponse()) }
+                .onFailure { err -> android.util.Log.e("GeckoPromptBridge", "Prompt completion failed", err) }
         }
     }
 
@@ -442,6 +451,7 @@ object GeckoPromptBridge {
             prompt: PromptDelegate.FilePrompt
         ): GeckoResult<PromptDelegate.PromptResponse> {
             val res = GeckoResult<PromptDelegate.PromptResponse>()
+            val isPrivate = runCatching { session.settings.usePrivateMode }.getOrDefault(false)
             present(
                 session,
                 PendingPrompt.FilePicker(
@@ -450,7 +460,8 @@ object GeckoPromptBridge {
                     mimeTypes = prompt.mimeTypes ?: arrayOf("*/*"),
                     prompt = prompt,
                     result = res,
-                    sessionRef = WeakReference(session)
+                    sessionRef = WeakReference(session),
+                    isPrivate = isPrivate
                 )
             )
             return res
