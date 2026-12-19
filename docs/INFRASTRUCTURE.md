@@ -60,10 +60,17 @@ Base URL: **`https://api.browser.bansify.com`** (Workers custom domain; the
 
 Every authenticated request verifies the bearer token against
 `https://accounts.bansify.com/api/oauth/userinfo` (cached for 15s in isolate memory keyed by
-SHA-256 token digest), enforces per-user isolate rate limiting (60 req/min), validates payload
-sizes, and restricts CORS to official Bansify origins
-(`browser.bansify.com`, `accounts.bansify.com`, `bansify.com`, `www.bansify.com`). Public
-`/v1/reports` routes enforce pre-auth and IP-hashed rate limits, payload size caps (8 KB),
+SHA-256 token digest, with a `User-Agent` header and 8s `AbortController` timeout; returns HTTP
+`503 auth_service_unavailable` on upstream outage/network errors instead of falsely returning
+`401 unauthorized`), ensures the sync/backup D1 tables and lookup indexes exist via
+`CREATE TABLE IF NOT EXISTS` (`server/src/schema.js`, matching `server/migrations/0003_sync_schema.sql`),
+chunks `/v1/sync/push` D1 batches in groups of 80 statements, batches `/v1/sync/pull` queries,
+verifies backup chunk completeness on `GET`, wraps all routes in clean JSON error handling
+with `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`, enforces per-user isolate
+rate limiting (60 req/min), validates payload sizes, and restricts CORS to official Bansify origins
+(`browser.bansify.com`, `accounts.bansify.com`, `bansify.com`, `www.bansify.com`). Worker source
+is split across `server/worker.js` (router) and `server/src/{config,http,rateLimit,auth,schema,sync,backup,reports}.js`.
+Public `/v1/reports` routes enforce pre-auth and IP-hashed rate limits, payload size caps (8 KB),
 strict field allowlists, and parameterized D1 statements. Bindings: `DB` →
 D1 `browser`. Compatibility date `2026-11-01`.
 

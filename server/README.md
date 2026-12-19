@@ -1,67 +1,56 @@
-# browser worker — sync and backup API
+# browser worker — sync, backup, and community reports API
 
 Live at `https://api.browser.bansify.com`, D1 binding `DB`, database `browser`.
 
 This folder lives at the root of `Bansify/browser`, next to the site in `web/`.
-The Android app repository used to be client-only and the worker lived in the separate
-`Bansify/browserweb` repository; that repository is retired and everything it held now
-lives under `web/` here.
+It is deployed by **Cloudflare Workers Builds** on push to `main` with root directory `server`.
+
+## Layout
+
+| File | Responsibility |
+|---|---|
+| `worker.js` | Thin entry point and request router (`fetch`) |
+| `src/config.js` | Limits, timeouts, CORS allowlist, and report enums |
+| `src/http.js` | CORS headers, JSON response helper (`nosniff`, `no-store`), hashing, sanitization, bounded JSON body reader |
+| `src/rateLimit.js` | Isolate-local rate limiting, deduplication, and map pruning |
+| `src/auth.js` | Bearer token check against `accounts.bansify.com` with 15s SHA-256 digest cache, 8s timeout, and `503` vs `401` distinction |
+| `src/schema.js` | Idempotent `CREATE TABLE IF NOT EXISTS` bootstrapping for sync, backup, and reports tables (no history table) |
+| `src/sync.js` | `/v1/me`, `/v1/sync/push` (chunked D1 batches of 80), and `/v1/sync/pull` (batched reads) |
+| `src/backup.js` | `/v1/backup` and atomic `GET`/`PUT`/`DELETE /v1/backup/<kind>` with chunk completeness checks |
+| `src/reports.js` | Public anonymous `/v1/reports` listing, submission, and upvote handlers |
 
 ## Endpoints
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/health` | deploy check, no auth |
-| GET | `/v1/me` | user, devices, and what has been backed up |
-| POST | `/v1/sync/push` | upsert bookmarks, tabs, credentials |
-| GET | `/v1/sync/pull?since=<ms>` | changes since a cursor |
-| GET | `/v1/backup` | list backups (kind, version, chunks, bytes, updated_at) |
-| PUT | `/v1/backup/<kind>` | upload a snapshot; body `{ version, data }` |
-| GET | `/v1/backup/<kind>` | download and reassemble a snapshot |
-| DELETE | `/v1/backup/<kind>` | remove one kind |
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/health` | none | deploy check |
+| GET | `/v1/reports` | none | public categorized bug reports & feature requests |
+| POST | `/v1/reports` | none | anonymous bug report / feature request submission |
+| POST | `/v1/reports/:id/upvote` | none | anonymous community upvote |
+| GET | `/v1/me` | Bearer | user, devices, and backup metadata |
+| POST | `/v1/sync/push` | Bearer | user-scoped upsert of bookmarks (max 500), tabs (max 200), encrypted credentials (max 500) |
+| GET | `/v1/sync/pull?since=<ms>` | Bearer | changes since a cursor |
+| GET | `/v1/backup` | Bearer | list backups (`kind`, `version`, `chunks`, `bytes`, `updated_at`) |
+| PUT | `/v1/backup/<kind>` | Bearer | upload a chunked encrypted snapshot; body `{ version, data }` |
+| GET | `/v1/backup/<kind>` | Bearer | download and reassemble a snapshot |
+| DELETE | `/v1/backup/<kind>` | Bearer | remove one kind |
 
-`kind` is one of `settings`, `bookmarks`, `tabs`, `shortcuts`.
+`kind` is `settings`, `bookmarks`, `tabs`, `shortcuts`, or profile-scoped `<kind>__<profileId>`.
+History is never synced or stored on the server.
 
-## Why chunking
+## Migrations
 
-D1 caps a row at 1 MB. A backup is split into 200 KB chunks in `backups`, with one row in
-`backup_meta` holding the version, chunk count, byte size and timestamp. Restore reads the
-chunks in order and joins them.
+- `migrations/0001_backups.sql` — `backups`, `backup_meta`, and lookup index
+- `migrations/0002_community_reports.sql` — anonymous `community_reports` table and indexes
+- `migrations/0003_sync_schema.sql` — canonical `users`, `devices`, `bookmarks`, `tab_sessions`, `credentials` schema (also auto-bootstrapped by `src/schema.js`)
 
-## Encryption
-
-The worker never sees plaintext. `data` is base64 of a payload the app encrypts on the
-device, with the same scheme already used for synced credentials. A database leak therefore
-exposes ciphertext, not bookmarks or passwords.
-
-## Deploying
-
-Workers Builds is not connected to this worker yet, so it is deployed by hand:
+## Local check
 
 ```bash
-cd server
-npx wrangler deploy
+npm run check
 ```
 
-Once Workers Builds is connected for the `browser` worker, a push to `main` deploys it and
-this command is no longer needed.
-
-That is the documented exception in `AGENTS.md` rule 1: until Workers Builds is wired up, a
-manual deploy is the only path, and the source must stay in the repository — which it does,
-under `server/`.
-
-## Migration
-
-`server/migrations/0001_backups.sql` creates `backups`, `backup_meta` and an index. Applied to the
-`browser` D1 database on 2026-12-06.
-
-## Deploy check
-
-This line exists to verify that a push to `main` rebuilds the worker through Workers Builds.
-
 ## Workers Builds settings
-
-The worker is built by Cloudflare from this folder, so these settings matter:
 
 | Field | Value |
 |---|---|
@@ -71,5 +60,4 @@ The worker is built by Cloudflare from this folder, so these settings matter:
 | Build command | `npm install` |
 | Deploy command | `npx wrangler deploy` |
 
-If the root directory is left at the repository root, the build fails with
-`Could not find wrangler.toml`, because `wrangler.toml` lives here in `server/`.
+If the root directory is left at the repository root, the build fails with `Could not find wrangler.toml`.

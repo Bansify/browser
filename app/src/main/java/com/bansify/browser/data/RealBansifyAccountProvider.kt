@@ -37,6 +37,13 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         val email: String
     )
 
+    sealed class TokenResult {
+        data class Success(val accessToken: String) : TokenResult()
+        data class AuthRequired(val reason: String) : TokenResult()
+        data class ServerError(val statusCode: Int, val detail: String) : TokenResult()
+        data class NetworkError(val cause: Throwable?) : TokenResult()
+    }
+
     private companion object {
         /** How long a started sign-in stays valid before a new PKCE pair is generated. */
         const val PENDING_FLOW_TTL_MS = 10 * 60 * 1000L
@@ -390,7 +397,12 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             p.remove(FlowKeys.PENDING_STATE)
             p.remove(FlowKeys.PENDING_AT)
             p.remove(FlowKeys.PENDING_PROFILE_ID)
-            p[keys.LAST_SYNCED_AT] = System.currentTimeMillis()
+            p[keys.LAST_SYNCED_AT] = 0L
+            p[keys.LAST_SYNCED_BOOKMARKS_AT] = 0L
+            p[keys.LAST_SYNCED_TABS_AT] = 0L
+            p[keys.LAST_SYNCED_SHORTCUTS_AT] = 0L
+            p[keys.LAST_SYNCED_SETTINGS_AT] = 0L
+            p[keys.LAST_SYNCED_PASSWORDS_AT] = 0L
         }
 
         SignedInProfileResult(
@@ -402,7 +414,7 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
 
     /** Handles the redirect from accounts.bansify.com and stores encrypted tokens. */
     suspend fun completeSignIn(callback: Uri): Result<Unit> =
-        completeSignInWithProfile(callback).map { Unit }
+        completeSignInWithProfile(callback).map {}
 
     /** Decrypted access token for API calls for the active profile. Never log this value. */
     suspend fun accessToken(): String? {
@@ -414,28 +426,32 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
     }
 
     /**
-     * Returns a usable access token for the active profile, refreshing via the stored refresh
-     * token when the current one is missing or the server has rejected it. Returns null when
-     * neither token works — the caller must treat that as a hard sign-in-required failure.
+     * Resolves a usable access token and classifies failure causes accurately so callers can
+     * distinguish expired/revoked sessions from real network outages or server errors.
      */
-    suspend fun usableAccessToken(failedToken: String? = null): String? {
+    suspend fun resolveAccessToken(failedToken: String? = null): TokenResult {
         val profileId = _activeProfileId.value
         val keys = ScopedKeys(profileId)
         val initialPrefs = context.bansifyAccountDataStore.data.first()
+        if (initialPrefs[keys.IS_SIGNED_IN] != true) {
+            return TokenResult.AuthRequired("not_signed_in")
+        }
         val initialCipher = initialPrefs[keys.ACCESS_CIPHER]
         val initialIv = initialPrefs[keys.ACCESS_IV]
         val initialCurrent = if (initialCipher != null && initialIv != null) {
             PasswordCrypto.decrypt(initialCipher, initialIv)
         } else null
 
-        if (initialCurrent != null && (failedToken == null || initialCurrent != failedToken)) {
-            return initialCurrent
+        if (!initialCurrent.isNullOrBlank() && (failedToken == null || initialCurrent != failedToken)) {
+            return TokenResult.Success(initialCurrent)
         }
 
         return refreshMutex.withLock {
             // Re-check under the lock in case a concurrent caller already rotated the token.
             val prefs = context.bansifyAccountDataStore.data.first()
-            if (prefs[keys.IS_SIGNED_IN] != true) return@withLock null
+            if (prefs[keys.IS_SIGNED_IN] != true) {
+                return@withLock TokenResult.AuthRequired("not_signed_in")
+            }
 
             val accessCipher = prefs[keys.ACCESS_CIPHER]
             val accessIv = prefs[keys.ACCESS_IV]
@@ -443,19 +459,40 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
                 PasswordCrypto.decrypt(accessCipher, accessIv)
             } else null
 
-            if (current != null && (failedToken == null || current != failedToken)) {
-                return@withLock current
+            if (!current.isNullOrBlank() && (failedToken == null || current != failedToken)) {
+                return@withLock TokenResult.Success(current)
             }
 
             val refreshCipher = prefs[keys.REFRESH_CIPHER]
             val refreshIv = prefs[keys.REFRESH_IV]
-            if (refreshCipher == null || refreshIv == null) return@withLock null
-            val refreshToken = runCatching { PasswordCrypto.decrypt(refreshCipher, refreshIv) }.getOrNull()
-            if (refreshToken.isNullOrBlank()) return@withLock null
+            if (refreshCipher == null || refreshIv == null) {
+                return@withLock TokenResult.AuthRequired("missing_refresh_token")
+            }
+            val refreshToken = PasswordCrypto.decrypt(refreshCipher, refreshIv)
+            if (refreshToken.isNullOrBlank()) {
+                return@withLock TokenResult.AuthRequired("unreadable_refresh_token")
+            }
 
-            val tokens = BansifyOAuth.refresh(refreshToken).getOrNull() ?: return@withLock null
+            val refreshResult = BansifyOAuth.refresh(refreshToken)
+            val tokens = refreshResult.getOrElse { error ->
+                return@withLock when (error) {
+                    is OAuthHttpException -> {
+                        if (error.statusCode in listOf(400, 401, 403) ||
+                            error.errorCode == "invalid_grant" ||
+                            error.errorCode == "invalid_token" ||
+                            error.errorCode == "invalid_client"
+                        ) {
+                            TokenResult.AuthRequired(error.errorCode ?: "http_${error.statusCode}")
+                        } else {
+                            TokenResult.ServerError(error.statusCode, error.message)
+                        }
+                    }
+                    is java.io.IOException -> TokenResult.NetworkError(error)
+                    else -> TokenResult.ServerError(0, error::class.java.simpleName)
+                }
+            }
             val newAccess = runCatching { PasswordCrypto.encrypt(tokens.accessToken) }.getOrNull()
-                ?: return@withLock null
+                ?: return@withLock TokenResult.AuthRequired("keystore_unavailable")
             val newRefresh = tokens.refreshToken?.let { token ->
                 runCatching { PasswordCrypto.encrypt(token) }.getOrNull()
             }
@@ -470,7 +507,19 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
                 }
             }
             val stillSignedIn = context.bansifyAccountDataStore.data.first()[keys.IS_SIGNED_IN] == true
-            if (stillSignedIn) tokens.accessToken else null
+            if (stillSignedIn) {
+                TokenResult.Success(tokens.accessToken)
+            } else {
+                TokenResult.AuthRequired("signed_out")
+            }
         }
     }
+
+    /**
+     * Returns a usable access token for the active profile, refreshing via the stored refresh
+     * token when the current one is missing or the server has rejected it. Returns null when
+     * neither token works — prefer [resolveAccessToken] when failure reason matters.
+     */
+    suspend fun usableAccessToken(failedToken: String? = null): String? =
+        (resolveAccessToken(failedToken) as? TokenResult.Success)?.accessToken
 }

@@ -825,6 +825,9 @@ fun BrowserViewModel.openOverlay(overlay: BrowserOverlay) {
         }
     }
     _overlay.value = overlay
+    if (overlay is BrowserOverlay.Settings && overlay.subScreen == SettingsSubScreen.BANSIFY_ACCOUNT) {
+        scheduleAutoSync(debounceMs = 500L, minIntervalMs = 45_000L)
+    }
 }
 
 fun BrowserViewModel.closeOverlay() {
@@ -833,6 +836,9 @@ fun BrowserViewModel.closeOverlay() {
 
 fun BrowserViewModel.navigateSettingsSubScreen(subScreen: SettingsSubScreen) {
     _overlay.value = BrowserOverlay.Settings(subScreen)
+    if (subScreen == SettingsSubScreen.BANSIFY_ACCOUNT) {
+        scheduleAutoSync(debounceMs = 500L, minIntervalMs = 45_000L)
+    }
 }
 
 fun BrowserViewModel.navigateSettingsBack() {
@@ -934,6 +940,7 @@ fun BrowserViewModel.toggleBookmarkForActiveTab() {
                 onAction = { _editingBookmark.value = inserted }
             )
         }
+        scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
     }
 }
 
@@ -969,6 +976,7 @@ fun BrowserViewModel.saveBookmark(id: Long, title: String, url: String, folder: 
             showSnackbar(getString(R.string.snackbar_bookmark_updated))
         }
         _editingBookmark.value = null
+        scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
     }
 }
 
@@ -981,6 +989,7 @@ fun BrowserViewModel.deleteBookmark(id: Long) {
         if (existing != null) syncEngine.recordBookmarkDeleted(existing.url, accountId, profileId)
         BansifyFeedback.event(SoundEvent.BOOKMARK_REMOVE)
         showSnackbar(getString(R.string.snackbar_bookmark_deleted))
+        scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
     }
 }
 
@@ -1045,6 +1054,7 @@ fun BrowserViewModel.addShortcut(title: String, url: String) {
         )
         syncEngine.clearPendingShortcutDeletion(normalized, accountId, profileId)
         showSnackbar(getString(R.string.snackbar_shortcut_added))
+        scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
     }
 }
 
@@ -1059,6 +1069,7 @@ fun BrowserViewModel.updateShortcut(shortcut: ShortcutEntity) {
         }
         syncEngine.clearPendingShortcutDeletion(shortcut.url, accountId, profileId)
         showSnackbar(getString(R.string.snackbar_shortcut_updated))
+        scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
     }
 }
 
@@ -1072,6 +1083,7 @@ fun BrowserViewModel.deleteShortcut(id: Long) {
             syncEngine.recordShortcutDeleted(existing.url, accountId, profileId)
         }
         showSnackbar(getString(R.string.snackbar_shortcut_removed))
+        scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
     }
 }
 
@@ -1103,6 +1115,7 @@ fun BrowserViewModel.updateSettings(transform: (BrowserSettings) -> BrowserSetti
         persistNormalTabs()
     }
     viewModelScope.launch { repository.updateSettings(transform) }
+    scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 25_000L)
 }
 
 fun BrowserViewModel.onExitDataCleared(clearHistory: Boolean, clearTabs: Boolean) {

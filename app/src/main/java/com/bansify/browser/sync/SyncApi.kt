@@ -7,8 +7,34 @@ import com.bansify.browser.data.SavedTabEntity
 import com.bansify.browser.data.SyncCrypto
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+
+class SyncApiException(
+    val statusCode: Int,
+    val errorCode: String?,
+    override val message: String
+) : RuntimeException(message)
+
+enum class SyncErrorKind {
+    NO_CATEGORIES,
+    AUTH_EXPIRED,
+    AUTH_UNAVAILABLE,
+    FORBIDDEN,
+    RATE_LIMITED,
+    PAYLOAD_TOO_LARGE,
+    SERVER_ERROR,
+    NETWORK_ERROR,
+    UNKNOWN
+}
+
+data class SyncErrorInfo(
+    val kind: SyncErrorKind,
+    val statusCode: Int? = null,
+    val errorCode: String? = null,
+    val detail: String = ""
+)
 
 /**
  * Bansify Browser sync API — Cloudflare Worker `browser` (source: `server/`) on top of D1 `browser`.
@@ -19,6 +45,10 @@ import java.net.URL
 object SyncApi {
 
     const val BASE_URL = "https://api.browser.bansify.com"
+    const val USER_AGENT = "BansifyBrowser/Android"
+    const val MAX_BOOKMARKS_PER_PUSH = 500
+    const val MAX_TABS_PER_PUSH = 200
+    const val MAX_CREDENTIALS_PER_PUSH = 500
 
     data class RemoteBookmark(
         val id: String,
@@ -225,6 +255,85 @@ object SyncApi {
         credentials = credentials
     )
 
+    data class PushChunk(
+        val bookmarks: List<PushBookmark>,
+        val tabs: List<PushTab>,
+        val credentials: List<PushCredential>
+    )
+
+    internal fun chunkPushPayloads(
+        bookmarks: List<PushBookmark>,
+        tabs: List<PushTab>,
+        credentials: List<PushCredential>
+    ): List<PushChunk> {
+        val bmChunks = bookmarks.chunked(MAX_BOOKMARKS_PER_PUSH)
+        val tabChunks = tabs.chunked(MAX_TABS_PER_PUSH)
+        val credChunks = credentials.chunked(MAX_CREDENTIALS_PER_PUSH)
+        val total = maxOf(1, bmChunks.size, tabChunks.size, credChunks.size)
+        return List(total) { idx ->
+            PushChunk(
+                bookmarks = bmChunks.getOrNull(idx).orEmpty(),
+                tabs = tabChunks.getOrNull(idx).orEmpty(),
+                credentials = credChunks.getOrNull(idx).orEmpty()
+            )
+        }
+    }
+
+    internal fun parseErrorPayload(code: Int, text: String, prefix: String): SyncApiException {
+        val trimmed = text.trim()
+        var errorCode: String? = null
+        var serverMsg: String? = null
+        if (trimmed.startsWith("{")) {
+            runCatching {
+                val json = JSONObject(trimmed)
+                errorCode = json.optString("error").takeIf { it.isNotBlank() }
+                serverMsg = json.optString("message")
+                    .ifBlank { json.optString("error_description") }
+                    .takeIf { it.isNotBlank() }
+            }
+        }
+        val detail = listOfNotNull(errorCode, serverMsg).joinToString(": ").ifBlank { "HTTP $code" }
+        return SyncApiException(
+            statusCode = code,
+            errorCode = errorCode,
+            message = "$prefix returned $code ($detail)"
+        )
+    }
+
+    fun classifySyncError(error: Throwable): SyncErrorInfo {
+        if (error is SyncApiException) {
+            val kind = when {
+                error.statusCode == 401 -> SyncErrorKind.AUTH_EXPIRED
+                error.statusCode == 403 -> SyncErrorKind.FORBIDDEN
+                error.statusCode == 413 -> SyncErrorKind.PAYLOAD_TOO_LARGE
+                error.statusCode == 429 -> SyncErrorKind.RATE_LIMITED
+                error.statusCode == 503 && error.errorCode == "auth_service_unavailable" ->
+                    SyncErrorKind.AUTH_UNAVAILABLE
+                error.statusCode in 500..599 -> SyncErrorKind.SERVER_ERROR
+                else -> SyncErrorKind.UNKNOWN
+            }
+            return SyncErrorInfo(
+                kind = kind,
+                statusCode = error.statusCode,
+                errorCode = error.errorCode,
+                detail = error.message
+            )
+        }
+        if (error is IOException) {
+            return SyncErrorInfo(
+                kind = SyncErrorKind.NETWORK_ERROR,
+                detail = error.message.orEmpty()
+            )
+        }
+        if (error is IllegalArgumentException && error.message?.contains("No sync category", ignoreCase = true) == true) {
+            return SyncErrorInfo(kind = SyncErrorKind.NO_CATEGORIES, detail = error.message.orEmpty())
+        }
+        return SyncErrorInfo(
+            kind = SyncErrorKind.UNKNOWN,
+            detail = error::class.java.simpleName
+        )
+    }
+
     /** Uploads bookmarks, open/closed tabs with explicit tombstones, and encrypted credentials. */
     fun pushEntries(
         token: String,
@@ -234,69 +343,74 @@ object SyncApi {
         tabs: List<PushTab>,
         credentials: List<PushCredential>
     ): Result<Int> = runCatching {
-        val body = JSONObject().apply {
-            put(
-                "device",
-                JSONObject().apply {
-                    put("id", deviceId)
-                    put("name", deviceName)
-                    put("platform", "android")
-                }
-            )
-            put("bookmarks", JSONArray().apply {
-                bookmarks.forEach { bookmark ->
-                    put(
-                        JSONObject().apply {
-                            put("id", bookmark.id)
-                            put("url", bookmark.url)
-                            put("title", bookmark.title)
-                            put("folder", bookmark.folder)
-                            put("sortOrder", 0)
-                            put("deleted", bookmark.deleted)
-                            if (bookmark.updatedAt > 0L) {
-                                put("updatedAt", bookmark.updatedAt)
+        val chunks = chunkPushPayloads(bookmarks, tabs, credentials)
+        var totalPushed = 0
+        for (chunk in chunks) {
+            val body = JSONObject().apply {
+                put(
+                    "device",
+                    JSONObject().apply {
+                        put("id", deviceId)
+                        put("name", deviceName)
+                        put("platform", "android")
+                    }
+                )
+                put("bookmarks", JSONArray().apply {
+                    chunk.bookmarks.forEach { bookmark ->
+                        put(
+                            JSONObject().apply {
+                                put("id", bookmark.id)
+                                put("url", bookmark.url)
+                                put("title", bookmark.title)
+                                put("folder", bookmark.folder)
+                                put("sortOrder", 0)
+                                put("deleted", bookmark.deleted)
+                                if (bookmark.updatedAt > 0L) {
+                                    put("updatedAt", bookmark.updatedAt)
+                                }
                             }
-                        }
-                    )
-                }
-            })
-            put("tabs", JSONArray().apply {
-                tabs.forEach { tab ->
-                    put(
-                        JSONObject().apply {
-                            put("id", tab.id)
-                            put("url", tab.url)
-                            put("title", tab.title)
-                            put("position", tab.position)
-                            put("deleted", tab.deleted)
-                            if (tab.updatedAt > 0L) {
-                                put("updatedAt", tab.updatedAt)
+                        )
+                    }
+                })
+                put("tabs", JSONArray().apply {
+                    chunk.tabs.forEach { tab ->
+                        put(
+                            JSONObject().apply {
+                                put("id", tab.id)
+                                put("url", tab.url)
+                                put("title", tab.title)
+                                put("position", tab.position)
+                                put("deleted", tab.deleted)
+                                if (tab.updatedAt > 0L) {
+                                    put("updatedAt", tab.updatedAt)
+                                }
                             }
-                        }
-                    )
-                }
-            })
-            put("credentials", JSONArray().apply {
-                credentials.forEach { credential ->
-                    put(
-                        JSONObject().apply {
-                            put("id", credential.id)
-                            put("origin", credential.origin)
-                            put("username", credential.username)
-                            // Portable E2E ciphertext: the server never sees a password.
-                            put("passwordCipher", credential.passwordCipher)
-                            put("iv", credential.iv)
-                            put("deleted", credential.deleted)
-                            if (credential.updatedAt > 0L) {
-                                put("updatedAt", credential.updatedAt)
+                        )
+                    }
+                })
+                put("credentials", JSONArray().apply {
+                    chunk.credentials.forEach { credential ->
+                        put(
+                            JSONObject().apply {
+                                put("id", credential.id)
+                                put("origin", credential.origin)
+                                put("username", credential.username)
+                                // Portable E2E ciphertext: the server never sees a password.
+                                put("passwordCipher", credential.passwordCipher)
+                                put("iv", credential.iv)
+                                put("deleted", credential.deleted)
+                                if (credential.updatedAt > 0L) {
+                                    put("updatedAt", credential.updatedAt)
+                                }
                             }
-                        }
-                    )
-                }
-            })
+                        )
+                    }
+                })
+            }
+            val json = request("$BASE_URL/v1/sync/push", "POST", token, body.toString())
+            totalPushed += json.optInt("pushed", 0)
         }
-        val json = request("$BASE_URL/v1/sync/push", "POST", token, body.toString())
-        json.optInt("pushed", 0)
+        totalPushed
     }
 
     fun pull(token: String, since: Long): Result<Pulled> = runCatching {
@@ -399,7 +513,7 @@ object SyncApi {
     fun getBackup(token: String, kind: String): Result<RemoteBackup?> = runCatching {
         val (code, text) = rawRequest("$BASE_URL/v1/backup/$kind", "GET", token, null)
         if (code == 404) return@runCatching null
-        if (code !in 200..299) error("Backup API returned $code")
+        if (code !in 200..299) throw parseErrorPayload(code, text, "Backup API")
         val json = JSONObject(text)
         RemoteBackup(
             kind = json.optString("kind", kind),
@@ -411,7 +525,7 @@ object SyncApi {
 
     private fun request(url: String, method: String, token: String, body: String?): JSONObject {
         val (code, text) = rawRequest(url, method, token, body)
-        if (code !in 200..299) error("Sync API returned $code")
+        if (code !in 200..299) throw parseErrorPayload(code, text, "Sync API")
         return JSONObject(text)
     }
 
@@ -427,6 +541,7 @@ object SyncApi {
             readTimeout = 20_000
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", USER_AGENT)
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
