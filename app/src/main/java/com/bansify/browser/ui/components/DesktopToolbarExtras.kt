@@ -1,15 +1,12 @@
 package com.bansify.browser.ui.components
 
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -30,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -63,7 +59,6 @@ import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import kotlin.math.abs
-import kotlinx.coroutines.launch
 import org.mozilla.geckoview.WebExtension
 
 /**
@@ -123,9 +118,8 @@ fun Modifier.desktopRightClick(
  */
 fun Modifier.desktopMouseDragAndWheelScroll(
     scrollableState: ScrollableState,
-    wheelStepDp: Dp = 96.dp
+    wheelStepDp: Dp = 140.dp
 ): Modifier = composed {
-    val scope = rememberCoroutineScope()
     val wheelStepPx = with(LocalDensity.current) { wheelStepDp.toPx() }
     this
         .pointerInput(scrollableState, wheelStepPx) {
@@ -137,13 +131,7 @@ fun Modifier.desktopMouseDragAndWheelScroll(
                         val scrollY = change.scrollDelta.y
                         if (abs(scrollY) > 0.001f) {
                             change.consume()
-                            val deltaPx = scrollY * wheelStepPx
-                            scope.launch {
-                                scrollableState.animateScrollBy(
-                                    value = deltaPx,
-                                    animationSpec = tween(durationMillis = 120)
-                                )
-                            }
+                            scrollableState.dispatchRawDelta(scrollY * wheelStepPx)
                         }
                     }
                 }
@@ -175,7 +163,7 @@ fun Modifier.desktopMouseDragAndWheelScroll(
                         change.consume()
                         val dy = -delta.y
                         if (abs(dy) > 0.25f) {
-                            scope.launch { scrollableState.scrollBy(dy) }
+                            scrollableState.dispatchRawDelta(dy)
                         }
                     }
                 }

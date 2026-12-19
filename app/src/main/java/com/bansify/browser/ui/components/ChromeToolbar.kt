@@ -1,6 +1,5 @@
 package com.bansify.browser.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -334,10 +333,6 @@ fun ChromeToolbar(
 
                             Spacer(modifier = Modifier.weight(1f))
 
-                            AnimatedVisibility(visible = downloadChipState !is ToolbarDownloadChipState.Hidden) {
-                                ToolbarDownloadChip(state = downloadChipState, onClick = onDownloadChipClick)
-                            }
-
                             if (!activeTab.isIncognito) {
                                 HomeFlowerToolbarButton(
                                     pastel = BansifyPastelPalette.Peach,
@@ -608,10 +603,6 @@ fun ChromeToolbar(
                                 )
                             }
 
-                            AnimatedVisibility(visible = downloadChipState !is ToolbarDownloadChipState.Hidden) {
-                                ToolbarDownloadChip(state = downloadChipState, onClick = onDownloadChipClick)
-                            }
-
                             if (isTabletTabStripVisible) {
                                 desktopPlan.visibleActions.forEach { action ->
                                     when (action) {
@@ -786,6 +777,13 @@ fun ChromeToolbar(
                             tab = incomingHeaderTab,
                             height = barHeight,
                             horizontalPadding = barPadding,
+                            settings = settings,
+                            tabCount = tabCount,
+                            isBottomPlacement = isBottomPlacement,
+                            isTabletTabStripVisible = isTabletTabStripVisible,
+                            inlineExtensionCount = inlineExtCount,
+                            availableWidthDp = availableWidthDp,
+                            hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
                             modifier = Modifier.graphicsLayer { translationX = peekTx }
                         )
                     }

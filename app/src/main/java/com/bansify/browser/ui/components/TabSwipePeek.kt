@@ -18,8 +18,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.ChromeReaderMode
+import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,114 +41,474 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.heightIn
+import com.bansify.browser.R
+import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.data.ToolbarShortcut
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 /**
- * Compact header bar preview that slides in seamlessly alongside the active header
- * during a Chrome-style horizontal full-header tab swipe.
+ * Full-fidelity header bar preview that slides in seamlessly alongside the active header
+ * during a Chrome-style horizontal full-header tab swipe, mirroring [ChromeToolbar] layout,
+ * surface colors, theme border brush, badges, and buttons across Home and Webpage tabs.
  */
 @Composable
 internal fun AdjacentHeaderPeekStrip(
     tab: BrowserTab,
     height: Dp,
     horizontalPadding: Dp,
+    settings: BrowserSettings,
+    tabCount: Int,
+    isBottomPlacement: Boolean,
+    isTabletTabStripVisible: Boolean,
+    inlineExtensionCount: Int = 0,
+    availableWidthDp: Int = 0,
+    hasUnreadBrowserAlerts: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val pillBg = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainer
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
-    val label = remember(tab.url, tab.title, tab.isNewTab, tab.isIncognito) {
-        when {
-            tab.isNewTab && tab.isIncognito -> "New Incognito tab"
-            tab.isNewTab -> "Home"
-            else -> tab.url
-                .removePrefix("https://")
-                .removePrefix("http://")
-                .removePrefix("www.")
-                .trimEnd('/')
-                .ifBlank { tab.title.ifBlank { "Tab" } }
+    val isSimple = LocalIsSimpleTheme.current
+
+    val peekBarHeight = when {
+        tab.isNewTab && isBottomPlacement -> 56.dp
+        tab.isNewTab -> 60.dp
+        isBottomPlacement -> 48.dp
+        else -> 56.dp
+    }
+    val effectiveHeight = maxOf(height, peekBarHeight)
+    val peekPadding = if (tab.isNewTab) 16.dp else horizontalPadding.coerceAtLeast(10.dp)
+    val resolvedPadding = if (tab.isNewTab) 16.dp else 10.dp
+
+    val peekToolbarBg = when {
+        tab.isIncognito -> com.bansify.browser.ui.theme.IncognitoSurface
+        isSimple -> if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
+        isBottomPlacement -> if (isDark) BansifyTokens.DarkSurfaceContainerLow else BansifyTokens.LightSurfaceContainerLow
+        else -> expressiveCanvasColor()
+    }
+    val showExpressiveWebBackdrop = !tab.isNewTab && !isSimple
+
+    val urlPillBg = when {
+        isSimple && isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
+        isSimple -> MaterialTheme.colorScheme.surfaceContainerLow
+        isDark -> BansifyTokens.DarkContainerHigh
+        else -> BansifyTokens.LightContainer
+    }
+    val simpleOutlineVariant = MaterialTheme.colorScheme.outlineVariant
+    val simplePrimaryTint = MaterialTheme.colorScheme.primary
+    val urlPillBorderBrush = remember(isDark, isSimple, tab.isIncognito, simpleOutlineVariant, simplePrimaryTint) {
+        if (isSimple) {
+            Brush.horizontalGradient(
+                listOf(
+                    simpleOutlineVariant.copy(alpha = if (isDark) 0.9f else 0.95f),
+                    simplePrimaryTint.copy(alpha = if (isDark) 0.28f else 0.22f),
+                    simpleOutlineVariant.copy(alpha = if (isDark) 0.9f else 0.95f)
+                )
+            )
+        } else {
+            val alpha = if (isDark) 0.28f else 0.18f
+            if (tab.isIncognito) {
+                Brush.horizontalGradient(
+                    listOf(
+                        BansifyPastelPalette.Purple.container.copy(alpha = alpha),
+                        BansifyPastelPalette.Blue.container.copy(alpha = alpha)
+                    )
+                )
+            } else {
+                val startColor = if (isDark) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Purple.onContainer
+                val endColor = if (isDark) BansifyPastelPalette.Cyan.container else BansifyPastelPalette.Cyan.onContainer
+                Brush.horizontalGradient(
+                    listOf(startColor.copy(alpha = alpha), endColor.copy(alpha = alpha))
+                )
+            }
         }
     }
-    val faviconBitmap = remember(tab.favicon) { tab.favicon?.asImageBitmap() }
 
-    Row(
+    val desktopPlan = remember(availableWidthDp, tab.isNewTab, tab.isIncognito, inlineExtensionCount) {
+        resolveDesktopToolbarPlan(
+            widthDp = availableWidthDp,
+            isWebPage = !tab.isNewTab,
+            isIncognito = tab.isIncognito,
+            inlineExtensionCount = inlineExtensionCount
+        )
+    }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(height)
-            .padding(horizontal = horizontalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+            .heightIn(min = effectiveHeight)
+            .background(peekToolbarBg)
+            .then(
+                if (showExpressiveWebBackdrop) {
+                    Modifier.drawBehind {
+                        drawWebToolbarExpressiveBackdrop(
+                            isDark = isDark,
+                            isIncognito = tab.isIncognito
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
     ) {
-        Surface(
-            shape = RoundedCornerShape(21.dp),
-            color = pillBg,
-            tonalElevation = 2.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(42.dp)
-                .border(1.dp, borderColor, RoundedCornerShape(21.dp))
-        ) {
+        if (tab.isNewTab) {
             Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxWidth()
+                    .heightIn(min = effectiveHeight)
+                    .padding(horizontal = peekPadding, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    when {
-                        faviconBitmap != null && !tab.isNewTab -> {
-                            Image(
-                                bitmap = faviconBitmap,
+                if (settings.homepageEnabled) {
+                    HomeFlowerToolbarButton(
+                        pastel = BansifyPastelPalette.Purple,
+                        onClick = null,
+                        testTag = "peek_toolbar_home",
+                        size = 44.dp
+                    ) { tint ->
+                        Icon(
+                            imageVector = Icons.Outlined.Home,
+                            contentDescription = stringResource(R.string.cd_home),
+                            tint = tint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                } else if (tab.isIncognito) {
+                    HomeFlowerToolbarButton(
+                        pastel = BansifyPastelPalette.Purple,
+                        onClick = null,
+                        testTag = "peek_toolbar_incognito",
+                        size = 44.dp
+                    ) { tint ->
+                        IncognitoIcon(size = 20.dp, tint = tint)
+                    }
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                if (!tab.isIncognito) {
+                    HomeFlowerToolbarButton(
+                        pastel = BansifyPastelPalette.Peach,
+                        onClick = null,
+                        testTag = "peek_toolbar_profile",
+                        size = 44.dp
+                    ) { tint ->
+                        Icon(
+                            imageVector = Icons.Outlined.ManageAccounts,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Box {
+                        HomeFlowerToolbarButton(
+                            pastel = BansifyPastelPalette.Mint,
+                            onClick = null,
+                            testTag = "peek_toolbar_alerts",
+                            size = 44.dp
+                        ) { tint ->
+                            Icon(
+                                imageVector = Icons.Outlined.Notifications,
                                 contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(16.dp).clip(CircleShape)
+                                tint = tint,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                        tab.isIncognito -> IncognitoIcon(size = 13.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                        tab.isNewTab -> Icon(
+                        if (hasUnreadBrowserAlerts) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 4.dp, end = 4.dp)
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFEF4444))
+                                    .border(1.5.dp, peekToolbarBg, CircleShape)
+                            )
+                        }
+                    }
+                }
+
+                if (isTabletTabStripVisible) {
+                    DesktopInlineExtensionsRow(
+                        activeTabId = tab.id,
+                        maxInlineActions = desktopPlan.maxInlineExtensions,
+                        buttonSize = 40.dp,
+                        onOpenExtensionsManager = {}
+                    )
+                } else {
+                    HomeFlowerToolbarButton(
+                        pastel = BansifyPastelPalette.Cyan,
+                        onClick = null,
+                        testTag = "peek_toolbar_tabs",
+                        size = 44.dp
+                    ) { tint ->
+                        ChromeTabCountBadge(count = tabCount, color = tint, size = 20.dp)
+                    }
+                }
+
+                HomeFlowerToolbarButton(
+                    pastel = BansifyPastelPalette.Peach,
+                    onClick = null,
+                    testTag = "peek_toolbar_overflow",
+                    size = 44.dp
+                ) { tint ->
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        } else {
+            val navBtnSize = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 34.dp else 38.dp
+            val navIconSize = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 16.dp else 18.dp
+            val rowSpacing = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 4.dp else 6.dp
+            val displayUrl = remember(tab.url, tab.title) {
+                if (com.bansify.browser.browser.UrlUtils.isExtensionUrl(tab.url)) {
+                    com.bansify.browser.browser.gecko.ExtensionActionController.resolveDisplayNameForUrl(tab.url)
+                        ?: tab.title.takeIf { it.isNotBlank() && it != "Extension" }
+                        ?: "Extension"
+                } else {
+                    tab.url
+                        .removePrefix("https://")
+                        .removePrefix("http://")
+                        .removePrefix("www.")
+                        .trimEnd('/')
+                        .ifBlank { tab.title.ifBlank { "Tab" } }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = effectiveHeight)
+                    .padding(horizontal = resolvedPadding, vertical = if (isTabletTabStripVisible) 5.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(rowSpacing)
+            ) {
+                if (settings.homepageEnabled) {
+                    HomeFlowerToolbarButton(
+                        pastel = BansifyPastelPalette.Purple,
+                        onClick = null,
+                        testTag = "peek_web_home",
+                        size = navBtnSize
+                    ) { tint ->
+                        Icon(
                             imageVector = Icons.Outlined.Home,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        else -> Icon(
-                            imageVector = Icons.Outlined.Public,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(13.dp)
+                            tint = tint,
+                            modifier = Modifier.size(navIconSize)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+
+                if (isTabletTabStripVisible && desktopPlan.showLeftNavControls) {
+                    HomeFlowerToolbarButton(
+                        pastel = BansifyPastelPalette.Blue,
+                        onClick = null,
+                        enabled = tab.canGoBack,
+                        testTag = "peek_desktop_back",
+                        size = navBtnSize
+                    ) { tint ->
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(navIconSize)
+                        )
+                    }
+                    HomeFlowerToolbarButton(
+                        pastel = if (tab.isLoading) BansifyPastelPalette.Rose else BansifyPastelPalette.Mint,
+                        onClick = null,
+                        testTag = "peek_desktop_reload",
+                        size = navBtnSize
+                    ) { tint ->
+                        Icon(
+                            imageVector = if (tab.isLoading) Icons.Default.Close else Icons.Default.Refresh,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(navIconSize)
+                        )
+                    }
+                    HomeFlowerToolbarButton(
+                        pastel = BansifyPastelPalette.Cyan,
+                        onClick = null,
+                        enabled = tab.canGoForward,
+                        testTag = "peek_desktop_forward",
+                        size = navBtnSize
+                    ) { tint ->
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(navIconSize)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 42.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(urlPillBg)
+                        .border(1.1.dp, urlPillBorderBrush, RoundedCornerShape(22.dp))
+                        .padding(start = 7.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ScallopSecurityBadge(
+                        isIncognito = tab.isIncognito,
+                        isSecure = tab.isSecure,
+                        isDark = isDark,
+                        onClick = {}
+                    )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Text(
+                        text = displayUrl,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 14.5.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (isTabletTabStripVisible) {
+                    desktopPlan.visibleActions.forEach { action ->
+                        when (action) {
+                            DesktopAddressBarAction.BOOKMARK -> HomeFlowerToolbarButton(
+                                pastel = BansifyPastelPalette.Peach,
+                                onClick = null,
+                                testTag = "peek_desktop_bookmark",
+                                size = navBtnSize
+                            ) { tint ->
+                                Icon(
+                                    imageVector = Icons.Outlined.StarBorder,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(navIconSize)
+                                )
+                            }
+                            DesktopAddressBarAction.READER_MODE -> HomeFlowerToolbarButton(
+                                pastel = BansifyPastelPalette.Peach,
+                                onClick = null,
+                                testTag = "peek_desktop_reader",
+                                size = navBtnSize
+                            ) { tint ->
+                                Icon(
+                                    imageVector = Icons.Outlined.ChromeReaderMode,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(navIconSize)
+                                )
+                            }
+                            DesktopAddressBarAction.SHARE -> HomeFlowerToolbarButton(
+                                pastel = BansifyPastelPalette.Blue,
+                                onClick = null,
+                                testTag = "peek_desktop_share",
+                                size = navBtnSize
+                            ) { tint ->
+                                Icon(
+                                    imageVector = Icons.Outlined.Share,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(navIconSize)
+                                )
+                            }
+                            DesktopAddressBarAction.DESKTOP_SITE -> HomeFlowerToolbarButton(
+                                pastel = BansifyPastelPalette.Cyan,
+                                onClick = null,
+                                activeHighlight = tab.isDesktopSite,
+                                testTag = "peek_desktop_site",
+                                size = navBtnSize
+                            ) { tint ->
+                                Icon(
+                                    imageVector = Icons.Outlined.DesktopWindows,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(navIconSize)
+                                )
+                            }
+                            DesktopAddressBarAction.SITE_INFO -> HomeFlowerToolbarButton(
+                                pastel = BansifyPastelPalette.Mint,
+                                onClick = null,
+                                testTag = "peek_desktop_site_info",
+                                size = navBtnSize
+                            ) { tint ->
+                                Icon(
+                                    imageVector = Icons.Outlined.Tune,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(navIconSize)
+                                )
+                            }
+                        }
+                    }
+
+                    DesktopInlineExtensionsRow(
+                        activeTabId = tab.id,
+                        maxInlineActions = desktopPlan.maxInlineExtensions,
+                        buttonSize = navBtnSize,
+                        onOpenExtensionsManager = {}
+                    )
+                } else {
+                    if (settings.toolbarShortcut != ToolbarShortcut.NONE) {
+                        ToolbarShortcutButton(
+                            shortcut = settings.toolbarShortcut,
+                            isBookmarked = false,
+                            isIncognito = tab.isIncognito,
+                            onNewTabClick = {},
+                            onShareClick = {},
+                            onToggleBookmarkClick = {}
+                        )
+                    }
+
+                    HomeFlowerToolbarButton(
+                        pastel = if (tab.isIncognito) BansifyPastelPalette.Blue else BansifyPastelPalette.Cyan,
+                        onClick = null,
+                        testTag = "peek_web_tabs",
+                        size = 38.dp
+                    ) { tint ->
+                        ChromeTabCountBadge(count = tabCount, color = tint)
+                    }
+                }
+
+                HomeFlowerToolbarButton(
+                    pastel = if (tab.isIncognito) BansifyPastelPalette.Purple else BansifyPastelPalette.Peach,
+                    onClick = null,
+                    testTag = "peek_web_overflow",
+                    size = 38.dp
+                ) { tint ->
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

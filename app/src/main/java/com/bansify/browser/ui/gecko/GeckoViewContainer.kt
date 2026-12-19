@@ -1,7 +1,6 @@
 package com.bansify.browser.ui.gecko
 
 import android.content.Context
-import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -45,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -72,12 +72,16 @@ import kotlinx.coroutines.delay
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.PanZoomController
-import org.mozilla.geckoview.ScreenLength
 
 /**
  * [GeckoView] subclass that inspects Gecko's APZ [PanZoomController.InputResultDetail] on every
  * gesture so nested scrollable containers (`overflow: auto`, extension dashboards, iframes, or
  * custom JS scrollers) cleanly block pull-to-refresh when content can still scroll upward.
+ *
+ * Also keeps [GeckoSession.setFocused] strictly synchronized with Android/Compose view focus so
+ * soft and hardware keyboards (including complex SPA editors like Google AI Studio) always receive
+ * input cleanly, and delegates mouse wheel (`ACTION_SCROLL`) and primary mouse clicks/drags
+ * natively to GeckoView so scrolling is immediate/full-range and text selection is never broken.
  */
 internal class BansifyGeckoView(context: Context) : GeckoView(context) {
     @Volatile
@@ -90,14 +94,7 @@ internal class BansifyGeckoView(context: Context) : GeckoView(context) {
 
     var shouldInspectPullRefresh: () -> Boolean = { false }
 
-    private val touchSlop: Float = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private val density: Float = context.resources.displayMetrics.density
     private var activeGestureToken: Int = 0
-    private var mouseDragActive: Boolean = false
-    private var mouseDownX: Float = 0f
-    private var mouseDownY: Float = 0f
-    private var mouseLastX: Float = 0f
-    private var mouseLastY: Float = 0f
 
     fun beginGestureTracking() {
         activeGestureToken++
@@ -105,27 +102,27 @@ internal class BansifyGeckoView(context: Context) : GeckoView(context) {
         apzBlocksPullRefresh = true
     }
 
-    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        val activeSession = session
-        if (activeSession != null &&
-            event.actionMasked == MotionEvent.ACTION_SCROLL &&
-            (event.source and InputDevice.SOURCE_CLASS_POINTER) != 0
-        ) {
-            val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
-            val hScroll = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
-            if (abs(vScroll) > 0.001f || abs(hScroll) > 0.001f) {
-                val stepPx = 96f * density
-                val dx = -hScroll * stepPx
-                val dy = -vScroll * stepPx
-                activeSession.panZoomController.scrollBy(
-                    ScreenLength.fromPixels(dx.toDouble()),
-                    ScreenLength.fromPixels(dy.toDouble()),
-                    PanZoomController.SCROLL_BEHAVIOR_SMOOTH
-                )
-                return true
-            }
+    private fun syncSessionFocus(focused: Boolean) {
+        val activeSession = session ?: return
+        if (activeSession.isOpen) {
+            runCatching { activeSession.setFocused(focused) }
         }
-        return super.onGenericMotionEvent(event)
+    }
+
+    override fun onFocusChanged(
+        gainFocus: Boolean,
+        direction: Int,
+        previouslyFocusedRect: android.graphics.Rect?
+    ) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        syncSessionFocus(gainFocus)
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus && isFocused) {
+            syncSessionFocus(true)
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -133,58 +130,15 @@ internal class BansifyGeckoView(context: Context) : GeckoView(context) {
         val mask = event.actionMasked
         val isMouse = event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE
 
-        // R6: Desktop mouse click-drag panning without interfering with touch scrolling or clicks
         if (isMouse) {
-            when (mask) {
-                MotionEvent.ACTION_DOWN -> {
-                    mouseDragActive = false
-                    mouseDownX = event.x
-                    mouseDownY = event.y
-                    mouseLastX = event.x
-                    mouseLastY = event.y
-                    if (isFocusableInTouchMode && !isFocused) {
+            if (mask == MotionEvent.ACTION_DOWN) {
+                if (isFocusableInTouchMode && !isFocused) {
+                    if (!requestFocusFromTouch()) {
                         requestFocus()
                     }
-                    return super.onTouchEvent(event)
                 }
-                MotionEvent.ACTION_MOVE -> {
-                    val primaryDown = (event.buttonState and MotionEvent.BUTTON_PRIMARY) != 0
-                    if (primaryDown) {
-                        val totalDy = event.y - mouseDownY
-                        val totalDx = event.x - mouseDownX
-                        if (!mouseDragActive &&
-                            (abs(totalDy) > touchSlop * 1.5f || abs(totalDx) > touchSlop * 1.5f)
-                        ) {
-                            mouseDragActive = true
-                            val cancelEvent = MotionEvent.obtain(event).apply {
-                                action = MotionEvent.ACTION_CANCEL
-                            }
-                            super.onTouchEvent(cancelEvent)
-                            cancelEvent.recycle()
-                        }
-                        if (mouseDragActive) {
-                            val stepX = mouseLastX - event.x
-                            val stepY = mouseLastY - event.y
-                            mouseLastX = event.x
-                            mouseLastY = event.y
-                            if (abs(stepX) > 0.25f || abs(stepY) > 0.25f) {
-                                activeSession.panZoomController.scrollBy(
-                                    ScreenLength.fromPixels(stepX.toDouble()),
-                                    ScreenLength.fromPixels(stepY.toDouble()),
-                                    PanZoomController.SCROLL_BEHAVIOR_AUTO
-                                )
-                            }
-                            return true
-                        }
-                    }
-                    mouseLastX = event.x
-                    mouseLastY = event.y
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (mouseDragActive) {
-                        mouseDragActive = false
-                        return true
-                    }
+                if (activeSession.isOpen) {
+                    runCatching { activeSession.setFocused(true) }
                 }
             }
             return super.onTouchEvent(event)
@@ -192,12 +146,15 @@ internal class BansifyGeckoView(context: Context) : GeckoView(context) {
 
         if (mask == MotionEvent.ACTION_DOWN) {
             beginGestureTracking()
-            // Ensure GeckoView holds Android View focus in Compose AndroidView so
-            // TextInput / InputMethodManager can attach and open the soft keyboard on tap.
+            // Ensure GeckoView holds Android View + GeckoSession focus inside Compose AndroidView
+            // so TextInput / InputMethodManager always attaches for inputs and rich web editors.
             if (isFocusableInTouchMode && !isFocused) {
                 if (!requestFocusFromTouch()) {
                     requestFocus()
                 }
+            }
+            if (activeSession.isOpen) {
+                runCatching { activeSession.setFocused(true) }
             }
             if (shouldInspectPullRefresh()) {
                 val token = activeGestureToken
@@ -596,6 +553,11 @@ fun GeckoViewContainer(
             },
             modifier = Modifier
                 .fillMaxSize()
+                .onFocusChanged { focusState ->
+                    if (managedSession.session.isOpen) {
+                        runCatching { managedSession.session.setFocused(focusState.isFocused) }
+                    }
+                }
                 .testTag("geckoview_tab_container_${activeTab.id}")
         )
 

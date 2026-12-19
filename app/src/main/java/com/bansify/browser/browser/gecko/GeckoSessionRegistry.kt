@@ -755,6 +755,9 @@ object GeckoSessionRegistry {
             if (!active.isDestroyed && active.session.isOpen) {
                 active.session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
                 active.session.setActive(true)
+                if (attached.isFocused) {
+                    runCatching { active.session.setFocused(true) }
+                }
                 ExtensionActionController.setTabActive(active.tabId, active.session, true)
                 if (wasStopped && !didReopen) {
                     val resumeTimestamp = System.currentTimeMillis()
@@ -1279,6 +1282,9 @@ object GeckoSessionRegistry {
                 }
             }
             if (!managed.isDestroyed) {
+                if (managed.session.isOpen && view.isFocused) {
+                    runCatching { managed.session.setFocused(true) }
+                }
                 ExtensionActionController.setTabActive(managed.tabId, managed.session, true)
             }
         }.onFailure { t ->
