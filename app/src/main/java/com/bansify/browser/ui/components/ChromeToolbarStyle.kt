@@ -45,11 +45,14 @@ internal fun HomeFlowerToolbarButton(
     gestureModifier: Modifier? = null,
     testTag: String,
     size: Dp = 44.dp,
+    enabled: Boolean = true,
+    activeHighlight: Boolean = false,
     content: @Composable (tint: Color) -> Unit
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
     val fill = when {
+        activeHighlight -> MaterialTheme.colorScheme.primaryContainer
         isSimple -> if (isDark) {
             MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
         } else {
@@ -59,11 +62,20 @@ internal fun HomeFlowerToolbarButton(
         else -> pastel.container.copy(alpha = 0.86f)
     }
     val stroke = when {
+        activeHighlight -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.55f else 0.45f)
         isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.72f else 0.88f)
         isDark -> pastel.container.copy(alpha = 0.28f)
         else -> pastel.onContainer.copy(alpha = 0.14f)
     }
-    val tint = if (isSimple) MaterialTheme.colorScheme.onSurface else if (isDark) pastel.container else pastel.onContainer
+    val baseTint = when {
+        activeHighlight -> MaterialTheme.colorScheme.onPrimaryContainer
+        isSimple -> MaterialTheme.colorScheme.onSurface
+        isDark -> pastel.container
+        else -> pastel.onContainer
+    }
+    val tint = if (enabled) baseTint else baseTint.copy(alpha = 0.34f)
+    val effectiveFill = if (enabled) fill else fill.copy(alpha = fill.alpha * 0.55f)
+    val effectiveStroke = if (enabled) stroke else stroke.copy(alpha = stroke.alpha * 0.45f)
     val buttonShape = if (isSimple) RoundedCornerShape((size.value * 0.34f).dp) else CircleShape
 
     Box(
@@ -73,14 +85,18 @@ internal fun HomeFlowerToolbarButton(
             .then(
                 if (isSimple) {
                     Modifier
-                        .background(fill, buttonShape)
-                        .border(0.9.dp, stroke, buttonShape)
+                        .background(effectiveFill, buttonShape)
+                        .border(0.9.dp, effectiveStroke, buttonShape)
                 } else Modifier
+            )
+            .then(
+                if (enabled) Modifier.desktopHoverAndFocus(shape = buttonShape) else Modifier
             )
             .then(
                 when {
                     gestureModifier != null -> gestureModifier
                     onClick != null && onLongClick != null -> Modifier.combinedClickable(
+                        enabled = enabled,
                         onClick = {
                             BansifyFeedback.click()
                             onClick()
@@ -90,7 +106,7 @@ internal fun HomeFlowerToolbarButton(
                             onLongClick()
                         }
                     )
-                    onClick != null -> Modifier.clickable {
+                    onClick != null -> Modifier.clickable(enabled = enabled) {
                         BansifyFeedback.click()
                         onClick()
                     }
@@ -103,10 +119,10 @@ internal fun HomeFlowerToolbarButton(
         if (!isSimple) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val flowerPath = buildScallop12Path(this.size)
-                drawPath(path = flowerPath, color = fill)
+                drawPath(path = flowerPath, color = effectiveFill)
                 drawPath(
                     path = flowerPath,
-                    color = stroke,
+                    color = effectiveStroke,
                     style = Stroke(width = 1.15.dp.toPx())
                 )
             }

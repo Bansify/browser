@@ -71,7 +71,13 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
   peek (`AdjacentTabPeekCard`), Chrome-style tab button distinction (tap/immediate vertical slide opens Tab Switcher;
   hold opens Tab Quick Options), and exact `boundsInRoot()` / screen-coordinate drag-to-select hit-testing
   (`OverflowMenuDragCoordinator` / `TabQuickMenuDragCoordinator`) so leaving menu bounds clears highlight and executes
-  nothing. The webpage header omits the standalone Extensions button (Extensions lives in the 3-dot overflow menu).
+  nothing. On desktop/tablet widths (`>= 600dp`), `DesktopLayoutHelpers` and `DesktopToolbarExtras` switch the webpage
+  header to `Home → Back → Reload/Stop → Forward → [URL pill] → prioritized actions → inline Extensions → Extensions manager → 3-dot`,
+  add hover/focus rings and right-click context menus, and `TabletTabStrip` provides a grouped all-tabs dropdown with
+  move/close/close-others actions. Desktop mouse-wheel scrolling and click-drag panning run in `BansifyGeckoView`
+  (`TOOL_TYPE_MOUSE` only) and `desktopMouseDragAndWheelScroll` on Home `LazyColumn`, where shortcuts support
+  long-press drag-to-reorder persisted via `ShortcutEntity.sortOrder`. On phones, the webpage header omits the standalone
+  Extensions button (Extensions lives in the 3-dot overflow menu).
 - **`browser/gecko/GeckoSessionSettingsMapper.kt` & `browser/GeckoEngineController.kt`**:
   Maps `BrowserSettings` to live Gecko `ContentBlocking` (native `EtpLevel` Strict/Standard/Off
   with Firefox WebCompat shims, Total Cookie Protection dFPI, independent normal and private-mode

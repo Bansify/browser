@@ -113,6 +113,16 @@ interface BrowserDao {
     @Update
     suspend fun updateShortcut(shortcut: ShortcutEntity)
 
+    @Update
+    suspend fun updateShortcuts(shortcuts: List<ShortcutEntity>)
+
+    @Transaction
+    suspend fun reorderShortcuts(ordered: List<ShortcutEntity>) {
+        if (ordered.isEmpty()) return
+        val normalized = ordered.mapIndexed { index, entity -> entity.copy(sortOrder = index) }
+        updateShortcuts(normalized)
+    }
+
     @Query("DELETE FROM shortcuts WHERE id = :id")
     suspend fun deleteShortcutById(id: Long)
 

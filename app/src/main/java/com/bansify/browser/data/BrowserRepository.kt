@@ -262,6 +262,10 @@ class BrowserRepository(
 
     suspend fun deleteShortcut(id: Long) = dao.deleteShortcutById(id)
 
+    suspend fun reorderShortcuts(ordered: List<ShortcutEntity>) = dao.reorderShortcuts(
+        ordered.map { it.copy(profileId = it.profileId.ifBlank { activeProfileId() }) }
+    )
+
     // Saved Tabs (including Tab Groups, sortOrder, profileId, and bounded SessionState snapshots)
     suspend fun loadSavedTabs(profileId: String = activeProfileId()): List<SavedTabEntity> =
         dao.getSavedTabsOnce(profileId)

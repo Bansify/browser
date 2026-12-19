@@ -198,8 +198,17 @@ private fun handleBrowserKeyEvent(
                 viewModel.openOverlay(BrowserOverlay.Omnibox(if (activeTab.isNewTab) "" else activeTab.url))
                 return true
             }
-            KeyEvent.KEYCODE_F, KeyEvent.KEYCODE_E -> {
+            KeyEvent.KEYCODE_F -> {
                 onOverflowMenuChange(!overflowMenuExpanded)
+                return true
+            }
+            KeyEvent.KEYCODE_E -> {
+                if (isShift) {
+                    viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.EXTENSIONS))
+                    onOverflowMenuChange(false)
+                } else {
+                    onOverflowMenuChange(!overflowMenuExpanded)
+                }
                 return true
             }
         }
@@ -357,6 +366,15 @@ private fun handleBrowserKeyEvent(
         KeyEvent.KEYCODE_COMMA -> {
             viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.MAIN))
             true
+        }
+        KeyEvent.KEYCODE_E -> {
+            if (isShift) {
+                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.EXTENSIONS))
+                onOverflowMenuChange(false)
+                true
+            } else {
+                false
+            }
         }
         else -> false
     }

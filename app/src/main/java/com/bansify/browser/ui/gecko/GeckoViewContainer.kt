@@ -1,6 +1,7 @@
 package com.bansify.browser.ui.gecko
 
 import android.content.Context
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -71,6 +72,7 @@ import kotlinx.coroutines.delay
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.PanZoomController
+import org.mozilla.geckoview.ScreenLength
 
 /**
  * [GeckoView] subclass that inspects Gecko's APZ [PanZoomController.InputResultDetail] on every
@@ -88,7 +90,14 @@ internal class BansifyGeckoView(context: Context) : GeckoView(context) {
 
     var shouldInspectPullRefresh: () -> Boolean = { false }
 
+    private val touchSlop: Float = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private val density: Float = context.resources.displayMetrics.density
     private var activeGestureToken: Int = 0
+    private var mouseDragActive: Boolean = false
+    private var mouseDownX: Float = 0f
+    private var mouseDownY: Float = 0f
+    private var mouseLastX: Float = 0f
+    private var mouseLastY: Float = 0f
 
     fun beginGestureTracking() {
         activeGestureToken++
@@ -96,9 +105,91 @@ internal class BansifyGeckoView(context: Context) : GeckoView(context) {
         apzBlocksPullRefresh = true
     }
 
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        val activeSession = session
+        if (activeSession != null &&
+            event.actionMasked == MotionEvent.ACTION_SCROLL &&
+            (event.source and InputDevice.SOURCE_CLASS_POINTER) != 0
+        ) {
+            val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            val hScroll = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
+            if (abs(vScroll) > 0.001f || abs(hScroll) > 0.001f) {
+                val stepPx = 96f * density
+                val dx = -hScroll * stepPx
+                val dy = -vScroll * stepPx
+                activeSession.panZoomController.scrollBy(
+                    ScreenLength.fromPixels(dx.toDouble()),
+                    ScreenLength.fromPixels(dy.toDouble()),
+                    PanZoomController.SCROLL_BEHAVIOR_SMOOTH
+                )
+                return true
+            }
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (session == null) return false
+        val activeSession = session ?: return false
         val mask = event.actionMasked
+        val isMouse = event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE
+
+        // R6: Desktop mouse click-drag panning without interfering with touch scrolling or clicks
+        if (isMouse) {
+            when (mask) {
+                MotionEvent.ACTION_DOWN -> {
+                    mouseDragActive = false
+                    mouseDownX = event.x
+                    mouseDownY = event.y
+                    mouseLastX = event.x
+                    mouseLastY = event.y
+                    if (isFocusableInTouchMode && !isFocused) {
+                        requestFocus()
+                    }
+                    return super.onTouchEvent(event)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val primaryDown = (event.buttonState and MotionEvent.BUTTON_PRIMARY) != 0
+                    if (primaryDown) {
+                        val totalDy = event.y - mouseDownY
+                        val totalDx = event.x - mouseDownX
+                        if (!mouseDragActive &&
+                            (abs(totalDy) > touchSlop * 1.5f || abs(totalDx) > touchSlop * 1.5f)
+                        ) {
+                            mouseDragActive = true
+                            val cancelEvent = MotionEvent.obtain(event).apply {
+                                action = MotionEvent.ACTION_CANCEL
+                            }
+                            super.onTouchEvent(cancelEvent)
+                            cancelEvent.recycle()
+                        }
+                        if (mouseDragActive) {
+                            val stepX = mouseLastX - event.x
+                            val stepY = mouseLastY - event.y
+                            mouseLastX = event.x
+                            mouseLastY = event.y
+                            if (abs(stepX) > 0.25f || abs(stepY) > 0.25f) {
+                                activeSession.panZoomController.scrollBy(
+                                    ScreenLength.fromPixels(stepX.toDouble()),
+                                    ScreenLength.fromPixels(stepY.toDouble()),
+                                    PanZoomController.SCROLL_BEHAVIOR_AUTO
+                                )
+                            }
+                            return true
+                        }
+                    }
+                    mouseLastX = event.x
+                    mouseLastY = event.y
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (mouseDragActive) {
+                        mouseDragActive = false
+                        return true
+                    }
+                }
+            }
+            return super.onTouchEvent(event)
+        }
+
         if (mask == MotionEvent.ACTION_DOWN) {
             beginGestureTracking()
             // Ensure GeckoView holds Android View focus in Compose AndroidView so
@@ -211,6 +302,9 @@ internal class PullRefreshGeckoLayout(
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) {
+            return false
+        }
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 isBeingDragged = false
