@@ -37,6 +37,11 @@ data class BansifyAccountState(
     val improveSearchSuggestions: Boolean = true,
     val usageReportsEnabled: Boolean = false,
     val lastSyncedAt: Long = 0L,
+    val lastSyncedBookmarksAt: Long = 0L,
+    val lastSyncedTabsAt: Long = 0L,
+    val lastSyncedShortcutsAt: Long = 0L,
+    val lastSyncedSettingsAt: Long = 0L,
+    val lastSyncedPasswordsAt: Long = 0L,
     val isSyncing: Boolean = false
 ) {
     val effectiveBookmarksSync: Boolean get() = isSignedIn && (syncEverything || syncBookmarks)

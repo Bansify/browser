@@ -152,7 +152,12 @@ class SyncEngine(
         val newShortcuts: Int = 0,
         val undecryptableCredentials: Int = 0,
         val backupDecryptionError: Boolean = false,
-        val settingsUpdated: Boolean = false
+        val settingsUpdated: Boolean = false,
+        val bookmarksSynced: Boolean = false,
+        val tabsSynced: Boolean = false,
+        val shortcutsSynced: Boolean = false,
+        val settingsSynced: Boolean = false,
+        val passwordsSynced: Boolean = false
     )
 
     data class BookmarkMergePlan(
@@ -1041,7 +1046,8 @@ class SyncEngine(
 
                 // --- Shortcuts Sync via encrypted profile-scoped backup ---
                 var newShortcutsCount = 0
-                var backupDecryptionError = false
+                var shortcutDecryptionFailed = false
+                var settingsDecryptionFailed = false
                 if (options.shortcuts) {
                     val prevSyncedShortcuts = decodeSet(prefsSnapshot[syncedShortcutUrlsKey])
                     val shortcutRes = syncShortcutsBackup(
@@ -1054,7 +1060,7 @@ class SyncEngine(
                         locallyDeletedUrls = pendingDeletedShortcuts
                     )
                     newShortcutsCount = shortcutRes.added
-                    if (shortcutRes.decryptionFailed) backupDecryptionError = true
+                    if (shortcutRes.decryptionFailed) shortcutDecryptionFailed = true
                     if (!shortcutRes.decryptionFailed) {
                         nextSyncedShortcutUrls = shortcutRes.nextSyncedUrls
                     }
@@ -1079,9 +1085,10 @@ class SyncEngine(
                     )
                     newSettingsBackupAt = settingsRes.backupAt
                     settingsUpdated = settingsRes.applied
-                    if (settingsRes.decryptionFailed) backupDecryptionError = true
+                    if (settingsRes.decryptionFailed) settingsDecryptionFailed = true
                     if (settingsRes.pushed) pushed += 1
                 }
+                val backupDecryptionError = shortcutDecryptionFailed || settingsDecryptionFailed
 
                 context.syncDataStore.edit { prefs ->
                     if (options.bookmarks) prefs[bmCursorKey] = pulledCursor
@@ -1117,7 +1124,7 @@ class SyncEngine(
                         else prefs[credTombstoneKey] = encodeCredentialKeys(remaining)
                         prefs.remove(Keys.LEGACY_DELETED_CREDENTIAL_KEYS)
                     }
-                    if (options.shortcuts && !backupDecryptionError) {
+                    if (options.shortcuts && !shortcutDecryptionFailed) {
                         val nextUrls = nextSyncedShortcutUrls
                         if (nextUrls != null) {
                             if (nextUrls.isEmpty()) prefs.remove(syncedShortcutUrlsKey)
@@ -1139,7 +1146,12 @@ class SyncEngine(
                     newShortcuts = newShortcutsCount,
                     undecryptableCredentials = undecryptableCredentials,
                     backupDecryptionError = backupDecryptionError,
-                    settingsUpdated = settingsUpdated
+                    settingsUpdated = settingsUpdated,
+                    bookmarksSynced = options.bookmarks,
+                    tabsSynced = options.openTabs,
+                    shortcutsSynced = options.shortcuts && !shortcutDecryptionFailed,
+                    settingsSynced = options.settings && !settingsDecryptionFailed,
+                    passwordsSynced = options.passwords && undecryptableCredentials == 0
                 )
             }
         }
