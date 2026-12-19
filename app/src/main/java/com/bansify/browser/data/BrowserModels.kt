@@ -34,17 +34,16 @@ enum class AppFontStyle(
     val subtitle: String,
     val tag: String? = null
 ) {
-    BANSIFY_SIMPLE(
-        displayName = "Bansify Simple",
-        realFontName = "Inter & Plus Jakarta Sans",
-        subtitle = "Clean crisp default UI font",
-        tag = "DEFAULT"
-    ),
     BANSIFY_EXPRESSIVE(
         displayName = "Bansify Expressive Font",
         realFontName = "Space Grotesk",
-        subtitle = "Signature Home title geometric font",
-        tag = "SIGNATURE"
+        subtitle = "Signature geometric default font",
+        tag = "DEFAULT"
+    ),
+    BANSIFY_SIMPLE(
+        displayName = "Bansify Simple",
+        realFontName = "Inter & Plus Jakarta Sans",
+        subtitle = "Clean crisp minimal UI font"
     ),
     OUTFIT(
         displayName = "Outfit",
@@ -201,7 +200,7 @@ data class BrowserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val forceDarkWebsites: Boolean = false,
     val themeStyle: BrowserThemeStyle = BrowserThemeStyle.EXPRESSIVE,
-    val appFontStyle: AppFontStyle = AppFontStyle.BANSIFY_SIMPLE,
+    val appFontStyle: AppFontStyle = AppFontStyle.BANSIFY_EXPRESSIVE,
     val accentPalette: AccentPalette = AccentPalette.INDIGO,
     val expressivePastelCards: Boolean = true,
     val compactDensity: Boolean = false,
@@ -237,7 +236,6 @@ data class BrowserSettings(
     val quietNotificationPrompts: Boolean = false,
     val updateNotificationsEnabled: Boolean = true,
     val incognitoHideNotificationContent: Boolean = true,
-    val preferredLanguage: String = "English (United States)",
     val javascriptEnabled: Boolean = true,
     val cookiesEnabled: Boolean = true,
     val popupsAllowed: Boolean = false,
@@ -419,7 +417,6 @@ enum class SettingsSubScreen(val title: String) {
     THEME("Theme"),
     ACCESSIBILITY("Accessibility"),
     SITE_SETTINGS("Site settings"),
-    LANGUAGES("Languages"),
     DOWNLOADS_SETTINGS("Downloads"),
     HELP_SUPPORT("Help & support"),
     FEEDBACK("Send feedback"),

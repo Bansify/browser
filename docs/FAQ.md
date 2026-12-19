@@ -62,8 +62,7 @@ No. `.github/workflows/**` is maintainer-owned; open an issue with the change yo
 [../CONTRIBUTING.md](../CONTRIBUTING.md).
 
 **Where do new strings go?**
-`app/src/main/res/values/strings.xml`. English only, sentence case (with regional translations
-in `values-hi`, `values-mr`, `values-bn`, `values-gu`, `values-kn`, `values-ta`, `values-te`).
+`app/src/main/res/values/strings.xml`. English only, sentence case (no regional `values-*` translation folders).
 
 ## Can I reuse this code?
 

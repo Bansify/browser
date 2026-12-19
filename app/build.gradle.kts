@@ -50,7 +50,7 @@ android {
   }
 
   androidResources {
-    localeFilters += listOf("en", "hi", "mr", "bn", "gu", "kn", "ta", "te")
+    localeFilters += listOf("en")
   }
 
   // Release signing comes from the environment (CI secrets); a missing keystore only
@@ -130,8 +130,6 @@ android {
   lint {
     baseline = file("lint-baseline.xml")
     checkReleaseBuilds = false
-    // Regional locales intentionally fall back to English (res/values/strings.xml) for new strings.
-    disable += "MissingTranslation"
   }
   dependenciesInfo {
     includeInApk = false
@@ -218,10 +216,11 @@ dependencies {
   // implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
-  implementation(libs.androidx.camera.camera2)
-  implementation(libs.androidx.camera.core)
-  implementation(libs.androidx.camera.lifecycle)
-  implementation(libs.androidx.camera.view)
+  // CameraX & ML Kit Barcode Scanning removed with built-in QR scanner
+  // implementation(libs.androidx.camera.camera2)
+  // implementation(libs.androidx.camera.core)
+  // implementation(libs.androidx.camera.lifecycle)
+  // implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
@@ -236,10 +235,6 @@ dependencies {
   // implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
-  implementation(libs.mlkit.barcode.scanning)
-  // Removed in Phase 1: translation delegated to Firefox WebExtensions
-  // implementation(libs.mlkit.translate)
-  // implementation(libs.mlkit.language.id)
   implementation(libs.geckoview)
   // implementation(libs.coil.compose) // disabled: it pulled okhttp 4.12 into a minified release and broke startup
   // implementation(libs.converter.moshi)

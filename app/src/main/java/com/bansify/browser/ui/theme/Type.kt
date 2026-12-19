@@ -186,4 +186,4 @@ fun buildBansifyTypography(style: AppFontStyle): Typography {
     )
 }
 
-val Typography = buildBansifyTypography(AppFontStyle.BANSIFY_SIMPLE)
+val Typography = buildBansifyTypography(AppFontStyle.BANSIFY_EXPRESSIVE)

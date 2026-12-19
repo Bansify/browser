@@ -3,10 +3,13 @@ package com.bansify.browser.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,6 +55,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,6 +99,7 @@ fun ChromeHomeScreen(
     settings: BrowserSettings,
     shortcuts: List<ShortcutEntity>,
     bookmarks: List<BookmarkEntity> = emptyList(),
+    topSystemBarPadding: Dp = 0.dp,
     topHeaderBar: (@Composable () -> Unit)? = null,
     onSearchClick: () -> Unit,
     onVoiceSearchClick: () -> Unit,
@@ -308,11 +313,21 @@ fun ChromeHomeScreen(
                 }
             }
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
         ) {
+            val discoverColumns = when {
+                maxWidth >= 1120.dp -> 4
+                maxWidth >= 820.dp -> 3
+                maxWidth >= 560.dp -> 2
+                else -> 1
+            }
+            val discoverRows = remember(discoverState.articles, discoverColumns) {
+                if (discoverColumns <= 1) emptyList() else discoverState.articles.chunked(discoverColumns)
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -324,11 +339,17 @@ fun ChromeHomeScreen(
             ) {
                 if (topHeaderBar != null) {
                     item(key = "ntp_top_bar", contentType = "top_bar") {
-                        topHeaderBar()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = topSystemBarPadding)
+                        ) {
+                            topHeaderBar()
+                        }
                     }
                 } else {
                     item(key = "ntp_top_spacer", contentType = "spacer") {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(topSystemBarPadding + 6.dp))
                     }
                 }
 
@@ -469,7 +490,24 @@ fun ChromeHomeScreen(
                 when {
                     discoverState.isLoading && discoverState.articles.isEmpty() -> {
                         item(key = "ntp_discover_loading", contentType = "discover_skeleton") {
-                            DiscoverLoadingPlaceholderCard()
+                            if (discoverColumns == 1) {
+                                DiscoverLoadingPlaceholderCard()
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    repeat(discoverColumns) {
+                                        DiscoverLoadingPlaceholderCard(
+                                            modifier = Modifier.weight(1f),
+                                            applyOuterPadding = false,
+                                            compactDesktop = true
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -483,23 +521,57 @@ fun ChromeHomeScreen(
                     }
 
                     discoverState.articles.isNotEmpty() -> {
-                        items(
-                            items = discoverState.articles,
-                            key = { article -> "ntp_discover_article_${article.id}" },
-                            contentType = { "discover_article" }
-                        ) { article ->
-                            DiscoverArticleCard(
-                                article = article,
-                                onClick = { onOpenUrl(article.url) }
-                            )
+                        if (discoverColumns == 1) {
+                            items(
+                                items = discoverState.articles,
+                                key = { article -> "ntp_discover_article_${article.id}" },
+                                contentType = { "discover_article" }
+                            ) { article ->
+                                DiscoverArticleCard(
+                                    article = article,
+                                    onClick = { onOpenUrl(article.url) }
+                                )
+                            }
+                        } else {
+                            items(
+                                items = discoverRows,
+                                key = { row -> "ntp_discover_row_${row.first().id}" },
+                                contentType = { "discover_article_row" }
+                            ) { row ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Max)
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    row.forEach { article ->
+                                        DiscoverArticleCard(
+                                            article = article,
+                                            onClick = { onOpenUrl(article.url) },
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            applyOuterPadding = false,
+                                            compactDesktop = true
+                                        )
+                                    }
+                                    repeat(discoverColumns - row.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
                         }
 
                         item(key = "ntp_discover_footer", contentType = "discover_footer") {
-                            DiscoverPullMoreFooterCard(
-                                pullProgress = pullMoreProgress,
-                                isRefreshing = discoverState.isRefreshingMore,
-                                onTriggerRefresh = { onRefreshDiscoverMore(true) }
-                            )
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                DiscoverPullMoreFooterCard(
+                                    pullProgress = pullMoreProgress,
+                                    isRefreshing = discoverState.isRefreshingMore,
+                                    onTriggerRefresh = { onRefreshDiscoverMore(true) }
+                                )
+                            }
                         }
                     }
                 }
@@ -512,6 +584,7 @@ fun ChromeHomeScreen(
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .background(background.copy(alpha = 0.96f))
+                        .padding(top = topSystemBarPadding)
                         .onSizeChanged { pinnedSearchHeightPx = it.height }
                         .testTag("ntp_pinned_search_bar_container")
                 ) {

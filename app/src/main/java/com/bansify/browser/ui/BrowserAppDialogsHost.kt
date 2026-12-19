@@ -24,8 +24,6 @@ import com.bansify.browser.data.WebAppManifestInfo
 import com.bansify.browser.ui.components.AddToHomeScreenDialog
 import com.bansify.browser.ui.components.BookmarkEditDialog
 import com.bansify.browser.ui.components.PageInfoBottomSheet
-import com.bansify.browser.ui.components.QrAction
-import com.bansify.browser.ui.components.QrScannerBottomSheet
 import com.bansify.browser.ui.components.ReadingModeOverlay
 import com.bansify.browser.ui.components.SavePasswordBottomSheet
 import com.bansify.browser.ui.components.SitePermissionDialog
@@ -42,7 +40,6 @@ internal fun BrowserAppDialogsAndSheetsHost(
     signInError: String?,
     readingMode: ReadingModeContent?,
     showPageInfo: Boolean,
-    showQrScanner: Boolean,
     editingBookmark: BookmarkEntity?,
     pendingPasswordCapture: PendingPasswordCapture?,
     pendingHomeScreenShortcut: WebAppManifestInfo?
@@ -247,25 +244,6 @@ internal fun BrowserAppDialogsAndSheetsHost(
         com.bansify.browser.ui.components.InAppDocumentViewerOverlay(
             document = activeInAppDoc,
             onClose = { viewModel.closeInAppDocument() }
-        )
-    }
-
-    if (showQrScanner) {
-        QrScannerBottomSheet(
-            onDismiss = { viewModel.setQrScannerVisible(false) },
-            onResult = { action ->
-                when (action) {
-                    is QrAction.OpenUrlInNewTab -> {
-                        viewModel.createNewTab(
-                            url = action.url,
-                            isIncognito = activeTab.isIncognito
-                        )
-                    }
-                    is QrAction.SearchQuery -> {
-                        viewModel.openUrlInActiveTab(action.query)
-                    }
-                }
-            }
         )
     }
 

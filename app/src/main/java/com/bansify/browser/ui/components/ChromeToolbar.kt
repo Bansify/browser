@@ -93,7 +93,6 @@ fun ChromeToolbar(
     onAccountClick: () -> Unit,
     onOmniboxClick: () -> Unit,
     onVoiceSearchClick: () -> Unit = {},
-    onQrScannerClick: () -> Unit = {},
     onOpenMailClick: () -> Unit = {},
     downloadChipState: ToolbarDownloadChipState = ToolbarDownloadChipState.Hidden,
     onDownloadChipClick: () -> Unit = {},

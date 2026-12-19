@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,9 +54,11 @@ import com.bansify.browser.data.DiscoverArticle
 import com.bansify.browser.data.DiscoverImageCache
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.LocalAppFontStyle
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
-import com.bansify.browser.ui.theme.PlusJakartaSansFontFamily
+import com.bansify.browser.ui.theme.resolveDisplayFontFamily
+import com.bansify.browser.ui.theme.resolveFontFamily
 
 /**
  * Header block for the Home Discover section:
@@ -69,6 +73,7 @@ fun DiscoverSectionHeader(
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
+    val displayFont = resolveDisplayFontFamily(LocalAppFontStyle.current)
     val titleColor = when {
         isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
         isDark -> BansifyTokens.DarkOnSurfaceVariant
@@ -89,7 +94,7 @@ fun DiscoverSectionHeader(
     ) {
         Text(
             text = stringResource(R.string.home_discover_section),
-            fontFamily = PlusJakartaSansFontFamily,
+            fontFamily = displayFont,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = titleColor,
@@ -130,7 +135,7 @@ fun DiscoverSectionHeader(
                 } else {
                     stringResource(R.string.home_discover_refresh_label)
                 },
-                fontFamily = PlusJakartaSansFontFamily,
+                fontFamily = displayFont,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = accentColor
@@ -143,10 +148,15 @@ fun DiscoverSectionHeader(
 fun DiscoverArticleCard(
     article: DiscoverArticle,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    applyOuterPadding: Boolean = true,
+    compactDesktop: Boolean = false
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
+    val appFontStyle = LocalAppFontStyle.current
+    val displayFont = resolveDisplayFontFamily(appFontStyle)
+    val bodyFont = resolveFontFamily(appFontStyle)
     val context = LocalContext.current.applicationContext
 
     val cardContainer = when {
@@ -187,13 +197,18 @@ fun DiscoverArticleCard(
         }
     }
 
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(if (compactDesktop) 18.dp else 22.dp)
     Surface(
         shape = shape,
         color = cardContainer,
         modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .then(
+                if (applyOuterPadding) {
+                    Modifier.padding(horizontal = 16.dp, vertical = 5.dp)
+                } else {
+                    Modifier
+                }
+            )
             .clip(shape)
             .border(1.dp, cardBorder, shape)
             .clickable {
@@ -202,8 +217,8 @@ fun DiscoverArticleCard(
             }
             .testTag("ntp_discover_article_${article.id}")
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Full-width 16:9 hero picture when article includes an image
+        Column(modifier = Modifier.fillMaxWidth().then(if (compactDesktop) Modifier.fillMaxHeight() else Modifier)) {
+            // 16:9 thumbnail scales cleanly to the column width (compact on 3-4 column desktop rows)
             if (!thumbUrl.isNullOrBlank()) {
                 val loadedThumb = thumbBitmap
                 Box(
@@ -227,21 +242,25 @@ fun DiscoverArticleCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 15.dp, vertical = 13.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(
+                        horizontal = if (compactDesktop) 12.dp else 15.dp,
+                        vertical = if (compactDesktop) 10.dp else 13.dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy(if (compactDesktop) 5.dp else 6.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     SiteAvatar(
                         title = article.source,
                         url = article.url,
-                        size = 18.dp
+                        size = if (compactDesktop) 16.dp else 18.dp
                     )
                     Text(
                         text = article.source,
-                        fontSize = 11.5.sp,
+                        fontFamily = bodyFont,
+                        fontSize = if (compactDesktop) 10.5.sp else 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = metaColor,
                         maxLines = 1,
@@ -250,7 +269,8 @@ fun DiscoverArticleCard(
                     )
                     Text(
                         text = "• ${article.relativeTime}",
-                        fontSize = 11.sp,
+                        fontFamily = bodyFont,
+                        fontSize = if (compactDesktop) 10.sp else 11.sp,
                         color = metaColor.copy(alpha = 0.78f),
                         maxLines = 1
                     )
@@ -258,24 +278,24 @@ fun DiscoverArticleCard(
 
                 Text(
                     text = article.title,
-                    fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 15.5.sp,
-                    lineHeight = 21.sp,
+                    fontFamily = displayFont,
+                    fontSize = if (compactDesktop) 13.5.sp else 15.5.sp,
+                    lineHeight = if (compactDesktop) 18.sp else 21.sp,
                     fontWeight = FontWeight.Bold,
                     color = titleColor,
-                    maxLines = 3,
+                    maxLines = if (compactDesktop) 3 else 3,
                     overflow = TextOverflow.Ellipsis
                 )
 
                 if (article.description.isNotBlank()) {
                     Text(
                         text = article.description,
-                        fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 13.sp,
-                        lineHeight = 18.5.sp,
+                        fontFamily = bodyFont,
+                        fontSize = if (compactDesktop) 11.5.sp else 13.sp,
+                        lineHeight = if (compactDesktop) 16.sp else 18.5.sp,
                         fontWeight = FontWeight.Normal,
                         color = metaColor.copy(alpha = 0.90f),
-                        maxLines = 3,
+                        maxLines = if (compactDesktop) 2 else 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -285,7 +305,11 @@ fun DiscoverArticleCard(
 }
 
 @Composable
-fun DiscoverLoadingPlaceholderCard(modifier: Modifier = Modifier) {
+fun DiscoverLoadingPlaceholderCard(
+    modifier: Modifier = Modifier,
+    applyOuterPadding: Boolean = true,
+    compactDesktop: Boolean = false
+) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
     val cardContainer = when {
@@ -298,14 +322,19 @@ fun DiscoverLoadingPlaceholderCard(modifier: Modifier = Modifier) {
         isDark -> Color.White.copy(alpha = 0.08f)
         else -> Color.Black.copy(alpha = 0.07f)
     }
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(if (compactDesktop) 18.dp else 22.dp)
 
     Surface(
         shape = shape,
         color = cardContainer,
         modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .then(
+                if (applyOuterPadding) {
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -317,27 +346,30 @@ fun DiscoverLoadingPlaceholderCard(modifier: Modifier = Modifier) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 15.dp, vertical = 13.dp),
+                    .padding(
+                        horizontal = if (compactDesktop) 12.dp else 15.dp,
+                        vertical = if (compactDesktop) 10.dp else 13.dp
+                    ),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .width(120.dp)
-                        .height(12.dp)
+                        .width(if (compactDesktop) 88.dp else 120.dp)
+                        .height(11.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(shimmerFill)
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.95f)
-                        .height(15.dp)
+                        .height(if (compactDesktop) 13.dp else 15.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(shimmerFill)
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.75f)
-                        .height(13.dp)
+                        .height(12.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(shimmerFill)
                 )
@@ -446,6 +478,7 @@ fun DiscoverPullMoreFooterCard(
         shape = shape,
         color = cardContainer,
         modifier = modifier
+            .widthIn(max = 520.dp)
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .clip(shape)
@@ -495,7 +528,7 @@ fun DiscoverPullMoreFooterCard(
                         clampedProgress >= 0.95f -> stringResource(R.string.home_discover_release_refresh)
                         else -> stringResource(R.string.home_discover_pull_more_title)
                     },
-                    fontFamily = PlusJakartaSansFontFamily,
+                    fontFamily = resolveDisplayFontFamily(LocalAppFontStyle.current),
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = titleColor

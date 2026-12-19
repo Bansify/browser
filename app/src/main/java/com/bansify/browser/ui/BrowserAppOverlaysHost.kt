@@ -100,7 +100,6 @@ internal fun BrowserAppOverflowMenuHost(
                 viewModel.showSnackbar(context.getString(R.string.snackbar_nothing_to_print))
             }
         },
-        onScanQrCode = { viewModel.setQrScannerVisible(true) },
         onReadingMode = onOpenReadingModeForCurrentTab,
         onAddToReadingList = onAddCurrentPageToReadingList,
         onAddToHomeScreen = onPinCurrentPageToHomeScreen,
@@ -187,10 +186,6 @@ internal fun BrowserAppOverlaysHost(
                 onDismiss = { viewModel.closeOverlay() },
                 onSubmitUrl = { input -> viewModel.openUrlInActiveTab(input) },
                 onVoiceSearchClick = onLaunchVoiceSearch,
-                onQrScannerClick = {
-                    viewModel.closeOverlay()
-                    viewModel.setQrScannerVisible(true)
-                },
                 onNewTabClick = { viewModel.createNewTab(isIncognito = false) },
                 onSwitchToTab = { tabId -> viewModel.selectTab(tabId) },
                 onShareCurrentUrl = {

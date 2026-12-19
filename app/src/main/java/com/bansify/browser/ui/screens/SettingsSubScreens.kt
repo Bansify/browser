@@ -313,10 +313,6 @@ fun SettingsSubScreenContent(
                         )
                     }
 
-                    SettingsSubScreen.LANGUAGES -> {
-                        settingsLanguagesItems(settings, onUpdateSettings)
-                    }
-
                     SettingsSubScreen.BLOCKING_PERMISSIONS -> {
                         settingsBlockingPermissionsItems(
                             settings = settings,

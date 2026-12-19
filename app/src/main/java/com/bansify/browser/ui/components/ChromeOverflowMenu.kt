@@ -47,7 +47,6 @@ import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Print
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
@@ -114,7 +113,6 @@ fun ChromeOverflowMenu(
     onShare: () -> Unit,
     onFindInPage: () -> Unit,
     onPrint: () -> Unit = {},
-    onScanQrCode: () -> Unit = {},
     onReadingMode: () -> Unit,
     onAddToReadingList: () -> Unit = {},
     onAddToHomeScreen: () -> Unit,
@@ -380,14 +378,6 @@ fun ChromeOverflowMenu(
                         enabled = isWebPage,
                         testTag = "menu_print",
                         onClick = { onDismiss(); onPrint() }
-                    )
-                    UnifiedMenuRow(
-                        icon = Icons.Outlined.QrCodeScanner,
-                        label = stringResource(R.string.menu_scan_qr_code),
-                        pastel = BansifyPastelPalette.Mint,
-                        expressivePastel = expressivePastel,
-                        testTag = "menu_scan_qr",
-                        onClick = { onDismiss(); onScanQrCode() }
                     )
                     if (isWebPage) {
                         UnifiedMenuRow(

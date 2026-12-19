@@ -497,11 +497,11 @@ private fun DrawScope.drawSimpleAmbientCanvas(
     isDark: Boolean,
     includeTopGradientWash: Boolean
 ) {
-    val primaryGlow = if (isDark) Color(0xFF3B82F6) else Color(0xFF1D63DC)
-    val secondaryGlow = if (isDark) Color(0xFF0EA5E9) else Color(0xFF38BDF8)
+    val primaryGlow = BansifySimpleThemeMode.primaryGlowColor
+    val secondaryGlow = BansifySimpleThemeMode.secondaryGlowColor
 
     if (includeTopGradientWash) {
-        // Soft top-center hero aura behind the header & wordmark
+        // Soft top-center hero aura behind the status bar, header & wordmark
         drawRect(
             brush = Brush.radialGradient(
                 colors = listOf(
@@ -532,7 +532,7 @@ private fun DrawScope.drawSimpleAmbientCanvas(
         val spacing = 22.dp.toPx()
         val dotRadius = 1.15.dp.toPx()
         val maxDotY = 270.dp.toPx().coerceAtMost(size.height * 0.45f)
-        val dotBaseColor = if (isDark) Color(0xFF93C5FD) else Color(0xFF1E3A8A)
+        val dotBaseColor = BansifySimpleThemeMode.dotColor
         val maxAlpha = if (isDark) 0.11f else 0.075f
         var y = spacing * 0.6f
         while (y < maxDotY) {

@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -97,7 +96,7 @@ internal sealed interface OmniboxItem {
 /**
  * Pixel-accurate clone of modern Chrome Android Omnibox Overlay:
  * - Top pill search bar with [+] / matching site favicon, inline highlighted autocomplete suffix,
- *   and right-side [X] (when typing), [Mic] (always visible when empty or has text), and [QR] scanner icon.
+ *   and right-side [X] (when typing) and [Mic] (always visible when empty or has text).
  * - Material 3 Expressive segmented card suggestion list (20dp outer / 4dp inner corners, 2dp gap).
  */
 @Composable
@@ -112,7 +111,6 @@ fun OmniboxOverlay(
     onDismiss: () -> Unit,
     onSubmitUrl: (String) -> Unit,
     onVoiceSearchClick: () -> Unit,
-    onQrScannerClick: () -> Unit = {},
     onNewTabClick: () -> Unit,
     onSwitchToTab: (String) -> Unit,
     onShareCurrentUrl: () -> Unit,
@@ -404,21 +402,6 @@ fun OmniboxOverlay(
                         Icon(
                             imageVector = Icons.Outlined.Mic,
                             contentDescription = stringResource(R.string.cd_voice_search),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    // QR Code Scanner entry point inside the omnibox
-                    IconButton(
-                        onClick = onQrScannerClick,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .testTag("omnibox_qr_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.QrCodeScanner,
-                            contentDescription = stringResource(R.string.cd_scan_qr),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp)
                         )

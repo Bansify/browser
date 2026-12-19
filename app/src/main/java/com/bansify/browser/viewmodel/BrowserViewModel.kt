@@ -311,9 +311,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _showPageInfoSheet = MutableStateFlow(false)
     val showPageInfoSheet: StateFlow<Boolean> = _showPageInfoSheet.asStateFlow()
 
-    internal val _showQrScannerSheet = MutableStateFlow(false)
-    val showQrScannerSheet: StateFlow<Boolean> = _showQrScannerSheet.asStateFlow()
-
     internal val profileStore = BrowserProfileStore(application)
     val profiles: StateFlow<List<BrowserProfile>> = profileStore.profiles
     val activeProfile: StateFlow<BrowserProfile> = profileStore.activeProfile

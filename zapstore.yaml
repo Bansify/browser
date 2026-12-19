@@ -19,7 +19,7 @@ description: |
   on the device before they leave it, and browsing history is never synced.
 
   Also included: a download manager, per-site permission controls, Safe Browsing warnings,
-  reader mode, page translation and custom search engines.
+  reader mode and custom search engines.
 license: GPL-3.0-only
 website: https://browser.bansify.com
 tags: [browser, privacy, internet]

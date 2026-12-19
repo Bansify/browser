@@ -8,7 +8,7 @@ Other things it does:
 - Download manager with progress, cancel, retry and share
 - Per-site permission controls
 - Safe Browsing warnings
-- Desktop site mode, reader mode and page translation
+- Desktop site mode and reader mode
 - Custom search engines
 - Light and dark themes
 

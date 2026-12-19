@@ -5,8 +5,6 @@
     <string name="brand_wordmark">Bansify</string>
     <string name="home_tagline_india">Made In India ❤️ Made For India</string>
     <string name="home_card_data_saved">Data saved</string>
-    <string name="home_card_qr_scanner">QR scanner</string>
-    <string name="home_card_scan_badge">Scan</string>
     <string name="search_or_type_url">Search or type web address</string>
     <string name="url_placeholder_example">https://example.com</string>
 
@@ -58,7 +56,6 @@
     <string name="help_and_feedback">Help &amp; feedback</string>
     <string name="tabs">Tabs</string>
     <string name="menu_add_tab_to_group">Add tab to group</string>
-    <string name="menu_scan_qr_code">Scan QR code</string>
     <string name="menu_print">Print…</string>
 
     <!-- Accessibility Content Descriptions -->
@@ -84,7 +81,6 @@
     <string name="cd_search">Search</string>
     <string name="cd_incognito">Incognito mode</string>
     <string name="cd_voice_search">Voice search</string>
-    <string name="cd_scan_qr">Scan QR code</string>
     <string name="cd_copy_link">Copy link</string>
     <string name="cd_edit_url">Edit URL</string>
     <string name="cd_insert_query">Insert query</string>
@@ -102,16 +98,8 @@
     <string name="download_chip_saved">Saved</string>
     <string name="download_manager_description">Downloading via Bansify Browser</string>
 
-    <!-- Voice Search & QR Scanner -->
+    <!-- Voice Search -->
     <string name="voice_search_prompt_fmt">Speak to search with %1$s</string>
-    <string name="qr_scanner_title">Scan QR code</string>
-    <string name="qr_scanner_subtitle">Point your camera at a QR code or barcode to open a link or search.</string>
-    <string name="qr_camera_permission_title">Camera permission required</string>
-    <string name="qr_camera_permission_explanation">Bansify needs camera access to scan QR codes. Your camera feed stays on this device and is never uploaded.</string>
-    <string name="qr_grant_camera_permission">Grant camera permission</string>
-    <string name="qr_enter_code_manually">Enter link or code manually</string>
-    <string name="qr_manual_entry_label">Paste or type QR content</string>
-    <string name="qr_open_or_search">Open or search</string>
 
     <!-- Omnibox -->
     <string name="omnibox_search_or_type_url_fmt">Search %1$s or type URL</string>
@@ -368,7 +356,7 @@
     <string name="toolbar_shortcut_none_label">None</string>
     <string name="toolbar_shortcut_none_subtitle">Hide the optional toolbar shortcut button</string>
 
-    <!-- Tabs & Groups, Homepage, Site Settings, Accessibility, Languages, About -->
+    <!-- Tabs & Groups, Homepage, Site Settings, Accessibility, About -->
     <string name="tabs_and_groups_title">Tabs and tab groups</string>
     <string name="tabs_behavior_section">Tab behavior</string>
     <string name="tabs_external_links_title">Open external links in Incognito</string>
@@ -409,16 +397,6 @@
     <string name="accessibility_force_zoom_subtitle">Override a website\'s request to prevent zooming in</string>
     <string name="accessibility_simplified_view_title">Simplified view for web pages</string>
     <string name="accessibility_simplified_view_subtitle">Offer Reading mode when articles support distraction-free reading</string>
-    <string name="languages_title">Languages</string>
-    <string name="languages_preferred_section">Preferred website language</string>
-    <string name="languages_active_header_subtitle">Active Accept-Language header</string>
-    <string name="lang_pref_english_us">English (United States)</string>
-    <string name="lang_pref_hindi_in">Hindi (India)</string>
-    <string name="lang_pref_marathi_in">Marathi (India)</string>
-    <string name="lang_pref_spanish_es">Spanish</string>
-    <string name="lang_pref_french_fr">French</string>
-    <string name="lang_pref_german_de">German</string>
-    <string name="lang_pref_japanese_jp">Japanese</string>
     <string name="about_bansify_title">About Bansify</string>
     <string name="about_app_version_label">Application version</string>
     <string name="about_app_version_value">Bansify Browser 1.0.0</string>

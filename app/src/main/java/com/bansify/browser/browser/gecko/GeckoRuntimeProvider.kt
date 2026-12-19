@@ -161,7 +161,7 @@ object GeckoRuntimeProvider {
                 runtimeSettingsBuilder
                     .allowInsecureConnections(GeckoSessionSettingsMapper.resolveAllowInsecureConnections(effectiveSettings))
                     .preferredColorScheme(effectiveColorScheme)
-                    .locales(GeckoSessionSettingsMapper.resolveLocales(effectiveSettings))
+                    .locales(GeckoSessionSettingsMapper.DEFAULT_LOCALES)
                     .globalPrivacyControlEnabled(GeckoSessionSettingsMapper.resolveGlobalPrivacyControl(effectiveSettings))
 
                 // Seed the dark-mode bridge before GeckoRuntime/extension bind so first paint never

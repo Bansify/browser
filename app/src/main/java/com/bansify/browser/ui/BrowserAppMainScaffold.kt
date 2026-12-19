@@ -197,7 +197,6 @@ internal fun BrowserAppMainScaffold(
             activeProfile = activeProfile,
             onOmniboxClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },
             onVoiceSearchClick = onLaunchVoiceSearch,
-            onQrScannerClick = { viewModel.setQrScannerVisible(true) },
             onOpenMailClick = {
                 viewModel.openOverlay(BrowserOverlay.Service( com.bansify.browser.data.ServiceId.MAIL ))
             },
@@ -335,8 +334,8 @@ internal fun BrowserAppMainScaffold(
                 }
                 if (!hideChromeForWebApp && !isBottomAddressBar && !activeTab.isNewTab) {
                     toolbarComposable(false)
-                } else if (!isTabletLayout && (isBottomAddressBar || hideChromeForWebApp || activeTab.isNewTab)) {
-                    // Dedicated status-bar + display-cutout shield so webpages and Home never bleed into phone top header
+                } else if (!isTabletLayout && !activeTab.isNewTab && (isBottomAddressBar || hideChromeForWebApp)) {
+                    // Dedicated status-bar + display-cutout shield for webpages (Home extends edge-to-edge behind status bar)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -433,6 +432,7 @@ internal fun BrowserAppMainScaffold(
                         settings = settings,
                         shortcuts = shortcuts,
                         bookmarks = bookmarks,
+                        topSystemBarPadding = if (!isTabletLayout) topSystemBarInsetHeight else 0.dp,
                         topHeaderBar = if (!isBottomAddressBar) {
                             { toolbarComposable(true) }
                         } else {

@@ -148,7 +148,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val overlay by viewModel.overlay.collectAsStateWithLifecycle()
     val findInPage by viewModel.findInPage.collectAsStateWithLifecycle()
     val showPageInfo by viewModel.showPageInfoSheet.collectAsStateWithLifecycle()
-    val showQrScanner by viewModel.showQrScannerSheet.collectAsStateWithLifecycle()
     val readingMode by viewModel.readingModeContent.collectAsStateWithLifecycle()
     val editingBookmark by viewModel.editingBookmark.collectAsStateWithLifecycle()
     val credentials by viewModel.credentials.collectAsStateWithLifecycle()
@@ -809,7 +808,6 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 signInError = signInError,
                 readingMode = readingMode,
                 showPageInfo = showPageInfo,
-                showQrScanner = showQrScanner,
                 editingBookmark = editingBookmark,
                 pendingPasswordCapture = pendingPasswordCapture,
                 pendingHomeScreenShortcut = pendingHomeScreenShortcut

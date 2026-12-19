@@ -732,40 +732,6 @@ internal fun LazyListScope.settingsNotificationsItems(
     }
 }
 
-internal fun LazyListScope.settingsLanguagesItems(
-    settings: BrowserSettings,
-    onUpdateSettings: ((BrowserSettings) -> BrowserSettings) -> Unit
-) {
-    val tokens = BansifyTokens
-    item {
-        ExpressiveSettingsSectionTitle(stringResource(R.string.languages_preferred_section))
-        val languages = listOf(
-            "English (United States)" to R.string.lang_pref_english_us,
-            "Hindi (India)" to R.string.lang_pref_hindi_in,
-            "Marathi (India)" to R.string.lang_pref_marathi_in,
-            "Spanish (Spain)" to R.string.lang_pref_spanish_es,
-            "French (France)" to R.string.lang_pref_french_fr,
-            "German (Germany)" to R.string.lang_pref_german_de,
-            "Japanese (Japan)" to R.string.lang_pref_japanese_jp
-        )
-        languages.forEachIndexed { idx, (langKey, labelRes) ->
-            ExpressiveRadioCard(
-                index = idx,
-                totalCount = languages.size,
-                title = stringResource(labelRes),
-                subtitle = if (settings.preferredLanguage == langKey) {
-                    stringResource(R.string.languages_active_header_subtitle)
-                } else {
-                    null
-                },
-                selected = settings.preferredLanguage == langKey,
-                onSelect = { onUpdateSettings { it.copy(preferredLanguage = langKey) } }
-            )
-            if (idx < languages.lastIndex) Spacer(modifier = Modifier.height(2.dp))
-        }
-    }
-}
-
 internal fun LazyListScope.settingsAccessibilityItems(
     settings: BrowserSettings,
     onUpdateSettings: ((BrowserSettings) -> BrowserSettings) -> Unit

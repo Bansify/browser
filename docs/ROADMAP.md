@@ -6,14 +6,13 @@ Ordered by what unblocks the most work. Nothing here is a promise of a date.
 
 - Single-module Compose app with Chrome-style toolbar, omnibox, tab switcher, reading mode.
 - New tab page with shortcuts, bookmarks, history, downloads, saved tabs (Room), and Discover feed.
-- Settings surface covering privacy, content, appearance, extensions, downloads, and language.
+- Settings surface covering privacy, content, appearance, extensions, and downloads.
 - Bansify package id (`com.bansify.browser`) and the white-on-#0494F4 launcher icon.
 - Debug builds, Release split-ABI builds, and CI checks on pull requests and `main`.
 - **Phase 1 — UI Parity & Core Polish:**
   - Material You dynamic colour (`useDynamicColor`, Android 12+ wallpaper palette with brand fallback and Incognito override).
-  - Externalized UI strings in `res/values/strings.xml` with regional Indian language translations (`hi`, `mr`, `bn`, `gu`, `kn`, `ta`, `te`).
-  - Voice search microphone and QR scanner action icons in the toolbar and omnibox overlay.
-  - CameraX + ML Kit barcode/QR scanner bottom sheet (`QrScannerBottomSheet`) accessible from the omnibox and overflow menu.
+  - Externalized English-only UI strings in `res/values/strings.xml` (`localeFilters = ["en"]`).
+  - Voice search microphone action icon in the toolbar and omnibox overlay.
   - Live toolbar download progress chip (`ToolbarDownloadChip`) with progress ring, percentage, and completion state.
   - On-device reading mode (`GeckoPageHelper`) with typography and background theme controls.
 - **Phase 2 — Deeper Browser Parity:**
