@@ -4,6 +4,7 @@
  */
 
 export const USERINFO_URL = 'https://accounts.bansify.com/api/oauth/userinfo';
+export const USERINFO_FALLBACK_URL = 'https://api.bansify.com/api/oauth/userinfo';
 export const WORKER_USER_AGENT = 'BansifyBrowser-SyncWorker/1.0';
 export const AUTH_FETCH_TIMEOUT_MS = 8 * 1000;
 

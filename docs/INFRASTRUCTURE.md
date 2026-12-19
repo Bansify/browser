@@ -72,7 +72,10 @@ rate limiting (60 req/min), validates payload sizes, and restricts CORS to offic
 is split across `server/worker.js` (router) and `server/src/{config,http,rateLimit,auth,schema,sync,backup,reports}.js`.
 Public `/v1/reports` routes enforce pre-auth and IP-hashed rate limits, payload size caps (8 KB),
 strict field allowlists, and parameterized D1 statements. Bindings: `DB` →
-D1 `browser`. Compatibility date `2026-11-01`.
+D1 `browser` (optional `ACCOUNTS` Service Binding → Worker `accounts` is supported by
+`server/src/auth.js` for zero-latency token checks). Compatibility date `2026-11-01`,
+compatibility flags `["global_fetch_strictly_public"]` (required so same-zone `fetch()`
+from `browser` to `accounts.bansify.com` does not fail with Cloudflare Error 1042).
 
 ## OAuth client
 
@@ -102,6 +105,12 @@ App side: `data/BansifyOAuth.kt` (endpoints, PKCE) and `data/RealBansifyAccountP
    in the separate `Bansify/browserweb` repository; it now lives in `Bansify/browser` →
    `server/`, and the Builds project's root directory is `server`. A Builds check pointed
    anywhere else fails with `Could not find wrangler.toml` (see AGENTS.md rule 1).
+5. **Same-zone Worker-to-Worker `fetch()` (Cloudflare Error 1042).** `browser` and `accounts`
+   both live on `bansify.com`. Without `compatibility_flags = ["global_fetch_strictly_public"]`
+   in `server/wrangler.toml` (or an `ACCOUNTS` Service Binding), calling
+   `https://accounts.bansify.com/api/oauth/userinfo` fails inside the worker and makes **every**
+   authenticated route return HTTP `503 auth_service_unavailable` before anything can be written
+   to D1 `browser`. Verify after deploy with `curl -i -H "Authorization: Bearer invalid_test" https://api.browser.bansify.com/v1/me` (must return `401`, not `503`).
 
 ## Deploying the sync worker
 
