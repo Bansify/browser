@@ -107,7 +107,6 @@ class SettingsPersistenceTest {
             quietNotificationPrompts = true,
             updateNotificationsEnabled = false,
             incognitoHideNotificationContent = false,
-            preferredLanguage = "Hindi (India)",
             javascriptEnabled = false,
             cookiesEnabled = false,
             popupsAllowed = true,

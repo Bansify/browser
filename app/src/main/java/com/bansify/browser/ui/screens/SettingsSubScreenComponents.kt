@@ -21,7 +21,6 @@ import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Search
@@ -202,12 +201,6 @@ internal fun resolveSubScreenHeroSpec(
             subtitle = "Control site alerts and download completion banners",
             icon = Icons.Outlined.Notifications,
             pastel = BansifyPastelPair(tokens.CardPeach, tokens.OnCardPeach)
-        )
-        SettingsSubScreen.LANGUAGES -> SubScreenHeroSpec(
-            title = "Languages",
-            subtitle = "Preferred web content language",
-            icon = Icons.Outlined.Language,
-            pastel = BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue)
         )
         SettingsSubScreen.ACCESSIBILITY -> SubScreenHeroSpec(
             title = "Accessibility",

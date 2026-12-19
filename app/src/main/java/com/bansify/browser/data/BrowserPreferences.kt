@@ -114,7 +114,6 @@ class BrowserPreferences(private val context: Context) {
                 .putBoolean("quiet_notification_prompts", settings.quietNotificationPrompts)
                 .putBoolean("update_notifications_enabled", settings.updateNotificationsEnabled)
                 .putBoolean("incognito_hide_notif_content", settings.incognitoHideNotificationContent)
-                .putString("preferred_language", settings.preferredLanguage)
                 .putBoolean("javascript_enabled", settings.javascriptEnabled)
                 .putBoolean("cookies_enabled", settings.cookiesEnabled)
                 .putBoolean("popups_allowed", settings.popupsAllowed)
@@ -153,7 +152,7 @@ class BrowserPreferences(private val context: Context) {
             ?: if (rawAccentPalette == "SIMPLE") BrowserThemeStyle.SIMPLE else BrowserThemeStyle.EXPRESSIVE
         val appFontStyle = runCatching { bootCache.getString("app_font_style", null) }.getOrNull()
             ?.let { runCatching { AppFontStyle.valueOf(it) }.getOrNull() }
-            ?: AppFontStyle.BANSIFY_SIMPLE
+            ?: AppFontStyle.BANSIFY_EXPRESSIVE
         val accentPalette = rawAccentPalette
             ?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
             ?: AccentPalette.INDIGO
@@ -229,8 +228,6 @@ class BrowserPreferences(private val context: Context) {
         val quietNotificationPrompts = runCatching { bootCache.getBoolean("quiet_notification_prompts", false) }.getOrDefault(false)
         val updateNotificationsEnabled = runCatching { bootCache.getBoolean("update_notifications_enabled", true) }.getOrDefault(true)
         val incognitoHideNotificationContent = runCatching { bootCache.getBoolean("incognito_hide_notif_content", true) }.getOrDefault(true)
-        val preferredLanguage = runCatching { bootCache.getString("preferred_language", null) }.getOrNull()
-            ?: "English (United States)"
         val javascriptEnabled = runCatching { bootCache.getBoolean("javascript_enabled", true) }.getOrDefault(true)
         val cookiesEnabled = runCatching { bootCache.getBoolean("cookies_enabled", true) }.getOrDefault(true)
         val popupsAllowed = runCatching { bootCache.getBoolean("popups_allowed", false) }.getOrDefault(false)
@@ -303,7 +300,6 @@ class BrowserPreferences(private val context: Context) {
             quietNotificationPrompts = quietNotificationPrompts,
             updateNotificationsEnabled = updateNotificationsEnabled,
             incognitoHideNotificationContent = incognitoHideNotificationContent,
-            preferredLanguage = preferredLanguage,
             javascriptEnabled = javascriptEnabled,
             cookiesEnabled = cookiesEnabled,
             popupsAllowed = popupsAllowed,
@@ -371,7 +367,6 @@ class BrowserPreferences(private val context: Context) {
         val QUIET_NOTIFICATION_PROMPTS = booleanPreferencesKey("quiet_notification_prompts")
         val UPDATE_NOTIFICATIONS_ENABLED = booleanPreferencesKey("update_notifications_enabled")
         val INCOGNITO_HIDE_NOTIF_CONTENT = booleanPreferencesKey("incognito_hide_notif_content")
-        val PREFERRED_LANGUAGE = stringPreferencesKey("preferred_language")
         val JAVASCRIPT_ENABLED = booleanPreferencesKey("javascript_enabled")
         val COOKIES_ENABLED = booleanPreferencesKey("cookies_enabled")
         val POPUPS_ALLOWED = booleanPreferencesKey("popups_allowed")
@@ -455,7 +450,7 @@ class BrowserPreferences(private val context: Context) {
                 ?: if (prefs[Keys.ACCENT_PALETTE] == "SIMPLE") BrowserThemeStyle.SIMPLE else BrowserThemeStyle.EXPRESSIVE,
             appFontStyle = prefs[Keys.APP_FONT_STYLE]
                 ?.let { runCatching { AppFontStyle.valueOf(it) }.getOrNull() }
-                ?: AppFontStyle.BANSIFY_SIMPLE,
+                ?: AppFontStyle.BANSIFY_EXPRESSIVE,
             accentPalette = prefs[Keys.ACCENT_PALETTE]
                 ?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
                 ?: AccentPalette.INDIGO,
@@ -503,7 +498,6 @@ class BrowserPreferences(private val context: Context) {
             quietNotificationPrompts = prefs[Keys.QUIET_NOTIFICATION_PROMPTS] ?: false,
             updateNotificationsEnabled = prefs[Keys.UPDATE_NOTIFICATIONS_ENABLED] ?: true,
             incognitoHideNotificationContent = prefs[Keys.INCOGNITO_HIDE_NOTIF_CONTENT] ?: true,
-            preferredLanguage = prefs[Keys.PREFERRED_LANGUAGE] ?: "English (United States)",
             javascriptEnabled = prefs[Keys.JAVASCRIPT_ENABLED] ?: true,
             cookiesEnabled = prefs[Keys.COOKIES_ENABLED] ?: true,
             popupsAllowed = prefs[Keys.POPUPS_ALLOWED] ?: false,
@@ -660,7 +654,6 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.QUIET_NOTIFICATION_PROMPTS] = updated.quietNotificationPrompts
         prefs[Keys.UPDATE_NOTIFICATIONS_ENABLED] = updated.updateNotificationsEnabled
         prefs[Keys.INCOGNITO_HIDE_NOTIF_CONTENT] = updated.incognitoHideNotificationContent
-        prefs[Keys.PREFERRED_LANGUAGE] = updated.preferredLanguage
         prefs[Keys.JAVASCRIPT_ENABLED] = updated.javascriptEnabled
         prefs[Keys.COOKIES_ENABLED] = updated.cookiesEnabled
         prefs[Keys.POPUPS_ALLOWED] = updated.popupsAllowed

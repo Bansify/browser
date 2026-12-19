@@ -10,7 +10,7 @@ import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
 import kotlinx.coroutines.flow.update
 
-// --- Reading Mode, QR Scanner & Tab Groups ---
+// --- Reading Mode & Tab Groups ---
 
 fun BrowserViewModel.showReadingMode(content: ReadingModeContent) {
     _readingModeContent.value = content
@@ -18,10 +18,6 @@ fun BrowserViewModel.showReadingMode(content: ReadingModeContent) {
 
 fun BrowserViewModel.closeReadingMode() {
     _readingModeContent.value = null
-}
-
-fun BrowserViewModel.setQrScannerVisible(visible: Boolean) {
-    _showQrScannerSheet.value = visible
 }
 
 fun BrowserViewModel.addActiveTabToNewGroup() {

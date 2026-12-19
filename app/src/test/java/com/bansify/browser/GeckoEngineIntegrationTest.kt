@@ -542,22 +542,10 @@ class GeckoEngineIntegrationTest {
     }
 
     @Test
-    fun `resolveLocales maps preferredLanguage to ordered BCP-47 fallback lists`() {
+    fun `DEFAULT_LOCALES enforces English-only BCP-47 fallback list`() {
         assertArrayEquals(
             arrayOf("en-US", "en"),
-            GeckoSessionSettingsMapper.resolveLocales(BrowserSettings(preferredLanguage = "English (US)"))
-        )
-        assertArrayEquals(
-            arrayOf("hi-IN", "hi", "en-US", "en"),
-            GeckoSessionSettingsMapper.resolveLocales(BrowserSettings(preferredLanguage = "Hindi (India)"))
-        )
-        assertArrayEquals(
-            arrayOf("mr-IN", "mr", "en-US", "en"),
-            GeckoSessionSettingsMapper.resolveLocales(BrowserSettings(preferredLanguage = "Marathi (India)"))
-        )
-        assertArrayEquals(
-            arrayOf("ja-JP", "ja", "en-US", "en"),
-            GeckoSessionSettingsMapper.resolveLocales(BrowserSettings(preferredLanguage = "Japanese (Japan)"))
+            GeckoSessionSettingsMapper.DEFAULT_LOCALES
         )
     }
 

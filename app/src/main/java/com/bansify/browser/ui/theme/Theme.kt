@@ -33,7 +33,7 @@ import com.bansify.browser.data.ThemeMode
 
 val LocalIsDarkBrowserTheme = staticCompositionLocalOf { false }
 val LocalThemeStyle = staticCompositionLocalOf { BrowserThemeStyle.EXPRESSIVE }
-val LocalAppFontStyle = staticCompositionLocalOf { AppFontStyle.BANSIFY_SIMPLE }
+val LocalAppFontStyle = staticCompositionLocalOf { AppFontStyle.BANSIFY_EXPRESSIVE }
 val LocalAccentPalette = staticCompositionLocalOf { AccentPalette.INDIGO }
 val LocalCompactDensity = staticCompositionLocalOf { false }
 val LocalExpressivePastelCards = staticCompositionLocalOf { true }
@@ -41,14 +41,19 @@ val LocalIsSimpleTheme = staticCompositionLocalOf { false }
 val LocalDeviceFormFactor = staticCompositionLocalOf { DeviceFormFactor.PHONE }
 
 /**
- * Lightweight DrawScope-readable mirror of [LocalIsSimpleTheme] so non-composable
- * Canvas/DrawScope helpers (ambient floral watermarks, spanning card art, search-bar
- * fluid ribbons) immediately suppress all decorative floral backgrounds when
- * Bansify Simple is active.
+ * Lightweight DrawScope-readable mirror of [LocalIsSimpleTheme] and active Simple accent colors
+ * so non-composable Canvas/DrawScope helpers immediately adapt ambient glow & dot-matrix tint
+ * and suppress floral artwork when Bansify Simple is active.
  */
 object BansifySimpleThemeMode {
     @Volatile
     var isActive: Boolean = false
+    @Volatile
+    var primaryGlowColor: Color = Color(0xFF1D63DC)
+    @Volatile
+    var secondaryGlowColor: Color = Color(0xFF38BDF8)
+    @Volatile
+    var dotColor: Color = Color(0xFF1E3A8A)
 }
 
 fun detectAutoDeviceFormFactor(context: Context, config: Configuration): DeviceFormFactor {
@@ -181,7 +186,7 @@ private val ChromeIncognitoColorScheme = darkColorScheme(
 fun BansifyBrowserTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     themeStyle: BrowserThemeStyle = BrowserThemeStyle.EXPRESSIVE,
-    fontStyle: AppFontStyle = AppFontStyle.BANSIFY_SIMPLE,
+    fontStyle: AppFontStyle = AppFontStyle.BANSIFY_EXPRESSIVE,
     accentPalette: AccentPalette = AccentPalette.INDIGO,
     expressivePastelCards: Boolean = true,
     compactDensity: Boolean = false,
@@ -204,7 +209,7 @@ fun BansifyBrowserTheme(
     val context = LocalContext.current
     val baseScheme = when {
         isIncognito -> ChromeIncognitoColorScheme
-        !isSimpleTheme && useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         useDark -> ChromeDarkColorScheme
@@ -214,17 +219,31 @@ fun BansifyBrowserTheme(
     val colorScheme = if (isIncognito) {
         baseScheme
     } else if (isSimpleTheme) {
+        val useWallpaperAccent = useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        val simpleAccent = when {
+            useWallpaperAccent -> SimpleAccentSpec(
+                primary = baseScheme.primary,
+                onPrimary = baseScheme.onPrimary,
+                primaryContainer = baseScheme.primaryContainer,
+                onPrimaryContainer = baseScheme.onPrimaryContainer,
+                tertiary = baseScheme.tertiary,
+                darkTint = baseScheme.primary,
+                lightTint = baseScheme.primary
+            )
+            useDark -> simpleDarkAccentFor(accentPalette)
+            else -> simpleLightAccentFor(accentPalette)
+        }
         if (useDark) {
             baseScheme.copy(
-                primary = Color(0xFF7FB0FF),
-                onPrimary = Color(0xFF0A254E),
-                primaryContainer = Color(0xFF1B2D4F),
-                onPrimaryContainer = Color(0xFFD6E6FF),
+                primary = simpleAccent.primary,
+                onPrimary = simpleAccent.onPrimary,
+                primaryContainer = simpleAccent.primaryContainer,
+                onPrimaryContainer = simpleAccent.onPrimaryContainer,
                 secondary = Color(0xFF94A3B8),
                 onSecondary = Color(0xFF0F172A),
                 secondaryContainer = Color(0xFF1E293B),
                 onSecondaryContainer = Color(0xFFE2E8F0),
-                tertiary = Color(0xFF38BDF8),
+                tertiary = simpleAccent.tertiary,
                 background = Color(0xFF0B0E14),
                 onBackground = Color(0xFFF3F6FB),
                 surface = Color(0xFF10141C),
@@ -241,15 +260,15 @@ fun BansifyBrowserTheme(
             )
         } else {
             baseScheme.copy(
-                primary = Color(0xFF1D63DC),
-                onPrimary = Color.White,
-                primaryContainer = Color(0xFFE6EEFE),
-                onPrimaryContainer = Color(0xFF123E91),
+                primary = simpleAccent.primary,
+                onPrimary = simpleAccent.onPrimary,
+                primaryContainer = simpleAccent.primaryContainer,
+                onPrimaryContainer = simpleAccent.onPrimaryContainer,
                 secondary = Color(0xFF475569),
                 onSecondary = Color.White,
                 secondaryContainer = Color(0xFFE9EEF6),
                 onSecondaryContainer = Color(0xFF1E293B),
-                tertiary = Color(0xFF0284C7),
+                tertiary = simpleAccent.tertiary,
                 background = Color(0xFFF1F4F9),
                 onBackground = Color(0xFF111827),
                 surface = Color(0xFFFFFFFF),
@@ -444,6 +463,11 @@ fun BansifyBrowserTheme(
     }
 
     BansifySimpleThemeMode.isActive = isSimpleTheme
+    if (isSimpleTheme) {
+        BansifySimpleThemeMode.primaryGlowColor = colorScheme.primary
+        BansifySimpleThemeMode.secondaryGlowColor = colorScheme.tertiary
+        BansifySimpleThemeMode.dotColor = if (useDark) colorScheme.primary else colorScheme.onPrimaryContainer
+    }
     val resolvedTypography = remember(fontStyle) { buildBansifyTypography(fontStyle) }
 
     CompositionLocalProvider(
@@ -463,4 +487,146 @@ fun BansifyBrowserTheme(
             content = content
         )
     }
+}
+
+private data class SimpleAccentSpec(
+    val primary: Color,
+    val onPrimary: Color,
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
+    val tertiary: Color,
+    val darkTint: Color,
+    val lightTint: Color
+)
+
+private fun simpleLightAccentFor(palette: AccentPalette): SimpleAccentSpec = when (palette) {
+    AccentPalette.CHROME -> SimpleAccentSpec(
+        primary = Color(0xFF1A73E8),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFE3EEFD),
+        onPrimaryContainer = Color(0xFF0A47A3),
+        tertiary = Color(0xFF0284C7),
+        darkTint = Color(0xFF60A5FA),
+        lightTint = Color(0xFF1A73E8)
+    )
+    AccentPalette.FIREFOX -> SimpleAccentSpec(
+        primary = Color(0xFFD95800),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFFFE8D6),
+        onPrimaryContainer = Color(0xFF6B2800),
+        tertiary = Color(0xFF7542E5),
+        darkTint = Color(0xFFFF9400),
+        lightTint = Color(0xFFD95800)
+    )
+    AccentPalette.INDIAN -> SimpleAccentSpec(
+        primary = Color(0xFFDF5C00),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFFFE8D4),
+        onPrimaryContainer = Color(0xFF6A2900),
+        tertiary = Color(0xFF138808),
+        darkTint = Color(0xFFFF9933),
+        lightTint = Color(0xFFDF5C00)
+    )
+    AccentPalette.OCEAN -> SimpleAccentSpec(
+        primary = Color(0xFF006D7E),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFD7F3F8),
+        onPrimaryContainer = Color(0xFF003B45),
+        tertiary = Color(0xFF0284C7),
+        darkTint = Color(0xFF55D6F4),
+        lightTint = Color(0xFF006D7E)
+    )
+    AccentPalette.LAVENDER -> SimpleAccentSpec(
+        primary = Color(0xFF6B3FA0),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFEDE0FC),
+        onPrimaryContainer = Color(0xFF431E73),
+        tertiary = Color(0xFF9333EA),
+        darkTint = Color(0xFFC4A1FF),
+        lightTint = Color(0xFF6B3FA0)
+    )
+    AccentPalette.MINT -> SimpleAccentSpec(
+        primary = Color(0xFF16794B),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFD7F2E3),
+        onPrimaryContainer = Color(0xFF0B462A),
+        tertiary = Color(0xFF0D9488),
+        darkTint = Color(0xFF6EE7A8),
+        lightTint = Color(0xFF16794B)
+    )
+    AccentPalette.INDIGO -> SimpleAccentSpec(
+        primary = Color(0xFF3E4CC6),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFE6E9FD),
+        onPrimaryContainer = Color(0xFF1D277A),
+        tertiary = Color(0xFF0284C7),
+        darkTint = Color(0xFF8FA0FF),
+        lightTint = Color(0xFF3E4CC6)
+    )
+}
+
+private fun simpleDarkAccentFor(palette: AccentPalette): SimpleAccentSpec = when (palette) {
+    AccentPalette.CHROME -> SimpleAccentSpec(
+        primary = Color(0xFF8AB4F8),
+        onPrimary = Color(0xFF062E6F),
+        primaryContainer = Color(0xFF19355D),
+        onPrimaryContainer = Color(0xFFD4E5FF),
+        tertiary = Color(0xFF38BDF8),
+        darkTint = Color(0xFF8AB4F8),
+        lightTint = Color(0xFF1A73E8)
+    )
+    AccentPalette.FIREFOX -> SimpleAccentSpec(
+        primary = Color(0xFFFFA04A),
+        onPrimary = Color(0xFF431B00),
+        primaryContainer = Color(0xFF4F2811),
+        onPrimaryContainer = Color(0xFFFFDEC2),
+        tertiary = Color(0xFFC4A1FF),
+        darkTint = Color(0xFFFFA04A),
+        lightTint = Color(0xFFD95800)
+    )
+    AccentPalette.INDIAN -> SimpleAccentSpec(
+        primary = Color(0xFFFFA44A),
+        onPrimary = Color(0xFF421C00),
+        primaryContainer = Color(0xFF4A2A10),
+        onPrimaryContainer = Color(0xFFFFE1C4),
+        tertiary = Color(0xFF5CE07A),
+        darkTint = Color(0xFFFFA44A),
+        lightTint = Color(0xFFDF5C00)
+    )
+    AccentPalette.OCEAN -> SimpleAccentSpec(
+        primary = Color(0xFF5ED7F2),
+        onPrimary = Color(0xFF003540),
+        primaryContainer = Color(0xFF103843),
+        onPrimaryContainer = Color(0xFFC3F1FC),
+        tertiary = Color(0xFF38BDF8),
+        darkTint = Color(0xFF5ED7F2),
+        lightTint = Color(0xFF006D7E)
+    )
+    AccentPalette.LAVENDER -> SimpleAccentSpec(
+        primary = Color(0xFFD0B2FF),
+        onPrimary = Color(0xFF341064),
+        primaryContainer = Color(0xFF34224F),
+        onPrimaryContainer = Color(0xFFECDDFF),
+        tertiary = Color(0xFFF472B6),
+        darkTint = Color(0xFFD0B2FF),
+        lightTint = Color(0xFF6B3FA0)
+    )
+    AccentPalette.MINT -> SimpleAccentSpec(
+        primary = Color(0xFF7CE2AD),
+        onPrimary = Color(0xFF053B1E),
+        primaryContainer = Color(0xFF133A29),
+        onPrimaryContainer = Color(0xFFC7F5DD),
+        tertiary = Color(0xFF2DD4BF),
+        darkTint = Color(0xFF7CE2AD),
+        lightTint = Color(0xFF16794B)
+    )
+    AccentPalette.INDIGO -> SimpleAccentSpec(
+        primary = Color(0xFF9FB0FF),
+        onPrimary = Color(0xFF131D66),
+        primaryContainer = Color(0xFF1F2A56),
+        onPrimaryContainer = Color(0xFFDFE4FF),
+        tertiary = Color(0xFF38BDF8),
+        darkTint = Color(0xFF9FB0FF),
+        lightTint = Color(0xFF3E4CC6)
+    )
 }

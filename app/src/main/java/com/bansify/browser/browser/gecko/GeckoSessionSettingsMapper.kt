@@ -301,20 +301,10 @@ object GeckoSessionSettingsMapper {
     }
 
     /**
-     * Maps [BrowserSettings.preferredLanguage] to BCP-47 locale preference order for
-     * `GeckoRuntimeSettings.setLocales` (`Accept-Language` & `navigator.languages`).
+     * Bansify Browser is English-only, so GeckoView reports English BCP-47 locales
+     * (`Accept-Language` & `navigator.languages`).
      */
-    fun resolveLocales(settings: BrowserSettings): Array<String> {
-        return when (settings.preferredLanguage) {
-            "Hindi (India)" -> arrayOf("hi-IN", "hi", "en-US", "en")
-            "Marathi (India)" -> arrayOf("mr-IN", "mr", "en-US", "en")
-            "Spanish (Spain)" -> arrayOf("es-ES", "es", "en-US", "en")
-            "French (France)" -> arrayOf("fr-FR", "fr", "en-US", "en")
-            "German (Germany)" -> arrayOf("de-DE", "de", "en-US", "en")
-            "Japanese (Japan)" -> arrayOf("ja-JP", "ja", "en-US", "en")
-            else -> arrayOf("en-US", "en")
-        }
-    }
+    val DEFAULT_LOCALES: Array<String> = arrayOf("en-US", "en")
 
     /**
      * Applies runtime-wide [BrowserSettings] to an initialized [GeckoRuntime].
@@ -351,7 +341,7 @@ object GeckoSessionSettingsMapper {
             resolvePreferredColorScheme(settings)
         }
         runCatching { rs.setPreferredColorScheme(colorScheme) }
-        runCatching { rs.setLocales(resolveLocales(settings)) }
+        runCatching { rs.setLocales(DEFAULT_LOCALES) }
         runCatching { rs.setGlobalPrivacyControl(resolveGlobalPrivacyControl(settings)) }
         runCatching { rs.setFingerprintingProtection(settings.geckoResistFingerprinting) }
         GeckoPromptBridge.popupsAllowed = settings.popupsAllowed

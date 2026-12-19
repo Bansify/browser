@@ -192,7 +192,7 @@ internal fun LazyListScope.settingsAppearanceItems(
                 onPrimaryColor = onPrimaryColor,
                 onSurface = onSurface,
                 onVariant = onVariant,
-                previewAccents = listOf(Color(0xFF1D63DC), Color(0xFF38BDF8), Color(0xFF64748B)),
+                previewAccents = expressivePreviewSwatches(settings.accentPalette),
                 testTag = "theme_style_simple",
                 onClick = {
                     onUpdateSettings { it.copy(themeStyle = BrowserThemeStyle.SIMPLE) }
@@ -201,94 +201,91 @@ internal fun LazyListScope.settingsAppearanceItems(
             )
         }
 
-        // 2B. Expressive-only color customization (all color palettes live inside Bansify Expressive)
+        // 2B. Color palette customization (available for BOTH Bansify Expressive & Bansify Simple)
+        Spacer(modifier = Modifier.height(16.dp))
+        ExpressiveSettingsSectionTitle(
+            if (isExpressiveSelected) "Expressive colors" else "Simple colors"
+        )
+
+        val accentOptions = listOf(
+            Triple(AccentPalette.INDIGO, BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue), listOf(Color(0xFF4B46C8), Color(0xFFC2C0FF), Color(0xFFE8D5FC))),
+            Triple(AccentPalette.CHROME, BansifyPastelPair(Color(0xFFD2E3FC), Color(0xFF0842A0)), listOf(Color(0xFF1A73E8), Color(0xFFEA4335), Color(0xFF34A853))),
+            Triple(AccentPalette.FIREFOX, BansifyPastelPair(Color(0xFFFFDEC7), Color(0xFF571E00)), listOf(Color(0xFFFF9400), Color(0xFFE66000), Color(0xFF7542E5))),
+            Triple(AccentPalette.INDIAN, BansifyPastelPair(Color(0xFFFFE0B2), Color(0xFF5C1D00)), listOf(Color(0xFFFF9933), Color(0xFF000080), Color(0xFF138808))),
+            Triple(AccentPalette.OCEAN, BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan), listOf(Color(0xFF00687B), Color(0xFF55D6F4), Color(0xFFC2EFF8))),
+            Triple(AccentPalette.LAVENDER, BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple), listOf(Color(0xFF6B3FA0), Color(0xFFD9B8FF), Color(0xFFE8D5FC))),
+            Triple(AccentPalette.MINT, BansifyPastelPair(tokens.CardMint, tokens.OnCardMint), listOf(Color(0xFF1A7F42), Color(0xFF8CE5B1), Color(0xFFCDEFD8)))
+        )
+
+        val chunked = accentOptions.chunked(2)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            chunked.forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowItems.forEach { (paletteOption, pastelPair, swatchDots) ->
+                        val isChosen = (!isDynamicColorSupported || !settings.useDynamicColor) &&
+                            settings.accentPalette == paletteOption
+                        ExpressiveColorPaletteCard(
+                            title = paletteOption.displayName,
+                            subtitle = paletteOption.subtitle,
+                            pastelPair = pastelPair,
+                            swatchDots = swatchDots,
+                            isChosen = isChosen,
+                            primaryColor = primaryColor,
+                            onPrimaryColor = onPrimaryColor,
+                            testTag = "expressive_color_${paletteOption.name.lowercase()}",
+                            onClick = {
+                                onUpdateSettings {
+                                    it.copy(
+                                        accentPalette = paletteOption,
+                                        useDynamicColor = false
+                                    )
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (rowItems.size == 1) {
+                        if (isDynamicColorSupported) {
+                            val isDynamicChosen = settings.useDynamicColor
+                            ExpressiveColorPaletteCard(
+                                title = "Wallpaper",
+                                subtitle = "Material You",
+                                pastelPair = BansifyPastelPair(tokens.CardRose, tokens.OnCardRose),
+                                swatchDots = listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.secondary,
+                                    MaterialTheme.colorScheme.tertiary
+                                ),
+                                isChosen = isDynamicChosen,
+                                primaryColor = primaryColor,
+                                onPrimaryColor = onPrimaryColor,
+                                testTag = "expressive_color_dynamic",
+                                onClick = {
+                                    onUpdateSettings {
+                                        it.copy(useDynamicColor = true)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Expressive pastel cards toggle (belongs exclusively to Bansify Expressive)
         AnimatedVisibility(
             visible = isExpressiveSelected,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(modifier = Modifier.height(16.dp))
-                ExpressiveSettingsSectionTitle("Expressive colors")
-
-                val accentOptions = listOf(
-                    Triple(AccentPalette.INDIGO, BansifyPastelPair(tokens.CardBlue, tokens.OnCardBlue), listOf(Color(0xFF4B46C8), Color(0xFFC2C0FF), Color(0xFFE8D5FC))),
-                    Triple(AccentPalette.CHROME, BansifyPastelPair(Color(0xFFD2E3FC), Color(0xFF0842A0)), listOf(Color(0xFF1A73E8), Color(0xFFEA4335), Color(0xFF34A853))),
-                    Triple(AccentPalette.FIREFOX, BansifyPastelPair(Color(0xFFFFDEC7), Color(0xFF571E00)), listOf(Color(0xFFFF9400), Color(0xFFE66000), Color(0xFF7542E5))),
-                    Triple(AccentPalette.INDIAN, BansifyPastelPair(Color(0xFFFFE0B2), Color(0xFF5C1D00)), listOf(Color(0xFFFF9933), Color(0xFF000080), Color(0xFF138808))),
-                    Triple(AccentPalette.OCEAN, BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan), listOf(Color(0xFF00687B), Color(0xFF55D6F4), Color(0xFFC2EFF8))),
-                    Triple(AccentPalette.LAVENDER, BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple), listOf(Color(0xFF6B3FA0), Color(0xFFD9B8FF), Color(0xFFE8D5FC))),
-                    Triple(AccentPalette.MINT, BansifyPastelPair(tokens.CardMint, tokens.OnCardMint), listOf(Color(0xFF1A7F42), Color(0xFF8CE5B1), Color(0xFFCDEFD8)))
-                )
-
-                val chunked = accentOptions.chunked(2)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    chunked.forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            rowItems.forEach { (paletteOption, pastelPair, swatchDots) ->
-                                val isChosen = (!isDynamicColorSupported || !settings.useDynamicColor) &&
-                                    settings.accentPalette == paletteOption
-                                ExpressiveColorPaletteCard(
-                                    title = paletteOption.displayName,
-                                    subtitle = paletteOption.subtitle,
-                                    pastelPair = pastelPair,
-                                    swatchDots = swatchDots,
-                                    isChosen = isChosen,
-                                    primaryColor = primaryColor,
-                                    onPrimaryColor = onPrimaryColor,
-                                    testTag = "expressive_color_${paletteOption.name.lowercase()}",
-                                    onClick = {
-                                        onUpdateSettings {
-                                            it.copy(
-                                                themeStyle = BrowserThemeStyle.EXPRESSIVE,
-                                                accentPalette = paletteOption,
-                                                useDynamicColor = false
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (rowItems.size == 1) {
-                                if (isDynamicColorSupported) {
-                                    val isDynamicChosen = settings.useDynamicColor
-                                    ExpressiveColorPaletteCard(
-                                        title = "Wallpaper",
-                                        subtitle = "Material You",
-                                        pastelPair = BansifyPastelPair(tokens.CardRose, tokens.OnCardRose),
-                                        swatchDots = listOf(
-                                            MaterialTheme.colorScheme.primary,
-                                            MaterialTheme.colorScheme.secondary,
-                                            MaterialTheme.colorScheme.tertiary
-                                        ),
-                                        isChosen = isDynamicChosen,
-                                        primaryColor = primaryColor,
-                                        onPrimaryColor = onPrimaryColor,
-                                        testTag = "expressive_color_dynamic",
-                                        onClick = {
-                                            onUpdateSettings {
-                                                it.copy(
-                                                    themeStyle = BrowserThemeStyle.EXPRESSIVE,
-                                                    useDynamicColor = true
-                                                )
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                } else {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-
                 Spacer(modifier = Modifier.height(10.dp))
-
-                // Expressive pastel cards toggle (belongs exclusively to Bansify Expressive)
                 ExpressiveSwitchCard(
                     index = 0,
                     totalCount = 1,
@@ -321,11 +318,11 @@ internal fun LazyListScope.settingsAppearanceItems(
                     Icon(
                         imageVector = Icons.Outlined.Palette,
                         contentDescription = null,
-                        tint = onVariant,
+                        tint = primaryColor,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Refined modern minimal surfaces with subtle ambient glow, crisp bordered buttons, and clean typography. Switch to Bansify Expressive anytime for custom pastel palettes.",
+                        text = "Refined modern minimal surfaces with subtle ambient glow, crisp bordered buttons, and full accent palette customization.",
                         fontSize = 12.5.sp,
                         lineHeight = 17.sp,
                         color = onVariant

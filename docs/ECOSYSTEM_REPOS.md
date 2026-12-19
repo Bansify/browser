@@ -217,7 +217,7 @@ Inventory snapshot: **34 public repos**, first created 2026-07, actively pushed 
 - **What:** Privacy-first Android browser — Chrome-style UI, GeckoView engine with
   default uBlock Origin + Enhanced Tracking Protection, tabs + tab groups, reading mode,
   bookmarks/history/downloads (Room), password vault (Keystore AES-GCM), reading list,
-  ML Kit QR scanner, OAuth sign-in + sync of bookmarks/tabs/credentials (**never history**).
+  OAuth sign-in + sync of bookmarks/tabs/credentials (**never history**).
 - **Backend:** Worker `browser` → `https://api.browser.bansify.com` (source lives in this
   repo, **`server/`**). D1 `browser` `9fdaa39c-e02b-4987-95b8-4be8d68b2e32`.
 - **Site:** `web/` — React + Vite marketing/download site for `browser.bansify.com`

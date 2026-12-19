@@ -125,7 +125,7 @@ fun BugReportContributionScreen(
     var lastSubmitted by remember { mutableStateOf<SavedBugContribution?>(null) }
 
     val contributionTypes = remember {
-        listOf("Bug / Issue Report", "Broken Website", "Tracker Shield / Filter Issue", "UI / Layout Glitch", "FOSS / Translation Contribution")
+        listOf("Bug / Issue Report", "Broken Website", "Tracker Shield / Filter Issue", "UI / Layout Glitch", "Open-Source Contribution")
     }
     val severities = remember { listOf("Low", "Medium", "High", "Critical") }
     val titleTooShortMsg = stringResource(R.string.home_report_err_title_short)

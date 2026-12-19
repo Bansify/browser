@@ -49,13 +49,6 @@
     *;
 }
 
-# --- ML Kit (barcode scanning) ----------------------------------------------
-# The AARs carry their own consumer rules; keep only the warnings quiet.
--dontwarn com.google.mlkit.**
--dontwarn com.google.android.gms.**
--keep class com.google.mlkit.** { *; }
--keep class com.google.android.gms.internal.mlkit_** { *; }
-
 # --- Coroutines / Kotlin ----------------------------------------------------
 -dontwarn kotlinx.coroutines.**
 -dontwarn org.jetbrains.annotations.**

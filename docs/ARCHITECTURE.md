@@ -38,7 +38,7 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
 - **`browser/gecko/GeckoRuntimeProvider.kt`**: Thread-safe singleton managing Mozilla
   `GeckoRuntime` (`org.mozilla.geckoview:geckoview`). Applies runtime privacy defaults
   (`remoteDebuggingEnabled`, `autoplayDefault`, Safe Browsing, `ContentBlocking` levels,
-  BCP-47 `locales`), handles scoped profile context clearing (`clearDataForSessionContext`), and
+  English-only `en-US`/`en` `locales`), handles scoped profile context clearing (`clearDataForSessionContext`), and
   binds the built-in `bansify-cookie-sync` WebExtension bridge on startup.
 - **`browser/gecko/GeckoSessionRegistry.kt`, `GeckoMediaSessionController.kt` & `ui/gecko/GeckoViewContainer.kt`**: Manages
   per-tab `GeckoSession` lifecycles (`NavigationDelegate`, `ContentDelegate`,
@@ -78,7 +78,7 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
   cookie behaviors, cookie purging, strict social tracking protection, SafeBrowsing `Enhanced` vs `Standard`), explicit
   `prefers-color-scheme` dark-mode resolution (`resolveEffectivePreferredColorScheme` + live `uiMode`
   `configurationChanged` forwarding), native `setGlobalPrivacyControl` (`Sec-GPC` + DOM),
-  native `setFingerprintingProtection`, runtime `locales`, per-session `allowJavascript`, opt-in Strict
+  native `setFingerprintingProtection`, English-only runtime `locales`, per-session `allowJavascript`, opt-in Strict
   HTTPS-Only mode (`geckoHttpsOnlyMode`, off by default alongside top-level `httpsFirstEnabled`),
   user-toggled per-host ETP shield bypasses and uniform `PERMISSION_STORAGE_ACCESS` /
   `PERMISSION_TRACKING` handling across all sites, text/page zoom, desktop mode, User-Agent
@@ -107,31 +107,28 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
   toggles, private-browsing allowance, and removal, plus full `.user.js` Userscript import/paste/edit/toggle
   management (`UserscriptInstallDialog`, `UserscriptEditorDialog`).
 
-## Camera & ML Features
-
-- **QR Code Scanner (`ui/components/QrScannerBottomSheet.kt`)**: Uses CameraX (`PreviewView` +
-  `ImageAnalysis`) and ML Kit Barcode Scanning (`com.google.mlkit:barcode-scanning`). Accessible
-  from both the omnibox and the overflow menu. HTTP/HTTPS results open in a new tab; other
-  payloads run as a search.
-- **Page Translation**: Delegated to Firefox WebExtensions (e.g., TWP / Firefox Translations)
-  running natively in GeckoView without shipping heavy bundled translation models.
-
 ## Theming & Localization
 
 - **Material You Dynamic Color (`ui/theme/Theme.kt`)**: Controlled by `BrowserSettings.useDynamicColor`
   (default `true`). On Android 12+ (`API 31+`), `dynamicLightColorScheme` / `dynamicDarkColorScheme`
   is applied in normal mode while Incognito tabs always retain the dark Incognito palette.
-- **Theme Styles & Independent Fonts (`ui/theme/Theme.kt`, `ui/theme/Type.kt`, `res/font/`)**:
+- **Theme Styles & Independent Fonts (`ui/theme/Theme.kt`, `ui/theme/Type.kt`, `res/font/`):**
   **Bansify Expressive** delivers pastel bento cards & floral artwork, while **Bansify Simple** uses a
-  refined cool slate-blue palette, subtle radial glow & precision dot-matrix background cover
-  (`drawSimpleAmbientCanvas`), bordered rounded-squircle toolbar buttons, elevated Home dock cards,
-  and a crisp elevated 3-dot menu. Typography (`AppFontStyle`) is decoupled from theme style with
-  bundled local fonts: `Bansify Simple` (default `Inter` + `Plus Jakarta Sans`), `Bansify Expressive Font`
-  (`Space Grotesk`), `Outfit`, `DM Sans`, `Manrope`, `Lora`, and `JetBrains Mono`.
-- **Localization (`res/values/strings.xml`, `res/values-hi/`, `values-mr/`, `values-bn/`,
-  `values-gu/`, `values-kn/`, `values-ta/`, `values-te/`)**:
-  All user-facing UI strings are externalized in `strings.xml` with translations filtered
-  via `localeFilters`.
+  refined palette with selectable accent color presets & Material You Wallpaper support, a palette-tinted
+  radial glow & precision dot-matrix background cover (`drawSimpleAmbientCanvas`), bordered rounded-squircle
+  toolbar buttons, elevated Home dock cards, and a crisp elevated 3-dot menu. Typography (`AppFontStyle`) is
+  decoupled from theme style with bundled local fonts and defaults to **`Bansify Expressive Font`**
+  (`Space Grotesk`) across both themes (`Bansify Simple` / `Inter` + `Plus Jakarta Sans`, `Outfit`, `DM Sans`,
+  `Manrope`, `Lora`, and `JetBrains Mono` also available).
+- **Tablet/Desktop Layout & Seamless Home (`ui/components/TabletTabStrip.kt`, `ui/screens/ChromeHomeScreen.kt`, `ui/components/DiscoverSection.kt`):**
+  `TabletTabStrip` adapts its backdrop, active/inactive tab cards, borders, accents, `+` shape, and font to
+  **Expressive**, **Simple**, and **Incognito** modes. `ChromeHomeScreen` extends its canvas and ambient glow
+  behind the transparent Android status bar (`topSystemBarPadding` applied inside the screen rather than an
+  opaque bar shield) and renders the Discover feed in a responsive 1/2/3/4-column grid (`BoxWithConstraints` +
+  chunked `Row`s inside `LazyColumn`).
+- **English-Only Localization (`res/values/strings.xml`)**:
+  All user-facing UI strings are externalized in English-only `strings.xml` with `localeFilters`
+  restricted to `"en"` (no regional `values-*` locale folders or language-switching settings).
 
 ## State
 
@@ -172,7 +169,7 @@ optional website force dark (`forceDarkWebsites`), dynamic color (`useDynamicCol
 ETP level (`geckoEtpLevel`), Total Cookie Protection (`geckoTotalCookieProtection`), HTTPS-Only mode (`geckoHttpsOnlyMode`),
 Do Not Track, Resist Fingerprinting (`geckoResistFingerprinting`), third-party cookie policy,
 JavaScript/cookies/pop-ups switches, desktop-site default, media autoplay, text zoom,
-download notifications, preferred language, Clear-on-Exit selections, and incognito lock.
+download notifications, Clear-on-Exit selections, and incognito lock.
 
 ## Accounts
 
