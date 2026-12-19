@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -71,10 +72,24 @@ internal fun MenuTopQuickActionsCard(
     onDownloadPage: () -> Unit,
     onReloadOrStop: () -> Unit
 ) {
+    val isSimple = LocalIsSimpleTheme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 7.dp)
+            .then(
+                if (isSimple) {
+                    Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f))
+                        .border(
+                            0.8.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                } else Modifier
+            ),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -185,28 +200,37 @@ internal fun CompactMenuFlowerAction(
     val fill = when {
         isSimple && !enabled -> Color.Transparent
         isSimple && highlighted -> MaterialTheme.colorScheme.primaryContainer
-        isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh
+        isSimple -> if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color.White.copy(alpha = 0.9f)
         !enabled -> if (isDark) BansifyTokens.DarkContainerHighest.copy(alpha = 0.40f) else BansifyTokens.LightContainerHighest.copy(alpha = 0.55f)
         highlighted -> if (isDark) pastel.container.copy(alpha = 0.30f) else pastel.container
         else -> if (isDark) BansifyTokens.DarkContainerHighest else pastel.container.copy(alpha = 0.78f)
     }
     val stroke = when {
         !enabled -> Color.Transparent
+        isSimple && highlighted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+        isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.55f else 0.75f)
         highlighted -> if (isDark) pastel.container.copy(alpha = 0.65f) else pastel.onContainer.copy(alpha = 0.32f)
         else -> if (isDark) pastel.container.copy(alpha = 0.26f) else pastel.onContainer.copy(alpha = 0.14f)
     }
     val iconTint = when {
         !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
         isSimple && highlighted -> MaterialTheme.colorScheme.primary
-        isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+        isSimple -> MaterialTheme.colorScheme.onSurface
         else -> if (isDark) pastel.container else pastel.onContainer
     }
+    val actionShape = if (isSimple) RoundedCornerShape(10.dp) else CircleShape
 
     Box(
         modifier = Modifier
             .size(38.dp)
-            .clip(CircleShape)
-            .then(if (isSimple) Modifier.background(fill, CircleShape) else Modifier)
+            .clip(actionShape)
+            .then(
+                if (isSimple) {
+                    Modifier
+                        .background(fill, actionShape)
+                        .border(if (enabled) 0.75.dp else 0.dp, stroke, actionShape)
+                } else Modifier
+            )
             .clickable(enabled = enabled) {
                 BansifyFeedback.click()
                 onClick()
@@ -270,14 +294,14 @@ internal fun UnifiedMenuRow(
     }
 
     val badgeBg = when {
-        isSimple -> Color.Transparent
         !enabled -> if (isDark) BansifyTokens.DarkContainerHighest.copy(alpha = 0.40f) else BansifyTokens.LightContainerHighest.copy(alpha = 0.55f)
+        isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.9f else 0.95f)
         expressivePastel -> if (isDark) pastel.container.copy(alpha = 0.18f) else pastel.container
         else -> if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.LightContainerHighest
     }
     val badgeFg = when {
         !enabled -> onVariant.copy(alpha = 0.34f)
-        isSimple -> onVariant
+        isSimple -> if (isHighlighted) MaterialTheme.colorScheme.primary else onSurface.copy(alpha = 0.85f)
         expressivePastel -> if (isDark) pastel.container else pastel.onContainer
         else -> MaterialTheme.colorScheme.primary
     }
@@ -286,10 +310,13 @@ internal fun UnifiedMenuRow(
     } else {
         Color.Transparent
     }
+    val rowShape = if (isSimple) RoundedCornerShape(11.dp) else RoundedCornerShape(0.dp)
+    val badgeShape = if (isSimple) RoundedCornerShape(9.dp) else BansifyTokens.BadgeShape
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (isSimple) Modifier.padding(horizontal = 6.dp) else Modifier)
             .height(44.dp)
             .onGloballyPositioned { coords ->
                 OverflowMenuDragCoordinator.registerRow(
@@ -299,26 +326,36 @@ internal fun UnifiedMenuRow(
                     onAction = { currentOnClick() }
                 )
             }
-            .background(rowBg)
+            .clip(rowShape)
+            .background(rowBg, rowShape)
             .clickable(enabled = enabled) {
                 BansifyFeedback.click()
                 onClick()
             }
             .testTag(testTag)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = if (isSimple) 8.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .size(28.dp)
-                .clip(BansifyTokens.BadgeShape)
-                .background(badgeBg),
+                .clip(badgeShape)
+                .background(badgeBg, badgeShape)
+                .then(
+                    if (isSimple && enabled) {
+                        Modifier.border(
+                            0.6.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.65f),
+                            badgeShape
+                        )
+                    } else Modifier
+                ),
             contentAlignment = Alignment.Center
         ) {
             if (isIncognitoIcon) {
                 IncognitoIcon(size = 16.dp, tint = badgeFg)
             } else if (icon != null) {
-                Icon(imageVector = icon, contentDescription = null, tint = badgeFg, modifier = Modifier.size(18.dp))
+                Icon(imageVector = icon, contentDescription = null, tint = badgeFg, modifier = Modifier.size(17.dp))
             }
         }
         Spacer(modifier = Modifier.width(10.dp))
@@ -392,28 +429,45 @@ internal fun UnifiedMenuZoomRow(
         isDark -> pastel.container.copy(alpha = 0.18f)
         else -> pastel.container
     }
-    val leadingIconBg = if (isSimple) Color.Transparent else badgeBg
+    val leadingIconBg = badgeBg
     val badgeFg = when {
-        isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+        isSimple -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
         !expressivePastel -> MaterialTheme.colorScheme.primary
         isDark -> pastel.container
         else -> pastel.onContainer
     }
     val controlBorder = when {
-        isSimple -> MaterialTheme.colorScheme.outlineVariant
+        isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.65f else 0.85f)
         isDark -> pastel.container.copy(alpha = 0.28f)
         else -> pastel.onContainer.copy(alpha = 0.16f)
     }
+    val leadingShape = if (isSimple) RoundedCornerShape(9.dp) else BansifyTokens.BadgeShape
 
     Row(
-        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("menu_zoom_row").padding(horizontal = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .testTag("menu_zoom_row")
+            .padding(horizontal = if (isSimple) 14.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier.size(28.dp).clip(BansifyTokens.BadgeShape).background(leadingIconBg),
+            modifier = Modifier
+                .size(28.dp)
+                .clip(leadingShape)
+                .background(leadingIconBg, leadingShape)
+                .then(
+                    if (isSimple) {
+                        Modifier.border(
+                            0.6.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.65f),
+                            leadingShape
+                        )
+                    } else Modifier
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Outlined.ZoomIn, contentDescription = null, tint = badgeFg, modifier = Modifier.size(18.dp))
+            Icon(Icons.Outlined.ZoomIn, contentDescription = null, tint = badgeFg, modifier = Modifier.size(17.dp))
         }
         Spacer(modifier = Modifier.width(10.dp))
         Text(

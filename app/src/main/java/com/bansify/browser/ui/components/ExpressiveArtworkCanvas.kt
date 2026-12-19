@@ -303,7 +303,10 @@ fun DrawScope.drawAmbientSettingsCanvas(
     primaryPastel: BansifyPastelPair = BansifyPastelPalette.Purple,
     includeTopGradientWash: Boolean = true
 ) {
-    if (BansifySimpleThemeMode.isActive) return
+    if (BansifySimpleThemeMode.isActive) {
+        drawSimpleAmbientCanvas(isDark = isDark, includeTopGradientWash = includeTopGradientWash)
+        return
+    }
     val companion = companionPastelPair(primaryPastel)
 
     val topBlossomColor = if (isDark) {
@@ -482,6 +485,86 @@ private fun buildSoftEdgeFluidWave(
         fluidWaveCache[key] = path
     }
     return path
+}
+
+/**
+ * Refined modern minimalist background cover for **Bansify Simple**:
+ * soft top radial atmospheric glow, subtle precision dot-matrix fading down the hero zone,
+ * and a whisper-light diagonal sheen band so the homepage & settings feel crisp and layered
+ * without floral artwork.
+ */
+private fun DrawScope.drawSimpleAmbientCanvas(
+    isDark: Boolean,
+    includeTopGradientWash: Boolean
+) {
+    val primaryGlow = if (isDark) Color(0xFF3B82F6) else Color(0xFF1D63DC)
+    val secondaryGlow = if (isDark) Color(0xFF0EA5E9) else Color(0xFF38BDF8)
+
+    if (includeTopGradientWash) {
+        // Soft top-center hero aura behind the header & wordmark
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    primaryGlow.copy(alpha = if (isDark) 0.16f else 0.105f),
+                    secondaryGlow.copy(alpha = if (isDark) 0.06f else 0.045f),
+                    Color.Transparent
+                ),
+                center = Offset(size.width * 0.5f, 36.dp.toPx()),
+                radius = (size.width * 0.95f).coerceAtLeast(240.dp.toPx())
+            )
+        )
+
+        // Subtle side atmospheric depth near top-right corner
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    secondaryGlow.copy(alpha = if (isDark) 0.09f else 0.07f),
+                    Color.Transparent
+                ),
+                center = Offset(size.width * 0.92f, 130.dp.toPx()),
+                radius = 190.dp.toPx()
+            ),
+            radius = 190.dp.toPx(),
+            center = Offset(size.width * 0.92f, 130.dp.toPx())
+        )
+
+        // Architectural precision dot-matrix in top hero area with smooth vertical fade
+        val spacing = 22.dp.toPx()
+        val dotRadius = 1.15.dp.toPx()
+        val maxDotY = 270.dp.toPx().coerceAtMost(size.height * 0.45f)
+        val dotBaseColor = if (isDark) Color(0xFF93C5FD) else Color(0xFF1E3A8A)
+        val maxAlpha = if (isDark) 0.11f else 0.075f
+        var y = spacing * 0.6f
+        while (y < maxDotY) {
+            val fade = (1f - (y / maxDotY)).coerceIn(0f, 1f)
+            val alpha = maxAlpha * fade * fade
+            if (alpha > 0.008f) {
+                var x = spacing * 0.6f
+                while (x < size.width) {
+                    drawCircle(
+                        color = dotBaseColor.copy(alpha = alpha),
+                        radius = dotRadius,
+                        center = Offset(x, y)
+                    )
+                    x += spacing
+                }
+            }
+            y += spacing
+        }
+    }
+
+    // Whisper-light diagonal sheen band across lower canvas for subtle dimensionality
+    drawRect(
+        brush = Brush.linearGradient(
+            colors = listOf(
+                Color.Transparent,
+                primaryGlow.copy(alpha = if (isDark) 0.035f else 0.025f),
+                Color.Transparent
+            ),
+            start = Offset(0f, size.height * 0.35f),
+            end = Offset(size.width, size.height * 0.85f)
+        )
+    )
 }
 
 

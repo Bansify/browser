@@ -121,6 +121,13 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
 - **Material You Dynamic Color (`ui/theme/Theme.kt`)**: Controlled by `BrowserSettings.useDynamicColor`
   (default `true`). On Android 12+ (`API 31+`), `dynamicLightColorScheme` / `dynamicDarkColorScheme`
   is applied in normal mode while Incognito tabs always retain the dark Incognito palette.
+- **Theme Styles & Independent Fonts (`ui/theme/Theme.kt`, `ui/theme/Type.kt`, `res/font/`)**:
+  **Bansify Expressive** delivers pastel bento cards & floral artwork, while **Bansify Simple** uses a
+  refined cool slate-blue palette, subtle radial glow & precision dot-matrix background cover
+  (`drawSimpleAmbientCanvas`), bordered rounded-squircle toolbar buttons, elevated Home dock cards,
+  and a crisp elevated 3-dot menu. Typography (`AppFontStyle`) is decoupled from theme style with
+  bundled local fonts: `Bansify Simple` (default `Inter` + `Plus Jakarta Sans`), `Bansify Expressive Font`
+  (`Space Grotesk`), `Outfit`, `DM Sans`, `Manrope`, `Lora`, and `JetBrains Mono`.
 - **Localization (`res/values/strings.xml`, `res/values-hi/`, `values-mr/`, `values-bn/`,
   `values-gu/`, `values-kn/`, `values-ta/`, `values-te/`)**:
   All user-facing UI strings are externalized in `strings.xml` with translations filtered

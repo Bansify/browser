@@ -144,7 +144,7 @@ fun ChromeToolbar(
     val toolbarBg = when {
         inScrollableHome -> Color.Transparent
         activeTab.isIncognito -> com.bansify.browser.ui.theme.IncognitoSurface
-        isSimple -> MaterialTheme.colorScheme.surface
+        isSimple -> if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
         isBottomPlacement -> if (isDark) BansifyTokens.DarkSurfaceContainerLow else BansifyTokens.LightSurfaceContainerLow
         else -> expressiveCanvasColor()
     }
@@ -155,11 +155,23 @@ fun ChromeToolbar(
         else -> Modifier.statusBarsPadding()
     }
 
-    val urlPillBg = if (isSimple) MaterialTheme.colorScheme.surfaceContainerHigh else if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainer
+    val urlPillBg = when {
+        isSimple && isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
+        isSimple -> MaterialTheme.colorScheme.surfaceContainerLow
+        isDark -> BansifyTokens.DarkContainerHigh
+        else -> BansifyTokens.LightContainer
+    }
     val simpleOutlineVariant = MaterialTheme.colorScheme.outlineVariant
-    val urlPillBorderBrush = remember(isDark, isSimple, activeTab.isIncognito, simpleOutlineVariant) {
+    val simplePrimaryTint = MaterialTheme.colorScheme.primary
+    val urlPillBorderBrush = remember(isDark, isSimple, activeTab.isIncognito, simpleOutlineVariant, simplePrimaryTint) {
         if (isSimple) {
-            androidx.compose.ui.graphics.SolidColor(simpleOutlineVariant)
+            Brush.horizontalGradient(
+                listOf(
+                    simpleOutlineVariant.copy(alpha = if (isDark) 0.9f else 0.95f),
+                    simplePrimaryTint.copy(alpha = if (isDark) 0.28f else 0.22f),
+                    simpleOutlineVariant.copy(alpha = if (isDark) 0.9f else 0.95f)
+                )
+            )
         } else {
             val alpha = if (isDark) 0.28f else 0.18f
             if (activeTab.isIncognito) {
@@ -191,7 +203,8 @@ fun ChromeToolbar(
 
     Surface(
         color = toolbarBg,
-        tonalElevation = 0.dp,
+        tonalElevation = if (isSimple && !inScrollableHome) 1.dp else 0.dp,
+        shadowElevation = if (isSimple && !inScrollableHome && !activeTab.isNewTab) 2.dp else 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(

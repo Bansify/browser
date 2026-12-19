@@ -25,7 +25,52 @@ enum class ThemeMode(val label: String) {
 
 enum class BrowserThemeStyle(val displayName: String, val subtitle: String) {
     EXPRESSIVE("Bansify Expressive", "Pastel artwork & custom colors"),
-    SIMPLE("Bansify Simple", "Clean Chrome minimal")
+    SIMPLE("Bansify Simple", "Refined modern minimal")
+}
+
+enum class AppFontStyle(
+    val displayName: String,
+    val realFontName: String,
+    val subtitle: String,
+    val tag: String? = null
+) {
+    BANSIFY_SIMPLE(
+        displayName = "Bansify Simple",
+        realFontName = "Inter & Plus Jakarta Sans",
+        subtitle = "Clean crisp default UI font",
+        tag = "DEFAULT"
+    ),
+    BANSIFY_EXPRESSIVE(
+        displayName = "Bansify Expressive Font",
+        realFontName = "Space Grotesk",
+        subtitle = "Signature Home title geometric font",
+        tag = "SIGNATURE"
+    ),
+    OUTFIT(
+        displayName = "Outfit",
+        realFontName = "Outfit",
+        subtitle = "Modern geometric rounded"
+    ),
+    DM_SANS(
+        displayName = "DM Sans",
+        realFontName = "DM Sans",
+        subtitle = "Crisp minimalist editorial"
+    ),
+    MANROPE(
+        displayName = "Manrope",
+        realFontName = "Manrope",
+        subtitle = "Balanced neo-grotesque"
+    ),
+    LORA(
+        displayName = "Lora",
+        realFontName = "Lora",
+        subtitle = "Classic elegant serif"
+    ),
+    JETBRAINS_MONO(
+        displayName = "JetBrains Mono",
+        realFontName = "JetBrains Mono",
+        subtitle = "Sharp developer monospace"
+    )
 }
 
 enum class AccentPalette(val displayName: String, val subtitle: String) {
@@ -156,6 +201,7 @@ data class BrowserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val forceDarkWebsites: Boolean = false,
     val themeStyle: BrowserThemeStyle = BrowserThemeStyle.EXPRESSIVE,
+    val appFontStyle: AppFontStyle = AppFontStyle.BANSIFY_SIMPLE,
     val accentPalette: AccentPalette = AccentPalette.INDIGO,
     val expressivePastelCards: Boolean = true,
     val compactDensity: Boolean = false,

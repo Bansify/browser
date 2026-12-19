@@ -82,12 +82,13 @@ fun HomeReportFeedbackCard(
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
     val cardContainer = when {
-        isSimple -> MaterialTheme.colorScheme.surfaceContainer
+        isSimple && isDark -> MaterialTheme.colorScheme.surfaceContainerLow
+        isSimple -> Color.White
         isDark -> BansifyTokens.DarkContainer
         else -> BansifyTokens.LightContainer
     }
     val cardBorder = when {
-        isSimple -> MaterialTheme.colorScheme.outlineVariant
+        isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.78f else 0.9f)
         isDark -> BansifyTokens.CardBlue.copy(alpha = 0.20f)
         else -> BansifyTokens.OnCardBlue.copy(alpha = 0.10f)
     }
@@ -148,6 +149,8 @@ fun HomeReportFeedbackCard(
     Surface(
         shape = dockShape,
         color = cardContainer,
+        shadowElevation = if (isSimple && !isDark) 2.dp else 0.dp,
+        tonalElevation = if (isSimple && isDark) 1.dp else 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
@@ -186,20 +189,21 @@ fun HomeReportFeedbackCard(
         ) {
             actions.forEach { action ->
                 val fill = when {
-                    isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.92f else 0.85f)
                     isDark -> BansifyTokens.DarkContainerHighest
                     else -> action.pastel.container.copy(alpha = 0.85f)
                 }
-                val stroke = if (isDark) {
-                    action.pastel.container.copy(alpha = 0.28f)
-                } else {
-                    action.pastel.onContainer.copy(alpha = 0.14f)
+                val stroke = when {
+                    isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.58f else 0.78f)
+                    isDark -> action.pastel.container.copy(alpha = 0.28f)
+                    else -> action.pastel.onContainer.copy(alpha = 0.14f)
                 }
                 val iconTint = when {
-                    isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+                    isSimple -> MaterialTheme.colorScheme.primary
                     isDark -> action.pastel.container
                     else -> action.pastel.onContainer
                 }
+                val simpleIconShape = RoundedCornerShape(12.dp)
                 val label = stringResource(action.labelRes)
 
                 Column(
@@ -222,7 +226,14 @@ fun HomeReportFeedbackCard(
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
-                                .then(if (isSimple) Modifier.clip(CircleShape).background(fill) else Modifier),
+                                .then(
+                                    if (isSimple) {
+                                        Modifier
+                                            .clip(simpleIconShape)
+                                            .background(fill, simpleIconShape)
+                                            .border(0.8.dp, stroke, simpleIconShape)
+                                    } else Modifier
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             if (!isSimple) {
