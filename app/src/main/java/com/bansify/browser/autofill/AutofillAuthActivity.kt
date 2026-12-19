@@ -1,6 +1,5 @@
 package com.bansify.browser.autofill
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
@@ -26,7 +25,6 @@ import kotlinx.coroutines.withContext
  * Authenticates the user with device unlock / biometrics before releasing a saved password
  * to another app via Android Autofill (Part C4).
  */
-@SuppressLint("InvalidFragmentVersionForActivityResult")
 class AutofillAuthActivity : ComponentActivity() {
 
     private val authLauncher = registerForActivityResult(
