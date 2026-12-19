@@ -110,6 +110,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         BansifyBrowserTheme(
             themeMode = settings.themeMode,
             themeStyle = settings.themeStyle,
+            fontStyle = settings.appFontStyle,
             accentPalette = settings.accentPalette,
             expressivePastelCards = settings.expressivePastelCards,
             compactDensity = settings.compactDensity,
@@ -698,6 +699,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     BansifyBrowserTheme(
         themeMode = settings.themeMode,
         themeStyle = settings.themeStyle,
+        fontStyle = settings.appFontStyle,
         accentPalette = settings.accentPalette,
         expressivePastelCards = settings.expressivePastelCards,
         compactDensity = settings.compactDensity,

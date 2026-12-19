@@ -67,6 +67,7 @@ class BrowserPreferences(private val context: Context) {
                 .putString("theme_mode", settings.themeMode.name)
                 .putBoolean("force_dark_websites", settings.forceDarkWebsites)
                 .putString("theme_style", settings.themeStyle.name)
+                .putString("app_font_style", settings.appFontStyle.name)
                 .putString("accent_palette", settings.accentPalette.name)
                 .putString("device_form_factor", settings.deviceFormFactor.name)
                 .putBoolean("follow_device_dpi", settings.followDeviceDpi)
@@ -150,6 +151,9 @@ class BrowserPreferences(private val context: Context) {
         val themeStyle = runCatching { bootCache.getString("theme_style", null) }.getOrNull()
             ?.let { runCatching { BrowserThemeStyle.valueOf(it) }.getOrNull() }
             ?: if (rawAccentPalette == "SIMPLE") BrowserThemeStyle.SIMPLE else BrowserThemeStyle.EXPRESSIVE
+        val appFontStyle = runCatching { bootCache.getString("app_font_style", null) }.getOrNull()
+            ?.let { runCatching { AppFontStyle.valueOf(it) }.getOrNull() }
+            ?: AppFontStyle.BANSIFY_SIMPLE
         val accentPalette = rawAccentPalette
             ?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
             ?: AccentPalette.INDIGO
@@ -253,6 +257,7 @@ class BrowserPreferences(private val context: Context) {
             themeMode = themeMode,
             forceDarkWebsites = forceDarkWebsites,
             themeStyle = themeStyle,
+            appFontStyle = appFontStyle,
             accentPalette = accentPalette,
             deviceFormFactor = deviceFormFactor,
             followDeviceDpi = followDeviceDpi,
@@ -330,6 +335,7 @@ class BrowserPreferences(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val FORCE_DARK_WEBSITES = booleanPreferencesKey("force_dark_websites")
         val THEME_STYLE = stringPreferencesKey("theme_style")
+        val APP_FONT_STYLE = stringPreferencesKey("app_font_style")
         val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
         val EXPRESSIVE_PASTEL_CARDS = booleanPreferencesKey("expressive_pastel_cards")
         val COMPACT_DENSITY = booleanPreferencesKey("compact_density")
@@ -447,6 +453,9 @@ class BrowserPreferences(private val context: Context) {
             themeStyle = prefs[Keys.THEME_STYLE]
                 ?.let { runCatching { BrowserThemeStyle.valueOf(it) }.getOrNull() }
                 ?: if (prefs[Keys.ACCENT_PALETTE] == "SIMPLE") BrowserThemeStyle.SIMPLE else BrowserThemeStyle.EXPRESSIVE,
+            appFontStyle = prefs[Keys.APP_FONT_STYLE]
+                ?.let { runCatching { AppFontStyle.valueOf(it) }.getOrNull() }
+                ?: AppFontStyle.BANSIFY_SIMPLE,
             accentPalette = prefs[Keys.ACCENT_PALETTE]
                 ?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
                 ?: AccentPalette.INDIGO,
@@ -615,6 +624,7 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.THEME_MODE] = updated.themeMode.name
         prefs[Keys.FORCE_DARK_WEBSITES] = updated.forceDarkWebsites
         prefs[Keys.THEME_STYLE] = updated.themeStyle.name
+        prefs[Keys.APP_FONT_STYLE] = updated.appFontStyle.name
         prefs[Keys.ACCENT_PALETTE] = updated.accentPalette.name
         prefs[Keys.EXPRESSIVE_PASTEL_CARDS] = updated.expressivePastelCards
         prefs[Keys.COMPACT_DENSITY] = updated.compactDensity

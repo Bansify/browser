@@ -53,12 +53,14 @@ import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.AccentPalette
 import com.bansify.browser.data.AddressBarPosition
+import com.bansify.browser.data.AppFontStyle
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserThemeStyle
 import com.bansify.browser.data.SearchBarPosition
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.ThemeMode
 import com.bansify.browser.data.ToolbarShortcut
+import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.ExpressivePastelIconBadge
@@ -66,6 +68,9 @@ import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalCompactDensity
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
+import com.bansify.browser.ui.theme.resolveDisplayFontFamily
+import com.bansify.browser.ui.theme.resolveFontFamily
+import com.bansify.browser.ui.theme.resolveHeroBrandFontFamily
 
 internal fun LazyListScope.settingsAppearanceItems(
     settings: BrowserSettings,
@@ -187,7 +192,7 @@ internal fun LazyListScope.settingsAppearanceItems(
                 onPrimaryColor = onPrimaryColor,
                 onSurface = onSurface,
                 onVariant = onVariant,
-                previewAccents = listOf(Color(0xFF1E1E1E), Color(0xFF5F6368), Color(0xFF8AB4F8)),
+                previewAccents = listOf(Color(0xFF1D63DC), Color(0xFF38BDF8), Color(0xFF64748B)),
                 testTag = "theme_style_simple",
                 onClick = {
                     onUpdateSettings { it.copy(themeStyle = BrowserThemeStyle.SIMPLE) }
@@ -320,12 +325,34 @@ internal fun LazyListScope.settingsAppearanceItems(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Clean Chrome-minimal surfaces with zero decorative artwork. Switch to Bansify Expressive anytime to customize color palettes.",
+                        text = "Refined modern minimal surfaces with subtle ambient glow, crisp bordered buttons, and clean typography. Switch to Bansify Expressive anytime for custom pastel palettes.",
                         fontSize = 12.5.sp,
                         lineHeight = 17.sp,
                         color = onVariant
                     )
                 }
+            }
+        }
+
+        // 2C. Independent Font style selector (works with both Bansify Expressive & Bansify Simple)
+        Spacer(modifier = Modifier.height(16.dp))
+        ExpressiveSettingsSectionTitle("Font style")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppFontStyle.entries.forEach { fontOption ->
+                FontStyleChoiceCard(
+                    fontStyle = fontOption,
+                    selected = settings.appFontStyle == fontOption,
+                    isDark = isDark,
+                    isSimpleActive = isSimpleTheme,
+                    primaryColor = primaryColor,
+                    onPrimaryColor = onPrimaryColor,
+                    onSurface = onSurface,
+                    onVariant = onVariant,
+                    onClick = {
+                        BansifyFeedback.selection()
+                        onUpdateSettings { it.copy(appFontStyle = fontOption) }
+                    }
+                )
             }
         }
 
@@ -567,13 +594,13 @@ private fun ThemeStyleChoiceCard(
         MaterialTheme.colorScheme.outlineVariant
     }
     val previewSurface = when {
-        style == BrowserThemeStyle.SIMPLE && isDark -> Color(0xFF121212)
-        style == BrowserThemeStyle.SIMPLE -> Color(0xFFF5F6F8)
+        style == BrowserThemeStyle.SIMPLE && isDark -> Color(0xFF0B0E14)
+        style == BrowserThemeStyle.SIMPLE -> Color(0xFFF1F4F9)
         isDark -> Color(0xFF1A1826)
         else -> previewAccents.last().copy(alpha = 0.55f)
     }
     val previewTileBg = when {
-        style == BrowserThemeStyle.SIMPLE && isDark -> Color(0xFF242424)
+        style == BrowserThemeStyle.SIMPLE && isDark -> Color(0xFF19202D)
         style == BrowserThemeStyle.SIMPLE -> Color.White
         isDark -> previewAccents.first().copy(alpha = 0.30f)
         else -> Color.White.copy(alpha = 0.82f)
@@ -645,6 +672,15 @@ private fun ThemeStyleChoiceCard(
                                 .height(18.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(tileColor)
+                                .then(
+                                    if (style == BrowserThemeStyle.SIMPLE) {
+                                        Modifier.border(
+                                            0.75.dp,
+                                            if (isDark) Color(0xFF2C3749) else Color(0xFFD6DEEA),
+                                            RoundedCornerShape(6.dp)
+                                        )
+                                    } else Modifier
+                                )
                         )
                     }
                 }
@@ -861,3 +897,156 @@ internal fun LazyListScope.settingsToolbarShortcutItems(
         )
     }
 }
+
+@Composable
+private fun FontStyleChoiceCard(
+    fontStyle: AppFontStyle,
+    selected: Boolean,
+    isDark: Boolean,
+    isSimpleActive: Boolean,
+    primaryColor: Color,
+    onPrimaryColor: Color,
+    onSurface: Color,
+    onVariant: Color,
+    onClick: () -> Unit
+) {
+    val cardShape = RoundedCornerShape(20.dp)
+    val cardBg = if (isSimpleActive) {
+        if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.42f else 0.55f)
+        else MaterialTheme.colorScheme.surfaceContainer
+    } else if (isDark) {
+        if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.34f)
+        else BansifyTokens.DarkContainer
+    } else {
+        if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        else BansifyTokens.LightContainer
+    }
+    val borderColor = if (selected) {
+        primaryColor
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isSimpleActive) 0.85f else 0.55f)
+    }
+    val specimenFont = resolveHeroBrandFontFamily(fontStyle)
+    val previewTitleFont = resolveDisplayFontFamily(fontStyle)
+    val previewBodyFont = resolveFontFamily(fontStyle)
+
+    Surface(
+        shape = cardShape,
+        color = cardBg,
+        tonalElevation = if (isSimpleActive && !selected) 0.5.dp else 0.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .border(
+                width = if (selected) 1.6.dp else 1.dp,
+                color = borderColor,
+                shape = cardShape
+            )
+            .clickable(onClick = onClick)
+            .testTag("font_style_${fontStyle.name.lowercase()}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Live font specimen badge
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (selected) primaryColor
+                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+                    .border(
+                        width = 0.8.dp,
+                        color = if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(14.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Aa",
+                    fontFamily = specimenFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 19.sp,
+                    color = if (selected) onPrimaryColor else onSurface
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = fontStyle.displayName,
+                        fontFamily = previewTitleFont,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (fontStyle.tag != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (selected) primaryColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Text(
+                                text = fontStyle.tag,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.5.sp,
+                                color = if (selected) primaryColor else onVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = if (fontStyle.realFontName != fontStyle.displayName) {
+                        "${fontStyle.realFontName} • ${fontStyle.subtitle}"
+                    } else {
+                        fontStyle.subtitle
+                    },
+                    fontFamily = previewBodyFont,
+                    fontSize = 11.5.sp,
+                    color = onVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) primaryColor else Color.Transparent)
+                    .border(
+                        width = if (selected) 0.dp else 1.5.dp,
+                        color = if (selected) Color.Transparent else onVariant.copy(alpha = 0.45f),
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Outlined.Check,
+                        contentDescription = "Selected font",
+                        tint = onPrimaryColor,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+

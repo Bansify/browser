@@ -337,7 +337,6 @@
     <!-- Notifications, Passwords, Theme, Appearance, Toolbar Shortcut -->
     <string name="notifications_title">सूचनाएं</string>
     <string name="notifications_show_title">सूचनाएं दिखाएं</string>
-    <string name="notifications_show_subtitle">Bansify को डाउनलोड पूर्ण होने के अलर्ट और मीडिया नियंत्रण दिखाने की अनुमति दें</string>
     <string name="notifications_downloads_title">डाउनलोड सूचनाएं</string>
     <string name="notifications_downloads_subtitle">फ़ाइलें या ऑफ़लाइन पेज सहेजे जाने पर सूचित करें</string>
     <string name="autofill_passwords_title">पासवर्ड और ऑटोफ़िल</string>

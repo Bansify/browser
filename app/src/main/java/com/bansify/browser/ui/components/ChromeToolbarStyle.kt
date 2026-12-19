@@ -2,12 +2,15 @@ package com.bansify.browser.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -46,14 +49,34 @@ internal fun HomeFlowerToolbarButton(
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
-    val fill = if (isDark) BansifyTokens.DarkContainerHighest else pastel.container.copy(alpha = 0.86f)
-    val stroke = if (isDark) pastel.container.copy(alpha = 0.28f) else pastel.onContainer.copy(alpha = 0.14f)
-    val tint = if (isSimple) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) pastel.container else pastel.onContainer
+    val fill = when {
+        isSimple -> if (isDark) {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
+        } else {
+            Color.White.copy(alpha = 0.92f)
+        }
+        isDark -> BansifyTokens.DarkContainerHighest
+        else -> pastel.container.copy(alpha = 0.86f)
+    }
+    val stroke = when {
+        isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.72f else 0.88f)
+        isDark -> pastel.container.copy(alpha = 0.28f)
+        else -> pastel.onContainer.copy(alpha = 0.14f)
+    }
+    val tint = if (isSimple) MaterialTheme.colorScheme.onSurface else if (isDark) pastel.container else pastel.onContainer
+    val buttonShape = if (isSimple) RoundedCornerShape((size.value * 0.34f).dp) else CircleShape
 
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(buttonShape)
+            .then(
+                if (isSimple) {
+                    Modifier
+                        .background(fill, buttonShape)
+                        .border(0.9.dp, stroke, buttonShape)
+                } else Modifier
+            )
             .then(
                 when {
                     gestureModifier != null -> gestureModifier
@@ -195,9 +218,14 @@ internal fun ScallopSecurityBadge(
         !isSecure -> MaterialTheme.colorScheme.error.copy(alpha = 0.28f)
         else -> if (isDark) BansifyPastelPalette.Mint.container.copy(alpha = 0.32f) else BansifyPastelPalette.Mint.onContainer.copy(alpha = 0.16f)
     }
+    val simpleFill = when {
+        isIncognito -> Color(0xFF3A3550)
+        !isSecure -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.72f)
+    }
     val tint = when {
         isSimple && !isSecure -> MaterialTheme.colorScheme.error
-        isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+        isSimple -> MaterialTheme.colorScheme.primary
         isIncognito -> if (isDark) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Purple.onContainer
         !isSecure -> MaterialTheme.colorScheme.error
         else -> if (isDark) BansifyPastelPalette.Mint.container else BansifyPastelPalette.Mint.onContainer
@@ -207,6 +235,7 @@ internal fun ScallopSecurityBadge(
         modifier = Modifier
             .size(28.dp)
             .clip(CircleShape)
+            .then(if (isSimple) Modifier.background(simpleFill, CircleShape) else Modifier)
             .clickable {
                 BansifyFeedback.click()
                 onClick()

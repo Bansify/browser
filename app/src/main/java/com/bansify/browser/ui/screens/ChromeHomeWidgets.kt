@@ -60,10 +60,11 @@ import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.buildWaveRibbonPath
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.LocalAppFontStyle
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
-import com.bansify.browser.ui.theme.PlusJakartaSansFontFamily
-import com.bansify.browser.ui.theme.SpaceGroteskFontFamily
+import com.bansify.browser.ui.theme.resolveDisplayFontFamily
+import com.bansify.browser.ui.theme.resolveHeroBrandFontFamily
 
 internal data class HomeDefaultBookmarkItem(
     val title: String,
@@ -118,9 +119,11 @@ internal fun HomeCardSectionHeader(
     ) {
         Text(
             text = title,
-            fontFamily = PlusJakartaSansFontFamily,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontFamily = resolveDisplayFontFamily(LocalAppFontStyle.current),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
             color = titleColor,
             modifier = Modifier.weight(1f),
             maxLines = 1,
@@ -129,9 +132,11 @@ internal fun HomeCardSectionHeader(
         if (!actionLabel.isNullOrBlank() && onActionClick != null) {
             Text(
                 text = actionLabel,
-                fontFamily = PlusJakartaSansFontFamily,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = resolveDisplayFontFamily(LocalAppFontStyle.current),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
                 color = actionColor,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
@@ -194,7 +199,7 @@ internal fun Wordmark(
         ) {
             Text(
                 text = "Bansify Browser",
-                fontFamily = SpaceGroteskFontFamily,
+                fontFamily = resolveHeroBrandFontFamily(LocalAppFontStyle.current),
                 fontWeight = FontWeight.Bold,
                 fontSize = brandFontSize,
                 letterSpacing = (-0.6).sp,
@@ -208,7 +213,7 @@ internal fun Wordmark(
 
             Text(
                 text = "Made In India ❤️ Made For World",
-                fontFamily = PlusJakartaSansFontFamily,
+                fontFamily = resolveDisplayFontFamily(LocalAppFontStyle.current),
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 12.5.sp,
                 letterSpacing = 0.35.sp,
@@ -240,13 +245,14 @@ internal fun SearchPill(
     val isSimple = LocalIsSimpleTheme.current
     val surface = when {
         isIncognito -> Color(0xFF282633)
-        isSimple -> MaterialTheme.colorScheme.surfaceContainer
+        isSimple && isDark -> MaterialTheme.colorScheme.surfaceContainerLow
+        isSimple -> Color.White
         isDark -> BansifyTokens.DarkContainer
         else -> BansifyTokens.LightContainer
     }
     val pillBorder = when {
         isIncognito -> Color.White.copy(alpha = 0.14f)
-        isSimple -> MaterialTheme.colorScheme.outlineVariant
+        isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.9f else 0.95f)
         isDark -> BansifyTokens.CardPurple.copy(alpha = 0.24f)
         else -> BansifyTokens.OnCardPurple.copy(alpha = 0.12f)
     }
@@ -259,33 +265,41 @@ internal fun SearchPill(
     val micPastel = BansifyPastelPalette.Purple
     val micCircleBg = when {
         isIncognito -> Color(0xFF3A3846)
-        isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh
+        isSimple -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.65f else 0.85f)
         isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
         else -> micPastel.container.copy(alpha = 0.45f)
     }
     val micTint = when {
         isIncognito -> Color(0xFFC2C0FF)
-        isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+        isSimple -> MaterialTheme.colorScheme.primary
         isDark -> micPastel.container
         else -> micPastel.onContainer
     }
 
-    Row(
+    val pillShape = RoundedCornerShape(26.dp)
+    Surface(
+        shape = pillShape,
+        color = surface,
+        shadowElevation = if (isSimple && !isDark) 3.dp else if (isSimple) 1.dp else 0.dp,
+        tonalElevation = if (isSimple && isDark) 1.dp else 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .height(52.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(surface)
-            .border(1.dp, pillBorder, RoundedCornerShape(26.dp))
+            .border(1.dp, pillBorder, pillShape)
+            .clip(pillShape)
             .clickable {
                 BansifyFeedback.click()
                 onSearchClick()
             }
             .testTag("ntp_search_bar")
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
         // Left inside pill: Clean circular Search Engine switcher (no flower petals)
         FlowerSearchEnginePickerButton(
             currentEngine = currentSearchEngine,
@@ -337,6 +351,7 @@ internal fun SearchPill(
                 modifier = Modifier.size(19.dp)
             )
         }
+        }
     }
 }
 
@@ -357,9 +372,14 @@ internal fun BansifyWorkspaceSuiteSection(
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
-    val cardContainer = if (isSimple) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val cardContainer = when {
+        isSimple && isDark -> MaterialTheme.colorScheme.surfaceContainerLow
+        isSimple -> Color.White
+        isDark -> BansifyTokens.DarkContainer
+        else -> BansifyTokens.LightContainer
+    }
     val cardBorder = when {
-        isSimple -> MaterialTheme.colorScheme.outlineVariant
+        isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.78f else 0.9f)
         isDark -> BansifyTokens.CardPurple.copy(alpha = 0.20f)
         else -> BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
     }
@@ -379,6 +399,8 @@ internal fun BansifyWorkspaceSuiteSection(
     Surface(
         shape = dockShape,
         color = cardContainer,
+        shadowElevation = if (isSimple && !isDark) 2.dp else 0.dp,
+        tonalElevation = if (isSimple && isDark) 1.dp else 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
@@ -417,20 +439,21 @@ internal fun BansifyWorkspaceSuiteSection(
             services.forEach { service ->
                 val pastel = service.pastel()
                 val fill = when {
-                    isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.92f else 0.85f)
                     isDark -> BansifyTokens.DarkContainerHighest
                     else -> pastel.container.copy(alpha = 0.85f)
                 }
-                val stroke = if (isDark) {
-                    pastel.container.copy(alpha = 0.28f)
-                } else {
-                    pastel.onContainer.copy(alpha = 0.14f)
+                val stroke = when {
+                    isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.58f else 0.78f)
+                    isDark -> pastel.container.copy(alpha = 0.28f)
+                    else -> pastel.onContainer.copy(alpha = 0.14f)
                 }
                 val iconTint = when {
-                    isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+                    isSimple -> MaterialTheme.colorScheme.primary
                     isDark -> pastel.container
                     else -> pastel.onContainer
                 }
+                val simpleIconShape = RoundedCornerShape(13.dp)
 
                 Column(
                     modifier = Modifier
@@ -447,7 +470,14 @@ internal fun BansifyWorkspaceSuiteSection(
                     Box(
                         modifier = Modifier
                             .size(42.dp)
-                            .then(if (isSimple) Modifier.clip(CircleShape).background(fill) else Modifier),
+                            .then(
+                                if (isSimple) {
+                                    Modifier
+                                        .clip(simpleIconShape)
+                                        .background(fill, simpleIconShape)
+                                        .border(0.8.dp, stroke, simpleIconShape)
+                                } else Modifier
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         if (!isSimple) {
@@ -484,20 +514,21 @@ internal fun BansifyWorkspaceSuiteSection(
             // 6th item: Files (File Manager)
             val filesPastel = BansifyPastelPalette.Rose
             val filesFill = when {
-                isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh
+                isSimple -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.92f else 0.85f)
                 isDark -> BansifyTokens.DarkContainerHighest
                 else -> filesPastel.container.copy(alpha = 0.85f)
             }
-            val filesStroke = if (isDark) {
-                filesPastel.container.copy(alpha = 0.28f)
-            } else {
-                filesPastel.onContainer.copy(alpha = 0.14f)
+            val filesStroke = when {
+                isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.58f else 0.78f)
+                isDark -> filesPastel.container.copy(alpha = 0.28f)
+                else -> filesPastel.onContainer.copy(alpha = 0.14f)
             }
             val filesTint = when {
-                isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
+                isSimple -> MaterialTheme.colorScheme.primary
                 isDark -> filesPastel.container
                 else -> filesPastel.onContainer
             }
+            val simpleFilesShape = RoundedCornerShape(13.dp)
 
             Column(
                 modifier = Modifier
@@ -514,7 +545,14 @@ internal fun BansifyWorkspaceSuiteSection(
                 Box(
                     modifier = Modifier
                         .size(42.dp)
-                        .then(if (isSimple) Modifier.clip(CircleShape).background(filesFill) else Modifier),
+                        .then(
+                            if (isSimple) {
+                                Modifier
+                                    .clip(simpleFilesShape)
+                                    .background(filesFill, simpleFilesShape)
+                                    .border(0.8.dp, filesStroke, simpleFilesShape)
+                            } else Modifier
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     if (!isSimple) {
@@ -569,9 +607,14 @@ internal fun HomeShortcutsDockCard(
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
     val accent = if (isSimple) MaterialTheme.colorScheme.primary else if (isDark) BansifyTokens.DarkPrimary else BansifyTokens.LightPrimary
-    val cardContainer = if (isSimple) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val cardContainer = when {
+        isSimple && isDark -> MaterialTheme.colorScheme.surfaceContainerLow
+        isSimple -> Color.White
+        isDark -> BansifyTokens.DarkContainer
+        else -> BansifyTokens.LightContainer
+    }
     val cardBorder = when {
-        isSimple -> MaterialTheme.colorScheme.outlineVariant
+        isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.78f else 0.9f)
         isDark -> BansifyTokens.CardPurple.copy(alpha = 0.20f)
         else -> BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
     }
@@ -601,6 +644,8 @@ internal fun HomeShortcutsDockCard(
     Surface(
         shape = dockShape,
         color = cardContainer,
+        shadowElevation = if (isSimple && !isDark) 2.dp else 0.dp,
+        tonalElevation = if (isSimple && isDark) 1.dp else 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
@@ -817,9 +862,14 @@ internal fun HomeBookmarksDockCard(
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
-    val cardContainer = if (isSimple) MaterialTheme.colorScheme.surfaceContainer else if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
+    val cardContainer = when {
+        isSimple && isDark -> MaterialTheme.colorScheme.surfaceContainerLow
+        isSimple -> Color.White
+        isDark -> BansifyTokens.DarkContainer
+        else -> BansifyTokens.LightContainer
+    }
     val cardBorder = when {
-        isSimple -> MaterialTheme.colorScheme.outlineVariant
+        isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.78f else 0.9f)
         isDark -> BansifyTokens.CardPurple.copy(alpha = 0.20f)
         else -> BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
     }
@@ -861,6 +911,8 @@ internal fun HomeBookmarksDockCard(
     Surface(
         shape = dockShape,
         color = cardContainer,
+        shadowElevation = if (isSimple && !isDark) 2.dp else 0.dp,
+        tonalElevation = if (isSimple && isDark) 1.dp else 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)

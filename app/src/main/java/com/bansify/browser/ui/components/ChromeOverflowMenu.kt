@@ -137,14 +137,17 @@ fun ChromeOverflowMenu(
     val isSimple = com.bansify.browser.ui.theme.LocalIsSimpleTheme.current
     val expressivePastel = LocalExpressivePastelCards.current
 
-    val cardContainer = expressiveCardColor()
+    val cardContainer = if (isSimple) {
+        if (isDark) androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow
+        else androidx.compose.material3.MaterialTheme.colorScheme.surface
+    } else expressiveCardColor()
     val menuBorder = when {
-        isSimple -> androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
+        isSimple -> androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.85f else 0.95f)
         isDark -> BansifyPastelPalette.Purple.container.copy(alpha = 0.24f)
         else -> BansifyPastelPalette.Purple.onContainer.copy(alpha = 0.14f)
     }
     val dividerColor = when {
-        isSimple -> androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        isSimple -> androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.55f else 0.65f)
         isDark -> Color.White.copy(alpha = 0.10f)
         else -> Color.Black.copy(alpha = 0.08f)
     }
@@ -193,7 +196,8 @@ fun ChromeOverflowMenu(
             Surface(
                 shape = menuShape,
                 color = cardContainer,
-                shadowElevation = 16.dp,
+                shadowElevation = if (isSimple) 22.dp else 16.dp,
+                tonalElevation = if (isSimple) 2.dp else 0.dp,
                 modifier = Modifier
                     .width(248.dp)
                     .fillMaxHeight()
