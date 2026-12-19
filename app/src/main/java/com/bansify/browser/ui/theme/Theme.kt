@@ -444,6 +444,9 @@ fun BansifyBrowserTheme(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     window.isStatusBarContrastEnforced = false
                     window.isNavigationBarContrastEnforced = false
+                    window.decorView.isForceDarkAllowed = false
+                    view.rootView.isForceDarkAllowed = false
+                    view.isForceDarkAllowed = false
                 }
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !useDark

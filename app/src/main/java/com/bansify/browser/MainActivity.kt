@@ -40,6 +40,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                window.decorView.isForceDarkAllowed = false
+            }
+        }
         runCatching { BansifyCrashGuardian.install(applicationContext) }
         runCatching {
             val bootCache = applicationContext.getSharedPreferences("bansify_boot_cache", MODE_PRIVATE)
@@ -213,6 +218,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                window.decorView.isForceDarkAllowed = false
+            }
+        }
         runCatching {
             com.bansify.browser.browser.gecko.GeckoRuntimeProvider.onConfigurationChanged(newConfig)
         }
