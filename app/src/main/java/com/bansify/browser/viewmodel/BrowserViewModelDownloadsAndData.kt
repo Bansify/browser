@@ -1075,6 +1075,13 @@ fun BrowserViewModel.deleteShortcut(id: Long) {
     }
 }
 
+fun BrowserViewModel.reorderShortcuts(ordered: List<ShortcutEntity>) {
+    if (ordered.isEmpty()) return
+    viewModelScope.launch {
+        repository.reorderShortcuts(ordered)
+    }
+}
+
 fun BrowserViewModel.updateSettings(transform: (BrowserSettings) -> BrowserSettings) {
     val previous = settings.value
     val preview = transform(previous)

@@ -76,6 +76,7 @@ import com.bansify.browser.ui.components.DiscoverLoadingPlaceholderCard
 import com.bansify.browser.ui.components.DiscoverPullMoreFooterCard
 import com.bansify.browser.ui.components.DiscoverSectionHeader
 import com.bansify.browser.ui.components.HomeReportFeedbackCard
+import com.bansify.browser.ui.components.desktopMouseDragAndWheelScroll
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
@@ -107,6 +108,7 @@ fun ChromeHomeScreen(
     onAddShortcut: (title: String, url: String) -> Unit,
     onUpdateShortcut: (ShortcutEntity) -> Unit,
     onDeleteShortcut: (Long) -> Unit,
+    onReorderShortcuts: (List<ShortcutEntity>) -> Unit = {},
     onToggleIncognitoBlockThirdParty: (Boolean) -> Unit,
     onOpenDownloads: () -> Unit = {},
     onOpenBookmarks: () -> Unit = {},
@@ -131,6 +133,8 @@ fun ChromeHomeScreen(
     } else {
         com.bansify.browser.ui.components.expressiveCanvasColor()
     }
+    val ambientPrimaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val ambientTertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
     val searchAtTop = settings.searchBarPosition == SearchBarPosition.TOP
     val showDiscoverSection = !isIncognito && settings.showNtpDiscover
     val hasTopDockSection = settings.showNtpShortcuts || settings.showNtpBookmarks || settings.showNtpBansifyServices
@@ -308,7 +312,9 @@ fun ChromeHomeScreen(
                     drawAmbientSettingsCanvas(
                         isDark = dark,
                         primaryPastel = BansifyPastelPalette.Purple,
-                        includeTopGradientWash = true
+                        includeTopGradientWash = true,
+                        accentContainerColor = ambientPrimaryContainer,
+                        accentCompanionColor = ambientTertiaryContainer
                     )
                 }
             }
@@ -332,6 +338,7 @@ fun ChromeHomeScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .desktopMouseDragAndWheelScroll(listState)
                     .nestedScroll(discoverNestedScroll)
                     .stepScrollSound()
                     .testTag("ntp_feed_lazy_column"),
@@ -413,7 +420,9 @@ fun ChromeHomeScreen(
                                 onOpenUrl = onOpenUrl,
                                 onOpenService = onOpenService,
                                 onAddClick = { showAddShortcutDialog = true },
-                                onEditShortcut = { editingShortcut = it }
+                                onEditShortcut = { editingShortcut = it },
+                                onDeleteShortcut = onDeleteShortcut,
+                                onReorderShortcuts = onReorderShortcuts
                             )
                             Spacer(Modifier.height(10.dp))
                         }

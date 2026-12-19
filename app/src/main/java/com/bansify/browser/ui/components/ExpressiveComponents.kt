@@ -120,32 +120,10 @@ fun expressiveCardShape(index: Int, totalCount: Int): Shape {
 }
 
 @Composable
-fun expressiveCanvasColor(): Color {
-    if (LocalIsSimpleTheme.current) return MaterialTheme.colorScheme.background
-    val palette = com.bansify.browser.ui.theme.LocalAccentPalette.current
-    val isDark = LocalIsDarkBrowserTheme.current
-    return when (palette) {
-        com.bansify.browser.data.AccentPalette.CHROME,
-        com.bansify.browser.data.AccentPalette.FIREFOX,
-        com.bansify.browser.data.AccentPalette.INDIAN,
-        com.bansify.browser.data.AccentPalette.OCEAN -> MaterialTheme.colorScheme.background
-        else -> if (isDark) BansifyTokens.DarkBackground else BansifyTokens.LightBackground
-    }
-}
+fun expressiveCanvasColor(): Color = MaterialTheme.colorScheme.background
 
 @Composable
-fun expressiveCardColor(): Color {
-    if (LocalIsSimpleTheme.current) return MaterialTheme.colorScheme.surfaceContainer
-    val palette = com.bansify.browser.ui.theme.LocalAccentPalette.current
-    val isDark = LocalIsDarkBrowserTheme.current
-    return when (palette) {
-        com.bansify.browser.data.AccentPalette.CHROME,
-        com.bansify.browser.data.AccentPalette.FIREFOX,
-        com.bansify.browser.data.AccentPalette.INDIAN,
-        com.bansify.browser.data.AccentPalette.OCEAN -> MaterialTheme.colorScheme.surfaceContainer
-        else -> if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer
-    }
-}
+fun expressiveCardColor(): Color = MaterialTheme.colorScheme.surfaceContainer
 
 /**
  * Shared grouped card container used across BOTH Main Settings and ALL Settings Sub-Screens.

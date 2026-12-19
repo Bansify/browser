@@ -301,28 +301,32 @@ fun DrawScope.drawSpanningGroupArtwork(
 fun DrawScope.drawAmbientSettingsCanvas(
     isDark: Boolean,
     primaryPastel: BansifyPastelPair = BansifyPastelPalette.Purple,
-    includeTopGradientWash: Boolean = true
+    includeTopGradientWash: Boolean = true,
+    accentContainerColor: Color? = null,
+    accentCompanionColor: Color? = null
 ) {
     if (BansifySimpleThemeMode.isActive) {
         drawSimpleAmbientCanvas(isDark = isDark, includeTopGradientWash = includeTopGradientWash)
         return
     }
     val companion = companionPastelPair(primaryPastel)
+    val resolvedPrimary = accentContainerColor ?: primaryPastel.container
+    val resolvedCompanion = accentCompanionColor ?: companion.container
 
     val topBlossomColor = if (isDark) {
-        primaryPastel.container.copy(alpha = 0.045f)
+        resolvedPrimary.copy(alpha = 0.055f)
     } else {
-        primaryPastel.container.copy(alpha = 0.28f)
+        resolvedPrimary.copy(alpha = 0.24f)
     }
     val midFluidColor = if (isDark) {
-        companion.container.copy(alpha = 0.05f)
+        resolvedCompanion.copy(alpha = 0.06f)
     } else {
-        companion.container.copy(alpha = 0.36f)
+        resolvedCompanion.copy(alpha = 0.30f)
     }
     val bottomBlossomColor = if (isDark) {
-        primaryPastel.container.copy(alpha = 0.05f)
+        resolvedPrimary.copy(alpha = 0.06f)
     } else {
-        primaryPastel.container.copy(alpha = 0.36f)
+        resolvedPrimary.copy(alpha = 0.30f)
     }
 
     if (includeTopGradientWash) {

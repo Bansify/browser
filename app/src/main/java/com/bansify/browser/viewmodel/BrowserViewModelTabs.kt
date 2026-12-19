@@ -643,6 +643,29 @@ fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
     persistNormalTabs()
 }
 
+fun BrowserViewModel.closeOtherTabs(keepTabId: String) {
+    val currentList = _tabs.value
+    val keeper = currentList.firstOrNull { it.id == keepTabId } ?: return
+    val toClose = currentList.filter { it.isIncognito == keeper.isIncognito && it.id != keepTabId }
+    if (toClose.isEmpty()) return
+
+    toClose.forEach { tab ->
+        if (!tab.isIncognito && !tab.isNewTab) {
+            _recentlyClosedTabs.update { list ->
+                listOf(ClosedTab(title = tab.title, url = tab.url)) + list
+            }
+        }
+        cleanupClosedTabState(tab.id, tab.isIncognito)
+    }
+    val closedIds = toClose.map { it.id }.toSet()
+    _tabs.value = currentList.filterNot { it.id in closedIds }
+    if (_activeTabId.value in closedIds) {
+        _activeTabId.value = keepTabId
+    }
+    BansifyFeedback.event(SoundEvent.TAB_CLOSE, isIncognito = keeper.isIncognito)
+    persistNormalTabs()
+}
+
 fun BrowserViewModel.closeAllTabs(incognitoOnly: Boolean) {
     val currentList = _tabs.value
     val toClose = currentList.filter { it.isIncognito == incognitoOnly }

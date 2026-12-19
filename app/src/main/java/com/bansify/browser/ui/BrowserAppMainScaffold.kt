@@ -275,6 +275,31 @@ internal fun BrowserAppMainScaffold(
             onExtensionsClick = {
                 viewModel.setExtensionsToolbarSheetVisible(true)
             },
+            onOpenExtensionsManager = {
+                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.EXTENSIONS))
+            },
+            onBackClick = {
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.goBack(activeTab.id)
+            },
+            onForwardClick = {
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.goForward(activeTab.id)
+            },
+            onReloadOrStopClick = {
+                if (activeTab.isLoading) {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.stopLoading(activeTab.id)
+                } else {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                        activeTab.id,
+                        fallbackUrl = activeTab.url
+                    )
+                }
+            },
+            onReaderModeClick = onOpenReadingMode,
+            onToggleDesktopSiteClick = {
+                val enabled = viewModel.toggleDesktopSiteForActiveTab()
+                com.bansify.browser.browser.gecko.GeckoSessionRegistry.setDesktopSite(activeTab.id, enabled)
+            },
+            onShowSnackbar = { msg -> viewModel.showSnackbar(msg) },
             onOpenBrowserAlerts = {
                 viewModel.openOverlay(BrowserOverlay.BrowserAlerts())
             },
@@ -295,6 +320,7 @@ internal fun BrowserAppMainScaffold(
                 viewModel.selectTab(tabId)
             },
             onCloseTab = { tabId -> viewModel.closeTab(tabId) },
+            onCloseOtherTabs = { keepTabId -> viewModel.closeOtherTabs(keepTabId) },
             onNewTabClick = {
                 captureActiveTabThumbnail()
                 viewModel.createNewTab(isIncognito = activeTab.isIncognito)
@@ -444,6 +470,7 @@ internal fun BrowserAppMainScaffold(
                         onAddShortcut = { title, url -> viewModel.addShortcut(title, url) },
                         onUpdateShortcut = { shortcut -> viewModel.updateShortcut(shortcut) },
                         onDeleteShortcut = { id -> viewModel.deleteShortcut(id) },
+                        onReorderShortcuts = { ordered -> viewModel.reorderShortcuts(ordered) },
                         onToggleIncognitoBlockThirdParty = { block ->
                             viewModel.toggleIncognitoBlockThirdPartyCookies(block)
                         },

@@ -6,11 +6,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,16 +21,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.ChromeReaderMode
+import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -126,6 +139,13 @@ fun ChromeToolbar(
     onEditUrlClick: () -> Unit = onOmniboxClick,
     onSelectSearchEngine: (com.bansify.browser.data.SearchEngine) -> Unit = {},
     onExtensionsClick: () -> Unit = {},
+    onOpenExtensionsManager: () -> Unit = onExtensionsClick,
+    onBackClick: () -> Unit = {},
+    onForwardClick: () -> Unit = {},
+    onReloadOrStopClick: () -> Unit = {},
+    onReaderModeClick: () -> Unit = {},
+    onToggleDesktopSiteClick: () -> Unit = {},
+    onShowSnackbar: (String) -> Unit = {},
     onOpenBrowserAlerts: () -> Unit = {},
     hasUnreadBrowserAlerts: Boolean = false,
     overflowMenuContent: @Composable () -> Unit
@@ -248,7 +268,7 @@ fun ChromeToolbar(
                 }
                 val barPadding = if (activeTab.isNewTab) 16.dp else 10.dp
 
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (translateHeaderContent) Modifier.clipToBounds() else Modifier)
@@ -260,13 +280,30 @@ fun ChromeToolbar(
                             onHorizontalDragEnd = onHeaderHorizontalDragEnd
                         )
                 ) {
+                    val availableWidthDp = maxWidth.value.toInt()
+                    val installedExtsForCount by com.bansify.browser.browser.gecko.ExtensionManager.extensions.collectAsState()
+                    val extSnapshotsForCount by com.bansify.browser.browser.gecko.ExtensionActionController.actionSnapshots.collectAsState()
+                    val inlineExtCount = remember(installedExtsForCount, extSnapshotsForCount) {
+                        installedExtsForCount.count { ext ->
+                            ext.metaData.enabled != false && extSnapshotsForCount[ext.id]?.hasAction == true
+                        }
+                    }
+                    val desktopPlan = remember(availableWidthDp, activeTab.isNewTab, activeTab.isIncognito, inlineExtCount) {
+                        resolveDesktopToolbarPlan(
+                            widthDp = availableWidthDp,
+                            isWebPage = !activeTab.isNewTab,
+                            isIncognito = activeTab.isIncognito,
+                            inlineExtensionCount = inlineExtCount
+                        )
+                    }
+
                     if (activeTab.isNewTab) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(barHeight)
+                                .heightIn(min = barHeight)
                                 .graphicsLayer { translationX = activeTranslationX }
-                                .padding(horizontal = barPadding),
+                                .padding(horizontal = barPadding, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -346,6 +383,16 @@ fun ChromeToolbar(
                                 }
                             }
 
+                            if (isTabletTabStripVisible) {
+                                DesktopInlineExtensionsRow(
+                                    activeTabId = activeTab.id,
+                                    maxInlineActions = desktopPlan.maxInlineExtensions,
+                                    buttonSize = 40.dp,
+                                    onOpenExtensionsManager = onOpenExtensionsManager,
+                                    onShowSnackbar = onShowSnackbar
+                                )
+                            }
+
                             if (!isTabletTabStripVisible) {
                                 Box(
                                     modifier = Modifier.onGloballyPositioned { coords ->
@@ -413,28 +460,76 @@ fun ChromeToolbar(
                             }
                         }
                     } else {
-                        // Webpage Native Header (extension icon lives in 3-dot overflow menu)
+                        val navBtnSize = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 34.dp else 38.dp
+                        val navIconSize = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 16.dp else 18.dp
+                        val rowSpacing = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 4.dp else 6.dp
+
+                        // Webpage Header: Desktop mode uses Home -> Back -> Reload/Stop -> Forward -> [URL pill] -> Desktop Actions -> Inline Extensions -> Extensions -> 3-dot
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(barHeight)
+                                .heightIn(min = barHeight)
                                 .graphicsLayer { translationX = activeTranslationX }
-                                .padding(horizontal = barPadding),
+                                .padding(horizontal = barPadding, vertical = if (isTabletTabStripVisible) 5.dp else 0.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(rowSpacing)
                         ) {
                             if (settings.homepageEnabled) {
                                 HomeFlowerToolbarButton(
                                     pastel = BansifyPastelPalette.Purple,
                                     onClick = onHomeClick,
                                     testTag = "toolbar_home_button",
-                                    size = 38.dp
+                                    size = navBtnSize
                                 ) { tint ->
                                     Icon(
                                         imageVector = Icons.Outlined.Home,
                                         contentDescription = stringResource(R.string.cd_home),
                                         tint = tint,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(navIconSize)
+                                    )
+                                }
+                            }
+
+                            if (isTabletTabStripVisible && desktopPlan.showLeftNavControls) {
+                                HomeFlowerToolbarButton(
+                                    pastel = BansifyPastelPalette.Blue,
+                                    onClick = onBackClick,
+                                    enabled = activeTab.canGoBack,
+                                    testTag = "desktop_toolbar_back_button",
+                                    size = navBtnSize
+                                ) { tint ->
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                        contentDescription = stringResource(R.string.cd_back),
+                                        tint = tint,
+                                        modifier = Modifier.size(navIconSize)
+                                    )
+                                }
+                                HomeFlowerToolbarButton(
+                                    pastel = if (activeTab.isLoading) BansifyPastelPalette.Rose else BansifyPastelPalette.Mint,
+                                    onClick = onReloadOrStopClick,
+                                    testTag = if (activeTab.isLoading) "desktop_toolbar_stop_button" else "desktop_toolbar_reload_button",
+                                    size = navBtnSize
+                                ) { tint ->
+                                    Icon(
+                                        imageVector = if (activeTab.isLoading) Icons.Default.Close else Icons.Default.Refresh,
+                                        contentDescription = stringResource(if (activeTab.isLoading) R.string.cd_stop else R.string.cd_reload),
+                                        tint = tint,
+                                        modifier = Modifier.size(navIconSize)
+                                    )
+                                }
+                                HomeFlowerToolbarButton(
+                                    pastel = BansifyPastelPalette.Cyan,
+                                    onClick = onForwardClick,
+                                    enabled = activeTab.canGoForward,
+                                    testTag = "desktop_toolbar_forward_button",
+                                    size = navBtnSize
+                                ) { tint ->
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                                        contentDescription = stringResource(R.string.cd_forward),
+                                        tint = tint,
+                                        modifier = Modifier.size(navIconSize)
                                     )
                                 }
                             }
@@ -458,10 +553,14 @@ fun ChromeToolbar(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(42.dp)
-                                        .clip(RoundedCornerShape(21.dp))
+                                        .heightIn(min = 42.dp)
+                                        .clip(RoundedCornerShape(22.dp))
                                         .background(urlPillBg)
-                                        .border(1.1.dp, urlPillBorderBrush, RoundedCornerShape(21.dp))
+                                        .border(1.1.dp, urlPillBorderBrush, RoundedCornerShape(22.dp))
+                                        .desktopHoverAndFocus(shape = RoundedCornerShape(22.dp))
+                                        .desktopRightClick(key = "url_rc_${activeTab.id}") {
+                                            addressBarMenuExpanded = true
+                                        }
                                         .chromeAddressBarGestures(
                                             key = activeTab.id to isBottomPlacement,
                                             onTap = onOmniboxClick,
@@ -469,7 +568,7 @@ fun ChromeToolbar(
                                             onSwipeOpenAllTabs = onTabSwitcherClick
                                         )
                                         .testTag("omnibox_bar")
-                                        .padding(start = 7.dp, end = 12.dp),
+                                        .padding(start = 7.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     ScallopSecurityBadge(
@@ -485,6 +584,7 @@ fun ChromeToolbar(
                                         text = displayUrl,
                                         style = MaterialTheme.typography.bodyLarge.copy(
                                             fontSize = 14.5.sp,
+                                            lineHeight = 20.sp,
                                             fontWeight = FontWeight.Medium
                                         ),
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -512,7 +612,97 @@ fun ChromeToolbar(
                                 ToolbarDownloadChip(state = downloadChipState, onClick = onDownloadChipClick)
                             }
 
-                            if (settings.toolbarShortcut != ToolbarShortcut.NONE) {
+                            if (isTabletTabStripVisible) {
+                                desktopPlan.visibleActions.forEach { action ->
+                                    when (action) {
+                                        DesktopAddressBarAction.BOOKMARK -> {
+                                            HomeFlowerToolbarButton(
+                                                pastel = if (isBookmarked) BansifyPastelPalette.Rose else BansifyPastelPalette.Peach,
+                                                onClick = onToggleBookmarkClick,
+                                                activeHighlight = isBookmarked,
+                                                testTag = "desktop_toolbar_bookmark_button",
+                                                size = navBtnSize
+                                            ) { tint ->
+                                                Icon(
+                                                    imageVector = if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder,
+                                                    contentDescription = stringResource(R.string.cd_bookmark),
+                                                    tint = tint,
+                                                    modifier = Modifier.size(navIconSize)
+                                                )
+                                            }
+                                        }
+                                        DesktopAddressBarAction.READER_MODE -> {
+                                            HomeFlowerToolbarButton(
+                                                pastel = BansifyPastelPalette.Peach,
+                                                onClick = onReaderModeClick,
+                                                testTag = "desktop_toolbar_reader_button",
+                                                size = navBtnSize
+                                            ) { tint ->
+                                                Icon(
+                                                    imageVector = Icons.Outlined.ChromeReaderMode,
+                                                    contentDescription = stringResource(R.string.reading_mode_title),
+                                                    tint = tint,
+                                                    modifier = Modifier.size(navIconSize)
+                                                )
+                                            }
+                                        }
+                                        DesktopAddressBarAction.SHARE -> {
+                                            HomeFlowerToolbarButton(
+                                                pastel = BansifyPastelPalette.Blue,
+                                                onClick = onShareClick,
+                                                testTag = "desktop_toolbar_share_button",
+                                                size = navBtnSize
+                                            ) { tint ->
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Share,
+                                                    contentDescription = stringResource(R.string.share),
+                                                    tint = tint,
+                                                    modifier = Modifier.size(navIconSize)
+                                                )
+                                            }
+                                        }
+                                        DesktopAddressBarAction.DESKTOP_SITE -> {
+                                            HomeFlowerToolbarButton(
+                                                pastel = BansifyPastelPalette.Cyan,
+                                                onClick = onToggleDesktopSiteClick,
+                                                activeHighlight = activeTab.isDesktopSite,
+                                                testTag = "desktop_toolbar_desktop_site_button",
+                                                size = navBtnSize
+                                            ) { tint ->
+                                                Icon(
+                                                    imageVector = Icons.Outlined.DesktopWindows,
+                                                    contentDescription = stringResource(R.string.desktop_site),
+                                                    tint = tint,
+                                                    modifier = Modifier.size(navIconSize)
+                                                )
+                                            }
+                                        }
+                                        DesktopAddressBarAction.SITE_INFO -> {
+                                            HomeFlowerToolbarButton(
+                                                pastel = BansifyPastelPalette.Mint,
+                                                onClick = onPageInfoClick,
+                                                testTag = "desktop_toolbar_site_info_button",
+                                                size = navBtnSize
+                                            ) { tint ->
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Tune,
+                                                    contentDescription = stringResource(R.string.cd_page_info),
+                                                    tint = tint,
+                                                    modifier = Modifier.size(navIconSize)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                DesktopInlineExtensionsRow(
+                                    activeTabId = activeTab.id,
+                                    maxInlineActions = desktopPlan.maxInlineExtensions,
+                                    buttonSize = navBtnSize,
+                                    onOpenExtensionsManager = onOpenExtensionsManager,
+                                    onShowSnackbar = onShowSnackbar
+                                )
+                            } else if (settings.toolbarShortcut != ToolbarShortcut.NONE) {
                                 ToolbarShortcutButton(
                                     shortcut = settings.toolbarShortcut,
                                     isBookmarked = isBookmarked,

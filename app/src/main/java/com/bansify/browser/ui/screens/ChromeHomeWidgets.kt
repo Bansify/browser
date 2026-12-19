@@ -60,11 +60,32 @@ import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.buildWaveRibbonPath
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import com.bansify.browser.ui.components.computeShortcutSwapTarget
+import com.bansify.browser.ui.components.desktopHoverAndFocus
+import com.bansify.browser.ui.components.desktopRightClick
+import com.bansify.browser.ui.components.reorderListItems
 import com.bansify.browser.ui.theme.LocalAppFontStyle
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import com.bansify.browser.ui.theme.resolveDisplayFontFamily
 import com.bansify.browser.ui.theme.resolveHeroBrandFontFamily
+import kotlin.math.roundToInt
 
 internal data class HomeDefaultBookmarkItem(
     val title: String,
@@ -602,7 +623,9 @@ internal fun HomeShortcutsDockCard(
     onOpenUrl: (String) -> Unit,
     onOpenService: (ServiceId) -> Unit = {},
     onAddClick: () -> Unit,
-    onEditShortcut: (ShortcutEntity) -> Unit
+    onEditShortcut: (ShortcutEntity) -> Unit,
+    onDeleteShortcut: (Long) -> Unit = {},
+    onReorderShortcuts: (List<ShortcutEntity>) -> Unit = {}
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
@@ -730,7 +753,11 @@ internal fun HomeShortcutsDockCard(
                         columnsPerRow = columnsPerRow,
                         labelColor = labelColor,
                         onOpenUrl = onOpenUrl,
-                        onEditShortcut = onEditShortcut
+                        onEditShortcut = onEditShortcut,
+                        onDeleteShortcut = onDeleteShortcut,
+                        onReorderPageItems = { reorderedPage ->
+                            onReorderShortcuts(reorderedPage)
+                        }
                     )
                 }
 
@@ -743,12 +770,25 @@ internal fun HomeShortcutsDockCard(
                             .testTag("ntp_shortcuts_pager"),
                         verticalAlignment = Alignment.CenterVertically
                     ) { pageIndex ->
+                        val pageStart = pageIndex * columnsPerRow
+                        val pageItems = pages[pageIndex]
                         ShortcutSingleRowPage(
-                            pageItems = pages[pageIndex],
+                            pageItems = pageItems,
                             columnsPerRow = columnsPerRow,
                             labelColor = labelColor,
                             onOpenUrl = onOpenUrl,
-                            onEditShortcut = onEditShortcut
+                            onEditShortcut = onEditShortcut,
+                            onDeleteShortcut = onDeleteShortcut,
+                            onReorderPageItems = { reorderedPage ->
+                                val updated = shortcuts.toMutableList()
+                                reorderedPage.forEachIndexed { idx, item ->
+                                    val globalIdx = pageStart + idx
+                                    if (globalIdx in updated.indices) {
+                                        updated[globalIdx] = item
+                                    }
+                                }
+                                onReorderShortcuts(updated)
+                            }
                         )
                     }
 
@@ -790,56 +830,174 @@ private fun ShortcutSingleRowPage(
     columnsPerRow: Int,
     labelColor: Color,
     onOpenUrl: (String) -> Unit,
-    onEditShortcut: (ShortcutEntity) -> Unit
+    onEditShortcut: (ShortcutEntity) -> Unit,
+    onDeleteShortcut: (Long) -> Unit = {},
+    onReorderPageItems: (List<ShortcutEntity>) -> Unit = {}
 ) {
+    var localItems by remember(pageItems) { mutableStateOf(pageItems) }
+    var rowWidthPx by remember { mutableFloatStateOf(0f) }
+    var draggingId by remember { mutableStateOf<Long?>(null) }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var dragMoved by remember { mutableStateOf(false) }
+    var contextMenuShortcutId by remember { mutableStateOf<Long?>(null) }
+    val slotWidthPx = if (columnsPerRow > 0 && rowWidthPx > 0f) rowWidthPx / columnsPerRow else 1f
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(61.dp),
+            .height(61.dp)
+            .onSizeChanged { rowWidthPx = it.width.toFloat() },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        pageItems.forEach { shortcut ->
+        localItems.forEachIndexed { index, shortcut ->
             val rawLabel = shortcut.title.ifBlank { shortcut.url.hostLabel() }
             val shortLabel = rawLabel.firstWordLabel()
+            val isDragging = draggingId == shortcut.id
+            val tileShape = RoundedCornerShape(14.dp)
 
-            Column(
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(61.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .combinedClickable(
-                        onClick = {
-                            BansifyFeedback.click()
-                            onOpenUrl(shortcut.url)
-                        },
-                        onLongClick = { onEditShortcut(shortcut) }
-                    )
-                    .padding(vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .zIndex(if (isDragging) 2f else 0f)
+                    .offset {
+                        IntOffset(x = if (isDragging) dragOffsetX.roundToInt() else 0, y = 0)
+                    }
+                    .graphicsLayer {
+                        val scale = if (isDragging) 1.08f else 1f
+                        scaleX = scale
+                        scaleY = scale
+                        shadowElevation = if (isDragging) 8f else 0f
+                    }
             ) {
-                SiteAvatar(
-                    title = rawLabel,
-                    url = shortcut.url,
-                    accentColor = shortcut.accentColor,
-                    size = 40.dp
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = shortLabel,
-                    fontSize = 10.5.sp,
-                    lineHeight = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = labelColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(tileShape)
+                        .desktopHoverAndFocus(shape = tileShape)
+                        .desktopRightClick(key = "shortcut_rc_${shortcut.id}") {
+                            contextMenuShortcutId = shortcut.id
+                        }
+                        .pointerInput(shortcut.id, localItems.size, slotWidthPx) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    BansifyFeedback.selection()
+                                    draggingId = shortcut.id
+                                    dragOffsetX = 0f
+                                    dragMoved = false
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragOffsetX += dragAmount.x
+                                    val currentIdx = localItems.indexOfFirst { it.id == shortcut.id }
+                                    if (currentIdx >= 0 && slotWidthPx > 1f) {
+                                        val targetIdx = computeShortcutSwapTarget(
+                                            currentIndex = currentIdx,
+                                            dragOffsetPx = dragOffsetX,
+                                            slotWidthPx = slotWidthPx,
+                                            itemCount = localItems.size
+                                        )
+                                        if (targetIdx != currentIdx) {
+                                            val reordered = reorderListItems(localItems, currentIdx, targetIdx)
+                                            localItems = reordered
+                                            dragOffsetX -= (targetIdx - currentIdx) * slotWidthPx
+                                            dragMoved = true
+                                            BansifyFeedback.dialTick()
+                                        }
+                                    }
+                                },
+                                onDragEnd = {
+                                    val moved = dragMoved
+                                    val finalItems = localItems
+                                    draggingId = null
+                                    dragOffsetX = 0f
+                                    dragMoved = false
+                                    if (moved) {
+                                        onReorderPageItems(finalItems)
+                                    } else {
+                                        onEditShortcut(shortcut)
+                                    }
+                                },
+                                onDragCancel = {
+                                    draggingId = null
+                                    dragOffsetX = 0f
+                                    dragMoved = false
+                                    localItems = pageItems
+                                }
+                            )
+                        }
+                        .combinedClickable(
+                            onClick = {
+                                BansifyFeedback.click()
+                                onOpenUrl(shortcut.url)
+                            },
+                            onLongClick = { onEditShortcut(shortcut) }
+                        )
+                        .padding(vertical = 2.dp)
+                        .testTag("ntp_shortcut_tile_${shortcut.id}"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    SiteAvatar(
+                        title = rawLabel,
+                        url = shortcut.url,
+                        accentColor = shortcut.accentColor,
+                        size = 40.dp
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = shortLabel,
+                        fontSize = 10.5.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = labelColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = contextMenuShortcutId == shortcut.id,
+                    onDismissRequest = { contextMenuShortcutId = null }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Open") },
+                        leadingIcon = { Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        onClick = {
+                            contextMenuShortcutId = null
+                            onOpenUrl(shortcut.url)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Edit") },
+                        leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        onClick = {
+                            contextMenuShortcutId = null
+                            onEditShortcut(shortcut)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Remove", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            contextMenuShortcutId = null
+                            onDeleteShortcut(shortcut.id)
+                        }
+                    )
+                }
             }
         }
 
-        val emptySlots = (columnsPerRow - pageItems.size).coerceAtLeast(0)
+        val emptySlots = (columnsPerRow - localItems.size).coerceAtLeast(0)
         repeat(emptySlots) {
             Spacer(modifier = Modifier.weight(1f))
         }
