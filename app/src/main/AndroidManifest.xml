@@ -276,7 +276,8 @@
             android:name=".autofill.CredentialProviderTrampolineActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            tools:targetApi="34" />
 
         <!-- Part C4: System-wide Android AutofillService (independent of default browser role) -->
         <service
