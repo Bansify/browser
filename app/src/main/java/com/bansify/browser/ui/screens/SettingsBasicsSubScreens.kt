@@ -626,6 +626,9 @@ internal fun LazyListScope.settingsAutofillItems(
     onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit,
     onDeleteCredential: (Long) -> Unit,
     onDeleteAllCredentials: () -> Unit,
+    savedAddresses: List<com.bansify.browser.data.SavedAddress>? = null,
+    onSaveAddress: ((com.bansify.browser.data.SavedAddress) -> Unit)? = null,
+    onDeleteAddress: ((String) -> Unit)? = null,
     activeTab: BrowserTab = BrowserTab(),
     onShowSnackbar: (String) -> Unit = {}
 ) {
@@ -658,6 +661,9 @@ internal fun LazyListScope.settingsAutofillItems(
         item {
             Spacer(modifier = Modifier.height(12.dp))
             SavedAddressesSection(
+                savedAddresses = savedAddresses,
+                onSaveAddress = onSaveAddress,
+                onDeleteAddress = onDeleteAddress,
                 activeTab = activeTab,
                 onShowSnackbar = onShowSnackbar
             )
@@ -676,12 +682,19 @@ internal fun LazyListScope.settingsAutofillItems(
 
 @Composable
 private fun SavedAddressesSection(
+    savedAddresses: List<com.bansify.browser.data.SavedAddress>? = null,
+    onSaveAddress: ((com.bansify.browser.data.SavedAddress) -> Unit)? = null,
+    onDeleteAddress: ((String) -> Unit)? = null,
     activeTab: BrowserTab,
     onShowSnackbar: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val store = remember(context) { com.bansify.browser.data.SavedAddressStore(context.applicationContext) }
-    val addresses by store.addresses.collectAsState()
+    val fallbackStore = remember(context, savedAddresses == null) {
+        if (savedAddresses == null) com.bansify.browser.data.SavedAddressStore(context.applicationContext) else null
+    }
+    val fallbackAddresses by (fallbackStore?.addresses?.collectAsState()
+        ?: remember { mutableStateOf(emptyList()) })
+    val addresses = savedAddresses ?: fallbackAddresses
     var showAddDialog by remember { mutableStateOf(false) }
 
     ExpressiveSettingsSectionTitle("Saved addresses")
@@ -743,8 +756,12 @@ private fun SavedAddressesSection(
                         }
                         IconButton(
                             onClick = {
-                                store.deleteAddress(addr.id)
-                                onShowSnackbar("Address removed")
+                                if (onDeleteAddress != null) {
+                                    onDeleteAddress(addr.id)
+                                } else {
+                                    fallbackStore?.deleteAddress(addr.id)
+                                    onShowSnackbar("Address removed")
+                                }
                             },
                             modifier = Modifier.testTag("autofill_address_delete_button")
                         ) {
@@ -841,18 +858,21 @@ private fun SavedAddressesSection(
                 Button(
                     enabled = fullName.isNotBlank() || street.isNotBlank(),
                     onClick = {
-                        store.saveAddress(
-                            com.bansify.browser.data.SavedAddress(
-                                fullName = fullName,
-                                street = street,
-                                city = city,
-                                state = state,
-                                postalCode = postalCode,
-                                phone = phone,
-                                email = email
-                            )
+                        val newAddr = com.bansify.browser.data.SavedAddress(
+                            fullName = fullName,
+                            street = street,
+                            city = city,
+                            state = state,
+                            postalCode = postalCode,
+                            phone = phone,
+                            email = email
                         )
-                        onShowSnackbar("Address saved")
+                        if (onSaveAddress != null) {
+                            onSaveAddress(newAddr)
+                        } else {
+                            fallbackStore?.saveAddress(newAddr)
+                            onShowSnackbar("Address saved")
+                        }
                         showAddDialog = false
                     }
                 ) {

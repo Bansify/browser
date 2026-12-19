@@ -101,7 +101,8 @@ class BrowserRepository(
         title: String,
         url: String,
         folder: String = "Mobile bookmarks",
-        profileId: String = activeProfileId()
+        profileId: String = activeProfileId(),
+        createdAt: Long = System.currentTimeMillis()
     ): Long {
         val pid = profileId.trim().ifBlank { activeProfileId() }
         val normalized = com.bansify.browser.browser.UrlUtils.normalizeBookmarkUrl(url).ifBlank { url.trim() }
@@ -110,6 +111,7 @@ class BrowserRepository(
                 title = title.ifBlank { normalized },
                 url = normalized,
                 folder = folder,
+                createdAt = createdAt,
                 profileId = pid
             )
         )
@@ -241,30 +243,47 @@ class BrowserRepository(
         title: String,
         url: String,
         accentColor: Long,
-        profileId: String = activeProfileId()
+        profileId: String = activeProfileId(),
+        sortOrder: Int? = null,
+        updatedAt: Long = System.currentTimeMillis()
     ) {
         val pid = profileId.trim().ifBlank { activeProfileId() }
-        val nextOrder = dao.getShortcutCount(pid)
+        val nextOrder = sortOrder ?: dao.getShortcutCount(pid)
         dao.insertShortcut(
             ShortcutEntity(
                 title = title,
                 url = url,
                 accentColor = accentColor,
                 sortOrder = nextOrder,
-                profileId = pid
+                profileId = pid,
+                updatedAt = updatedAt
             )
         )
     }
 
-    suspend fun updateShortcut(shortcut: ShortcutEntity) = dao.updateShortcut(
-        shortcut.copy(profileId = shortcut.profileId.ifBlank { activeProfileId() })
+    suspend fun updateShortcut(
+        shortcut: ShortcutEntity,
+        preserveUpdatedAt: Boolean = false
+    ) = dao.updateShortcut(
+        shortcut.copy(
+            profileId = shortcut.profileId.ifBlank { activeProfileId() },
+            updatedAt = if (preserveUpdatedAt && shortcut.updatedAt > 0L) shortcut.updatedAt else System.currentTimeMillis()
+        )
     )
 
     suspend fun deleteShortcut(id: Long) = dao.deleteShortcutById(id)
 
-    suspend fun reorderShortcuts(ordered: List<ShortcutEntity>) = dao.reorderShortcuts(
-        ordered.map { it.copy(profileId = it.profileId.ifBlank { activeProfileId() }) }
-    )
+    suspend fun reorderShortcuts(ordered: List<ShortcutEntity>) {
+        val now = System.currentTimeMillis()
+        dao.reorderShortcuts(
+            ordered.map {
+                it.copy(
+                    profileId = it.profileId.ifBlank { activeProfileId() },
+                    updatedAt = now
+                )
+            }
+        )
+    }
 
     // Saved Tabs (including Tab Groups, sortOrder, profileId, and bounded SessionState snapshots)
     suspend fun loadSavedTabs(profileId: String = activeProfileId()): List<SavedTabEntity> =

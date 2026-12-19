@@ -16,10 +16,14 @@ export const SYNC_BATCH_CHUNK_SIZE = 80;
 export const MAX_BOOKMARKS_PUSH = 500;
 export const MAX_TABS_PUSH = 200;
 export const MAX_CREDENTIALS_PUSH = 500;
+export const MAX_SHORTCUTS_PUSH = 500;
+export const MAX_AUTOFILL_PUSH = 500;
 export const MAX_ID_LEN = 256;
 export const MAX_URL_LEN = 2048;
 export const MAX_TEXT_LEN = 512;
+export const MAX_AUTOFILL_LABEL_LEN = 120;
 export const MAX_CIPHER_LEN = 8192;
+export const AUTOFILL_KINDS = new Set(['name', 'address', 'phone', 'email']);
 
 export const WHOAMI_CACHE_TTL_MS = 15 * 1000;
 export const WHOAMI_NEG_CACHE_TTL_MS = 5 * 1000;

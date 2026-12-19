@@ -153,10 +153,10 @@ fun BrowserViewModel.updateBansifySync(transform: (BansifyAccountState) -> Bansi
         if (after.isSignedIn && after.activeSyncCategoriesCount > 0) {
             val enabledMore = after.activeSyncCategoriesCount > before.activeSyncCategoriesCount ||
                 after.syncEverything != before.syncEverything ||
-                after.effectiveBookmarksSync != before.effectiveBookmarksSync ||
-                after.effectiveTabsSync != before.effectiveTabsSync ||
                 after.effectiveShortcutsSync != before.effectiveShortcutsSync ||
+                after.effectiveBookmarksSync != before.effectiveBookmarksSync ||
                 after.effectiveSettingsSync != before.effectiveSettingsSync ||
+                after.effectiveAutofillSync != before.effectiveAutofillSync ||
                 after.effectivePasswordsSync != before.effectivePasswordsSync
             if (enabledMore) {
                 scheduleAutoSync(debounceMs = 700L, minIntervalMs = 5_000L, force = true)
@@ -202,11 +202,12 @@ private suspend fun BrowserViewModel.performSyncInternal(isManual: Boolean) {
         val provider = accountProvider as? RealBansifyAccountProvider
         val state = accountState.value
         val options = SyncEngine.SyncOptions(
-            bookmarks = state.effectiveBookmarksSync,
-            openTabs = state.effectiveTabsSync,
-            passwords = state.effectivePasswordsSync,
             shortcuts = state.effectiveShortcutsSync,
-            settings = state.effectiveSettingsSync
+            bookmarks = state.effectiveBookmarksSync,
+            settings = state.effectiveSettingsSync,
+            autofill = state.effectiveAutofillSync,
+            passwords = state.effectivePasswordsSync,
+            openTabs = false
         )
         if (!options.anyEnabled) {
             if (isManual) showSnackbar(getString(R.string.snackbar_sync_no_categories))
@@ -256,7 +257,8 @@ private suspend fun BrowserViewModel.performSyncInternal(isManual: Boolean) {
             accountId = accountId,
             syncPassphrase = passphrase,
             accountEmail = state.email,
-            profileId = profileId
+            profileId = profileId,
+            addressStore = addressStore
         )
 
         val firstError = syncResult.exceptionOrNull()
@@ -272,7 +274,8 @@ private suspend fun BrowserViewModel.performSyncInternal(isManual: Boolean) {
                         accountId = accountId,
                         syncPassphrase = passphrase,
                         accountEmail = state.email,
-                        profileId = profileId
+                        profileId = profileId,
+                        addressStore = addressStore
                     )
                 }
                 is RealBansifyAccountProvider.TokenResult.AuthRequired -> {
@@ -337,10 +340,10 @@ private suspend fun BrowserViewModel.performSyncInternal(isManual: Boolean) {
         } else {
             lastAuthExpiredNoticeMs = 0L
             provider?.recordCategorySyncTimestamps(
-                bookmarks = summary.bookmarksSynced,
-                openTabs = summary.tabsSynced,
                 shortcuts = summary.shortcutsSynced,
+                bookmarks = summary.bookmarksSynced,
                 settings = summary.settingsSynced,
+                autofill = summary.autofillSynced,
                 passwords = summary.passwordsSynced
             )
             if (summary.settingsUpdated) {
@@ -351,13 +354,17 @@ private suspend fun BrowserViewModel.performSyncInternal(isManual: Boolean) {
                     refreshedSettings
                 )
             }
-            if (summary.undecryptableCredentials > 0 || summary.backupDecryptionError) {
+            if (summary.autofillSkippedMissingPassphrase) {
+                if (isManual) {
+                    showSnackbar(getString(R.string.snackbar_sync_autofill_needs_passphrase))
+                }
+            } else if (summary.undecryptableCredentials > 0 || summary.undecryptableAutofillEntries > 0 || summary.backupDecryptionError) {
                 if (isManual) {
                     BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
-                    val detail = if (summary.undecryptableCredentials > 0) {
-                        "${summary.undecryptableCredentials} encrypted password(s)"
-                    } else {
-                        "encrypted settings/shortcuts"
+                    val detail = when {
+                        summary.undecryptableCredentials > 0 -> "${summary.undecryptableCredentials} encrypted password(s)"
+                        summary.undecryptableAutofillEntries > 0 -> "${summary.undecryptableAutofillEntries} encrypted autofill entry(ies)"
+                        else -> "encrypted settings"
                     }
                     showSnackbar("Sync warning: check your Sync Passphrase to unlock $detail")
                 }

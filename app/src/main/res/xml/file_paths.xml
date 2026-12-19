@@ -22,4 +22,10 @@
     <files-path
         name="internal_downloads"
         path="downloads/" />
+    <cache-path
+        name="camera_captures"
+        path="camera_captures/" />
+    <cache-path
+        name="upload_staging"
+        path="upload_staging/" />
 </paths>

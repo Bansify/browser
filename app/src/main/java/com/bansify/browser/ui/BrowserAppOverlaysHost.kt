@@ -347,6 +347,7 @@ internal fun BrowserAppOverlaysHost(
 
         is BrowserOverlay.Settings -> {
             val hasSyncPassphrase = viewModel.hasSyncPassphrase.collectAsState().value
+            val savedAddresses = viewModel.savedAddresses.collectAsState().value
             SettingsScreen(
                 subScreen = currentOverlay.subScreen,
                 updateState = updateState,
@@ -393,6 +394,9 @@ internal fun BrowserAppOverlaysHost(
                 },
                 onDeleteCredential = { id -> viewModel.deleteCredential(id) },
                 onDeleteAllCredentials = { viewModel.deleteAllCredentials() },
+                savedAddresses = savedAddresses,
+                onSaveAddress = { addr -> viewModel.saveAddress(addr) },
+                onDeleteAddress = { id -> viewModel.deleteAddress(id) },
                 activeTab = activeTab,
                 deviceDefaultUserAgent = GeckoEngineController.buildGeckoUserAgent(isDesktop = activeTab.isDesktopSite),
                 effectiveUserAgent = com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper.resolveEffectiveUserAgent(activeTab),

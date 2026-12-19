@@ -1091,6 +1091,7 @@ fun BrowserViewModel.reorderShortcuts(ordered: List<ShortcutEntity>) {
     if (ordered.isEmpty()) return
     viewModelScope.launch {
         repository.reorderShortcuts(ordered)
+        scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
     }
 }
 

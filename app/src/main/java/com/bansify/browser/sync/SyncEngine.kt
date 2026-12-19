@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -17,6 +18,8 @@ import com.bansify.browser.data.BrowserRepository
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.GeckoEtpLevel
 import com.bansify.browser.data.PasswordCrypto
+import com.bansify.browser.data.SavedAddress
+import com.bansify.browser.data.SavedAddressStore
 import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SyncCrypto
@@ -87,11 +90,32 @@ class SyncEngine(
         fun bookmarksCursorKey(scope: String) =
             longPreferencesKey("cursor_bookmarks_${normalizeScope(scope)}")
 
+        fun bookmarksPushedAtKey(scope: String) =
+            longPreferencesKey("pushed_at_bookmarks_${normalizeScope(scope)}")
+
+        fun shortcutsCursorKey(scope: String) =
+            longPreferencesKey("cursor_shortcuts_${normalizeScope(scope)}")
+
+        fun shortcutsPushedAtKey(scope: String) =
+            longPreferencesKey("pushed_at_shortcuts_${normalizeScope(scope)}")
+
+        fun shortcutsMigratedV2Key(scope: String) =
+            booleanPreferencesKey("shortcuts_migrated_v2_${normalizeScope(scope)}")
+
         fun tabsCursorKey(scope: String) =
             longPreferencesKey("cursor_tabs_${normalizeScope(scope)}")
 
         fun credentialsCursorKey(scope: String) =
             longPreferencesKey("cursor_credentials_${normalizeScope(scope)}")
+
+        fun credentialsPushedAtKey(scope: String) =
+            longPreferencesKey("pushed_at_credentials_${normalizeScope(scope)}")
+
+        fun autofillCursorKey(scope: String) =
+            longPreferencesKey("cursor_autofill_${normalizeScope(scope)}")
+
+        fun autofillPushedAtKey(scope: String) =
+            longPreferencesKey("pushed_at_autofill_${normalizeScope(scope)}")
 
         fun settingsBackupAtKey(scope: String) =
             longPreferencesKey("backup_settings_at_${normalizeScope(scope)}")
@@ -104,6 +128,9 @@ class SyncEngine(
 
         fun deletedShortcutUrlsKey(scope: String) =
             stringPreferencesKey("deleted_shortcut_urls_${normalizeScope(scope)}")
+
+        fun deletedAutofillIdsKey(scope: String) =
+            stringPreferencesKey("deleted_autofill_ids_${normalizeScope(scope)}")
 
         fun syncedTabIdsKey(scope: String) =
             stringPreferencesKey("synced_tab_ids_${normalizeScope(scope)}")
@@ -135,13 +162,15 @@ class SyncEngine(
 
     /** Which categories this run is allowed to push/pull. History is never a category. */
     data class SyncOptions(
-        val bookmarks: Boolean = true,
-        val openTabs: Boolean = true,
-        val passwords: Boolean = true,
         val shortcuts: Boolean = true,
-        val settings: Boolean = true
+        val bookmarks: Boolean = true,
+        val settings: Boolean = true,
+        val autofill: Boolean = false,
+        val passwords: Boolean = true,
+        val openTabs: Boolean = false
     ) {
-        val anyEnabled: Boolean get() = bookmarks || openTabs || passwords || shortcuts || settings
+        val anyEnabled: Boolean
+            get() = shortcuts || bookmarks || settings || autofill || passwords || openTabs
     }
 
     data class Summary(
@@ -150,13 +179,17 @@ class SyncEngine(
         val newCredentials: Int,
         val remoteTabsCount: Int = 0,
         val newShortcuts: Int = 0,
+        val newAutofillEntries: Int = 0,
         val undecryptableCredentials: Int = 0,
+        val undecryptableAutofillEntries: Int = 0,
         val backupDecryptionError: Boolean = false,
         val settingsUpdated: Boolean = false,
         val bookmarksSynced: Boolean = false,
         val tabsSynced: Boolean = false,
         val shortcutsSynced: Boolean = false,
         val settingsSynced: Boolean = false,
+        val autofillSynced: Boolean = false,
+        val autofillSkippedMissingPassphrase: Boolean = false,
         val passwordsSynced: Boolean = false
     )
 
@@ -170,6 +203,18 @@ class SyncEngine(
         val toInsert: List<SyncApi.RemoteCredential>,
         val idsToDeleteLocally: List<Long>,
         val toUpdate: List<Pair<CredentialEntity, SyncApi.RemoteCredential>> = emptyList()
+    )
+
+    data class ShortcutEntryMergePlan(
+        val toInsert: List<SyncApi.RemoteShortcut>,
+        val idsToDeleteLocally: List<Long>,
+        val toUpdate: List<Pair<ShortcutEntity, SyncApi.RemoteShortcut>> = emptyList()
+    )
+
+    data class AutofillMergePlan(
+        val toInsert: List<SyncApi.RemoteAutofill>,
+        val idsToDeleteLocally: List<String>,
+        val toUpdate: List<Pair<SavedAddress, SyncApi.RemoteAutofill>> = emptyList()
     )
 
     data class ShortcutPayloadItem(
@@ -495,6 +540,159 @@ class SyncEngine(
             )
         }
 
+        /** Merges `shortcut_entries` table rows by `updated_at` with tombstone propagation. */
+        fun planShortcutEntryMerge(
+            localShortcuts: List<ShortcutEntity>,
+            pulledShortcuts: List<SyncApi.RemoteShortcut>,
+            locallyDeletedUrls: Set<String> = emptySet()
+        ): ShortcutEntryMergePlan {
+            val normalizedDeleted = locallyDeletedUrls
+                .map(::canonicalShortcutUrl)
+                .filter { it.isNotEmpty() }
+                .toSet()
+
+            val latestByUrl = LinkedHashMap<String, SyncApi.RemoteShortcut>()
+            for (remote in pulledShortcuts) {
+                val norm = canonicalShortcutUrl(remote.url)
+                if (norm.isEmpty()) continue
+                val prev = latestByUrl[norm]
+                val shouldReplace = prev == null ||
+                    remote.updatedAt > prev.updatedAt ||
+                    (remote.updatedAt == prev.updatedAt && remote.deleted && !prev.deleted)
+                if (shouldReplace) {
+                    latestByUrl[norm] = remote
+                }
+            }
+
+            val localByUrl = LinkedHashMap<String, List<ShortcutEntity>>()
+            for (s in localShortcuts) {
+                val norm = canonicalShortcutUrl(s.url)
+                if (norm.isNotEmpty()) {
+                    localByUrl[norm] = localByUrl[norm].orEmpty() + s
+                }
+            }
+
+            val toInsert = mutableListOf<SyncApi.RemoteShortcut>()
+            val toUpdate = mutableListOf<Pair<ShortcutEntity, SyncApi.RemoteShortcut>>()
+            val idsToDeleteLocally = mutableListOf<Long>()
+
+            for ((norm, remote) in latestByUrl) {
+                val matches = localByUrl[norm].orEmpty()
+                val existing = matches.firstOrNull()
+                val deletedHere = norm in normalizedDeleted
+                if (deletedHere) {
+                    matches.forEach { if (it.id !in idsToDeleteLocally) idsToDeleteLocally.add(it.id) }
+                } else if (remote.deleted) {
+                    if (existing != null && existing.updatedAt > remote.updatedAt) {
+                        // Local shortcut was re-added or edited strictly after the remote tombstone.
+                        continue
+                    }
+                    matches.forEach { if (it.id !in idsToDeleteLocally) idsToDeleteLocally.add(it.id) }
+                } else if (existing == null) {
+                    toInsert.add(remote)
+                } else {
+                    val nextTitle = remote.title.ifBlank { existing.title }
+                    val nextColor = if (remote.accentColor != 0L) remote.accentColor else existing.accentColor
+                    val changed = nextTitle != existing.title ||
+                        nextColor != existing.accentColor ||
+                        remote.position != existing.sortOrder ||
+                        remote.url.trim() != existing.url.trim()
+                    val remoteNewer = remote.updatedAt > existing.updatedAt ||
+                        (remote.updatedAt == 0L && changed)
+                    if (changed && remoteNewer) {
+                        toUpdate.add(existing to remote)
+                    }
+                    matches.drop(1).forEach { dup ->
+                        if (dup.id !in idsToDeleteLocally) idsToDeleteLocally.add(dup.id)
+                    }
+                }
+            }
+
+            for (norm in normalizedDeleted) {
+                localByUrl[norm].orEmpty().forEach { existing ->
+                    if (existing.id !in idsToDeleteLocally) idsToDeleteLocally.add(existing.id)
+                }
+            }
+
+            return ShortcutEntryMergePlan(
+                toInsert = toInsert,
+                idsToDeleteLocally = idsToDeleteLocally,
+                toUpdate = toUpdate
+            )
+        }
+
+        /** Merges `autofill_entries` table rows by `updated_at` with tombstone propagation. */
+        fun planAutofillMerge(
+            localAddresses: List<SavedAddress>,
+            pulledAutofill: List<SyncApi.RemoteAutofill>,
+            locallyDeletedIds: Set<String> = emptySet(),
+            profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+        ): AutofillMergePlan {
+            val localDeletedSyncIds = locallyDeletedIds
+                .map { SyncApi.autofillSyncId(it, profileId) }
+                .toSet()
+
+            val latestBySyncId = LinkedHashMap<String, SyncApi.RemoteAutofill>()
+            for (remote in pulledAutofill) {
+                val cleanSyncId = remote.id.substringAfter(':', remote.id).trim()
+                if (cleanSyncId.isEmpty()) continue
+                if (!remote.deleted && (remote.valueCipher.isBlank() || remote.iv.isBlank())) continue
+                val prev = latestBySyncId[cleanSyncId]
+                val shouldReplace = prev == null ||
+                    remote.updatedAt > prev.updatedAt ||
+                    (remote.updatedAt == prev.updatedAt && remote.deleted && !prev.deleted)
+                if (shouldReplace) {
+                    latestBySyncId[cleanSyncId] = remote.copy(id = cleanSyncId)
+                }
+            }
+
+            val localBySyncId = localAddresses.associateBy { SyncApi.autofillSyncId(it.id, profileId) }
+            val toInsert = mutableListOf<SyncApi.RemoteAutofill>()
+            val toUpdate = mutableListOf<Pair<SavedAddress, SyncApi.RemoteAutofill>>()
+            val idsToDeleteLocally = mutableListOf<String>()
+
+            for ((syncId, remote) in latestBySyncId) {
+                val local = localBySyncId[syncId]
+                val deletedHere = syncId in localDeletedSyncIds
+                if (deletedHere) {
+                    local?.let { if (it.id !in idsToDeleteLocally) idsToDeleteLocally.add(it.id) }
+                } else if (remote.deleted) {
+                    if (local != null && local.updatedAt > remote.updatedAt) {
+                        continue
+                    }
+                    local?.let { if (it.id !in idsToDeleteLocally) idsToDeleteLocally.add(it.id) }
+                } else if (local == null) {
+                    toInsert.add(remote)
+                } else if (remote.updatedAt > local.updatedAt || (remote.updatedAt == 0L && local.updatedAt == 0L)) {
+                    toUpdate.add(local to remote)
+                }
+            }
+
+            for (deletedId in locallyDeletedIds) {
+                if (localAddresses.any { it.id == deletedId } && deletedId !in idsToDeleteLocally) {
+                    idsToDeleteLocally.add(deletedId)
+                }
+            }
+
+            return AutofillMergePlan(
+                toInsert = toInsert,
+                idsToDeleteLocally = idsToDeleteLocally,
+                toUpdate = toUpdate
+            )
+        }
+
+        fun filterDeltaBookmarks(items: List<BookmarkEntity>, lastPushAt: Long): List<BookmarkEntity> =
+            if (lastPushAt <= 0L) items else items.filter { it.createdAt > lastPushAt }
+
+        fun filterDeltaShortcuts(items: List<ShortcutEntity>, lastPushAt: Long): List<ShortcutEntity> =
+            if (lastPushAt <= 0L) items else items.filter { it.updatedAt > lastPushAt }
+
+        fun filterDeltaCredentials(items: List<CredentialEntity>, lastPushAt: Long): List<CredentialEntity> =
+            if (lastPushAt <= 0L) items else items.filter { it.createdAt > lastPushAt }
+
+        fun filterDeltaAutofill(items: List<SavedAddress>, lastPushAt: Long): List<SavedAddress> =
+            if (lastPushAt <= 0L) items else items.filter { it.updatedAt > lastPushAt }
+
         internal fun encodeSet(values: Set<String>): String = values.joinToString("\n")
 
         internal fun decodeSet(raw: String?): Set<String> =
@@ -588,6 +786,9 @@ class SyncEngine(
         val now = System.currentTimeMillis()
         context.syncDataStore.edit { prefs ->
             prefs[Keys.credentialsCursorKey(scope)] = 0L
+            prefs[Keys.credentialsPushedAtKey(scope)] = 0L
+            prefs[Keys.autofillCursorKey(scope)] = 0L
+            prefs[Keys.autofillPushedAtKey(scope)] = 0L
             prefs[Keys.settingsBackupAtKey(scope)] = 0L
             prefs[Keys.passphraseChangedAtKey(scope)] = now
             if (Keys.isDefaultProfile(cleanProfile)) {
@@ -694,6 +895,37 @@ class SyncEngine(
         }
     }
 
+    suspend fun recordAutofillDeleted(
+        addressId: String,
+        accountId: String = "",
+        profileId: String = repository.activeProfileId()
+    ) {
+        val clean = addressId.trim()
+        if (clean.isEmpty()) return
+        val key = Keys.deletedAutofillIdsKey(Keys.scopeId(profileId, accountId))
+        context.syncDataStore.edit { prefs ->
+            val current = decodeSet(prefs[key])
+            prefs[key] = encodeSet(current + clean)
+        }
+    }
+
+    suspend fun clearPendingAutofillDeletion(
+        addressId: String,
+        accountId: String = "",
+        profileId: String = repository.activeProfileId()
+    ) {
+        val clean = addressId.trim()
+        if (clean.isEmpty()) return
+        val key = Keys.deletedAutofillIdsKey(Keys.scopeId(profileId, accountId))
+        context.syncDataStore.edit { prefs ->
+            val current = decodeSet(prefs[key])
+            if (clean !in current) return@edit
+            val remaining = current - clean
+            if (remaining.isEmpty()) prefs.remove(key)
+            else prefs[key] = encodeSet(remaining)
+        }
+    }
+
     suspend fun sync(
         token: String,
         deviceName: String,
@@ -701,7 +933,8 @@ class SyncEngine(
         accountId: String = "",
         syncPassphrase: String? = null,
         accountEmail: String = "",
-        profileId: String = repository.activeProfileId()
+        profileId: String = repository.activeProfileId(),
+        addressStore: SavedAddressStore? = null
     ): kotlin.Result<Summary> =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -715,16 +948,26 @@ class SyncEngine(
                     Build.MODEL?.takeIf { it.isNotBlank() } ?: "Bansify Browser"
                 }
                 val prefsSnapshot = context.syncDataStore.data.first()
+                val hasPassphrase = !syncPassphrase.isNullOrBlank()
+                val autofillSkippedMissingPassphrase = options.autofill && !hasPassphrase
+                val autofillActive = options.autofill && hasPassphrase && addressStore != null
 
                 val bmCursorKey = Keys.bookmarksCursorKey(scope)
+                val bmPushedAtKey = Keys.bookmarksPushedAtKey(scope)
+                val shortcutsCursorKey = Keys.shortcutsCursorKey(scope)
+                val shortcutsPushedAtKey = Keys.shortcutsPushedAtKey(scope)
+                val shortcutsMigratedV2Key = Keys.shortcutsMigratedV2Key(scope)
                 val tabsCursorKey = Keys.tabsCursorKey(scope)
                 val credCursorKey = Keys.credentialsCursorKey(scope)
+                val credPushedAtKey = Keys.credentialsPushedAtKey(scope)
+                val autofillCursorKey = Keys.autofillCursorKey(scope)
+                val autofillPushedAtKey = Keys.autofillPushedAtKey(scope)
                 val settingsBackupAtKey = Keys.settingsBackupAtKey(scope)
                 val bmTombstoneKey = Keys.deletedBookmarkUrlsKey(scope)
                 val credTombstoneKey = Keys.deletedCredentialKeysKey(scope)
                 val shortcutTombstoneKey = Keys.deletedShortcutUrlsKey(scope)
+                val autofillTombstoneKey = Keys.deletedAutofillIdsKey(scope)
                 val syncedTabIdsKey = Keys.syncedTabIdsKey(scope)
-                val syncedShortcutUrlsKey = Keys.syncedShortcutUrlsKey(scope)
                 val passphraseChangedAtKey = Keys.passphraseChangedAtKey(scope)
                 val remoteTabsKey = Keys.remoteTabsKey(cleanProfileId)
 
@@ -732,18 +975,27 @@ class SyncEngine(
                 val bookmarksCursor = prefsSnapshot[bmCursorKey]
                     ?: (if (isDefaultProfile) prefsSnapshot[Keys.bookmarksCursorKey(legacyAccScope)] else null)
                     ?: fallbackCursor
+                val shortcutsCursor = prefsSnapshot[shortcutsCursorKey] ?: 0L
                 val tabsCursor = prefsSnapshot[tabsCursorKey]
                     ?: (if (isDefaultProfile) prefsSnapshot[Keys.tabsCursorKey(legacyAccScope)] else null)
                     ?: fallbackCursor
                 val credentialsCursor = prefsSnapshot[credCursorKey]
                     ?: (if (isDefaultProfile) prefsSnapshot[Keys.credentialsCursorKey(legacyAccScope)] else null)
                     ?: fallbackCursor
+                val autofillCursor = prefsSnapshot[autofillCursorKey] ?: 0L
+                val bookmarksPushedAt = prefsSnapshot[bmPushedAtKey] ?: 0L
+                val shortcutsPushedAt = prefsSnapshot[shortcutsPushedAtKey] ?: 0L
+                val credentialsPushedAt = prefsSnapshot[credPushedAtKey] ?: 0L
+                val autofillPushedAt = prefsSnapshot[autofillPushedAtKey] ?: 0L
+                val shortcutsAlreadyMigrated = prefsSnapshot[shortcutsMigratedV2Key] ?: false
                 val passphraseChangedAt = prefsSnapshot[passphraseChangedAtKey] ?: 0L
 
                 val enabledCursors = buildList {
                     if (options.bookmarks) add(bookmarksCursor)
+                    if (options.shortcuts) add(shortcutsCursor)
                     if (options.openTabs) add(tabsCursor)
                     if (options.passwords) add(credentialsCursor)
+                    if (autofillActive) add(autofillCursor)
                 }
                 val since = enabledCursors.minOrNull() ?: 0L
 
@@ -763,17 +1015,23 @@ class SyncEngine(
                     }
                 val pendingDeletedShortcuts = decodeSet(prefsSnapshot[shortcutTombstoneKey]) +
                     if (isDefaultProfile) decodeSet(prefsSnapshot[Keys.deletedShortcutUrlsKey(legacyAccScope)]) else emptySet()
+                val pendingDeletedAutofill = decodeSet(prefsSnapshot[autofillTombstoneKey])
 
                 var pushed = 0
+                var pushedTableEntries = false
+                var pushStartedAt = 0L
                 var pulledCursor = System.currentTimeMillis()
                 var newBookmarksCount = 0
+                var newShortcutsCount = 0
                 var newCredentialsCount = 0
+                var newAutofillCount = 0
                 var undecryptableCredentials = 0
+                var undecryptableAutofill = 0
+                var markShortcutsMigrated = shortcutsAlreadyMigrated
                 var mergedRemoteTabs: List<SyncedRemoteTab>? = null
                 var nextSyncedTabIds: Set<String>? = null
-                var nextSyncedShortcutUrls: Set<String>? = null
 
-                if (options.bookmarks || options.openTabs || options.passwords) {
+                if (options.bookmarks || options.shortcuts || options.openTabs || options.passwords || autofillActive) {
                     // Pull BEFORE pushing so newer remote edits/tombstones are merged locally first
                     // and stale offline local records cannot overwrite newer server state.
                     val existingRemoteTabsRaw = prefsSnapshot[remoteTabsKey]
@@ -789,16 +1047,31 @@ class SyncEngine(
                     val localBookmarksBeforeMerge = if (options.bookmarks) {
                         repository.getBookmarksForProfile(cleanProfileId)
                     } else emptyList()
+                    val localShortcutsBeforeMerge = if (options.shortcuts) {
+                        repository.getShortcutsForProfile(cleanProfileId)
+                    } else emptyList()
                     val localCredentialsBeforeMerge = if (options.passwords) {
                         repository.getCredentialsForProfile(cleanProfileId)
                     } else emptyList()
+                    val localAddressesBeforeMerge = if (autofillActive) {
+                        addressStore!!.getAddressesSnapshot()
+                    } else emptyList()
+
                     val profilePulledBookmarks = pulled.bookmarks.filter {
+                        SyncApi.belongsToProfile(it.id, cleanProfileId)
+                    }
+                    val profilePulledShortcuts = pulled.shortcuts.filter {
                         SyncApi.belongsToProfile(it.id, cleanProfileId)
                     }
                     val profilePulledCredentials = pulled.credentials.filter {
                         SyncApi.belongsToProfile(it.id, cleanProfileId)
                     }
+                    val profilePulledAutofill = pulled.autofill.filter {
+                        SyncApi.belongsToProfile(it.id, cleanProfileId)
+                    }
 
+                    // --- Bookmarks ---
+                    val justPulledBookmarkUrls = mutableSetOf<String>()
                     val bookmarkPlan = if (options.bookmarks) {
                         planBookmarkMerge(
                             localBookmarks = localBookmarksBeforeMerge,
@@ -815,8 +1088,10 @@ class SyncEngine(
                             title = remote.title.ifBlank { remote.url },
                             url = remote.url,
                             folder = remote.folder.ifBlank { "Mobile bookmarks" },
-                            profileId = cleanProfileId
+                            profileId = cleanProfileId,
+                            createdAt = remote.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
                         )
+                        justPulledBookmarkUrls.add(canonicalBookmarkUrl(remote.url))
                     }
                     bookmarkPlan.toUpdate.forEach { (local, remote) ->
                         repository.updateBookmark(
@@ -827,9 +1102,71 @@ class SyncEngine(
                                 profileId = cleanProfileId
                             )
                         )
+                        justPulledBookmarkUrls.add(canonicalBookmarkUrl(remote.url))
                     }
                     newBookmarksCount = bookmarkPlan.toInsert.size
 
+                    // --- Home shortcuts (`shortcut_entries` table + one-time legacy backup migration) ---
+                    val justPulledShortcutUrls = mutableSetOf<String>()
+                    if (options.shortcuts) {
+                        if (profilePulledShortcuts.isNotEmpty()) {
+                            markShortcutsMigrated = true
+                        } else if (!shortcutsAlreadyMigrated) {
+                            val migrated = migrateLegacyShortcutsBackup(
+                                token = token,
+                                accountId = accountId,
+                                syncPassphrase = syncPassphrase,
+                                accountEmail = accountEmail,
+                                profileId = cleanProfileId,
+                                localShortcuts = localShortcutsBeforeMerge,
+                                locallyDeletedUrls = pendingDeletedShortcuts
+                            )
+                            newShortcutsCount += migrated
+                            markShortcutsMigrated = true
+                        }
+                        val refreshedLocalShortcuts = if (markShortcutsMigrated && !shortcutsAlreadyMigrated) {
+                            repository.getShortcutsForProfile(cleanProfileId)
+                        } else {
+                            localShortcutsBeforeMerge
+                        }
+                        val shortcutPlan = planShortcutEntryMerge(
+                            localShortcuts = refreshedLocalShortcuts,
+                            pulledShortcuts = profilePulledShortcuts,
+                            locallyDeletedUrls = pendingDeletedShortcuts
+                        )
+                        shortcutPlan.idsToDeleteLocally.forEach { id ->
+                            repository.deleteShortcut(id)
+                        }
+                        shortcutPlan.toInsert.forEach { remote ->
+                            repository.addShortcut(
+                                title = remote.title.ifBlank { remote.url },
+                                url = remote.url,
+                                accentColor = if (remote.accentColor != 0L) remote.accentColor else 0xFF4285F4L,
+                                profileId = cleanProfileId,
+                                sortOrder = remote.position,
+                                updatedAt = remote.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+                            )
+                            justPulledShortcutUrls.add(canonicalShortcutUrl(remote.url))
+                        }
+                        shortcutPlan.toUpdate.forEach { (local, remote) ->
+                            repository.updateShortcut(
+                                local.copy(
+                                    title = remote.title.ifBlank { local.title },
+                                    url = remote.url.ifBlank { local.url },
+                                    accentColor = if (remote.accentColor != 0L) remote.accentColor else local.accentColor,
+                                    sortOrder = remote.position,
+                                    updatedAt = remote.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                                    profileId = cleanProfileId
+                                ),
+                                preserveUpdatedAt = true
+                            )
+                            justPulledShortcutUrls.add(canonicalShortcutUrl(remote.url))
+                        }
+                        newShortcutsCount += shortcutPlan.toInsert.size
+                    }
+
+                    // --- Passwords (`credentials` table, E2E encrypted) ---
+                    val justPulledCredentialKeys = mutableSetOf<Pair<String, String>>()
                     val credentialPlan = if (options.passwords) {
                         planCredentialMerge(
                             localCredentials = localCredentialsBeforeMerge,
@@ -847,7 +1184,6 @@ class SyncEngine(
                             SyncCrypto.isPortableEnvelope(remote.passwordCipher) ->
                                 SyncCrypto.decryptFromSync(remote.passwordCipher, accountId, syncPassphrase, accountEmail)
                             else ->
-                                // Legacy same-device ciphertext fallback: only accept if locally decryptable
                                 PasswordCrypto.decrypt(remote.passwordCipher, remote.iv)
                         }
                         if (!decryptedPlain.isNullOrEmpty()) {
@@ -864,6 +1200,7 @@ class SyncEngine(
                                     ),
                                     profileId = cleanProfileId
                                 )
+                                justPulledCredentialKeys.add(remote.origin.trim() to remote.username.trim())
                                 newCredentialsCount++
                             }
                         } else {
@@ -891,9 +1228,63 @@ class SyncEngine(
                                     )
                                 }
                             }
+                            justPulledCredentialKeys.add(remote.origin.trim() to remote.username.trim())
                         } else {
                             undecryptableCredentials++
                             failedCredentialKeys.add(remote.origin.trim() to remote.username.trim())
+                        }
+                    }
+
+                    // --- Autofills (`autofill_entries` table, strictly passphrase E2E encrypted) ---
+                    val justPulledAutofillIds = mutableSetOf<String>()
+                    val failedAutofillSyncIds = mutableSetOf<String>()
+                    if (autofillActive) {
+                        val store = addressStore!!
+                        val autofillPlan = planAutofillMerge(
+                            localAddresses = localAddressesBeforeMerge,
+                            pulledAutofill = profilePulledAutofill,
+                            locallyDeletedIds = pendingDeletedAutofill,
+                            profileId = cleanProfileId
+                        )
+                        autofillPlan.idsToDeleteLocally.forEach { id ->
+                            store.deleteAddress(id)
+                        }
+                        autofillPlan.toInsert.forEach { remote ->
+                            val decrypted = SyncCrypto.decryptFromSync(
+                                remote.valueCipher,
+                                accountId,
+                                syncPassphrase,
+                                accountEmail
+                            )
+                            val decoded = decrypted?.let {
+                                SavedAddressStore.decodeFromSync(it, remote.id, remote.updatedAt)
+                            }
+                            if (decoded != null) {
+                                store.upsertFromSync(decoded)
+                                justPulledAutofillIds.add(decoded.id)
+                                newAutofillCount++
+                            } else {
+                                undecryptableAutofill++
+                                failedAutofillSyncIds.add(remote.id)
+                            }
+                        }
+                        autofillPlan.toUpdate.forEach { (local, remote) ->
+                            val decrypted = SyncCrypto.decryptFromSync(
+                                remote.valueCipher,
+                                accountId,
+                                syncPassphrase,
+                                accountEmail
+                            )
+                            val decoded = decrypted?.let {
+                                SavedAddressStore.decodeFromSync(it, local.id, remote.updatedAt)
+                            }
+                            if (decoded != null) {
+                                store.upsertFromSync(decoded.copy(id = local.id))
+                                justPulledAutofillIds.add(local.id)
+                            } else {
+                                undecryptableAutofill++
+                                failedAutofillSyncIds.add(remote.id)
+                            }
                         }
                     }
 
@@ -929,19 +1320,32 @@ class SyncEngine(
                             .take(60)
                     }
 
-                    // Build push payloads from post-merge state with real timestamps + explicit tombstones.
+                    // --- Build DELTA push payloads (only rows changed since last successful push + tombstones) ---
+                    pushStartedAt = System.currentTimeMillis()
                     val bookmarksAfterMerge = if (options.bookmarks) {
                         repository.getBookmarksForProfile(cleanProfileId)
+                    } else emptyList()
+                    val shortcutsAfterMerge = if (options.shortcuts) {
+                        repository.getShortcutsForProfile(cleanProfileId)
                     } else emptyList()
                     val tabsAfterMerge = if (options.openTabs) repository.loadSavedTabs(cleanProfileId) else emptyList()
                     val credentialsAfterMerge = if (options.passwords) {
                         repository.getCredentialsForProfile(cleanProfileId)
                     } else emptyList()
-                    val tombstoneNow = System.currentTimeMillis()
+                    val addressesAfterMerge = if (autofillActive) {
+                        addressStore!!.getAddressesSnapshot()
+                    } else emptyList()
+
+                    val effectiveBmPushedAt = if (bookmarksPushedAt > 0L) bookmarksPushedAt else 0L
+                    val effectiveScPushedAt = if (!shortcutsAlreadyMigrated && markShortcutsMigrated) 0L else shortcutsPushedAt
+                    val effectiveCredPushedAt = if (passphraseChangedAt > credentialsPushedAt) 0L else credentialsPushedAt
+                    val effectiveAfPushedAt = if (passphraseChangedAt > autofillPushedAt) 0L else autofillPushedAt
 
                     val pushBookmarks: List<SyncApi.PushBookmark> = buildList {
                         if (options.bookmarks) {
-                            addAll(SyncApi.pushBookmarksFromLocal(bookmarksAfterMerge, cleanProfileId))
+                            val delta = filterDeltaBookmarks(bookmarksAfterMerge, effectiveBmPushedAt)
+                                .filterNot { canonicalBookmarkUrl(it.url) in justPulledBookmarkUrls }
+                            addAll(SyncApi.pushBookmarksFromLocal(delta, cleanProfileId))
                             pendingDeletedBookmarks.forEach { url ->
                                 add(
                                     SyncApi.PushBookmark(
@@ -950,7 +1354,40 @@ class SyncEngine(
                                         title = "",
                                         folder = "",
                                         deleted = true,
-                                        updatedAt = tombstoneNow
+                                        updatedAt = pushStartedAt
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    val pushShortcuts: List<SyncApi.PushShortcut> = buildList {
+                        if (options.shortcuts) {
+                            val delta = filterDeltaShortcuts(shortcutsAfterMerge, effectiveScPushedAt)
+                                .filterNot { canonicalShortcutUrl(it.url) in justPulledShortcutUrls }
+                            delta.forEach { shortcut ->
+                                add(
+                                    SyncApi.PushShortcut(
+                                        id = SyncApi.shortcutSyncId(shortcut.url, cleanProfileId),
+                                        url = shortcut.url,
+                                        title = shortcut.title,
+                                        accentColor = shortcut.accentColor,
+                                        position = shortcut.sortOrder,
+                                        deleted = false,
+                                        updatedAt = shortcut.updatedAt.takeIf { it > 0L } ?: pushStartedAt
+                                    )
+                                )
+                            }
+                            pendingDeletedShortcuts.forEach { url ->
+                                add(
+                                    SyncApi.PushShortcut(
+                                        id = SyncApi.shortcutTombstoneId(url, cleanProfileId),
+                                        url = url,
+                                        title = "",
+                                        accentColor = 0L,
+                                        position = 0,
+                                        deleted = true,
+                                        updatedAt = pushStartedAt
                                     )
                                 )
                             }
@@ -983,7 +1420,7 @@ class SyncEngine(
                                         title = "",
                                         position = 0,
                                         deleted = true,
-                                        updatedAt = tombstoneNow
+                                        updatedAt = pushStartedAt
                                     )
                                 )
                             }
@@ -992,12 +1429,12 @@ class SyncEngine(
                         emptyList()
                     }
 
-                    // Re-encrypt local Android Keystore passwords into portable cross-device E2E
-                    // envelopes so another device signed into this Bansify account can decrypt them.
-                    // Never overwrite remote credentials whose newer ciphertext failed decryption.
+                    // Re-encrypt local Android Keystore passwords into portable cross-device E2E envelopes.
                     val pushCredentials: List<SyncApi.PushCredential> = buildList {
                         if (options.passwords) {
-                            credentialsAfterMerge.forEach { cred ->
+                            val delta = filterDeltaCredentials(credentialsAfterMerge, effectiveCredPushedAt)
+                                .filterNot { (it.origin.trim() to it.username.trim()) in justPulledCredentialKeys }
+                            delta.forEach { cred ->
                                 val key = cred.origin.trim() to cred.username.trim()
                                 if (key in failedCredentialKeys) return@forEach
                                 val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
@@ -1027,47 +1464,75 @@ class SyncEngine(
                                         passwordCipher = "",
                                         iv = "",
                                         deleted = true,
-                                        updatedAt = tombstoneNow
+                                        updatedAt = pushStartedAt
                                     )
                                 )
                             }
                         }
                     }
 
-                    pushed += SyncApi.pushEntries(
-                        token = token,
-                        deviceId = deviceId,
-                        deviceName = resolvedDeviceName,
-                        bookmarks = pushBookmarks,
-                        tabs = pushTabs,
-                        credentials = pushCredentials
-                    ).getOrThrow()
-                }
-
-                // --- Shortcuts Sync via encrypted profile-scoped backup ---
-                var newShortcutsCount = 0
-                var shortcutDecryptionFailed = false
-                var settingsDecryptionFailed = false
-                if (options.shortcuts) {
-                    val prevSyncedShortcuts = decodeSet(prefsSnapshot[syncedShortcutUrlsKey])
-                    val shortcutRes = syncShortcutsBackup(
-                        token = token,
-                        accountId = accountId,
-                        syncPassphrase = syncPassphrase,
-                        accountEmail = accountEmail,
-                        profileId = cleanProfileId,
-                        prevSyncedUrls = prevSyncedShortcuts,
-                        locallyDeletedUrls = pendingDeletedShortcuts
-                    )
-                    newShortcutsCount = shortcutRes.added
-                    if (shortcutRes.decryptionFailed) shortcutDecryptionFailed = true
-                    if (!shortcutRes.decryptionFailed) {
-                        nextSyncedShortcutUrls = shortcutRes.nextSyncedUrls
+                    // E2E encrypt autofill entries with the user's Sync Passphrase; generic label only.
+                    val pushAutofill: List<SyncApi.PushAutofill> = buildList {
+                        if (autofillActive) {
+                            val delta = filterDeltaAutofill(addressesAfterMerge, effectiveAfPushedAt)
+                                .filterNot { it.id in justPulledAutofillIds }
+                            delta.forEach { addr ->
+                                val syncId = SyncApi.autofillSyncId(addr.id, cleanProfileId)
+                                if (syncId in failedAutofillSyncIds) return@forEach
+                                val json = SavedAddressStore.encodeForSync(addr)
+                                val env = SyncCrypto.encryptForSync(json, accountId, syncPassphrase, accountEmail)
+                                add(
+                                    SyncApi.PushAutofill(
+                                        id = syncId,
+                                        label = "Address",
+                                        valueCipher = env.cipherField,
+                                        iv = env.ivField,
+                                        kind = "address",
+                                        deleted = false,
+                                        updatedAt = maxOf(addr.updatedAt.takeIf { it > 0L } ?: pushStartedAt, passphraseChangedAt)
+                                    )
+                                )
+                            }
+                            pendingDeletedAutofill.forEach { deletedId ->
+                                val syncId = SyncApi.autofillTombstoneId(deletedId, cleanProfileId)
+                                if (syncId in failedAutofillSyncIds) return@forEach
+                                add(
+                                    SyncApi.PushAutofill(
+                                        id = syncId,
+                                        label = "",
+                                        valueCipher = "",
+                                        iv = "",
+                                        kind = "address",
+                                        deleted = true,
+                                        updatedAt = pushStartedAt
+                                    )
+                                )
+                            }
+                        }
                     }
-                    if (shortcutRes.pushed) pushed += 1
+
+                    val hasDeltaToPush = pushBookmarks.isNotEmpty() ||
+                        pushShortcuts.isNotEmpty() ||
+                        pushTabs.isNotEmpty() ||
+                        pushCredentials.isNotEmpty() ||
+                        pushAutofill.isNotEmpty()
+                    if (hasDeltaToPush) {
+                        pushed += SyncApi.pushEntries(
+                            token = token,
+                            deviceId = deviceId,
+                            deviceName = resolvedDeviceName,
+                            bookmarks = pushBookmarks,
+                            tabs = pushTabs,
+                            credentials = pushCredentials,
+                            shortcuts = pushShortcuts,
+                            autofill = pushAutofill
+                        ).getOrThrow()
+                        pushedTableEntries = true
+                    }
                 }
 
-                // --- Settings Sync via encrypted profile-scoped backup ---
+                // --- Settings Sync via encrypted profile-scoped backup (never contains shortcuts) ---
+                var settingsDecryptionFailed = false
                 var newSettingsBackupAt: Long? = null
                 var settingsUpdated = false
                 if (options.settings) {
@@ -1088,10 +1553,29 @@ class SyncEngine(
                     if (settingsRes.decryptionFailed) settingsDecryptionFailed = true
                     if (settingsRes.pushed) pushed += 1
                 }
-                val backupDecryptionError = shortcutDecryptionFailed || settingsDecryptionFailed
 
                 context.syncDataStore.edit { prefs ->
-                    if (options.bookmarks) prefs[bmCursorKey] = pulledCursor
+                    val nextPushWatermark = if (pushedTableEntries && pushStartedAt > 0L) pushStartedAt else 0L
+                    if (options.bookmarks) {
+                        prefs[bmCursorKey] = pulledCursor
+                        if (nextPushWatermark > 0L) prefs[bmPushedAtKey] = nextPushWatermark
+                        else if (bookmarksPushedAt == 0L) prefs[bmPushedAtKey] = pulledCursor
+                        val remaining = decodeSet(prefs[bmTombstoneKey]) - pendingDeletedBookmarks
+                        if (remaining.isEmpty()) prefs.remove(bmTombstoneKey)
+                        else prefs[bmTombstoneKey] = encodeSet(remaining)
+                        prefs.remove(Keys.LEGACY_DELETED_BOOKMARK_URLS)
+                    }
+                    if (options.shortcuts) {
+                        prefs[shortcutsCursorKey] = pulledCursor
+                        if (markShortcutsMigrated) prefs[shortcutsMigratedV2Key] = true
+                        if (nextPushWatermark > 0L) prefs[shortcutsPushedAtKey] = nextPushWatermark
+                        else if (shortcutsPushedAt == 0L) prefs[shortcutsPushedAtKey] = pulledCursor
+                        if (pendingDeletedShortcuts.isNotEmpty()) {
+                            val remaining = decodeSet(prefs[shortcutTombstoneKey]) - pendingDeletedShortcuts
+                            if (remaining.isEmpty()) prefs.remove(shortcutTombstoneKey)
+                            else prefs[shortcutTombstoneKey] = encodeSet(remaining)
+                        }
+                    }
                     if (options.openTabs) {
                         prefs[tabsCursorKey] = pulledCursor
                         if (nextSyncedTabIds != null) {
@@ -1101,9 +1585,26 @@ class SyncEngine(
                     }
                     if (options.passwords && undecryptableCredentials == 0) {
                         prefs[credCursorKey] = pulledCursor
-                        if (passphraseChangedAt > 0L) {
-                            prefs.remove(passphraseChangedAtKey)
-                        }
+                        if (nextPushWatermark > 0L) prefs[credPushedAtKey] = nextPushWatermark
+                        else if (credentialsPushedAt == 0L) prefs[credPushedAtKey] = pulledCursor
+                        val remaining = decodeCredentialKeys(prefs[credTombstoneKey]) - pendingDeletedCredentials
+                        if (remaining.isEmpty()) prefs.remove(credTombstoneKey)
+                        else prefs[credTombstoneKey] = encodeCredentialKeys(remaining)
+                        prefs.remove(Keys.LEGACY_DELETED_CREDENTIAL_KEYS)
+                    }
+                    if (autofillActive && undecryptableAutofill == 0) {
+                        prefs[autofillCursorKey] = pulledCursor
+                        if (nextPushWatermark > 0L) prefs[autofillPushedAtKey] = nextPushWatermark
+                        else if (autofillPushedAt == 0L) prefs[autofillPushedAtKey] = pulledCursor
+                        val remaining = decodeSet(prefs[autofillTombstoneKey]) - pendingDeletedAutofill
+                        if (remaining.isEmpty()) prefs.remove(autofillTombstoneKey)
+                        else prefs[autofillTombstoneKey] = encodeSet(remaining)
+                    }
+                    if (passphraseChangedAt > 0L &&
+                        (!options.passwords || undecryptableCredentials == 0) &&
+                        (!autofillActive || undecryptableAutofill == 0)
+                    ) {
+                        prefs.remove(passphraseChangedAtKey)
                     }
                     if (mergedRemoteTabs != null) {
                         prefs[remoteTabsKey] = encodeRemoteTabs(mergedRemoteTabs)
@@ -1111,30 +1612,6 @@ class SyncEngine(
                     }
                     if (newSettingsBackupAt != null && newSettingsBackupAt > 0L) {
                         prefs[settingsBackupAtKey] = newSettingsBackupAt
-                    }
-                    if (options.bookmarks) {
-                        val remaining = decodeSet(prefs[bmTombstoneKey]) - pendingDeletedBookmarks
-                        if (remaining.isEmpty()) prefs.remove(bmTombstoneKey)
-                        else prefs[bmTombstoneKey] = encodeSet(remaining)
-                        prefs.remove(Keys.LEGACY_DELETED_BOOKMARK_URLS)
-                    }
-                    if (options.passwords) {
-                        val remaining = decodeCredentialKeys(prefs[credTombstoneKey]) - pendingDeletedCredentials
-                        if (remaining.isEmpty()) prefs.remove(credTombstoneKey)
-                        else prefs[credTombstoneKey] = encodeCredentialKeys(remaining)
-                        prefs.remove(Keys.LEGACY_DELETED_CREDENTIAL_KEYS)
-                    }
-                    if (options.shortcuts && !shortcutDecryptionFailed) {
-                        val nextUrls = nextSyncedShortcutUrls
-                        if (nextUrls != null) {
-                            if (nextUrls.isEmpty()) prefs.remove(syncedShortcutUrlsKey)
-                            else prefs[syncedShortcutUrlsKey] = encodeSet(nextUrls)
-                        }
-                        if (pendingDeletedShortcuts.isNotEmpty()) {
-                            val remaining = decodeSet(prefs[shortcutTombstoneKey]) - pendingDeletedShortcuts
-                            if (remaining.isEmpty()) prefs.remove(shortcutTombstoneKey)
-                            else prefs[shortcutTombstoneKey] = encodeSet(remaining)
-                        }
                     }
                 }
 
@@ -1144,13 +1621,17 @@ class SyncEngine(
                     newCredentials = newCredentialsCount,
                     remoteTabsCount = mergedRemoteTabs?.size ?: 0,
                     newShortcuts = newShortcutsCount,
+                    newAutofillEntries = newAutofillCount,
                     undecryptableCredentials = undecryptableCredentials,
-                    backupDecryptionError = backupDecryptionError,
+                    undecryptableAutofillEntries = undecryptableAutofill,
+                    backupDecryptionError = settingsDecryptionFailed,
                     settingsUpdated = settingsUpdated,
                     bookmarksSynced = options.bookmarks,
                     tabsSynced = options.openTabs,
-                    shortcutsSynced = options.shortcuts && !shortcutDecryptionFailed,
+                    shortcutsSynced = options.shortcuts,
                     settingsSynced = options.settings && !settingsDecryptionFailed,
+                    autofillSynced = autofillActive && undecryptableAutofill == 0,
+                    autofillSkippedMissingPassphrase = autofillSkippedMissingPassphrase,
                     passwordsSynced = options.passwords && undecryptableCredentials == 0
                 )
             }
@@ -1165,13 +1646,6 @@ class SyncEngine(
         }
     }
 
-    private data class ShortcutSyncResult(
-        val added: Int,
-        val decryptionFailed: Boolean,
-        val pushed: Boolean,
-        val nextSyncedUrls: Set<String> = emptySet()
-    )
-
     private data class SettingsSyncResult(
         val backupAt: Long,
         val applied: Boolean,
@@ -1179,64 +1653,42 @@ class SyncEngine(
         val pushed: Boolean
     )
 
-    private suspend fun syncShortcutsBackup(
+    private suspend fun migrateLegacyShortcutsBackup(
         token: String,
         accountId: String,
         syncPassphrase: String?,
         accountEmail: String,
         profileId: String,
-        prevSyncedUrls: Set<String>,
+        localShortcuts: List<ShortcutEntity>,
         locallyDeletedUrls: Set<String>
-    ): ShortcutSyncResult {
-        val local = repository.getShortcutsForProfile(profileId)
+    ): Int {
         val backupKind = SyncApi.backupKindForProfile("shortcuts", profileId)
-        val remoteBackup = SyncApi.getBackup(token, backupKind).getOrThrow()
-        var decodedRemote: DecodedShortcutBackup? = null
-        if (remoteBackup != null && remoteBackup.data.isNotBlank()) {
-            val decrypted = SyncCrypto.decryptFromSync(remoteBackup.data, accountId, syncPassphrase, accountEmail)
-                ?: return ShortcutSyncResult(added = 0, decryptionFailed = true, pushed = false)
-            if (decrypted.isNotBlank()) {
-                decodedRemote = decodeShortcutBackup(decrypted)
-            }
-        }
-
-        val plan = planShortcutMerge(
-            localShortcuts = local,
-            remoteBackup = decodedRemote,
-            prevSyncedUrls = prevSyncedUrls,
-            locallyDeletedUrls = locallyDeletedUrls
-        )
-
-        plan.idsToDeleteLocally.forEach { id ->
-            repository.deleteShortcut(id)
-        }
-        plan.toInsert.forEach { item ->
+        val remoteBackup = runCatching { SyncApi.getBackup(token, backupKind).getOrNull() }.getOrNull()
+            ?: return 0
+        if (remoteBackup.data.isBlank()) return 0
+        val decrypted = SyncCrypto.decryptFromSync(remoteBackup.data, accountId, syncPassphrase, accountEmail)
+            ?: return 0
+        if (decrypted.isBlank()) return 0
+        val decoded = decodeShortcutBackup(decrypted)
+        val normalizedDeleted = locallyDeletedUrls.map(::canonicalShortcutUrl).toSet()
+        val existingUrls = localShortcuts.map { canonicalShortcutUrl(it.url) }.toSet()
+        val baseTs = remoteBackup.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+        var inserted = 0
+        decoded.items.forEachIndexed { idx, item ->
+            val norm = canonicalShortcutUrl(item.url)
+            if (norm.isBlank() || norm in existingUrls || norm in normalizedDeleted) return@forEachIndexed
+            if (norm in decoded.tombstones) return@forEachIndexed
             repository.addShortcut(
                 title = item.title,
                 url = item.url,
                 accentColor = item.colorHex,
-                profileId = profileId
+                profileId = profileId,
+                sortOrder = localShortcuts.size + idx,
+                updatedAt = baseTs
             )
+            inserted++
         }
-
-        if (!plan.shouldPush) {
-            return ShortcutSyncResult(
-                added = plan.toInsert.size,
-                decryptionFailed = false,
-                pushed = false,
-                nextSyncedUrls = plan.nextSyncedUrls
-            )
-        }
-
-        val encoded = encodeShortcutBackupV2(plan.nextRemoteItems, plan.nextTombstones)
-        val env = SyncCrypto.encryptForSync(encoded, accountId, syncPassphrase, accountEmail)
-        SyncApi.putBackup(token, backupKind, env.cipherField, version = 2).getOrThrow()
-        return ShortcutSyncResult(
-            added = plan.toInsert.size,
-            decryptionFailed = false,
-            pushed = true,
-            nextSyncedUrls = plan.nextSyncedUrls
-        )
+        return inserted
     }
 
     private fun sanitizeSyncedHomepageUrl(raw: String, fallback: String): String {
