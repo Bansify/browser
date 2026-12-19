@@ -100,3 +100,21 @@ data class ReadingListEntity(
     @ColumnInfo(defaultValue = "'profile_personal'")
     val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
 )
+
+@Entity(tableName = "passkeys")
+data class PasskeyEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val credentialId: String,
+    val rpId: String,
+    val rpName: String = "",
+    val userId: String = "",
+    val userName: String = "",
+    val userDisplayName: String = "",
+    val keystoreAlias: String,
+    val publicKeyCoseB64: String,
+    val signCount: Long = 0L,
+    val createdAt: Long = System.currentTimeMillis(),
+    val lastUsedAt: Long = 0L,
+    @ColumnInfo(defaultValue = "'profile_personal'")
+    val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+)

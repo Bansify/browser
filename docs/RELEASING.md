@@ -137,3 +137,58 @@ Mozilla ships a new stable GeckoView release roughly every four weeks. Keeping t
    - Dark theme (`prefers-color-scheme: dark`) & optional Force Dark
 6. **Promote to stable** (1-click in GitHub Releases) and clean up superseded pre-releases once verified.
 
+---
+
+## Automated Changelog & Release Notes System
+
+Every GitHub Pre-release (`build_apk.yml`) and manual Release (`release.yml`) runs **`scripts/extract_release_notes.py`** so release notes stay clean, accurate, and formatted directly for the in-app **Updates & Alerts** card (`ChangelogCatalogFormatter.kt`).
+
+### How each push knows what is new (even if `[Unreleased]` wasn't rolled yet)
+
+Resolution runs in this exact order:
+
+1. **Exact version heading** in `CHANGELOG.md` (e.g. `## [1.0.221]` or `## [v1.0.221]`).
+2. **Per-release delta (`git diff <prev-tag>..HEAD -- CHANGELOG.md`)**: if you added new bullets under `## [Unreleased]` since the last `v*` tag, **only those newly added bullets** are published under their parent `### Category` heading — earlier releases are **never** repeated, even if you forgot to move them out of `[Unreleased]`.
+3. **Commit fallback (`git log <prev-tag>..HEAD`)**: if `CHANGELOG.md` was not edited in that push, commits are automatically grouped (`feat:` → `Added`, `fix:` → `Fixed`, `sec:` → `Security`, `remove:` → `Removed`, others → `Changed`).
+4. **Full `## [Unreleased]`** only when no previous `v*` tag exists in git history.
+
+Each release also appends a clickable `**Full Changelog**: https://github.com/<repo>/compare/<prev>...<tag>` pill.
+
+### When starting the next version / chat
+
+- When you have **already published** a version (e.g. `v1.0.221`), move the previous bullets from `## [Unreleased]` into `## [1.0.221] — YYYY-MM-DD` and write the new version's changes fresh inside `## [Unreleased]`.
+- Even if you forget to mention that you pushed, CI's `git diff <prev-tag>..HEAD` automatically isolates only the newly added lines for the next pre-release.
+
+### Writing template (optimized for in-app UI)
+
+Keep every user-facing entry **short, scannable, and free of internal Kotlin class/file dumps** so `ChangelogCatalogFormatter.kt` renders crisp pastel pills, rounded callout cards, and clean bullets:
+
+```markdown
+## [Unreleased]
+
+### Highlights
+- **Short Feature Name**: One clean sentence describing the user benefit.
+
+### Added
+- **Feature**: What users can now do in `Settings → Section`.
+
+### Changed
+- **Improvement**: What feels faster, cleaner, or safer.
+
+### Fixed
+- **Bug fix**: Plain-language description of what was fixed.
+
+### Security
+- **Privacy/Security**: Protection or permission improvement.
+
+### Removed
+- **Cleanup**: Old option or deprecated behavior removed.
+```
+
+Rules for best UI appearance:
+- Use only `### Highlights`, `### Added`, `### Changed`, `### Fixed`, `### Security`, or `### Removed` headings (matched to pastel badge pills in `ChangelogCatalogFormatter.kt`).
+- Keep bullets to **1–2 lines** starting with **`**Bold Title**:`**. Use nested bullets (2-space indent) only for compact sub-details.
+- Avoid Markdown tables (`| col | col |`) in `CHANGELOG.md` release sections — use bullets instead so mobile in-app rendering stays clean.
+- Use `> ...` sparingly for important notices/banners (rendered as a tinted Material 3 info card).
+
+

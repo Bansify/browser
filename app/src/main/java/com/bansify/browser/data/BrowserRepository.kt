@@ -42,6 +42,10 @@ class BrowserRepository(
     val credentials: Flow<List<CredentialEntity>> = _activeProfileId.flatMapLatest { pid ->
         dao.getAllCredentials(pid)
     }
+    val passkeyStore: RoomPasskeyStore = RoomPasskeyStore(dao)
+    val passkeys: Flow<List<PasskeyEntity>> = _activeProfileId.flatMapLatest { pid ->
+        dao.getAllPasskeys(pid)
+    }
     val readingList: Flow<List<ReadingListEntity>> = _activeProfileId.flatMapLatest { pid ->
         dao.getAllReadingList(pid)
     }

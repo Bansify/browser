@@ -57,7 +57,8 @@ import com.bansify.browser.data.WebAppManifestInfo
 fun SavePasswordBottomSheet(
     capture: PendingPasswordCapture,
     onDismiss: () -> Unit,
-    onConfirmSave: (username: String, plainPassword: String) -> Unit
+    onConfirmSave: (username: String, plainPassword: String) -> Unit,
+    onNeverSave: () -> Unit = onDismiss
 ) {
     var username by remember(capture) { mutableStateOf(capture.username) }
     var password by remember(capture) { mutableStateOf(capture.plainPassword) }
@@ -145,6 +146,12 @@ fun SavePasswordBottomSheet(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(
+                    onClick = onNeverSave,
+                    modifier = Modifier.testTag("save_password_never_site_button")
+                ) {
+                    Text(stringResource(R.string.password_sheet_never_site))
+                }
+                TextButton(
                     onClick = onDismiss,
                     modifier = Modifier.testTag("save_password_never_button")
                 ) {
@@ -174,48 +181,70 @@ fun SavePasswordBottomSheet(
 fun PasswordFillSuggestionBar(
     credentials: List<CredentialEntity>,
     onSelectCredential: (username: String, plainPassword: String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenPasswordManager: (() -> Unit)? = null,
+    onUseAnotherPassword: (() -> Unit)? = onOpenPasswordManager,
+    modifier: Modifier = Modifier
 ) {
     if (credentials.isEmpty()) return
+    val visibleSuggestions = remember(credentials) { credentials.take(3) }
 
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        tonalElevation = 6.dp,
-        modifier = Modifier
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 8.dp,
+        shadowElevation = 6.dp,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        modifier = modifier
             .fillMaxWidth()
             .testTag("password_fill_suggestion_bar")
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Key,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                credentials.forEach { cred ->
-                    val label = cred.username.ifBlank {
-                        cred.origin.removePrefix("https://").removePrefix("http://")
-                    }
+                Icon(
+                    imageVector = Icons.Outlined.Key,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.password_fill_sheet_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("password_fill_dismiss_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.cd_close),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                visibleSuggestions.forEach { cred ->
+                    val originHost = cred.origin.removePrefix("https://").removePrefix("http://")
+                    val accountLabel = cred.username.ifBlank { originHost }
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
                             .clickable {
                                 val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
                                 if (plain != null) {
@@ -224,23 +253,61 @@ fun PasswordFillSuggestionBar(
                             }
                             .testTag("password_fill_chip_${cred.id}")
                     ) {
-                        Text(
-                            text = stringResource(R.string.password_fill_chip_fmt, label),
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = accountLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = originHost,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.password_fill_action_fill),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.cd_close),
-                    modifier = Modifier.size(16.dp)
-                )
+
+            if (onUseAnotherPassword != null || onOpenPasswordManager != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (onUseAnotherPassword != null) {
+                        TextButton(
+                            onClick = onUseAnotherPassword,
+                            modifier = Modifier.testTag("password_fill_use_another_button")
+                        ) {
+                            Text(stringResource(R.string.password_fill_use_another))
+                        }
+                    }
+                    if (onOpenPasswordManager != null) {
+                        TextButton(
+                            onClick = onOpenPasswordManager,
+                            modifier = Modifier.testTag("password_fill_open_manager_button")
+                        ) {
+                            Text(stringResource(R.string.password_fill_open_manager))
+                        }
+                    }
+                }
             }
         }
     }

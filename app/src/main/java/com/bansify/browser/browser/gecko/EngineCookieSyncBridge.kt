@@ -448,6 +448,7 @@ object EngineCookieSyncBridge {
                 if (origin.isBlank() || password.isBlank() || username.length > 256 || password.length > 512) return
                 val geckoTabId = json.optInt("geckoTabId", -1)
                 val tabUrl = json.optString("tabUrl").trim()
+                val isNewPasswordField = json.optBoolean("isNewPasswordField", false)
                 val tabId = resolveTabIdForExtensionEvent(geckoTabId, origin, tabUrl) ?: return
                 val now = System.currentTimeMillis()
                 val debounceKey = "$tabId|$origin"
@@ -455,7 +456,25 @@ object EngineCookieSyncBridge {
                 if (now - prevMs < 1_500L) return
                 lastSubmitMsByTabAndOrigin[debounceKey] = now
                 mainHandler.post {
-                    GeckoSessionRegistry.callbacks?.onPasswordCaptureSubmitted(tabId, origin, username, password)
+                    GeckoSessionRegistry.callbacks?.onPasswordCaptureSubmitted(
+                        tabId, origin, username, password, tabUrl, isNewPasswordField
+                    )
+                }
+            }
+            "gecko_password_outcome" -> {
+                val rawOrigin = json.optString("origin").trim()
+                if (!rawOrigin.startsWith("https://", ignoreCase = true)) return
+                val origin = PasswordCrypto.extractOrigin(rawOrigin)
+                if (origin.isBlank()) return
+                val geckoTabId = json.optInt("geckoTabId", -1)
+                val tabUrl = json.optString("tabUrl").trim()
+                val hasField = json.optBoolean("hasPasswordField", false)
+                val hasError = json.optBoolean("hasErrorMarker", false)
+                val tabId = resolveTabIdForExtensionEvent(geckoTabId, origin, tabUrl) ?: return
+                mainHandler.post {
+                    GeckoSessionRegistry.callbacks?.onPasswordOutcome(
+                        tabId, origin, tabUrl, hasField, hasError
+                    )
                 }
             }
             "dom_snapshot_result" -> {

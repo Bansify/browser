@@ -106,6 +106,8 @@ class BrowserPreferences(private val context: Context) {
                 .putBoolean("clear_on_exit_cache", settings.clearOnExitCache)
                 .putBoolean("clear_on_exit_tabs", settings.clearOnExitTabs)
                 .putBoolean("save_form_data", settings.saveFormDataEnabled)
+                .putBoolean("auto_save_passwords", settings.autoSavePasswords)
+                .putString("never_save_origins", settings.neverSavePasswordOrigins.joinToString("\n"))
                 .putBoolean("autofill_addresses", settings.autofillAddressesEnabled)
                 .putBoolean("notifications_enabled", settings.notificationsEnabled)
                 .putBoolean("download_notifications", settings.downloadNotificationsEnabled)
@@ -220,6 +222,14 @@ class BrowserPreferences(private val context: Context) {
         val clearOnExitCache = runCatching { bootCache.getBoolean("clear_on_exit_cache", true) }.getOrDefault(true)
         val clearOnExitTabs = runCatching { bootCache.getBoolean("clear_on_exit_tabs", false) }.getOrDefault(false)
         val saveFormDataEnabled = runCatching { bootCache.getBoolean("save_form_data", true) }.getOrDefault(true)
+        val autoSavePasswords = runCatching { bootCache.getBoolean("auto_save_passwords", false) }.getOrDefault(false)
+        val neverSavePasswordOrigins = runCatching { bootCache.getString("never_save_origins", null) }
+            .getOrNull()
+            ?.lineSequence()
+            ?.map { it.trim().lowercase() }
+            ?.filter { it.isNotBlank() }
+            ?.toSet()
+            .orEmpty()
         val autofillAddressesEnabled = runCatching { bootCache.getBoolean("autofill_addresses", true) }.getOrDefault(true)
         val notificationsEnabled = runCatching { bootCache.getBoolean("notifications_enabled", true) }.getOrDefault(true)
         val downloadNotificationsEnabled = runCatching { bootCache.getBoolean("download_notifications", true) }.getOrDefault(true)
@@ -292,6 +302,8 @@ class BrowserPreferences(private val context: Context) {
             clearOnExitCache = clearOnExitCache,
             clearOnExitTabs = clearOnExitTabs,
             saveFormDataEnabled = saveFormDataEnabled,
+            autoSavePasswords = autoSavePasswords,
+            neverSavePasswordOrigins = neverSavePasswordOrigins,
             autofillAddressesEnabled = autofillAddressesEnabled,
             notificationsEnabled = notificationsEnabled,
             downloadNotificationsEnabled = downloadNotificationsEnabled,
@@ -359,6 +371,8 @@ class BrowserPreferences(private val context: Context) {
         val CLEAR_ON_EXIT_CACHE = booleanPreferencesKey("clear_on_exit_cache")
         val CLEAR_ON_EXIT_TABS = booleanPreferencesKey("clear_on_exit_tabs")
         val SAVE_FORM_DATA = booleanPreferencesKey("save_form_data")
+        val AUTO_SAVE_PASSWORDS = booleanPreferencesKey("auto_save_passwords")
+        val NEVER_SAVE_ORIGINS = stringPreferencesKey("never_save_origins")
         val AUTOFILL_ADDRESSES = booleanPreferencesKey("autofill_addresses")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val DOWNLOAD_NOTIFICATIONS = booleanPreferencesKey("download_notifications")
@@ -490,6 +504,13 @@ class BrowserPreferences(private val context: Context) {
             clearOnExitCache = prefs[Keys.CLEAR_ON_EXIT_CACHE] ?: true,
             clearOnExitTabs = prefs[Keys.CLEAR_ON_EXIT_TABS] ?: false,
             saveFormDataEnabled = prefs[Keys.SAVE_FORM_DATA] ?: true,
+            autoSavePasswords = prefs[Keys.AUTO_SAVE_PASSWORDS] ?: false,
+            neverSavePasswordOrigins = prefs[Keys.NEVER_SAVE_ORIGINS]
+                ?.lineSequence()
+                ?.map { it.trim().lowercase() }
+                ?.filter { it.isNotBlank() }
+                ?.toSet()
+                .orEmpty(),
             autofillAddressesEnabled = prefs[Keys.AUTOFILL_ADDRESSES] ?: true,
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
             downloadNotificationsEnabled = prefs[Keys.DOWNLOAD_NOTIFICATIONS] ?: true,
@@ -646,6 +667,8 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.CLEAR_ON_EXIT_CACHE] = updated.clearOnExitCache
         prefs[Keys.CLEAR_ON_EXIT_TABS] = updated.clearOnExitTabs
         prefs[Keys.SAVE_FORM_DATA] = updated.saveFormDataEnabled
+        prefs[Keys.AUTO_SAVE_PASSWORDS] = updated.autoSavePasswords
+        prefs[Keys.NEVER_SAVE_ORIGINS] = updated.neverSavePasswordOrigins.joinToString("\n")
         prefs[Keys.AUTOFILL_ADDRESSES] = updated.autofillAddressesEnabled
         prefs[Keys.NOTIFICATIONS_ENABLED] = updated.notificationsEnabled
         prefs[Keys.DOWNLOAD_NOTIFICATIONS] = updated.downloadNotificationsEnabled

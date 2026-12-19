@@ -447,10 +447,37 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 tabId: String,
                 origin: String,
                 username: String,
-                plainPassword: String
+                plainPassword: String,
+                tabUrl: String,
+                isNewPasswordField: Boolean
             ) {
                 if (viewModel.settings.value.saveFormDataEnabled) {
-                    viewModel.onPasswordCaptureSubmitted(tabId, origin, username, plainPassword)
+                    viewModel.onPasswordCaptureSubmitted(
+                        tabId = tabId,
+                        origin = origin,
+                        username = username,
+                        plainPassword = plainPassword,
+                        submittedUrl = tabUrl,
+                        isNewPasswordField = isNewPasswordField
+                    )
+                }
+            }
+
+            override fun onPasswordOutcome(
+                tabId: String,
+                origin: String,
+                tabUrl: String,
+                hasPasswordField: Boolean,
+                hasErrorMarker: Boolean
+            ) {
+                if (viewModel.settings.value.saveFormDataEnabled) {
+                    viewModel.onPasswordOutcome(
+                        tabId = tabId,
+                        currentOrigin = origin,
+                        currentUrl = tabUrl,
+                        hasPasswordField = hasPasswordField,
+                        hasErrorMarker = hasErrorMarker
+                    )
                 }
             }
         }

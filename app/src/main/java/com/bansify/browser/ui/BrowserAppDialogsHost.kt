@@ -261,7 +261,8 @@ internal fun BrowserAppDialogsAndSheetsHost(
     pendingPasswordCapture?.let { capture ->
         SavePasswordBottomSheet(
             capture = capture,
-            onDismiss = { viewModel.dismissPendingPasswordCapture() },
+            onDismiss = { viewModel.dismissPendingPasswordCapture(neverSaveForSite = false) },
+            onNeverSave = { viewModel.dismissPendingPasswordCapture(neverSaveForSite = true) },
             onConfirmSave = { username, plainPassword ->
                 viewModel.confirmSavePendingPassword(username, plainPassword)
             }

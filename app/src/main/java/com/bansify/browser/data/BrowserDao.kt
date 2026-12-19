@@ -205,6 +205,35 @@ interface BrowserDao {
     @Query("DELETE FROM reading_list WHERE profileId = :profileId")
     suspend fun deleteReadingListForProfile(profileId: String)
 
+    // --- Passkeys (profile-scoped, API 34+ provider & synced vault) ---
+    @Query("SELECT * FROM passkeys WHERE profileId = :profileId ORDER BY rpId ASC, userName ASC")
+    fun getAllPasskeys(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): Flow<List<PasskeyEntity>>
+
+    @Query("SELECT * FROM passkeys WHERE profileId = :profileId AND rpId = :rpId ORDER BY lastUsedAt DESC, createdAt DESC")
+    suspend fun getPasskeysForRpId(
+        rpId: String,
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): List<PasskeyEntity>
+
+    @Query("SELECT * FROM passkeys WHERE credentialId = :credentialId LIMIT 1")
+    suspend fun getPasskeyByCredentialId(credentialId: String): PasskeyEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPasskey(passkey: PasskeyEntity): Long
+
+    @Query("UPDATE passkeys SET signCount = :newSignCount, lastUsedAt = :usedAt WHERE credentialId = :credentialId AND signCount < :newSignCount")
+    suspend fun updatePasskeySignCountMonotonic(
+        credentialId: String,
+        newSignCount: Long,
+        usedAt: Long = System.currentTimeMillis()
+    ): Int
+
+    @Query("DELETE FROM passkeys WHERE id = :id")
+    suspend fun deletePasskeyById(id: Long)
+
+    @Query("DELETE FROM passkeys WHERE profileId = :profileId")
+    suspend fun deletePasskeysForProfile(profileId: String)
+
     @Transaction
     suspend fun deleteAllDataForProfile(profileId: String) {
         deleteBookmarksForProfile(profileId)
@@ -214,5 +243,6 @@ interface BrowserDao {
         clearSavedTabs(profileId)
         deleteAllCredentials(profileId)
         deleteReadingListForProfile(profileId)
+        deletePasskeysForProfile(profileId)
     }
 }

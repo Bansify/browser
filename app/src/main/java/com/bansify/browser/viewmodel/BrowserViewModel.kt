@@ -450,6 +450,23 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _pendingPasswordCapture = MutableStateFlow<PendingPasswordCapture?>(null)
     val pendingPasswordCapture: StateFlow<PendingPasswordCapture?> = _pendingPasswordCapture.asStateFlow()
 
+    internal val loginCaptureStateMachine = com.bansify.browser.data.LoginCaptureStateMachine()
+    /** Ephemeral in-memory draft awaiting login-success outcome before prompting/auto-saving. */
+    internal val awaitingPasswordDrafts = mutableMapOf<String, PendingPasswordCapture>()
+
+    internal val _vaultSnapshot = MutableStateFlow(
+        com.bansify.browser.data.RecoveryKeyDeviceStore.loadSnapshot(getApplication())
+    )
+    val vaultSnapshot: StateFlow<com.bansify.browser.data.VaultSnapshot> = _vaultSnapshot.asStateFlow()
+
+    val passkeys: StateFlow<List<com.bansify.browser.data.PasskeyEntity>> = repository.passkeys
+        .catch { emit(emptyList()) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
     internal val _passwordFieldOrigins = MutableStateFlow<Map<String, String>>(emptyMap())
 
     /** Saved credentials matching the active tab's current origin when a password input is present. */

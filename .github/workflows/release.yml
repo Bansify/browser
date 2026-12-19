@@ -177,14 +177,20 @@ jobs:
           path: output_release/*
           if-no-files-found: error
 
-      - name: Extract Release Notes from CHANGELOG.md
+      - name: Extract Release Notes from CHANGELOG.md & Git Delta
         env:
           V_NAME: ${{ steps.version.outputs.name }}
+          TAG_NAME: ${{ steps.version.outputs.tag }}
+          REPO_SLUG: ${{ github.repository }}
           EXTRA_NOTES: ${{ inputs.notes }}
         run: |
+          PREV_TAG=$(git tag --list "v*" --sort=-creatordate | grep -vx "$TAG_NAME" | head -n 1 || true)
+          echo "Using previous tag for changelog delta: ${PREV_TAG:-<none>}"
           python3 scripts/extract_release_notes.py \
             --changelog CHANGELOG.md \
             --version "$V_NAME" \
+            --prev-tag "$PREV_TAG" \
+            --repo "$REPO_SLUG" \
             --extra-notes "$EXTRA_NOTES" \
             --output RELEASE_NOTES.md
 
@@ -194,7 +200,7 @@ jobs:
           tag_name: ${{ steps.version.outputs.tag }}
           name: "Bansify Browser ${{ steps.version.outputs.tag }}"
           body_path: RELEASE_NOTES.md
-          generate_release_notes: ${{ inputs.notes == '' }}
+          generate_release_notes: false
           files: |
             output_release/*-Release.apk
             output_release/*-Release.apk.sha256

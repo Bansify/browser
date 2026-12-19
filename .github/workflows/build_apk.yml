@@ -70,6 +70,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -175,13 +177,18 @@ jobs:
           path: output_apks/*
           if-no-files-found: error
 
-      - name: Extract Release Notes from CHANGELOG.md
+      - name: Extract Release Notes from CHANGELOG.md & Git Delta
         env:
           V_NAME: ${{ needs.prepare.outputs.name }}
+          REPO_SLUG: ${{ github.repository }}
         run: |
+          PREV_TAG=$(git tag --list "v*" --sort=-creatordate | grep -vx "v${V_NAME}" | head -n 1 || true)
+          echo "Using previous tag for changelog delta: ${PREV_TAG:-<none>}"
           python3 scripts/extract_release_notes.py \
             --changelog CHANGELOG.md \
             --version "$V_NAME" \
+            --prev-tag "$PREV_TAG" \
+            --repo "$REPO_SLUG" \
             --prerelease \
             --output RELEASE_NOTES.md
 
@@ -195,7 +202,7 @@ jobs:
           draft: false
           prerelease: true
           body_path: RELEASE_NOTES.md
-          generate_release_notes: true
+          generate_release_notes: false
           files: |
             output_apks/*-Release.apk
             output_apks/*-Release.apk.sha256

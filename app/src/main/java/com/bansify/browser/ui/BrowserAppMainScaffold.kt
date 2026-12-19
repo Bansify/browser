@@ -393,26 +393,10 @@ internal fun BrowserAppMainScaffold(
                 com.bansify.browser.data.PasswordCrypto.extractOrigin(activeTab.url)
             }
             val currentFillKey = activeTab.id to activeOrigin
-            if (!activeTab.isNewTab &&
+            val showPasswordFillSheet = !activeTab.isNewTab &&
                 !activeTab.isIncognito &&
                 activeTabFillableCredentials.isNotEmpty() &&
                 dismissedFillKey != currentFillKey
-            ) {
-                PasswordFillSuggestionBar(
-                    credentials = activeTabFillableCredentials,
-                    onSelectCredential = { username, plainPassword ->
-                        com.bansify.browser.browser.gecko.GeckoJsBridge.fillCredentialInTab(
-                            activeTab.id,
-                            username,
-                            plainPassword
-                        )
-                        dismissedFillKey = currentFillKey
-                    },
-                    onDismiss = {
-                        dismissedFillKey = currentFillKey
-                    }
-                )
-            }
 
             if (!activeTab.isNewTab &&
                 !isGeckoFullscreen &&
@@ -590,6 +574,32 @@ internal fun BrowserAppMainScaffold(
                         }
                     )
                 }
+            }
+
+            if (showPasswordFillSheet) {
+                PasswordFillSuggestionBar(
+                    credentials = activeTabFillableCredentials,
+                    onSelectCredential = { username, plainPassword ->
+                        com.bansify.browser.browser.gecko.GeckoJsBridge.fillCredentialInTab(
+                            activeTab.id,
+                            username,
+                            plainPassword
+                        )
+                        dismissedFillKey = currentFillKey
+                    },
+                    onDismiss = {
+                        dismissedFillKey = currentFillKey
+                    },
+                    onOpenPasswordManager = {
+                        dismissedFillKey = currentFillKey
+                        viewModel.openOverlay(
+                            BrowserOverlay.Settings(
+                                subScreen = SettingsSubScreen.AUTOFILL,
+                                closeOnBack = true
+                            )
+                        )
+                    }
+                )
             }
         }
     }
