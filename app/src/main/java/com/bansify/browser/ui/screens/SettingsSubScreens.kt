@@ -391,6 +391,7 @@ fun SettingsSubScreenContent(
                     SettingsSubScreen.HELP_SUPPORT,
                     SettingsSubScreen.FEEDBACK,
                     SettingsSubScreen.BUG_REPORT,
+                    SettingsSubScreen.COMMUNITY_CREDITS,
                     SettingsSubScreen.DEVELOPER_OPTIONS,
                     SettingsSubScreen.DEV_REMOTE_DEBUGGING,
                     SettingsSubScreen.DEV_JS_CONSOLE,

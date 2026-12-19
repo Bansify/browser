@@ -58,6 +58,16 @@ Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
   Presents app/beta updates via a compact two-pill modal (`Download & Install` and `About This Update`)
   that deep-links directly into the in-app **Updates & Alerts** center with rich parsed Markdown
   changelog catalogs categorized by `Added`, `Changed`, `Fixed`, `Security`, `Removed`, and `Highlights`.
+- **`data/GitHubCommunityRepository.kt` & `ui/screens/support/CommunityCreditsScreen.kt`**:
+  Fetches, ranks, and caches (15 min TTL, offline fallback) the GitHub creator profile (`@auroftech`),
+  ranked repository contributors (bots excluded), top issue reporters (PRs excluded), and top discussed issues,
+  reusing `DiscoverImageCache` for avatars without adding Coil.
+- **`ui/components/ChromeToolbar.kt`, `ChromeToolbarGesturesAndMenus.kt`, `TabSwipePeek.kt` & `ChromeOverflowMenu.kt`**:
+  Supports full-header horizontal tab swiping with adjacent header/page peek (`AdjacentTabPeekCard`),
+  Chrome-style tab button distinction (tap/immediate vertical slide opens Tab Switcher; hold opens Tab Quick Options),
+  and exact `boundsInRoot()` / screen-coordinate drag-to-select hit-testing (`OverflowMenuDragCoordinator` /
+  `TabQuickMenuDragCoordinator`) so leaving menu bounds clears highlight and executes nothing. The webpage header omits
+  the standalone Extensions button (Extensions lives in the 3-dot overflow menu).
 - **`browser/gecko/GeckoSessionSettingsMapper.kt` & `browser/GeckoEngineController.kt`**:
   Maps `BrowserSettings` to live Gecko `ContentBlocking` (native `EtpLevel` Strict/Standard/Off
   with Firefox WebCompat shims, Total Cookie Protection dFPI, independent normal and private-mode

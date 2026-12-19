@@ -3,6 +3,7 @@ package com.bansify.browser.ui.components
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,19 +35,29 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -62,32 +73,211 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.withTimeoutOrNull
 
+internal data class MenuRowHitTarget(
+    val bounds: Rect,
+    val enabled: Boolean,
+    val onAction: () -> Unit
+)
+
 /**
- * Coordinates live drag-to-open and drag-to-select between the 3-dot toolbar button and [ChromeOverflowMenu].
+ * Pure hit-testing helper shared by [OverflowMenuDragCoordinator] and [TabQuickMenuDragCoordinator].
+ * Returns null whenever [pointerPos] is outside [menuBounds], over a gap/divider, or on a disabled row.
+ */
+internal fun resolveMenuHitKey(
+    pointerPos: Offset,
+    menuBounds: Rect?,
+    targets: Map<String, MenuRowHitTarget>
+): String? {
+    if (menuBounds == null || !menuBounds.contains(pointerPos)) return null
+    for ((key, target) in targets) {
+        if (target.enabled && target.bounds.contains(pointerPos)) {
+            return key
+        }
+    }
+    return null
+}
+
+/**
+ * Converts a composable's root-relative bounds into physical screen coordinates.
+ * Needed when hit-testing across Activity and Popup windows (e.g. [ChromeTabQuickMenuPopup]).
+ */
+internal fun LayoutCoordinates.boundsOnScreen(hostView: View): Rect {
+    val rootBounds = boundsInRoot()
+    val loc = IntArray(2)
+    hostView.getLocationOnScreen(loc)
+    return Rect(
+        left = rootBounds.left + loc[0],
+        top = rootBounds.top + loc[1],
+        right = rootBounds.right + loc[0],
+        bottom = rootBounds.bottom + loc[1]
+    )
+}
+
+internal fun LayoutCoordinates.originOnScreen(hostView: View): Offset {
+    val rootPos = positionInRoot()
+    val loc = IntArray(2)
+    hostView.getLocationOnScreen(loc)
+    return Offset(rootPos.x + loc[0], rootPos.y + loc[1])
+}
+
+/**
+ * Coordinates exact bounds-based drag-to-select between the 3-dot toolbar button and [ChromeOverflowMenu].
+ * Both live in the Activity window root coordinate space (`boundsInRoot()`).
  */
 internal object OverflowMenuDragCoordinator {
-    var highlightedRowIndex by mutableStateOf<Int?>(null)
-    var triggeredRowIndex by mutableStateOf<Int?>(null)
+    var menuBoundsInRoot: Rect? = null
+    private val rowTargets = LinkedHashMap<String, MenuRowHitTarget>()
+    var highlightedRowKey by mutableStateOf<String?>(null)
+
+    fun registerRow(key: String, bounds: Rect, enabled: Boolean, onAction: () -> Unit) {
+        rowTargets[key] = MenuRowHitTarget(bounds = bounds, enabled = enabled, onAction = onAction)
+    }
+
+    fun unregisterRow(key: String) {
+        rowTargets.remove(key)
+        if (highlightedRowKey == key) {
+            highlightedRowKey = null
+        }
+    }
+
+    fun resolveHitKey(pointerRootPos: Offset): String? {
+        return resolveMenuHitKey(pointerRootPos, menuBoundsInRoot, rowTargets)
+    }
+
+    fun triggerKey(key: String?): Boolean {
+        val target = key?.let { rowTargets[it] }
+        highlightedRowKey = null
+        if (target != null && target.enabled) {
+            target.onAction()
+            return true
+        }
+        return false
+    }
+
+    fun clear() {
+        highlightedRowKey = null
+        menuBoundsInRoot = null
+        rowTargets.clear()
+    }
+}
+
+/**
+ * Coordinates exact screen-coordinate drag-to-select between the Tab switcher button
+ * and the Popup-window [ChromeTabQuickMenuPopup].
+ */
+internal object TabQuickMenuDragCoordinator {
+    var menuBoundsOnScreen: Rect? = null
+    private val rowTargets = LinkedHashMap<String, MenuRowHitTarget>()
+    var highlightedRowKey by mutableStateOf<String?>(null)
+
+    fun registerRow(key: String, boundsOnScreen: Rect, enabled: Boolean, onAction: () -> Unit) {
+        rowTargets[key] = MenuRowHitTarget(bounds = boundsOnScreen, enabled = enabled, onAction = onAction)
+    }
+
+    fun unregisterRow(key: String) {
+        rowTargets.remove(key)
+        if (highlightedRowKey == key) {
+            highlightedRowKey = null
+        }
+    }
+
+    fun resolveHitKey(pointerScreenPos: Offset): String? {
+        return resolveMenuHitKey(pointerScreenPos, menuBoundsOnScreen, rowTargets)
+    }
+
+    fun triggerKey(key: String?): Boolean {
+        val target = key?.let { rowTargets[it] }
+        highlightedRowKey = null
+        if (target != null && target.enabled) {
+            target.onAction()
+            return true
+        }
+        return false
+    }
+
+    fun clear() {
+        highlightedRowKey = null
+        menuBoundsOnScreen = null
+        rowTargets.clear()
+    }
+}
+
+/**
+ * Full-header horizontal swipe modifier matching Chrome Android:
+ * - Observes pointer events across the entire toolbar (address bar, buttons, or blank space).
+ * - Only engages when movement is clearly horizontal and no popup/overflow menu is open.
+ * - Immediately yields vertical drags (3-dot pull-down, tab button slide, address bar vertical swipe)
+ *   and quick taps cleanly to child handlers.
+ */
+internal fun Modifier.chromeHeaderHorizontalSwipe(
+    key: Any?,
+    enabled: Boolean,
+    onHorizontalDragOffset: (Float) -> Unit,
+    onHorizontalDragEnd: (totalDx: Float, velocityX: Float) -> Unit
+): Modifier = pointerInput(key, enabled) {
+    if (!enabled) return@pointerInput
+    val touchSlop = viewConfiguration.touchSlop
+
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var totalDx = 0f
+        var totalDy = 0f
+        var lockedHorizontal = false
+        var abortedVertical = false
+        val velocityTracker = VelocityTracker()
+        velocityTracker.addPosition(down.uptimeMillis, down.position)
+
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+            if (change == null || !change.pressed) {
+                if (lockedHorizontal) {
+                    val vx = velocityTracker.calculateVelocity().x
+                    onHorizontalDragEnd(totalDx, vx)
+                }
+                break
+            }
+
+            velocityTracker.addPosition(change.uptimeMillis, change.position)
+            val delta = change.positionChange()
+            totalDx += delta.x
+            totalDy += delta.y
+
+            if (abortedVertical) continue
+
+            if (!lockedHorizontal) {
+                val absX = abs(totalDx)
+                val absY = abs(totalDy)
+                if (absX > touchSlop && absX > absY * 1.15f) {
+                    lockedHorizontal = true
+                    change.consume()
+                    onHorizontalDragOffset(totalDx)
+                } else if (absY > touchSlop && absY >= absX * 1.05f) {
+                    abortedVertical = true
+                }
+            } else {
+                change.consume()
+                onHorizontalDragOffset(totalDx)
+            }
+        }
+    }
 }
 
 /**
  * Chrome-style unified gesture detector for the Address Bar pill:
  * - Single tap -> opens Omnibox.
  * - Long press (hold) -> opens Address Bar Context Menu (Copy link, Move to bottom/top, Paste & Go, etc.).
- * - Swipe Left / Right -> switches between open tabs with live horizontal pill translation.
  * - Swipe Up / Down -> opens the Tab Switcher (all tabs view).
+ * (Horizontal tab swiping is handled smoothly across the entire header by [chromeHeaderHorizontalSwipe].)
  */
 internal fun Modifier.chromeAddressBarGestures(
     key: Any?,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
-    onHorizontalDragOffset: (Float) -> Unit,
-    onSwipeTab: (direction: Int) -> Unit,
     onSwipeOpenAllTabs: () -> Unit
 ): Modifier = pointerInput(key) {
     val touchSlop = viewConfiguration.touchSlop
     val longPressTimeout = viewConfiguration.longPressTimeoutMillis
-    val horizontalThresholdPx = 38.dp.toPx()
     val verticalThresholdPx = 28.dp.toPx()
 
     awaitEachGesture {
@@ -96,23 +286,33 @@ internal fun Modifier.chromeAddressBarGestures(
         var totalDy = 0f
         var dragging = false
         var longPressed = false
+        var canceledByParent = false
 
         val earlyResult = withTimeoutOrNull(longPressTimeout) {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Main)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                 if (change == null || !change.pressed) return@withTimeoutOrNull true
+                if (change.isConsumed) {
+                    canceledByParent = true
+                    return@withTimeoutOrNull false
+                }
                 val delta = change.positionChange()
                 totalDx += delta.x
                 totalDy += delta.y
                 if (hypot(totalDx, totalDy) > touchSlop) {
                     dragging = true
-                    change.consume()
-                    onHorizontalDragOffset(totalDx)
+                    if (abs(totalDy) > abs(totalDx)) {
+                        change.consume()
+                    }
                     return@withTimeoutOrNull false
                 }
             }
             false
+        }
+
+        if (canceledByParent) {
+            return@awaitEachGesture
         }
 
         if (earlyResult == null && !dragging) {
@@ -136,20 +336,19 @@ internal fun Modifier.chromeAddressBarGestures(
             val event = awaitPointerEvent(PointerEventPass.Main)
             val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
             if (change == null || !change.pressed) break
+            if (change.isConsumed) {
+                canceledByParent = true
+                break
+            }
             val delta = change.positionChange()
             totalDx += delta.x
             totalDy += delta.y
-            change.consume()
-            if (abs(totalDx) >= abs(totalDy)) {
-                onHorizontalDragOffset(totalDx)
+            if (abs(totalDy) > abs(totalDx)) {
+                change.consume()
             }
         }
 
-        onHorizontalDragOffset(0f)
-
-        if (abs(totalDx) > abs(totalDy) && abs(totalDx) >= horizontalThresholdPx) {
-            onSwipeTab(if (totalDx < 0f) 1 else -1)
-        } else if (abs(totalDy) > abs(totalDx) && abs(totalDy) >= verticalThresholdPx) {
+        if (!canceledByParent && abs(totalDy) > abs(totalDx) && abs(totalDy) >= verticalThresholdPx) {
             BansifyFeedback.selection()
             onSwipeOpenAllTabs()
         }
@@ -159,57 +358,93 @@ internal fun Modifier.chromeAddressBarGestures(
 /**
  * Chrome-style gesture detector for Toolbar buttons (Tab Counter & 3-Dot Overflow):
  * - Single tap -> calls [onTap].
- * - Hold (long press) OR Drag/Scroll -> immediately calls [onOpenMenu] without needing a click!
- * - Continuing to drag after the menu opens updates [onDragHighlightChange] (0..itemCount-1)
- *   and releasing while an item is highlighted calls [onDragSelect] to execute it in one fluid motion.
+ * - When [openMenuOnImmediateDrag] is `true` (3-dot button):
+ *   Hold OR immediate drag opens the menu and performs exact bounds hit-testing under the finger.
+ *   Moving outside menu bounds immediately clears highlight and selects nothing on release.
+ * - When [openMenuOnImmediateDrag] is `false` (Tab Switcher button — matches Chrome):
+ *   Quick tap OR immediate vertical slide opens the Tab Switcher screen ([onImmediateVerticalSlide]).
+ *   Holding past the long-press timeout opens the Tab Quick Options popup with exact screen-space hit-testing.
  */
 internal fun Modifier.chromeHoldOrDragMenuTrigger(
     key: Any?,
-    itemCount: Int,
-    isBottomPlacement: Boolean,
+    openMenuOnImmediateDrag: Boolean,
+    anchorOriginProvider: () -> Offset,
     onTap: () -> Unit,
+    onImmediateVerticalSlide: (() -> Unit)? = null,
     onOpenMenu: () -> Unit,
-    onDragHighlightChange: (Int?) -> Unit,
-    onDragSelect: (Int) -> Unit
-): Modifier = pointerInput(key, itemCount, isBottomPlacement) {
-    val touchSlop = viewConfiguration.touchSlop * 0.72f
+    resolveHitKey: (Offset) -> String?,
+    onHighlightKeyChange: (String?) -> Unit,
+    onSelectKey: (String) -> Unit
+): Modifier = pointerInput(key, openMenuOnImmediateDrag) {
+    val touchSlop = viewConfiguration.touchSlop * 0.85f
     val longPressTimeout = viewConfiguration.longPressTimeoutMillis
-    val stepPx = 44.dp.toPx()
-    val activateHighlightPx = 22.dp.toPx()
 
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         var totalDx = 0f
         var totalDy = 0f
         var menuOpened = false
-        var currentHighlight: Int? = null
+        var currentHighlight: String? = null
+        var canceledByParent = false
 
-        val releasedEarly = withTimeoutOrNull(longPressTimeout) {
+        val earlyResult = withTimeoutOrNull(longPressTimeout) {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Main)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                 if (change == null || !change.pressed) return@withTimeoutOrNull true
+                if (change.isConsumed) {
+                    canceledByParent = true
+                    return@withTimeoutOrNull false
+                }
                 val delta = change.positionChange()
                 totalDx += delta.x
                 totalDy += delta.y
-                if (hypot(totalDx, totalDy) > touchSlop) {
-                    change.consume()
-                    menuOpened = true
-                    BansifyFeedback.selection()
-                    onOpenMenu()
-                    return@withTimeoutOrNull false
+                val dist = hypot(totalDx, totalDy)
+                if (dist > touchSlop) {
+                    if (openMenuOnImmediateDrag) {
+                        if (abs(totalDy) >= abs(totalDx) * 0.65f) {
+                            change.consume()
+                            menuOpened = true
+                            BansifyFeedback.selection()
+                            onOpenMenu()
+                            return@withTimeoutOrNull false
+                        }
+                        // Horizontal move before menu opens yields to full-header tab swipe.
+                        canceledByParent = true
+                        return@withTimeoutOrNull false
+                    } else {
+                        if (abs(totalDy) > abs(totalDx) * 1.05f) {
+                            // Chrome Tab button behavior: immediate tap-and-slide opens Tab Switcher screen.
+                            change.consume()
+                            BansifyFeedback.selection()
+                            (onImmediateVerticalSlide ?: onTap).invoke()
+                            while (true) {
+                                val rest = awaitPointerEvent(PointerEventPass.Main)
+                                if (rest.changes.none { it.pressed }) break
+                            }
+                            canceledByParent = true
+                            return@withTimeoutOrNull false
+                        }
+                        // Horizontal move yields to full-header tab swipe.
+                        canceledByParent = true
+                        return@withTimeoutOrNull false
+                    }
                 }
             }
             false
         }
 
-        if (releasedEarly == true && !menuOpened) {
+        if (canceledByParent) {
+            return@awaitEachGesture
+        }
+
+        if (earlyResult == true && !menuOpened) {
             BansifyFeedback.click()
             onTap()
             return@awaitEachGesture
         }
 
-        if (releasedEarly == null && !menuOpened) {
+        if (earlyResult == null && !menuOpened) {
             menuOpened = true
             BansifyFeedback.selection()
             onOpenMenu()
@@ -219,36 +454,30 @@ internal fun Modifier.chromeHoldOrDragMenuTrigger(
             val event = awaitPointerEvent(PointerEventPass.Main)
             val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
             if (change == null || !change.pressed) break
-            val delta = change.positionChange()
-            totalDx += delta.x
-            totalDy += delta.y
             change.consume()
 
-            val effectiveVert = if (isBottomPlacement) -totalDy else totalDy
-            if (itemCount > 0 && effectiveVert >= activateHighlightPx) {
-                val idx = ((effectiveVert - activateHighlightPx) / stepPx).toInt().coerceIn(0, itemCount - 1)
-                if (idx != currentHighlight) {
-                    currentHighlight = idx
+            val pointerGlobalPos = anchorOriginProvider() + change.position
+            val nextHitKey = resolveHitKey(pointerGlobalPos)
+            if (nextHitKey != currentHighlight) {
+                currentHighlight = nextHitKey
+                if (nextHitKey != null) {
                     BansifyFeedback.dialTick()
-                    onDragHighlightChange(idx)
                 }
-            } else if (currentHighlight != null && effectiveVert < activateHighlightPx * 0.6f) {
-                currentHighlight = null
-                onDragHighlightChange(null)
+                onHighlightKeyChange(nextHitKey)
             }
         }
 
-        val finalSelection = currentHighlight
-        onDragHighlightChange(null)
-        if (finalSelection != null) {
+        val finalKey = currentHighlight
+        onHighlightKeyChange(null)
+        if (finalKey != null) {
             BansifyFeedback.click()
-            onDragSelect(finalSelection)
+            onSelectKey(finalKey)
         }
     }
 }
 
 /**
- * Chrome-style Tab Quick Popup Menu matching the user's screenshot:
+ * Chrome-style Tab Quick Popup Menu:
  * 1. Close tab (with horizontal divider underneath)
  * 2. New tab
  * 3. New Incognito tab
@@ -257,7 +486,6 @@ internal fun Modifier.chromeHoldOrDragMenuTrigger(
 @Composable
 internal fun ChromeTabQuickMenuPopup(
     expanded: Boolean,
-    highlightedIndex: Int?,
     onDismiss: () -> Unit,
     onCloseActiveTabClick: () -> Unit,
     onNewTabClick: () -> Unit,
@@ -268,10 +496,23 @@ internal fun ChromeTabQuickMenuPopup(
     val surfaceBg = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainer
     val borderColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.09f)
     val dividerColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+    val highlightedKey = TabQuickMenuDragCoordinator.highlightedRowKey
+
+    DisposableEffect(expanded) {
+        if (!expanded) {
+            TabQuickMenuDragCoordinator.clear()
+        }
+        onDispose {
+            TabQuickMenuDragCoordinator.clear()
+        }
+    }
 
     DropdownMenu(
         expanded = expanded,
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            TabQuickMenuDragCoordinator.clear()
+            onDismiss()
+        },
         offset = DpOffset(x = (-12).dp, y = 6.dp),
         shape = RoundedCornerShape(22.dp),
         containerColor = surfaceBg,
@@ -282,39 +523,52 @@ internal fun ChromeTabQuickMenuPopup(
             .border(1.dp, borderColor, RoundedCornerShape(22.dp))
             .testTag("tab_quick_dropdown_menu")
     ) {
-        TabQuickMenuRow(
-            icon = Icons.Default.Close,
-            label = stringResource(R.string.close_tab),
-            highlighted = highlightedIndex == 0,
-            testTag = "tab_quick_close_tab",
-            onClick = { onDismiss(); onCloseActiveTabClick() }
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            thickness = 0.7.dp,
-            color = dividerColor
-        )
-        TabQuickMenuRow(
-            icon = Icons.Default.Add,
-            label = stringResource(R.string.new_tab),
-            highlighted = highlightedIndex == 1,
-            testTag = "tab_quick_new_tab",
-            onClick = { onDismiss(); onNewTabClick() }
-        )
-        TabQuickMenuRow(
-            isIncognitoIcon = true,
-            label = stringResource(R.string.new_incognito_tab),
-            highlighted = highlightedIndex == 2,
-            testTag = "tab_quick_new_incognito_tab",
-            onClick = { onDismiss(); onNewIncognitoTabClick() }
-        )
-        TabQuickMenuRow(
-            icon = Icons.Outlined.DashboardCustomize,
-            label = stringResource(R.string.menu_add_tab_to_group),
-            highlighted = highlightedIndex == 3,
-            testTag = "tab_quick_add_to_group",
-            onClick = { onDismiss(); onAddTabToNewGroupClick() }
-        )
+        val popupView = LocalView.current
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { coords ->
+                    TabQuickMenuDragCoordinator.menuBoundsOnScreen = coords.boundsOnScreen(popupView)
+                }
+        ) {
+            TabQuickMenuRow(
+                icon = Icons.Default.Close,
+                label = stringResource(R.string.close_tab),
+                highlighted = highlightedKey == "tab_quick_close_tab",
+                registerDragTarget = true,
+                testTag = "tab_quick_close_tab",
+                onClick = { onDismiss(); onCloseActiveTabClick() }
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                thickness = 0.7.dp,
+                color = dividerColor
+            )
+            TabQuickMenuRow(
+                icon = Icons.Default.Add,
+                label = stringResource(R.string.new_tab),
+                highlighted = highlightedKey == "tab_quick_new_tab",
+                registerDragTarget = true,
+                testTag = "tab_quick_new_tab",
+                onClick = { onDismiss(); onNewTabClick() }
+            )
+            TabQuickMenuRow(
+                isIncognitoIcon = true,
+                label = stringResource(R.string.new_incognito_tab),
+                highlighted = highlightedKey == "tab_quick_new_incognito_tab",
+                registerDragTarget = true,
+                testTag = "tab_quick_new_incognito_tab",
+                onClick = { onDismiss(); onNewIncognitoTabClick() }
+            )
+            TabQuickMenuRow(
+                icon = Icons.Outlined.DashboardCustomize,
+                label = stringResource(R.string.menu_add_tab_to_group),
+                highlighted = highlightedKey == "tab_quick_add_to_group",
+                registerDragTarget = true,
+                testTag = "tab_quick_add_to_group",
+                onClick = { onDismiss(); onAddTabToNewGroupClick() }
+            )
+        }
     }
 }
 
@@ -324,15 +578,38 @@ private fun TabQuickMenuRow(
     isIncognitoIcon: Boolean = false,
     label: String,
     highlighted: Boolean,
+    registerDragTarget: Boolean = false,
     testTag: String,
     onClick: () -> Unit
 ) {
     val highlightBg = if (highlighted) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else Color.Transparent
     val contentTint = if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val popupView = LocalView.current
+    val currentOnClick by rememberUpdatedState(onClick)
+
+    if (registerDragTarget) {
+        DisposableEffect(testTag) {
+            onDispose {
+                TabQuickMenuDragCoordinator.unregisterRow(testTag)
+            }
+        }
+    }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (registerDragTarget) {
+                    Modifier.onGloballyPositioned { coords ->
+                        TabQuickMenuDragCoordinator.registerRow(
+                            key = testTag,
+                            boundsOnScreen = coords.boundsOnScreen(popupView),
+                            enabled = true,
+                            onAction = { currentOnClick() }
+                        )
+                    }
+                } else Modifier
+            )
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(highlightBg)

@@ -856,6 +856,9 @@ fun BrowserViewModel.navigateSettingsBack() {
             SettingsSubScreen.BUG_REPORT -> {
                 _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.HELP_SUPPORT)
             }
+            SettingsSubScreen.COMMUNITY_CREDITS -> {
+                _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.ABOUT)
+            }
             SettingsSubScreen.DEV_REMOTE_DEBUGGING,
             SettingsSubScreen.DEV_JS_CONSOLE,
             SettingsSubScreen.DEV_PAGE_SOURCE,
