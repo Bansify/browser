@@ -163,6 +163,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         set(value) = preferences.setPendingAuthTabId(value)
 
     internal val _isSyncing = MutableStateFlow(false)
+    internal var autoSyncJob: Job? = null
+
+    @Volatile
+    internal var lastAutoSyncAttemptMs: Long = 0L
+
+    @Volatile
+    internal var lastAuthExpiredNoticeMs: Long = 0L
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val remoteTabs: StateFlow<List<com.bansify.browser.sync.SyncedRemoteTab>> =
@@ -764,6 +771,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
         _pendingExternalAppPrompt.value = null
         pendingExternalAppQueue.clear()
+        autoSyncJob?.cancel()
         persistTabsJob?.cancel()
         profileSwitchJob?.cancel()
         super.onCleared()

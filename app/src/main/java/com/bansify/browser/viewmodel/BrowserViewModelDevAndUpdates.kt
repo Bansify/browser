@@ -464,6 +464,7 @@ fun BrowserViewModel.onActivityResumed() {
             }
         }
     }
+    runCatching { scheduleAutoSync(debounceMs = 2_000L, minIntervalMs = 5 * 60_000L) }
 }
 
 fun BrowserViewModel.checkForUpdates(silent: Boolean = false) {

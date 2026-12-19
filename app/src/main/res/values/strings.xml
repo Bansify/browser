@@ -705,6 +705,14 @@
     <string name="snackbar_bansify_signin_started">Sign in with your Bansify account</string>
     <string name="snackbar_bansify_signin_failed">Could not sign in to Bansify</string>
     <string name="snackbar_sync_failed">Sync could not reach Bansify. Check your connection and try again.</string>
+    <string name="snackbar_sync_no_categories">Turn on at least one sync category to sync.</string>
+    <string name="snackbar_sync_auth_expired">Your Bansify session expired. Sign out and sign in again to sync.</string>
+    <string name="snackbar_sync_auth_unavailable">Bansify Accounts is temporarily unavailable. Please try again shortly.</string>
+    <string name="snackbar_sync_forbidden">Sync request was blocked by the server (HTTP 403). Please try again later.</string>
+    <string name="snackbar_sync_rate_limited">Too many sync attempts. Wait a minute and try again.</string>
+    <string name="snackbar_sync_too_large">Sync data exceeded the server limit. Try again or reduce synced items.</string>
+    <string name="snackbar_sync_server_error_fmt">Bansify sync server returned an error (HTTP %1$d). Please try again.</string>
+    <string name="snackbar_sync_unknown_error">Sync failed unexpectedly. Please try again.</string>
 
     <!-- Onboarding (4-screen first-run experience) -->
     <string name="onboarding_step_indicator_fmt">Step %1$d of %2$d</string>

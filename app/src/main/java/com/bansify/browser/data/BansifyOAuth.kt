@@ -18,10 +18,17 @@ import android.util.Base64
  * redirects to [REDIRECT_URI], this app catches that intent and exchanges the one-time code
  * for tokens. Nothing secret is ever shipped in the APK.
  */
+class OAuthHttpException(
+    val statusCode: Int,
+    val errorCode: String?,
+    override val message: String
+) : RuntimeException(message)
+
 object BansifyOAuth {
 
     /** Public first-party client id registered in `Bansify/accounts`. */
     const val CLIENT_ID = "browser"
+    const val USER_AGENT = "BansifyBrowser/Android"
 
     const val ACCOUNTS_BASE = "https://accounts.bansify.com"
     const val API_BASE = "$ACCOUNTS_BASE/api"
@@ -173,6 +180,7 @@ object BansifyOAuth {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
                     setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", USER_AGENT)
                 }
                 try {
                     connection.outputStream.use { it.write(body.toByteArray()) }
@@ -192,13 +200,21 @@ object BansifyOAuth {
                 readTimeout = 15_000
                 setRequestProperty("Authorization", "Bearer $accessToken")
                 setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", USER_AGENT)
             }
             try {
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (code !in 200..299) {
-                    error("Account request failed (HTTP $code)")
+                    val errorCode = runCatching {
+                        JSONObject(text).optString("error").takeIf { it.isNotBlank() }
+                    }.getOrNull()
+                    throw OAuthHttpException(
+                        statusCode = code,
+                        errorCode = errorCode,
+                        message = "Account request failed (HTTP $code)"
+                    )
                 }
                 JSONObject(text)
             } finally {
@@ -214,27 +230,32 @@ object BansifyOAuth {
             doOutput = true
             setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", USER_AGENT)
         }
         try {
             connection.outputStream.use { it.write(body.toByteArray()) }
-            val stream = if (connection.responseCode in 200..299) {
+            val code = connection.responseCode
+            val stream = if (code in 200..299) {
                 connection.inputStream
             } else {
                 connection.errorStream
             }
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (connection.responseCode !in 200..299) {
+            if (code !in 200..299) {
                 // Surface what the server actually said: invalid_grant, redirect mismatch,
                 // PKCE failure and unauthorised_client all look identical to the user otherwise.
+                var errorCode: String? = null
                 val detail = runCatching {
-                    val body = JSONObject(text)
-                    val code = body.optString("error")
-                    val description = body.optString("error_description")
-                    listOf(code, description).filter { it.isNotBlank() }.joinToString(": ")
+                    val json = JSONObject(text)
+                    errorCode = json.optString("error").takeIf { it.isNotBlank() }
+                    val description = json.optString("error_description")
+                    listOfNotNull(errorCode, description.takeIf { it.isNotBlank() }).joinToString(": ")
                 }.getOrNull().orEmpty()
-                error(
-                    if (detail.isBlank()) {
-                        "Sign-in was rejected (HTTP ${connection.responseCode})"
+                throw OAuthHttpException(
+                    statusCode = code,
+                    errorCode = errorCode,
+                    message = if (detail.isBlank()) {
+                        "Sign-in was rejected (HTTP $code)"
                     } else {
                         "Sign-in was rejected ($detail)"
                     }
