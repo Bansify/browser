@@ -63,7 +63,7 @@ export default {
       }
     }
 
-    const authResult = await whoami(request);
+    const authResult = await whoami(request, env);
     if (!authResult.ok) {
       if (authResult.transient) {
         return json(

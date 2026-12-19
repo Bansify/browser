@@ -13,7 +13,7 @@ It is deployed by **Cloudflare Workers Builds** on push to `main` with root dire
 | `src/config.js` | Limits, timeouts, CORS allowlist, and report enums |
 | `src/http.js` | CORS headers, JSON response helper (`nosniff`, `no-store`), hashing, sanitization, bounded JSON body reader |
 | `src/rateLimit.js` | Isolate-local rate limiting, deduplication, and map pruning |
-| `src/auth.js` | Bearer token check against `accounts.bansify.com` with 15s SHA-256 digest cache, 8s timeout, and `503` vs `401` distinction |
+| `src/auth.js` | Bearer token check against `accounts.bansify.com` (optional `ACCOUNTS` Service Binding, `global_fetch_strictly_public`, `api.bansify.com` fallback, 15s SHA-256 digest cache, 8s timeout, safe upstream error logging, `503` vs `401` distinction) |
 | `src/schema.js` | Idempotent `CREATE TABLE IF NOT EXISTS` bootstrapping for sync, backup, and reports tables (no history table) |
 | `src/sync.js` | `/v1/me`, `/v1/sync/push` (chunked D1 batches of 80), and `/v1/sync/pull` (batched reads) |
 | `src/backup.js` | `/v1/backup` and atomic `GET`/`PUT`/`DELETE /v1/backup/<kind>` with chunk completeness checks |
