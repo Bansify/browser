@@ -11,6 +11,18 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Passkeys Provider & Password Manager Hardening (Parts B, C1–C5, D & E)**:
+  - **Passkey provider on Android 14+ (Part B)**: Bansify now registers as an Android `CredentialProviderService` storing device-bound passkeys in Android Keystore (preferring StrongBox with TEE fallback, requiring screen lock verification, invalidated on new biometric enrollment, monotonic `signCount`).
+  - **Smarter login saving & auto-save (C1–C2)**: Added an **Auto-save logins** switch that defaults **OFF** everywhere (never prompted during onboarding). When ON, confirmed logins save silently with an **Undo** snackbar. Login capture now tracks a SHA-256 hash only, waits for navigation or form removal without error markers, re-arms after failed attempts, ignores cross-origin redirects, skips `autocomplete="new-password"` until navigation, and separates **Not now** from **Never** (with a manageable blocked-sites list).
+  - **Bottom-anchored autofill sheet (C3)**: Saved login suggestions now sit cleanly at the bottom above the keyboard (`imePadding`), showing up to 3 logins with visible origin plus **Use another password** and **Open password manager** actions.
+  - **System-wide AutofillService (C4)**: Fill saved logins in other apps behind device unlock verification, independent of the default browser setting.
+  - **CSV import & encrypted export (C5)**: Import logins from Chrome, Bitwarden, LastPass, or 1Password (deduplicated keeping newer entries, with summary counts). Export either as an encrypted `.csv.enc` backup locked with your recovery key or as plain CSV after typing `EXPORT`.
+  - **24-word recovery key & UI flow (Parts D & E)**: Added local-only 24-word recovery key crypto (192-bit entropy, salted PBKDF2 verifier, Keystore device wrap, zero server-side universal key), passphrase-to-recovery-key migration, Room `MIGRATION_8_9` (`passkeys` table), D1 `0005_passkeys.sql` schema, and a calm 7-screen recovery key flow (`FLAG_SECURE`, TalkBack word numbering, 2/4-column responsive grid, 60-second auto-clearing clipboard, skip allowed while local saved passwords keep working).
+- **WebAuthn / Passkeys Support (Part A)**:
+  - Enabled Android 14+ Credential Manager permissions and GeckoView's `ActivityDelegate` bridge so passkey creation and sign-in work on Android 8.0–16+ (including the GMS FIDO2 fallback on Android 13 and below).
+  - Added plain-language messages for common passkey errors (missing screen lock, single-device passkey requirement, no matching passkey, missing permission, timeout) instead of silent failures.
+
 ### Changed
 - **GeckoView Engine Upgrade `133.0.20241121140525` → `162.0.20261214154921` (`gradle/libs.versions.toml`, `app/build.gradle.kts`, `ExtensionManager`, `ExtensionsScreen`, `GeckoEngineController`, `DevDeviceAndUserAgentScreens`, `docs/RELEASING.md`):**
   - Upgraded Mozilla GeckoView by 29 major releases to **`162.0.20261214154921`** (built 15 Dec 2026), raised `minSdk` from `24` → `26` (Android 8.0+, required by GeckoView 145+), and bumped `compileSdk` from `36.1` → `37` (keeping `targetSdk` at `36`) as required by GeckoView 162 and its transitive AndroidX libraries.

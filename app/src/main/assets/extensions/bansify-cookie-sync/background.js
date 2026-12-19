@@ -531,7 +531,19 @@
           geckoTabId: geckoTabId,
           tabUrl: tabUrl,
           username: username,
-          password: password
+          password: password,
+          isNewPasswordField: Boolean(msg.isNewPasswordField)
+        });
+      } catch (_) {}
+    } else if (msg.type === "gecko_password_outcome") {
+      try {
+        port.postMessage({
+          type: "gecko_password_outcome",
+          origin: verifiedOrigin,
+          geckoTabId: geckoTabId,
+          tabUrl: tabUrl,
+          hasPasswordField: Boolean(msg.hasPasswordField),
+          hasErrorMarker: Boolean(msg.hasErrorMarker)
         });
       } catch (_) {}
     }

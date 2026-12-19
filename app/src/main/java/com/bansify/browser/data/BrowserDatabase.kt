@@ -15,9 +15,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ShortcutEntity::class,
         SavedTabEntity::class,
         CredentialEntity::class,
-        ReadingListEntity::class
+        ReadingListEntity::class,
+        PasskeyEntity::class
     ],
-    version = 8,
+    version = 9,
     // Schema export needs a dedicated KSP/Room schemaLocation setup that currently
     // crashes this project's KSP runtime (ApplicationManager null). Keep false until
     // the toolchain is upgraded; migrations remain explicit in code (AGENTS.md rule 5).
@@ -192,6 +193,29 @@ abstract class BrowserDatabase : RoomDatabase() {
             if (!hasColumn(db, "reading_list", "profileId")) {
                 db.execSQL("ALTER TABLE reading_list ADD COLUMN profileId TEXT NOT NULL DEFAULT 'profile_personal'")
             }
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `passkeys` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `credentialId` TEXT NOT NULL,
+                    `rpId` TEXT NOT NULL,
+                    `rpName` TEXT NOT NULL DEFAULT '',
+                    `userId` TEXT NOT NULL DEFAULT '',
+                    `userName` TEXT NOT NULL DEFAULT '',
+                    `userDisplayName` TEXT NOT NULL DEFAULT '',
+                    `keystoreAlias` TEXT NOT NULL,
+                    `publicKeyCoseB64` TEXT NOT NULL,
+                    `signCount` INTEGER NOT NULL DEFAULT 0,
+                    `createdAt` INTEGER NOT NULL,
+                    `lastUsedAt` INTEGER NOT NULL DEFAULT 0,
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
+                )
+                """.trimIndent()
+            )
+            if (!hasColumn(db, "passkeys", "profileId")) {
+                db.execSQL("ALTER TABLE passkeys ADD COLUMN profileId TEXT NOT NULL DEFAULT 'profile_personal'")
+            }
         }
 
         /** Adds the DownloadManager id to existing download rows without dropping user data. */
@@ -276,6 +300,16 @@ abstract class BrowserDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 8 -> 9 real schema migration (AGENTS.md Rule 5):
+         * - Creates `passkeys` table for Part B/D passkey metadata & monotonic `signCount`.
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureAllTablesAndColumns(db)
+            }
+        }
+
         fun getInstance(context: Context): BrowserDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -290,7 +324,8 @@ abstract class BrowserDatabase : RoomDatabase() {
                     MIGRATION_4_5,
                     MIGRATION_5_6,
                     MIGRATION_6_7,
-                    MIGRATION_7_8
+                    MIGRATION_7_8,
+                    MIGRATION_8_9
                 )
                     .build()
                     .also { INSTANCE = it }

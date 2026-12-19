@@ -557,6 +557,7 @@
     <string name="password_sheet_update_title_fmt">Update password for %1$s?</string>
     <string name="password_sheet_encrypted_subtitle">Encrypted on device with Android Keystore</string>
     <string name="password_sheet_never">Not now</string>
+    <string name="password_sheet_never_site">Never</string>
     <string name="password_sheet_update_action">Update</string>
     <string name="password_fill_chip_fmt">Fill %1$s</string>
     <string name="snackbar_password_saved">Password saved</string>
@@ -1084,4 +1085,103 @@
     <string name="community_credits_loading">Loading GitHub rankings…</string>
     <string name="community_contributors_heading">Top Contributors</string>
     <string name="community_issue_reporters_heading">Top Issue Reporters</string>
+
+    <!-- WebAuthn / Passkeys (Part A) -->
+    <string name="passkey_error_screen_lock">Set a screen lock first — passkeys need one.</string>
+    <string name="passkey_error_single_device">This site wants a passkey that stays on one device.</string>
+    <string name="passkey_error_no_credential">No passkey for this site on this phone.</string>
+    <string name="passkey_error_permission_missing">Bansify isn\'t allowed to use passkeys on this device yet. Check your Android Passwords &amp; accounts settings.</string>
+    <string name="passkey_error_cancelled">Passkey sign-in was cancelled.</string>
+    <string name="passkey_error_timeout">Passkey request timed out. Try again.</string>
+    <string name="passkey_error_generic">Couldn\'t complete the passkey request. Check your screen lock and try again.</string>
+
+    <!-- Passkey Provider (Part B) -->
+    <string name="passkey_provider_section_title">Passkeys</string>
+    <string name="passkey_provider_create_subtitle">Saved securely on this phone</string>
+    <string name="passkey_provider_auth_title">Confirm it\'s you</string>
+    <string name="passkey_provider_auth_subtitle">Unlock to use your saved passkey</string>
+    <string name="passkey_provider_requires_screen_lock">Set a screen lock first to create or use passkeys.</string>
+    <string name="passkey_provider_auth_failed">Could not start screen lock verification.</string>
+    <string name="passkey_provider_row_title">Use Bansify for passkeys in other apps</string>
+    <string name="passkey_provider_row_subtitle">Open Android Passwords &amp; accounts settings to turn this on.</string>
+    <string name="passkey_provider_row_unavailable">Needs Android 14 or newer.</string>
+    <string name="passkey_deleted">Passkey deleted</string>
+    <string name="passkey_list_empty">No passkeys saved in Bansify yet.</string>
+
+    <!-- Password Manager Hardening (Part C1-C5) -->
+    <string name="password_autosave_title">Auto-save logins</string>
+    <string name="password_autosave_subtitle">Off by default. Saves logins without asking, with an Undo option.</string>
+    <string name="password_autosaved_fmt">Password saved for %1$s</string>
+    <string name="password_autosave_undone">Login save undone</string>
+    <string name="password_fill_sheet_title">Saved logins for this site</string>
+    <string name="password_fill_action_fill">Fill</string>
+    <string name="password_fill_use_another">Use another password</string>
+    <string name="password_fill_open_manager">Open password manager</string>
+    <string name="password_system_autofill_title">Use Bansify autofill in other apps</string>
+    <string name="password_system_autofill_subtitle">Works even when Bansify isn\'t your default browser.</string>
+    <string name="password_never_save_section">Never save for these sites</string>
+    <string name="password_never_save_empty">No blocked sites yet.</string>
+    <string name="password_import_export_title">Import &amp; export</string>
+    <string name="password_import_csv">Import CSV (Chrome, Bitwarden, LastPass, 1Password)</string>
+    <string name="password_export_encrypted">Export encrypted backup (.csv.enc)</string>
+    <string name="password_export_plain">Export plain CSV (unencrypted)</string>
+    <string name="password_export_plain_warning_title">Export unencrypted logins?</string>
+    <string name="password_export_plain_warning_body">Anyone who opens this file can read all your saved passwords in plain text. Type EXPORT below to continue.</string>
+    <string name="password_export_plain_confirm_hint">Type EXPORT</string>
+    <string name="password_export_needs_rk">Set up a recovery key first to export an encrypted backup.</string>
+    <string name="password_export_done">Export saved</string>
+    <string name="password_export_failed">Could not save export file.</string>
+    <string name="password_import_summary_fmt">Added %1$d, updated %2$d, skipped %3$d</string>
+    <string name="password_import_failed">Could not read that CSV file.</string>
+    <string name="password_import_progress">Importing logins…</string>
+
+    <!-- Recovery Key UI (Part E) -->
+    <string name="recovery_key_row_title">Sync &amp; recovery key</string>
+    <string name="recovery_key_badge_off">Off</string>
+    <string name="recovery_key_badge_on">On</string>
+    <string name="recovery_key_badge_locked">Locked</string>
+    <string name="recovery_key_subtitle_off">Sync off · Saved passwords stay on this phone</string>
+    <string name="recovery_key_subtitle_on">Sync on · Only your devices can read it</string>
+    <string name="recovery_key_subtitle_locked">Sync paused · Enter your recovery key</string>
+    <string name="recovery_key_explainer_title">Keep your saved passwords private</string>
+    <string name="recovery_key_explainer_body">Your recovery key is 24 simple words that lock your synced logins so only your devices can read it. Bansify never sees your key and cannot reset it for you.</string>
+    <string name="recovery_key_explainer_note">Skip anytime — saved passwords always work on this phone without a recovery key.</string>
+    <string name="recovery_key_explainer_start">Create recovery key</string>
+    <string name="recovery_key_explainer_unlock">I already have a recovery key</string>
+    <string name="recovery_key_explainer_skip">Keep on this phone only</string>
+    <string name="recovery_key_grid_title">Save your 24-word recovery key</string>
+    <string name="recovery_key_grid_body">Write these words down in order or save a backup file. Screenshots are blocked on this screen.</string>
+    <string name="recovery_key_word_cd_fmt">word %1$d of 24: %2$s</string>
+    <string name="recovery_key_copy_action">Copy words</string>
+    <string name="recovery_key_copied_toast">Copied — clipboard clears automatically in 60 seconds</string>
+    <string name="recovery_key_save_file_action">Save as file</string>
+    <string name="recovery_key_file_saved">Recovery key file saved</string>
+    <string name="recovery_key_grid_next">I saved these words</string>
+    <string name="recovery_key_confirm_title">Confirm 3 words</string>
+    <string name="recovery_key_confirm_body">Enter the requested words from your recovery key to make sure your backup is right.</string>
+    <string name="recovery_key_confirm_label_fmt">Word #%1$d</string>
+    <string name="recovery_key_confirm_mismatch">Those words don\'t match. Check your backup and try again.</string>
+    <string name="recovery_key_confirm_button">Confirm</string>
+    <string name="recovery_key_lock_title">Set a screen lock first</string>
+    <string name="recovery_key_lock_body">To keep your recovery key safe on this phone, turn on a PIN, pattern, or fingerprint lock in Android settings.</string>
+    <string name="recovery_key_lock_open_settings">Open security settings</string>
+    <string name="recovery_key_bio_title">Unlock with your screen lock</string>
+    <string name="recovery_key_bio_body">Allow this phone to unlock synced saved passwords with your fingerprint or PIN so you don\'t have to type all 24 words each time.</string>
+    <string name="recovery_key_bio_toggle">Keep unlocked on this phone</string>
+    <string name="recovery_key_finish_button">Finish setup</string>
+    <string name="recovery_key_done_title">Recovery key ready</string>
+    <string name="recovery_key_done_body">Your saved passwords are locked so only your devices can read it.</string>
+    <string name="recovery_key_unlock_title">Enter your recovery key</string>
+    <string name="recovery_key_unlock_body">Paste or type your 24 words to unlock synced saved passwords on this phone.</string>
+    <string name="recovery_key_unlock_hint">24 words separated by spaces</string>
+    <string name="recovery_key_unlock_button">Unlock saved passwords</string>
+    <string name="recovery_key_unlock_error">That recovery key didn\'t match. Check the words and try again.</string>
+    <string name="recovery_key_lost_action">I lost my recovery key</string>
+    <string name="recovery_key_lost_title">Lost your recovery key?</string>
+    <string name="recovery_key_lost_body">Because only your devices can read it, Bansify can\'t recover a lost key. You can export the logins on this phone first, keep using them on this phone only, or reset sync.</string>
+    <string name="recovery_key_lost_export_hint">Export saved passwords on this phone first before resetting.</string>
+    <string name="recovery_key_lost_keep_local">Keep saved passwords on this phone only</string>
+    <string name="recovery_key_lost_reset_hint">Type RESET to clear the old recovery key and start fresh.</string>
+    <string name="recovery_key_lost_reset_button">Reset recovery key</string>
+    <string name="recovery_key_reset_done">Recovery key reset. Saved passwords on this phone are still here.</string>
 </resources>

@@ -113,6 +113,21 @@ export async function ensureSyncSchema(db) {
       'chunk_index INTEGER NOT NULL,' +
       'data TEXT NOT NULL,' +
       'PRIMARY KEY (user_id, kind, chunk_index))'
+    ),
+    db.prepare(
+      'CREATE TABLE IF NOT EXISTS passkey_entries (' +
+      'user_id TEXT NOT NULL,' +
+      'credential_id TEXT NOT NULL,' +
+      'rp_id_hash TEXT NOT NULL,' +
+      'payload_cipher TEXT NOT NULL,' +
+      'iv TEXT NOT NULL,' +
+      'sign_count INTEGER NOT NULL DEFAULT 0,' +
+      'updated_at INTEGER NOT NULL,' +
+      'deleted_at INTEGER DEFAULT NULL,' +
+      'PRIMARY KEY (user_id, credential_id))'
+    ),
+    db.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_passkey_entries_user_updated ON passkey_entries(user_id, updated_at)'
     )
   ]);
   syncSchemaReady = true;

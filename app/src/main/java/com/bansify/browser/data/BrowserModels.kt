@@ -228,6 +228,10 @@ data class BrowserSettings(
     val clearOnExitCache: Boolean = true,
     val clearOnExitTabs: Boolean = false,
     val saveFormDataEnabled: Boolean = true,
+    /** Part C1: Silent auto-save without prompt. Default OFF everywhere, never prompted in onboarding. */
+    val autoSavePasswords: Boolean = false,
+    /** Part C2: Origins where the user explicitly chose "Never" when asked to save a login. */
+    val neverSavePasswordOrigins: Set<String> = emptySet(),
     val autofillAddressesEnabled: Boolean = true,
     val notificationsEnabled: Boolean = true,
     val downloadNotificationsEnabled: Boolean = true,
@@ -373,7 +377,8 @@ data class PendingPasswordCapture(
     val origin: String,
     val username: String,
     val plainPassword: String,
-    val existingCredentialId: Long? = null
+    val existingCredentialId: Long? = null,
+    val isNewPasswordField: Boolean = false
 ) {
     val isUpdate: Boolean
         get() = existingCredentialId != null

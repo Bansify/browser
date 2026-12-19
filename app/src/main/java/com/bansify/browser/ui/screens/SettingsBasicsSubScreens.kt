@@ -671,6 +671,16 @@ internal fun LazyListScope.settingsAutofillItems(
     }
 
     item {
+        AutofillHardeningAndRecoverySection(
+            settings = settings,
+            credentials = credentials,
+            onUpdateSettings = onUpdateSettings,
+            onSaveCredential = onSaveCredential,
+            onShowSnackbar = onShowSnackbar
+        )
+    }
+
+    item {
         PasswordManagerSection(
             credentials = credentials,
             onSaveCredential = onSaveCredential,

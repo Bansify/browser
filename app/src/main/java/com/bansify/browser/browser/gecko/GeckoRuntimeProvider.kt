@@ -211,6 +211,11 @@ object GeckoRuntimeProvider {
                 }.onFailure { t ->
                     Log.w(TAG, "Failed to bind WebNotificationDelegate", t)
                 }
+                runCatching {
+                    runtime.setActivityDelegate(GeckoActivityDelegateBridge)
+                }.onFailure { t ->
+                    Log.w(TAG, "Failed to bind GeckoActivityDelegateBridge", t)
+                }
                 instance = runtime
                 _lastError.value = null
                 _status.value = RuntimeStatus.READY

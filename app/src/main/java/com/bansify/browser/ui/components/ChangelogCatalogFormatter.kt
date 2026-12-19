@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Shield
@@ -59,6 +61,7 @@ sealed interface ChangelogBlock {
     data class Heading(val title: String, val category: ChangelogCategory) : ChangelogBlock
     data class Bullet(val text: String, val indentLevel: Int = 0) : ChangelogBlock
     data class Paragraph(val text: String) : ChangelogBlock
+    data class Callout(val text: String) : ChangelogBlock
     data class CompareLink(val label: String, val url: String) : ChangelogBlock
 }
 
@@ -159,16 +162,36 @@ fun parseChangelogBlocks(raw: String): List<ChangelogBlock> {
             continue
         }
 
-        // Strip leading blockquote marker
-        val cleanLine = trimmed.removePrefix(">").trim()
-        if (cleanLine.isEmpty()) continue
+        // Ignore HTML comments and raw Markdown table separator lines
+        if (trimmed.startsWith("<!--") && trimmed.endsWith("-->")) {
+            continue
+        }
+        if (trimmed.matches(Regex("^\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)+\\|?$"))) {
+            flushParagraph()
+            continue
+        }
+
+        // Styled blockquote callout banner (e.g. "> **Pre-release `v1.0.221`** — ...")
+        if (trimmed.startsWith(">")) {
+            flushParagraph()
+            val calloutText = trimmed.removePrefix(">").trim()
+            if (calloutText.isNotEmpty()) {
+                val last = blocks.lastOrNull()
+                if (last is ChangelogBlock.Callout) {
+                    blocks[blocks.lastIndex] = last.copy(text = "${last.text} $calloutText")
+                } else {
+                    blocks.add(ChangelogBlock.Callout(calloutText))
+                }
+            }
+            continue
+        }
 
         // Wrapped continuation line belonging to the preceding bullet
         val lastBlock = blocks.lastOrNull()
         if (leadingSpaces >= 2 && lastBlock is ChangelogBlock.Bullet) {
-            blocks[blocks.lastIndex] = lastBlock.copy(text = "${lastBlock.text} $cleanLine")
+            blocks[blocks.lastIndex] = lastBlock.copy(text = "${lastBlock.text} $trimmed")
         } else {
-            paragraphBuffer.add(cleanLine)
+            paragraphBuffer.add(trimmed)
         }
     }
 
@@ -396,6 +419,48 @@ fun FormattedChangelogCatalog(
                             lineHeight = 19.sp,
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                }
+
+                is ChangelogBlock.Callout -> {
+                    val styled = remember(block.text, codeBg, codeFg, accentColor) {
+                        formatInlineChangelogMarkdown(
+                            raw = block.text,
+                            codeBgColor = codeBg,
+                            codeTextColor = codeFg,
+                            accentColor = accentColor
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(15.dp)
+                            )
+                            Text(
+                                text = styled,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = onSurface.copy(alpha = 0.90f),
+                                lineHeight = 18.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 

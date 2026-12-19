@@ -134,4 +134,26 @@ class ChangelogCatalogFormatterTest {
         assertTrue(announcement.isPrerelease)
         assertTrue(announcement.body.contains("Compact update sheet"))
     }
+
+    @Test
+    fun `parseChangelogBlocks parses blockquote banners as Callout and skips comments`() {
+        val sample = """
+            <!-- internal note -->
+            > **Pre-release `v1.0.410`** — Automated build from `main`.
+            > Verify on a real device before promoting to stable.
+
+            ### Highlights
+            - **Faster GeckoView 162**: Smooth scrolling and updated security patches.
+        """.trimIndent()
+
+        val blocks = parseChangelogBlocks(sample)
+        assertEquals(3, blocks.size)
+        val callout = blocks[0] as ChangelogBlock.Callout
+        assertTrue(callout.text.contains("Pre-release"))
+        assertTrue(callout.text.contains("promoting to stable"))
+        val heading = blocks[1] as ChangelogBlock.Heading
+        assertEquals(ChangelogCategory.HIGHLIGHTS, heading.category)
+        val bullet = blocks[2] as ChangelogBlock.Bullet
+        assertTrue(bullet.text.contains("Faster GeckoView 162"))
+    }
 }

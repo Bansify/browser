@@ -66,6 +66,56 @@
     } catch (_) {}
   }
 
+  let awaitingOutcome = false;
+  let outcomeCheckTimer = null;
+  const ERROR_RE = /\b(incorrect|invalid|wrong password|try again|didn't match|did not match|authentication failed|login failed|sign in failed|invalid credentials)\b/i;
+
+  function detectVisibleErrorMarker() {
+    try {
+      const candidates = document.querySelectorAll(
+        '[role="alert"], [aria-live="assertive"], .error, .error-message, .alert-danger, .form-error, .field-error'
+      );
+      for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        if (!el || el.offsetParent === null) continue;
+        const txt = String(el.innerText || el.textContent || "").trim();
+        if (txt && txt.length <= 280 && ERROR_RE.test(txt)) {
+          return true;
+        }
+      }
+      const bodyText = String(document.body && document.body.innerText || "").slice(0, 4000);
+      return ERROR_RE.test(bodyText);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function sendPasswordOutcome() {
+    if (!awaitingOutcome) return;
+    const hasField = findPasswordInputs().length > 0;
+    const hasError = detectVisibleErrorMarker();
+    if (!hasField || hasError) {
+      awaitingOutcome = false;
+    }
+    try {
+      browser.runtime.sendMessage({
+        type: "gecko_password_outcome",
+        origin: ORIGIN,
+        tabUrl: String(window.location.href || ""),
+        hasPasswordField: hasField,
+        hasErrorMarker: hasError
+      });
+    } catch (_) {}
+  }
+
+  function scheduleOutcomeCheck() {
+    if (outcomeCheckTimer) clearTimeout(outcomeCheckTimer);
+    outcomeCheckTimer = setTimeout(function () {
+      outcomeCheckTimer = null;
+      sendPasswordOutcome();
+    }, 900);
+  }
+
   function emitCaptureFromInput(pwInput) {
     if (!pwInput || !pwInput.value) return;
     const password = String(pwInput.value);
@@ -73,12 +123,15 @@
     const userEl = findUsernameInput(pwInput);
     const username = userEl && userEl.value ? String(userEl.value).trim() : "";
     if (username.length > 256) return;
+    const ac = String(pwInput.getAttribute("autocomplete") || "").toLowerCase();
+    const isNewPassword = ac.indexOf("new-password") >= 0;
 
     const now = Date.now();
     const sig = ORIGIN + "|" + username + "|" + password.length;
     if (sig === lastSubmittedSignature && now - lastSubmittedAt < 2000) return;
     lastSubmittedSignature = sig;
     lastSubmittedAt = now;
+    awaitingOutcome = true;
 
     try {
       browser.runtime.sendMessage({
@@ -86,9 +139,11 @@
         origin: ORIGIN,
         tabUrl: String(window.location.href || ""),
         username: username,
-        password: password
+        password: password,
+        isNewPasswordField: isNewPassword
       });
     } catch (_) {}
+    scheduleOutcomeCheck();
   }
 
   function setNativeInputValue(el, value) {
@@ -189,6 +244,9 @@
       scanTimer = setTimeout(function () {
         scanTimer = null;
         reportPasswordFieldPresence();
+        if (awaitingOutcome) {
+          sendPasswordOutcome();
+        }
       }, 450);
     });
     if (document.documentElement) {

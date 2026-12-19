@@ -1,5 +1,6 @@
 package com.bansify.browser
 
+import android.app.PendingIntent
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
@@ -7,9 +8,13 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.bansify.browser.browser.BansifyCrashGuardian
+import com.bansify.browser.browser.gecko.GeckoActivityDelegateBridge
+import com.bansify.browser.browser.gecko.PasskeyErrorKind
 import com.bansify.browser.data.BansifyOAuth
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.BansifySounds
@@ -17,12 +22,55 @@ import com.bansify.browser.ui.BrowserApp
 import com.bansify.browser.ui.BrowserShortcutDispatcher
 import com.bansify.browser.ui.tv.TvRemoteInputDispatcher
 import com.bansify.browser.viewmodel.*
+import java.util.ArrayDeque
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
 
     private val viewModel: BrowserViewModel by viewModels()
+    private val inFlightGeckoRequestIds = ArrayDeque<Int>()
+
+    private val geckoPendingIntentLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val requestId = synchronized(inFlightGeckoRequestIds) {
+            inFlightGeckoRequestIds.pollFirst()
+        } ?: return@registerForActivityResult
+        GeckoActivityDelegateBridge.onPendingIntentResult(
+            requestId = requestId,
+            resultCode = result.resultCode,
+            data = result.data
+        )
+    }
+
+    override fun launchGeckoPendingIntent(requestId: Int, pendingIntent: PendingIntent) {
+        runOnUiThread {
+            synchronized(inFlightGeckoRequestIds) {
+                inFlightGeckoRequestIds.addLast(requestId)
+            }
+            runCatching {
+                geckoPendingIntentLauncher.launch(
+                    IntentSenderRequest.Builder(pendingIntent).build()
+                )
+            }.onFailure { err ->
+                synchronized(inFlightGeckoRequestIds) {
+                    inFlightGeckoRequestIds.remove(requestId)
+                }
+                GeckoActivityDelegateBridge.onPendingIntentLaunchFailed(requestId, err)
+            }
+        }
+    }
+
+    override fun onPasskeyCeremonyError(kind: PasskeyErrorKind, message: String) {
+        if (kind.isBenignCancel) return
+        val localized = runCatching {
+            GeckoActivityDelegateBridge.resolveMessage(this, kind)
+        }.getOrDefault(message)
+        runOnUiThread {
+            viewModel.showSnackbar(message = localized, durationLong = true)
+        }
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val hasModifier = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
@@ -118,6 +166,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         runCatching {
+            GeckoActivityDelegateBridge.attach(this)
             com.bansify.browser.browser.gecko.GeckoSessionRegistry.bindActivity(this)
             com.bansify.browser.browser.ExitDataCleaner.registerLiveInMemoryClear { clearHistory, clearTabs ->
                 viewModel.onExitDataCleared(clearHistory = clearHistory, clearTabs = clearTabs)
@@ -131,6 +180,7 @@ class MainActivity : ComponentActivity() {
         BansifySounds.isAppInForeground = true
         val activeId = viewModel.activeTabId.value
         runCatching {
+            GeckoActivityDelegateBridge.attach(this)
             com.bansify.browser.browser.gecko.GeckoSessionRegistry.bindActivity(this)
             com.bansify.browser.browser.gecko.GeckoSessionRegistry.onActivityResumed(activeId)
         }
@@ -183,6 +233,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        runCatching { GeckoActivityDelegateBridge.detach(this) }
         runCatching { com.bansify.browser.browser.gecko.GeckoSessionRegistry.unbindActivity(this) }
         if (isFinishing && !isChangingConfigurations) {
             runCatching {

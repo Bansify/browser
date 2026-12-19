@@ -397,13 +397,25 @@ fun BrowserViewModel.onPasswordFieldDetected(tabId: String, origin: String, hasP
             current - tabId
         }
     }
+    if (!hasPasswordField && awaitingPasswordDrafts.containsKey(tabId)) {
+        val tabUrl = _tabs.value.firstOrNull { it.id == tabId }?.url.orEmpty()
+        onPasswordOutcome(
+            tabId = tabId,
+            currentOrigin = origin,
+            currentUrl = tabUrl,
+            hasPasswordField = false,
+            hasErrorMarker = false
+        )
+    }
 }
 
 fun BrowserViewModel.onPasswordCaptureSubmitted(
     tabId: String,
     origin: String,
     username: String,
-    plainPassword: String
+    plainPassword: String,
+    submittedUrl: String = "",
+    isNewPasswordField: Boolean = false
 ) {
     if (!settings.value.saveFormDataEnabled) return
     val tab = _tabs.value.firstOrNull { it.id == tabId }
@@ -411,21 +423,118 @@ fun BrowserViewModel.onPasswordCaptureSubmitted(
     val cleanOrigin = PasswordCrypto.extractOrigin(origin)
     if (cleanOrigin.isBlank() || plainPassword.isBlank()) return
 
-    viewModelScope.launch {
-        val existing = repository.getCredentialByOriginAndUsername(cleanOrigin, username)
-        if (existing != null) {
-            val existingPlain = PasswordCrypto.decrypt(existing.passwordCipher, existing.iv)
-            if (existingPlain == plainPassword) {
-                return@launch
-            }
-        }
-        _pendingPasswordCapture.value = PendingPasswordCapture(
+    val resolvedUrl = submittedUrl.ifBlank { tab?.url.orEmpty().ifBlank { cleanOrigin } }
+    val decision = loginCaptureStateMachine.onFormSubmitted(
+        tabId = tabId,
+        origin = cleanOrigin,
+        submittedUrl = resolvedUrl,
+        username = username,
+        plainPassword = plainPassword,
+        isNewPasswordField = isNewPasswordField,
+        neverSaveOrigins = settings.value.neverSavePasswordOrigins
+    )
+    if (decision is com.bansify.browser.data.LoginCaptureStateMachine.CaptureDecision.PendingWait) {
+        awaitingPasswordDrafts[tabId] = PendingPasswordCapture(
             origin = cleanOrigin,
-            username = username,
+            username = username.trim(),
             plainPassword = plainPassword,
-            existingCredentialId = existing?.id
+            isNewPasswordField = isNewPasswordField
         )
     }
+}
+
+fun BrowserViewModel.onPasswordOutcome(
+    tabId: String,
+    currentOrigin: String,
+    currentUrl: String,
+    hasPasswordField: Boolean,
+    hasErrorMarker: Boolean,
+    httpStatusCode: Int = 200
+) {
+    val draft = awaitingPasswordDrafts[tabId] ?: return
+    val decision = loginCaptureStateMachine.evaluatePageOutcome(
+        tabId = tabId,
+        currentOrigin = currentOrigin,
+        currentUrl = currentUrl,
+        hasPasswordField = hasPasswordField,
+        hasErrorMarker = hasErrorMarker,
+        httpStatusCode = httpStatusCode
+    )
+    when (decision) {
+        is com.bansify.browser.data.LoginCaptureStateMachine.CaptureDecision.ClearedOnFailure,
+        is com.bansify.browser.data.LoginCaptureStateMachine.CaptureDecision.Ignore -> {
+            awaitingPasswordDrafts.remove(tabId)
+        }
+        is com.bansify.browser.data.LoginCaptureStateMachine.CaptureDecision.PendingWait -> Unit
+        is com.bansify.browser.data.LoginCaptureStateMachine.CaptureDecision.ConfirmedSuccess -> {
+            awaitingPasswordDrafts.remove(tabId)
+            viewModelScope.launch {
+                val existing = repository.getCredentialByOriginAndUsername(draft.origin, draft.username)
+                if (existing != null) {
+                    val existingPlain = PasswordCrypto.decrypt(existing.passwordCipher, existing.iv)
+                    if (existingPlain == draft.plainPassword) {
+                        loginCaptureStateMachine.markSaved(draft.origin, draft.username, draft.plainPassword)
+                        return@launch
+                    }
+                }
+                val resolved = draft.copy(existingCredentialId = existing?.id)
+                if (settings.value.autoSavePasswords) {
+                    autoSaveConfirmedPassword(resolved)
+                } else {
+                    _pendingPasswordCapture.value = resolved
+                }
+            }
+        }
+    }
+}
+
+private suspend fun BrowserViewModel.autoSaveConfirmedPassword(capture: PendingPasswordCapture) {
+    val encrypted = runCatching { PasswordCrypto.encrypt(capture.plainPassword) }.getOrNull() ?: return
+    val host = capture.origin.removePrefix("https://").removePrefix("http://")
+    val existing = if (capture.existingCredentialId != null) {
+        credentials.value.firstOrNull { it.id == capture.existingCredentialId }
+    } else {
+        repository.getCredentialByOriginAndUsername(capture.origin, capture.username)
+    }
+    val previousSnapshot = existing
+    val savedId = if (existing != null) {
+        repository.updateCredential(
+            existing.copy(
+                passwordCipher = encrypted.cipherBase64,
+                iv = encrypted.ivBase64,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        existing.id
+    } else {
+        repository.insertCredential(
+            CredentialEntity(
+                origin = capture.origin,
+                username = capture.username,
+                passwordCipher = encrypted.cipherBase64,
+                iv = encrypted.ivBase64
+            )
+        )
+    }
+    loginCaptureStateMachine.markSaved(capture.origin, capture.username, capture.plainPassword)
+    syncEngine.clearPendingCredentialDeletion(capture.origin, capture.username, accountState.value.userId, activeProfile.value.id)
+    scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
+    showSnackbar(
+        message = getString(R.string.password_autosaved_fmt, host),
+        actionLabel = getString(R.string.undo),
+        durationLong = true,
+        onAction = {
+            viewModelScope.launch {
+                if (previousSnapshot != null) {
+                    repository.updateCredential(previousSnapshot)
+                } else {
+                    repository.deleteCredential(savedId)
+                }
+                loginCaptureStateMachine.forgetUndo(capture.origin, capture.username, capture.plainPassword)
+                showSnackbar(getString(R.string.password_autosave_undone))
+            }
+        }
+    )
 }
 
 fun BrowserViewModel.confirmSavePendingPassword(
@@ -469,12 +578,125 @@ fun BrowserViewModel.confirmSavePendingPassword(
             syncEngine.clearPendingCredentialDeletion(pending.origin, finalUsername, accountState.value.userId, activeProfile.value.id)
             showSnackbar(getString(R.string.snackbar_password_saved))
         }
+        loginCaptureStateMachine.markSaved(pending.origin, finalUsername, finalPassword)
         scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
     }
 }
 
-fun BrowserViewModel.dismissPendingPasswordCapture() {
+fun BrowserViewModel.dismissPendingPasswordCapture(neverSaveForSite: Boolean = false) {
+    val pending = _pendingPasswordCapture.value
     _pendingPasswordCapture.value = null
+    if (pending != null) {
+        loginCaptureStateMachine.markRejected(pending.origin, pending.username, pending.plainPassword)
+        if (neverSaveForSite) {
+            val cleanOrigin = pending.origin.trim().lowercase()
+            updateSettings { it.copy(neverSavePasswordOrigins = it.neverSavePasswordOrigins + cleanOrigin) }
+        }
+    }
+}
+
+fun BrowserViewModel.removeNeverSaveOrigin(origin: String) {
+    val clean = origin.trim().lowercase()
+    updateSettings { it.copy(neverSavePasswordOrigins = it.neverSavePasswordOrigins - clean) }
+}
+
+fun BrowserViewModel.importCredentialsBatch(rows: List<com.bansify.browser.data.CredentialCsvCodec.PlainCredentialRow>) {
+    if (rows.isEmpty()) return
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        rows.forEach { row ->
+            val cleanOrigin = PasswordCrypto.extractOrigin(row.origin)
+            if (cleanOrigin.isBlank() || row.password.isBlank()) return@forEach
+            val encrypted = runCatching { PasswordCrypto.encrypt(row.password) }.getOrNull() ?: return@forEach
+            val existing = repository.getCredentialByOriginAndUsername(cleanOrigin, row.username)
+            if (existing != null) {
+                repository.updateCredential(
+                    existing.copy(
+                        passwordCipher = encrypted.cipherBase64,
+                        iv = encrypted.ivBase64,
+                        createdAt = row.updatedAtMs
+                    )
+                )
+            } else {
+                repository.insertCredential(
+                    CredentialEntity(
+                        origin = cleanOrigin,
+                        username = row.username,
+                        passwordCipher = encrypted.cipherBase64,
+                        iv = encrypted.ivBase64,
+                        createdAt = row.updatedAtMs
+                    )
+                )
+            }
+        }
+        scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
+    }
+}
+
+fun BrowserViewModel.deletePasskey(passkey: com.bansify.browser.data.PasskeyEntity) {
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        com.bansify.browser.data.PasskeyCrypto.deleteKey(passkey.keystoreAlias)
+        repository.passkeyStore.delete(passkey.id)
+        showSnackbar(getString(R.string.passkey_deleted))
+    }
+}
+
+// --- Recovery Key Vault (Parts D & E) ---
+
+fun BrowserViewModel.saveRecoveryKeySetup(words: List<String>, enableBiometricUnlock: Boolean) {
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val verifier = com.bansify.browser.data.RecoveryKeyCrypto.createVerifier(words)
+        val next = com.bansify.browser.data.VaultStateMachine.reduce(
+            _vaultSnapshot.value,
+            com.bansify.browser.data.VaultEvent.ConfirmKeyCreated(
+                verifier = verifier,
+                wrapOnThisDevice = enableBiometricUnlock
+            )
+        )
+        com.bansify.browser.data.RecoveryKeyDeviceStore.saveSnapshot(
+            getApplication(),
+            next,
+            wordsToWrap = if (enableBiometricUnlock) words else null
+        )
+        _vaultSnapshot.value = next
+    }
+}
+
+fun BrowserViewModel.unlockVaultWithRecoveryKey(words: List<String>): Boolean {
+    val current = _vaultSnapshot.value
+    val verifier = current.verifier
+    val ok = if (verifier != null) {
+        com.bansify.browser.data.RecoveryKeyCrypto.verifyWords(words, verifier)
+    } else {
+        com.bansify.browser.data.RecoveryKeyCrypto.validateWords(words)
+    }
+    if (!ok) return false
+    val next = com.bansify.browser.data.VaultStateMachine.reduce(
+        current,
+        com.bansify.browser.data.VaultEvent.UnlockWithKey(keyVerified = true, wrapOnThisDevice = true)
+    ).let { if (it.verifier == null) it.copy(verifier = com.bansify.browser.data.RecoveryKeyCrypto.createVerifier(words)) else it }
+    com.bansify.browser.data.RecoveryKeyDeviceStore.saveSnapshot(getApplication(), next, wordsToWrap = words)
+    _vaultSnapshot.value = next
+    return true
+}
+
+fun BrowserViewModel.keepVaultDeviceOnly() {
+    val next = com.bansify.browser.data.VaultStateMachine.reduce(
+        _vaultSnapshot.value,
+        com.bansify.browser.data.VaultEvent.KeepDeviceOnly
+    )
+    com.bansify.browser.data.RecoveryKeyDeviceStore.saveSnapshot(getApplication(), next, wordsToWrap = null)
+    _vaultSnapshot.value = next
+}
+
+fun BrowserViewModel.resetRecoveryVault() {
+    val next = com.bansify.browser.data.VaultStateMachine.reduce(
+        _vaultSnapshot.value,
+        com.bansify.browser.data.VaultEvent.ResetVault
+    )
+    com.bansify.browser.data.RecoveryKeyDeviceStore.clearAll(getApplication())
+    com.bansify.browser.data.RecoveryKeyDeviceStore.saveSnapshot(getApplication(), next, wordsToWrap = null)
+    _vaultSnapshot.value = next
+    showSnackbar(getString(R.string.recovery_key_reset_done))
 }
 
 fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: String, plainPassword: String) {
