@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
 import com.bansify.browser.sync.SyncApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -144,6 +145,8 @@ object CommunityReportApi {
             Result.failure(IOException("Connection timed out. Please try again."))
         } catch (e: IOException) {
             Result.failure(IOException("Unable to reach Bansify servers. Please check your connection and try again.", e))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -206,6 +209,8 @@ object CommunityReportApi {
             } finally {
                 connection.disconnect()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -252,6 +257,8 @@ object CommunityReportApi {
             } finally {
                 connection.disconnect()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -307,6 +314,8 @@ object CommunityReportApi {
             } finally {
                 connection.disconnect()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }

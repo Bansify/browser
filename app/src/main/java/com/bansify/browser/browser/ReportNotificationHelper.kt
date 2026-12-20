@@ -59,7 +59,6 @@ object ReportNotificationHelper {
         val fresh = unread.filterNot { it.id in alreadyNotified }
         if (fresh.isEmpty()) return
 
-        ReportTrackingStore.markNotifiedIds(context, fresh.map { it.id })
         if (!canPostNotifications(context)) return
 
         ensureChannel(context)
@@ -74,7 +73,8 @@ object ReportNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        fresh.take(3).forEachIndexed { idx, notif ->
+        val postedIds = mutableListOf<String>()
+        fresh.take(3).forEach { notif ->
             val smallIcon = context.applicationInfo.icon.takeIf { it != 0 }
                 ?: R.mipmap.ic_launcher
             val built = NotificationCompat.Builder(context, CHANNEL_REPORT_UPDATES)
@@ -86,9 +86,23 @@ object ReportNotificationHelper {
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()
-            runCatching {
-                nm.notify(BASE_NOTIF_ID + idx + (notif.id.hashCode() and 0xFF), built)
+            val notifId = BASE_NOTIF_ID + (notif.id.hashCode() and 0x7FFF)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            ) {
+                try {
+                    nm.notify(notifId, built)
+                    postedIds.add(notif.id)
+                } catch (_: SecurityException) {
+                    // Permission revoked between check and notify; keep ID unnotified for next check.
+                }
             }
+        }
+        if (postedIds.isNotEmpty()) {
+            ReportTrackingStore.markNotifiedIds(context, postedIds)
         }
     }
 }
