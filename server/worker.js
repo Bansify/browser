@@ -6,10 +6,22 @@
  * Route handlers and shared utilities live under `server/src/`.
  */
 
+import { handleAdminMe, requireAdmin } from './src/adminAuth.js';
 import { whoami } from './src/auth.js';
 import { handleBackupItem, handleBackupList } from './src/backup.js';
 import { corsHeaders, json } from './src/http.js';
+import { handleNotifications, isNotificationsRoute } from './src/notifications.js';
 import { checkPreAuthRateLimit, checkRateLimit } from './src/rateLimit.js';
+import {
+  handleAdminDeleteComment,
+  handleAdminDeleteReport,
+  handleAdminPatchReport,
+  handleAdminPostComment,
+  handleGetReportDetail,
+  handleReporterReply,
+  isAdminReportsRoute,
+  isReportDetailRoute
+} from './src/reportComments.js';
 import { handleCommunityReports, isPublicReportsRoute } from './src/reports.js';
 import { ensureSyncSchema } from './src/schema.js';
 import { handleMe, handleSyncPull, handleSyncPush } from './src/sync.js';
@@ -19,9 +31,13 @@ export default {
     const url = new URL(request.url);
     const isHealth = url.pathname === '/health';
     const isReports = isPublicReportsRoute(url.pathname);
+    const isReportDetail = isReportDetailRoute(url.pathname);
+    const isNotif = isNotificationsRoute(url.pathname);
+    const isAdminRoute = isAdminReportsRoute(url.pathname);
+    const isPublicCors = isHealth || isReports;
 
     if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: corsHeaders(request, isHealth || isReports) });
+      return new Response(null, { status: 204, headers: corsHeaders(request, isPublicCors) });
     }
 
     if (isHealth) {
@@ -33,7 +49,7 @@ export default {
         { error: 'server_misconfigured', message: 'Sync database binding is unavailable.' },
         503,
         request,
-        isReports
+        isPublicCors
       );
     }
 
@@ -44,7 +60,7 @@ export default {
         { error: 'rate_limited', message: 'Too many requests. Please wait a moment and try again.' },
         429,
         request,
-        isReports,
+        isPublicCors,
         { 'Retry-After': String(preAuthRate.retryAfterSec) }
       );
     }
@@ -59,6 +75,78 @@ export default {
           500,
           request,
           true
+        );
+      }
+    }
+
+    if (isReportDetail) {
+      try {
+        const commentMatch = url.pathname.match(/^\/v1\/reports\/(rep_[a-z0-9_]{6,40})\/comments$/i);
+        if (commentMatch && request.method === 'POST') {
+          return await handleReporterReply(request, env, commentMatch[1], preAuthNow);
+        }
+        const detailMatch = url.pathname.match(/^\/v1\/reports\/(rep_[a-z0-9_]{6,40})$/i);
+        if (detailMatch && request.method === 'GET') {
+          return await handleGetReportDetail(request, env, detailMatch[1]);
+        }
+        return json({ error: 'method_not_allowed' }, 405, request, false);
+      } catch (err) {
+        console.error('report_detail_error', err && err.message ? err.message : 'unknown');
+        return json(
+          { error: 'server_error', message: 'Temporary server error. Please try again.' },
+          500,
+          request,
+          false
+        );
+      }
+    }
+
+    if (isNotif) {
+      try {
+        return await handleNotifications(request, env, url);
+      } catch (err) {
+        console.error('notifications_error', err && err.message ? err.message : 'unknown');
+        return json(
+          { error: 'server_error', message: 'Temporary server error. Please try again.' },
+          500,
+          request,
+          false
+        );
+      }
+    }
+
+    if (isAdminRoute) {
+      try {
+        const adminCheck = await requireAdmin(request, env);
+        if (!adminCheck.ok) return adminCheck.response;
+        const adminUser = adminCheck.user;
+
+        if (url.pathname === '/v1/admin/me' && request.method === 'GET') {
+          return handleAdminMe(request, adminUser);
+        }
+        const delCommentMatch = url.pathname.match(/^\/v1\/admin\/reports\/(rep_[a-z0-9_]{6,40})\/comments\/(cmt_[a-z0-9_]{6,40})$/i);
+        if (delCommentMatch && request.method === 'DELETE') {
+          return await handleAdminDeleteComment(request, env, adminUser, delCommentMatch[1], delCommentMatch[2], preAuthNow);
+        }
+        const addCommentMatch = url.pathname.match(/^\/v1\/admin\/reports\/(rep_[a-z0-9_]{6,40})\/comments$/i);
+        if (addCommentMatch && request.method === 'POST') {
+          return await handleAdminPostComment(request, env, adminUser, addCommentMatch[1], preAuthNow);
+        }
+        const reportMatch = url.pathname.match(/^\/v1\/admin\/reports\/(rep_[a-z0-9_]{6,40})$/i);
+        if (reportMatch && request.method === 'PATCH') {
+          return await handleAdminPatchReport(request, env, adminUser, reportMatch[1], preAuthNow);
+        }
+        if (reportMatch && request.method === 'DELETE') {
+          return await handleAdminDeleteReport(request, env, adminUser, reportMatch[1], preAuthNow);
+        }
+        return json({ error: 'method_not_allowed' }, 405, request, false);
+      } catch (err) {
+        console.error('admin_route_error', url.pathname, err && err.message ? err.message : 'unknown');
+        return json(
+          { error: 'server_error', message: 'Temporary server error. Please try again.' },
+          500,
+          request,
+          false
         );
       }
     }

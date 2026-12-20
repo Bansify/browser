@@ -260,9 +260,13 @@ internal fun BrowserViewModel.watchDownloads() {
                                     val statusCode = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
                                     when (statusCode) {
                                         DownloadManager.STATUS_SUCCESSFUL -> {
+                                            val localUriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
+                                            val localUriFallback = if (localUriIdx >= 0) cursor.getString(localUriIdx).orEmpty() else ""
                                             val resolvedUri = runCatching {
                                                 dm.getUriForDownloadedFile(row.managerId)?.toString()
-                                            }.getOrNull().orEmpty().ifBlank { row.localPath }
+                                            }.getOrNull().orEmpty()
+                                                .ifBlank { localUriFallback }
+                                                .ifBlank { row.localPath }
                                             add(
                                                 DmPollOutcome.Succeeded(
                                                     row = row,
@@ -574,60 +578,83 @@ fun BrowserViewModel.enqueueDirectDownload(
     }
 }
 
-private fun resolveLocalDownloadFile(localPath: String): File {
-    val cleanPath = if (localPath.startsWith("file://", ignoreCase = true)) {
-        Uri.parse(localPath).path ?: localPath.removePrefix("file://")
-    } else {
-        localPath
-    }
-    return File(cleanPath)
-}
-
-private fun BrowserViewModel.resolveDownloadedFileUri(row: DownloadEntity): Uri? {
-    val app = getApplication<Application>()
-    if (row.localPath.startsWith("content://")) {
-        return runCatching { Uri.parse(row.localPath) }.getOrNull()
-    }
-    if (row.managerId >= 0) {
-        val dmUri = runCatching { downloadManager?.getUriForDownloadedFile(row.managerId) }.getOrNull()
-        if (dmUri != null) return dmUri
-    }
-    val file = resolveLocalDownloadFile(row.localPath)
-    return if (row.localPath.isNotBlank() && file.exists()) {
-        runCatching { FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file) }.getOrNull()
-    } else null
-}
+private fun BrowserViewModel.resolveDownloadedFileUri(row: DownloadEntity): Uri? =
+    com.bansify.browser.browser.DownloadFileHelper.resolveReadableDownload(
+        context = getApplication(),
+        downloadManager = downloadManager,
+        row = row
+    )?.uri
 
 fun BrowserViewModel.openDownloadedFile(id: Long) {
     viewModelScope.launch {
         val row = repository.getDownloadById(id) ?: return@launch
+        val app = getApplication<Application>()
+        val resolved = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.bansify.browser.browser.DownloadFileHelper.resolveReadableDownload(
+                context = app,
+                downloadManager = downloadManager,
+                row = row
+            )
+        }
+        if (resolved == null) {
+            showSnackbar(getString(R.string.snackbar_file_missing))
+            return@launch
+        }
+
+        if (row.localPath.isBlank() && resolved.localPath.isNotBlank()) {
+            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                repository.updateDownloadStatus(
+                    id = row.id,
+                    status = "Completed",
+                    sizeBytes = if (resolved.sizeBytes > 0L) resolved.sizeBytes else row.sizeBytes,
+                    localPath = resolved.localPath
+                )
+            }
+        }
+
+        val effectiveMime = com.bansify.browser.browser.DownloadFileHelper.resolveEffectiveMimeType(
+            fileName = row.fileName,
+            rawMime = resolved.mediaType.ifBlank { row.mimeType }
+        )
         val lowerName = row.fileName.lowercase()
-        val lowerMime = row.mimeType.lowercase()
-        val isPdfFile = lowerMime == "application/pdf" || lowerName.endsWith(".pdf")
-        val isOfflineWebArchive = lowerMime == "multipart/related" ||
-            lowerMime == "text/html" ||
+        val isPdfFile = effectiveMime == "application/pdf" || lowerName.endsWith(".pdf")
+        val isOfflineWebArchive = effectiveMime == "multipart/related" ||
+            effectiveMime == "text/html" ||
             lowerName.endsWith(".mht") ||
             lowerName.endsWith(".mhtml") ||
             lowerName.endsWith(".html") ||
             lowerName.endsWith(".htm")
 
         if (isPdfFile || isOfflineWebArchive) {
-            val localFile = resolveLocalDownloadFile(row.localPath)
-            val resolvedPath = when {
-                row.localPath.isNotBlank() && localFile.exists() -> localFile.absolutePath
-                row.localPath.startsWith("content://") -> row.localPath
-                row.managerId >= 0 -> runCatching {
-                    downloadManager?.getUriForDownloadedFile(row.managerId)?.toString()
-                }.getOrNull().orEmpty()
-                else -> ""
+            closeOverlay()
+            openInAppDocument(
+                com.bansify.browser.data.InAppDocumentItem(
+                    title = row.fileName,
+                    localPath = resolved.localPath,
+                    mimeType = if (effectiveMime == "*/*") {
+                        if (isPdfFile) "application/pdf" else "text/html"
+                    } else {
+                        effectiveMime
+                    },
+                    sourceUrl = row.url
+                )
+            )
+            return@launch
+        }
+
+        val looksLikeMedia = effectiveMime.startsWith("video/") || effectiveMime.startsWith("audio/")
+        if (looksLikeMedia) {
+            val isHtmlWrapper = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.bansify.browser.browser.DownloadFileHelper.isHtmlWrapperContent(app, resolved.uri)
             }
-            if (resolvedPath.isNotBlank()) {
+            if (isHtmlWrapper) {
+                showSnackbar(getString(R.string.snackbar_download_html_wrapper))
                 closeOverlay()
                 openInAppDocument(
                     com.bansify.browser.data.InAppDocumentItem(
                         title = row.fileName,
-                        localPath = resolvedPath,
-                        mimeType = row.mimeType.ifBlank { if (isPdfFile) "application/pdf" else "text/html" },
+                        localPath = resolved.localPath,
+                        mimeType = "text/html",
                         sourceUrl = row.url
                     )
                 )
@@ -635,19 +662,14 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
             }
         }
 
-        val uri = resolveDownloadedFileUri(row)
-        if (uri == null) {
-            showSnackbar(getString(R.string.snackbar_file_missing))
-            return@launch
+        val opened = com.bansify.browser.browser.DownloadFileHelper.openUriWithFallback(
+            context = app,
+            uri = resolved.uri,
+            effectiveMime = effectiveMime
+        )
+        if (!opened) {
+            showSnackbar(getString(R.string.snackbar_no_app_for_file))
         }
-        val app = getApplication<Application>()
-        val safeMime = row.mimeType.ifBlank { "*/*" }
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, safeMime)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { app.startActivity(intent) }
-            .onFailure { showSnackbar(getString(R.string.snackbar_no_app_for_file)) }
     }
 }
 
@@ -789,10 +811,16 @@ fun BrowserViewModel.shareDownloadedFile(id: Long) {
     viewModelScope.launch {
         val row = repository.getDownloadById(id) ?: return@launch
         val app = getApplication<Application>()
-        val uri = resolveDownloadedFileUri(row)
+        val effectiveMime = com.bansify.browser.browser.DownloadFileHelper.resolveEffectiveMimeType(
+            fileName = row.fileName,
+            rawMime = row.mimeType
+        )
+        val uri = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            resolveDownloadedFileUri(row)
+        }
         val intent = if (uri != null) {
             Intent(Intent.ACTION_SEND).apply {
-                type = row.mimeType.ifBlank { "*/*" }
+                type = effectiveMime
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_TEXT, row.fileName)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -859,7 +887,8 @@ fun BrowserViewModel.navigateSettingsBack() {
                 _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.APPEARANCE)
             }
             SettingsSubScreen.FEEDBACK,
-            SettingsSubScreen.BUG_REPORT -> {
+            SettingsSubScreen.BUG_REPORT,
+            SettingsSubScreen.MY_REPORTS -> {
                 _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.HELP_SUPPORT)
             }
             SettingsSubScreen.COMMUNITY_CREDITS -> {

@@ -284,6 +284,10 @@
     <string name="search_engine_custom_url_valid_support">Queries will replace %s (or append to the URL).</string>
     <string name="search_engine_custom_url_invalid_support">Enter a valid http:// or https:// search URL.</string>
     <string name="search_engine_custom_url_hint">Tip: You can use any SearXNG, Kagi, Whoogle, or self-hosted search instance by pasting its query URL with %s.</string>
+    <string name="search_suggestions_section_title">Suggestions</string>
+    <string name="search_suggestions_title">Show search suggestions</string>
+    <string name="search_suggestions_subtitle">Send typed queries to your search engine for live autocomplete. Always off in Incognito.</string>
+    <string name="search_suggestions_custom_note">Live suggestions aren\'t available for Custom search engines.</string>
 
     <!-- Address Bar & Default Browser -->
     <string name="address_bar_title">Address bar</string>
@@ -477,6 +481,7 @@
     <string name="snackbar_cannot_open_file">Cannot open this file</string>
     <string name="snackbar_file_missing">File no longer exists on device</string>
     <string name="snackbar_no_app_for_file">No app installed to open this file type</string>
+    <string name="snackbar_download_html_wrapper">This file appears to be a web page instead of a video. Opening in viewer.</string>
     <string name="snackbar_download_cancelled">Download cancelled</string>
     <string name="snackbar_retrying_fmt">Retrying %1$s…</string>
     <string name="snackbar_download_restart_failed">Unable to restart download</string>

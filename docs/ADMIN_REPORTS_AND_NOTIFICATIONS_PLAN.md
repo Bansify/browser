@@ -2,7 +2,7 @@
 
 Implementation blueprint for adding **admin login**, **public/internal issue comments**, **status management** (`Open` → `In Progress` / `Planned` / `Fixed` / `Closed`), and **reporter notifications** to **`browser.bansify.com/reports`**, Cloudflare Worker **`browser`**, and the **Bansify Browser Android app**.
 
-> **Status:** Planning document only (no code changes implemented yet).
+> **Status:** Implemented in `server/`, `web/`, and `app/` (Android build passing; `server/` syntax checks passing). Pending rollout: set encrypted Worker secret `ADMIN_USER_IDS` (and/or `ADMIN_EMAILS`) on the **`browser`** Cloudflare Worker, run `cd web && npm install && npm run build` (or preview branch) to verify `web/`, and push to `main` so Workers Builds & Pages deploy automatically.
 > **Constraints:** Respect `AGENTS.md` — deploy `server/` via GitHub Workers Builds only (§1), never edit `.github/workflows/*` without permission (§2), keep `docs/INFRASTRUCTURE.md` updated in the same PR (§4), never commit secrets (§6), never sync history (§9), and keep every new/split file within **≤500 lines target / 800-line hard limit** (§11).
 
 ---
@@ -211,15 +211,19 @@ Split existing `web/src/pages/Reports.jsx` so every file stays well below 500 li
 5. **Docs update (mandatory per `AGENTS.md` §4):** Update `docs/INFRASTRUCTURE.md` (new tables & routes) and `CHANGELOG.md` in the same PRs.
 
 ### Bonus UI Fix Noted on Screenshot
-- On `browser.bansify.com/reports`, the centered floating header pill currently overlaps `"Bansify Browser"` with `"Why Browser Features"`. Fix responsive spacing/breakpoint in `web/src/App.jsx` / `web/src/styles.css` during the Web PR.
+- **Fixed:** In `web/src/styles.css` and `web/src/components/BansifyPrimitives.jsx`, prevented `.top-pill-left`/`.top-brand` shrinking, showed `.top-nav-pills` at `>= 1080px`, tightened pill spacing, and compacted `.quick-jump-chip` when desktop nav pills are visible (with tooltip `Search sections… (Ctrl+K)`).
 
 ---
 
-## 8. Appendix — Snapshot of the 4 Reports Under Review (Analysis Only)
+## 8. Appendix — Snapshot of the 4 Reports Under Review
 
-No code changes have been made for these yet; recorded here for tracking once admin status updates launch:
+Status updated after implementing the local Android & Web fixes (backend admin comments/status/notifications remain planned above):
 
-1. **Home & UI — "search suggestion option needed"** (`v1.0.406`, Feature Request)
-   - **Real gap.** `OmniboxOverlay.kt` currently offers only local suggestions (bookmarks/shortcuts/history inline domain autocomplete, open tabs, and recent searches) — no live search-engine autocomplete API or setting toggle exists yet.
-2. **Downloads & Media — "video not open" (×3 reports)** (`CPH2697`, Android 16 API 36, `v1.0.406` & `v1.0.423`)
-   - **Real bug (likely 3 compounding causes).** `openDownloadedFile()` (`BrowserViewModelDownloadsAndData.kt`) only opens PDF/HTML/MHT in-app and sends videos straight to external `Intent.ACTION_VIEW` using `row.mimeType.ifBlank { "*/*" }` with no extension-based MIME fallback (so `application/octet-stream` TikTok downloads fail to match video players), does not check whether a downloaded file is actually an HTML wrapper instead of MP4 bytes, and relies on `DownloadManager.getUriForDownloadedFile(managerId)` when `localPath` is left blank.
+1. **Home & UI — "search suggestion option needed"** (`v1.0.406`, Feature Request) — **Implemented**
+   - Added `SearchSuggestionsClient.kt` (HTTPS-only autocomplete for Google, DuckDuckGo, Bing, Yahoo, Brave, and Ecosia; skipped for Custom, URLs, queries `< 2` chars, and Incognito mode).
+   - Added `searchSuggestionsEnabled` setting (persisted in `BrowserPreferences` + fast-boot cache) with a **Show search suggestions** toggle in Search Engine settings (`SettingsBasicsSubScreens.kt`).
+   - Wired debounced `OmniboxItem.LiveSuggestion` rows into `OmniboxOverlay.kt` and `OmniboxSuggestionRows.kt` with deduplication and accessible `48.dp` insert actions.
+2. **Downloads & Media — "video not open" (×3 reports)** (`CPH2697`, Android 16 API 36, `v1.0.406` & `v1.0.423`) — **Implemented**
+   - Extracted `DownloadFileHelper.kt` with extension-based MIME fallback (handles `application/octet-stream`, blank, and unknown MIME headers for MP4/MKV/WEBM/MOV/3GP/AVI/audio/etc.).
+   - Added `DownloadManager` query sync (`getUriForDownloadedFile`, `COLUMN_LOCAL_URI`, `COLUMN_MEDIA_TYPE`) plus public `Downloads/` fallback and persisted recovered `localPath`.
+   - Added magic-byte HTML wrapper detection so disguised web-page downloads open safely in the in-app viewer with a snackbar warning instead of failing in video players, plus generic `video/*` / `audio/*` / `image/*` `ACTION_VIEW` intent fallback and MIME resolution on share.

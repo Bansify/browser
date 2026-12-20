@@ -83,6 +83,53 @@ export async function fetchReports({
   return data
 }
 
+const TRACKED_REPORTS_KEY = 'bansify_tracked_reports_v1'
+const MAX_TRACKED_REPORTS = 50
+
+function base64UrlRandom(byteCount = 24) {
+  const bytes = new Uint8Array(byteCount)
+  crypto.getRandomValues(bytes)
+  let binary = ''
+  for (const b of bytes) binary += String.fromCharCode(b)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+export function generateFollowToken() {
+  return base64UrlRandom(32)
+}
+
+export function loadTrackedReports() {
+  try {
+    const raw = window.localStorage.getItem(TRACKED_REPORTS_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed)
+      ? parsed.filter((x) => x && typeof x.id === 'string' && typeof x.followToken === 'string')
+      : []
+  } catch {
+    return []
+  }
+}
+
+export function saveTrackedReport(id, followToken, title = '') {
+  if (!id || !followToken) return
+  try {
+    const current = loadTrackedReports().filter((x) => x.id !== id)
+    const next = [{ id, followToken, title: String(title || '').slice(0, 120), createdAt: Date.now() }, ...current]
+      .slice(0, MAX_TRACKED_REPORTS)
+    window.localStorage.setItem(TRACKED_REPORTS_KEY, JSON.stringify(next))
+  } catch {
+    // Ignore storage quota or private mode failures
+  }
+}
+
+export function getFollowTokenFor(id) {
+  return loadTrackedReports().find((x) => x.id === id)?.followToken || ''
+}
+
+export function getTrackedFollowTokens() {
+  return loadTrackedReports().map((x) => x.followToken).slice(0, MAX_TRACKED_REPORTS)
+}
+
 export async function submitReport({
   kind,
   category,
@@ -91,14 +138,19 @@ export async function submitReport({
   appVersion = '',
   engineVariant = '',
   activeEngine = '',
-  website = ''
+  website = '',
+  followToken = '',
+  accessToken = ''
 }) {
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json'
+  }
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+
   const res = await fetch(`${REPORTS_API_BASE}/v1/reports`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json'
-    },
+    headers,
     body: JSON.stringify({
       kind,
       category,
@@ -108,7 +160,8 @@ export async function submitReport({
       appVersion,
       engineVariant,
       activeEngine,
-      website
+      website,
+      ...(followToken ? { followToken } : {})
     })
   })
 
@@ -129,4 +182,131 @@ export async function upvoteReport(id) {
     throw new Error(data?.message || `Failed to upvote (${res.status})`)
   }
   return data
+}
+
+export async function fetchReportDetail(id, { accessToken = '', followToken = '', signal } = {}) {
+  const headers = { Accept: 'application/json' }
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+  if (followToken) headers['X-Report-Follow-Token'] = followToken
+  const res = await fetch(`${REPORTS_API_BASE}/v1/reports/${encodeURIComponent(id)}`, {
+    method: 'GET',
+    headers,
+    cache: 'no-store',
+    signal
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.message || `Unable to load report (${res.status})`)
+  }
+  return data
+}
+
+export async function postReporterReply(id, body, { accessToken = '', followToken = '' } = {}) {
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' }
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+  if (followToken) headers['X-Report-Follow-Token'] = followToken
+  const res = await fetch(`${REPORTS_API_BASE}/v1/reports/${encodeURIComponent(id)}/comments`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ body })
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.message || `Failed to post reply (${res.status})`)
+  }
+  return data
+}
+
+export async function adminPatchReport(id, payload, accessToken) {
+  const res = await fetch(`${REPORTS_API_BASE}/v1/admin/reports/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      Authorization: `Bearer ${accessToken}`
+    },
+    body: JSON.stringify(payload)
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.message || `Failed to update status (${res.status})`)
+  }
+  return data
+}
+
+export async function adminPostComment(id, { body, isInternal = false }, accessToken) {
+  const res = await fetch(`${REPORTS_API_BASE}/v1/admin/reports/${encodeURIComponent(id)}/comments`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      Authorization: `Bearer ${accessToken}`
+    },
+    body: JSON.stringify({ body, isInternal })
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.message || `Failed to post comment (${res.status})`)
+  }
+  return data
+}
+
+export async function adminDeleteComment(reportId, commentId, accessToken) {
+  const res = await fetch(
+    `${REPORTS_API_BASE}/v1/admin/reports/${encodeURIComponent(reportId)}/comments/${encodeURIComponent(commentId)}`,
+    {
+      method: 'DELETE',
+      headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` }
+    }
+  )
+  const data = await res.json().catch(() => null)
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.message || `Failed to delete comment (${res.status})`)
+  }
+  return data
+}
+
+export async function adminDeleteReport(reportId, accessToken) {
+  const res = await fetch(`${REPORTS_API_BASE}/v1/admin/reports/${encodeURIComponent(reportId)}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` }
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.message || `Failed to delete report (${res.status})`)
+  }
+  return data
+}
+
+export async function fetchNotifications({ accessToken = '', followTokens = [], signal } = {}) {
+  if (!accessToken && followTokens.length === 0) {
+    return { ok: true, items: [], unreadCount: 0 }
+  }
+  const headers = { Accept: 'application/json' }
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+  if (followTokens.length > 0) headers['X-Report-Follow-Tokens'] = followTokens.join(',')
+  const res = await fetch(`${REPORTS_API_BASE}/v1/notifications`, {
+    method: 'GET',
+    headers,
+    cache: 'no-store',
+    signal
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok || !data?.ok) {
+    return { ok: false, items: [], unreadCount: 0 }
+  }
+  return data
+}
+
+export async function markNotificationsRead({ ids = [], all = false, accessToken = '', followTokens = [] } = {}) {
+  if (!accessToken && followTokens.length === 0) return { ok: true, updated: 0 }
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' }
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+  if (followTokens.length > 0) headers['X-Report-Follow-Tokens'] = followTokens.join(',')
+  const res = await fetch(`${REPORTS_API_BASE}/v1/notifications/read`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(all ? { all: true } : { ids })
+  })
+  return res.json().catch(() => ({ ok: false, updated: 0 }))
 }

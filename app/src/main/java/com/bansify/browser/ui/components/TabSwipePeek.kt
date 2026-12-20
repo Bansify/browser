@@ -95,7 +95,8 @@ internal fun AdjacentHeaderPeekStrip(
     val resolvedPadding = if (tab.isNewTab) 16.dp else 10.dp
 
     val peekToolbarBg = when {
-        tab.isIncognito -> com.bansify.browser.ui.theme.IncognitoSurface
+        tab.isIncognito -> if (tab.isNewTab) com.bansify.browser.ui.theme.IncognitoBackground else com.bansify.browser.ui.theme.IncognitoSurface
+        tab.isNewTab -> expressiveCanvasColor()
         isSimple -> if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
         isBottomPlacement -> if (isDark) BansifyTokens.DarkSurfaceContainerLow else BansifyTokens.LightSurfaceContainerLow
         else -> expressiveCanvasColor()

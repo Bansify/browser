@@ -191,6 +191,13 @@ fun SettingsScreen(
             )
         }
 
+        SettingsSubScreen.MY_REPORTS -> {
+            com.bansify.browser.ui.screens.support.MyReportsScreen(
+                onBack = onBack,
+                onShowSnackbar = onShowSnackbar
+            )
+        }
+
         SettingsSubScreen.COMMUNITY_CREDITS -> {
             com.bansify.browser.ui.screens.support.CommunityCreditsScreen(
                 onBack = onBack,

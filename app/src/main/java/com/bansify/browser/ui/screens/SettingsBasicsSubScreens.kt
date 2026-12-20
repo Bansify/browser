@@ -153,6 +153,29 @@ internal fun LazyListScope.settingsSearchEngineItems(
             }
         }
     }
+
+    item(key = "search_suggestions_section") {
+        Spacer(modifier = Modifier.height(18.dp))
+        ExpressiveSettingsSectionTitle(stringResource(R.string.search_suggestions_section_title))
+        val isCustom = settings.searchEngine == SearchEngine.CUSTOM
+        ExpressiveSwitchCard(
+            index = 0,
+            totalCount = 1,
+            title = stringResource(R.string.search_suggestions_title),
+            subtitle = if (isCustom) {
+                stringResource(R.string.search_suggestions_custom_note)
+            } else {
+                stringResource(R.string.search_suggestions_subtitle)
+            },
+            checked = settings.searchSuggestionsEnabled,
+            enabled = !isCustom,
+            icon = Icons.Outlined.Search,
+            testTag = "search_suggestions_toggle",
+            onCheckedChange = { enabled ->
+                onUpdateSettings { it.copy(searchSuggestionsEnabled = enabled) }
+            }
+        )
+    }
 }
 
 internal fun LazyListScope.settingsAddressBarItems(

@@ -293,6 +293,44 @@ internal fun OmniboxSuggestionItemCard(
                     }
                 }
             }
+
+            is OmniboxItem.LiveSuggestion -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSubmitUrl(item.query) }
+                        .testTag("omnibox_live_suggestion_row")
+                        .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Text(
+                        text = highlightMatch(item.query, query),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { onInsertText(item.query) },
+                        modifier = Modifier.testTag("omnibox_live_suggestion_insert")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.NorthWest,
+                            contentDescription = stringResource(R.string.cd_insert_query),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -70,6 +70,7 @@ import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.FindInPageState
+import com.bansify.browser.data.SearchBarPosition
 import com.bansify.browser.data.ToolbarShortcut
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
@@ -161,7 +162,8 @@ fun ChromeToolbar(
 
     val toolbarBg = when {
         inScrollableHome -> Color.Transparent
-        activeTab.isIncognito -> com.bansify.browser.ui.theme.IncognitoSurface
+        activeTab.isIncognito -> if (activeTab.isNewTab) com.bansify.browser.ui.theme.IncognitoBackground else com.bansify.browser.ui.theme.IncognitoSurface
+        activeTab.isNewTab -> expressiveCanvasColor()
         isSimple -> if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
         isBottomPlacement -> if (isDark) BansifyTokens.DarkSurfaceContainerLow else BansifyTokens.LightSurfaceContainerLow
         else -> expressiveCanvasColor()
@@ -221,7 +223,7 @@ fun ChromeToolbar(
 
     Surface(
         color = toolbarBg,
-        tonalElevation = if (isSimple && !inScrollableHome) 1.dp else 0.dp,
+        tonalElevation = if (isSimple && !inScrollableHome && !activeTab.isNewTab) 1.dp else 0.dp,
         shadowElevation = if (isSimple && !inScrollableHome && !activeTab.isNewTab) 2.dp else 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -243,7 +245,7 @@ fun ChromeToolbar(
             if (isBottomPlacement) {
                 if (!activeTab.isNewTab) {
                     ProgressOrDivider(activeTab)
-                } else {
+                } else if (settings.searchBarPosition != SearchBarPosition.BOTTOM) {
                     HorizontalDivider(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)

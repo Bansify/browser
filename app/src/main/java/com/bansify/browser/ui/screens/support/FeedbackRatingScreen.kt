@@ -70,6 +70,7 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.CommunityReportApi
 import com.bansify.browser.data.CommunityReportCategory
 import com.bansify.browser.data.CommunityReportKind
+import com.bansify.browser.data.ReportTrackingStore
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
@@ -474,14 +475,22 @@ fun FeedbackRatingScreen(
                             isSubmitting = true
 
                             scope.launch {
+                                val followToken = ReportTrackingStore.generateFollowToken()
                                 val result = CommunityReportApi.submitAnonymousReport(
                                     kind = CommunityReportKind.FEATURE,
                                     category = selectedCategory,
                                     title = finalTitle,
-                                    description = composedDescription
+                                    description = composedDescription,
+                                    followToken = followToken
                                 )
                                 isSubmitting = false
                                 result.onSuccess { reportId ->
+                                    ReportTrackingStore.saveTrackedReport(
+                                        context = context,
+                                        reportId = reportId,
+                                        followToken = followToken,
+                                        title = finalTitle
+                                    )
                                     val entry = saveFeedbackSubmission(
                                         prefs = prefs,
                                         stars = selectedStars,
@@ -496,7 +505,7 @@ fun FeedbackRatingScreen(
                                     lastSubmittedEntry = entry
                                     featureTitle = ""
                                     feedbackMessage = ""
-                                    onShowSnackbar("Submitted anonymously ($reportId)! Thank you for your $selectedStars★ feedback.")
+                                    onShowSnackbar("Submitted ($reportId)! Track replies under My Reports.")
                                 }.onFailure { err ->
                                     val msg = err.message ?: "Could not submit feedback. Please try again."
                                     submitError = msg

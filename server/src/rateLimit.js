@@ -12,6 +12,8 @@ const preAuthRateBuckets = new Map(); // clientIp -> { count, resetAt }
 
 export const reportSubmitBuckets = new Map(); // ipHash -> { count, resetAt }
 export const reportUpvoteBuckets = new Map(); // ipHash -> { count, resetAt }
+export const reportCommentBuckets = new Map(); // ipHash:reportId -> { count, resetAt }
+export const adminMutationBuckets = new Map(); // adminUserId -> { count, resetAt }
 export const recentReportFingerprints = new Map(); // fingerprint -> expiresAt
 export const recentUpvotes = new Map(); // ipHash:reportId -> expiresAt
 

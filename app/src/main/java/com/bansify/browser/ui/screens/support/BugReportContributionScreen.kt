@@ -63,6 +63,7 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.CommunityReportApi
 import com.bansify.browser.data.CommunityReportCategory
 import com.bansify.browser.data.CommunityReportKind
+import com.bansify.browser.data.ReportTrackingStore
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
@@ -451,14 +452,22 @@ fun BugReportContributionScreen(
                             }
 
                             scope.launch {
+                                val followToken = ReportTrackingStore.generateFollowToken()
                                 val result = CommunityReportApi.submitAnonymousReport(
                                     kind = CommunityReportKind.BUG,
                                     category = selectedCategory,
                                     title = cleanTitle,
-                                    description = composedDescription
+                                    description = composedDescription,
+                                    followToken = followToken
                                 )
                                 isSubmitting = false
                                 result.onSuccess { reportId ->
+                                    ReportTrackingStore.saveTrackedReport(
+                                        context = context,
+                                        reportId = reportId,
+                                        followToken = followToken,
+                                        title = cleanTitle
+                                    )
                                     val entry = saveBugContribution(
                                         prefs = prefs,
                                         contributionType = contributionType,
@@ -476,7 +485,7 @@ fun BugReportContributionScreen(
                                     lastSubmitted = entry
                                     issueTitle = ""
                                     stepsToReproduce = ""
-                                    onShowSnackbar("Bug report $reportId submitted anonymously! Thank you.")
+                                    onShowSnackbar("Bug report $reportId submitted! Track replies under My Reports.")
                                 }.onFailure { err ->
                                     val msg = err.message ?: "Could not submit report. Please try again."
                                     submitError = msg

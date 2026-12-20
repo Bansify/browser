@@ -380,13 +380,7 @@ internal fun BrowserAppMainScaffold(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
-                .then(
-                    if (!isBottomAddressBar) {
-                        Modifier.navigationBarsPadding()
-                    } else {
-                        Modifier
-                    }
-                )
+                .navigationBarsPadding()
                 .imePadding()
         ) {
             val activeOrigin = remember(activeTab.url) {

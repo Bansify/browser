@@ -30,6 +30,7 @@ import {
   reportSubmitBuckets,
   reportUpvoteBuckets
 } from './rateLimit.js';
+import { optionalWhoami } from './adminAuth.js';
 import { ensureCommunityReportsSchema } from './schema.js';
 
 export function isPublicReportsRoute(pathname) {
@@ -78,7 +79,8 @@ export async function handleCommunityReports(request, env, url, now) {
 
     const listQuery = env.DB.prepare(
       'SELECT id, kind, category, title, description, status, source, app_version, ' +
-      'engine_variant, active_engine, android_version, upvotes, created_at ' +
+      'engine_variant, active_engine, android_version, upvotes, resolution_note, ' +
+      'fixed_in_version, comment_count, created_at, updated_at ' +
       'FROM community_reports' + whereSql + orderSql + ' LIMIT ? OFFSET ?'
     ).bind(...params, limit, offset);
 
@@ -228,11 +230,18 @@ export async function handleCommunityReports(request, env, url, now) {
       );
     }
 
+    const auth = await optionalWhoami(request, env);
+    const reporterUserId = auth.ok ? String(auth.user.id) : null;
+    const rawFollowToken = String(body.followToken || '').trim();
+    const reporterTokenHash = (rawFollowToken.length >= 16 && rawFollowToken.length <= 160)
+      ? await sha256Hex('follow:' + rawFollowToken)
+      : null;
+
     const id = generateReportId(now);
     await env.DB.prepare(
       'INSERT INTO community_reports ' +
-      '(id, kind, category, title, description, status, source, app_version, engine_variant, active_engine, android_version, upvotes, created_at) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)'
+      '(id, kind, category, title, description, status, source, app_version, engine_variant, active_engine, android_version, upvotes, created_at, reporter_user_id, reporter_token_hash, updated_at) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)'
     ).bind(
       id,
       kind,
@@ -245,6 +254,9 @@ export async function handleCommunityReports(request, env, url, now) {
       engineVariant,
       activeEngine,
       androidVersion,
+      now,
+      reporterUserId,
+      reporterTokenHash,
       now
     ).run();
 
@@ -266,7 +278,11 @@ export async function handleCommunityReports(request, env, url, now) {
         active_engine: activeEngine,
         android_version: androidVersion,
         upvotes: 0,
-        created_at: now
+        resolution_note: '',
+        fixed_in_version: '',
+        comment_count: 0,
+        created_at: now,
+        updated_at: now
       }
     }, 201, request, true);
   }

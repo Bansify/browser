@@ -91,6 +91,7 @@ class BrowserPreferences(private val context: Context) {
                 .putBoolean("show_ntp_discover", settings.showNtpDiscover)
                 .putBoolean("ntp_defaults_v2_migrated", true)
                 .putString("search_engine", settings.searchEngine.name)
+                .putBoolean("search_suggestions_enabled", settings.searchSuggestionsEnabled)
                 .putString("custom_search_name", settings.customSearchName)
                 .putString("custom_search_template", settings.customSearchTemplate)
                 .putString("safe_browsing", settings.safeBrowsingLevel.name)
@@ -190,6 +191,7 @@ class BrowserPreferences(private val context: Context) {
         val searchEngine = runCatching { bootCache.getString("search_engine", null) }.getOrNull()
             ?.let { runCatching { SearchEngine.valueOf(it) }.getOrNull() }
             ?: SearchEngine.GOOGLE
+        val searchSuggestionsEnabled = runCatching { bootCache.getBoolean("search_suggestions_enabled", true) }.getOrDefault(true)
         val customSearchName = runCatching { bootCache.getString("custom_search_name", null) }.getOrNull() ?: ""
         val customSearchTemplate = runCatching { bootCache.getString("custom_search_template", null) }.getOrNull() ?: ""
         val safeBrowsingLevel = runCatching { bootCache.getString("safe_browsing", null) }.getOrNull()
@@ -283,6 +285,7 @@ class BrowserPreferences(private val context: Context) {
             expressivePastelCards = expressivePastel,
             compactDensity = compact,
             searchEngine = searchEngine,
+            searchSuggestionsEnabled = searchSuggestionsEnabled,
             customSearchName = customSearchName,
             customSearchTemplate = customSearchTemplate,
             safeBrowsingLevel = safeBrowsingLevel,
@@ -337,6 +340,7 @@ class BrowserPreferences(private val context: Context) {
         val GECKO_HTTPS_ONLY_MODE = booleanPreferencesKey("gecko_https_only_mode")
         val GECKO_RESIST_FINGERPRINTING = booleanPreferencesKey("gecko_resist_fingerprinting")
         val SEARCH_ENGINE = stringPreferencesKey("search_engine")
+        val SEARCH_SUGGESTIONS_ENABLED = booleanPreferencesKey("search_suggestions_enabled")
         val ADDRESS_BAR_POSITION = stringPreferencesKey("address_bar_position")
         val HOME_TOOLBAR_POSITION = stringPreferencesKey("home_toolbar_position")
         val SEARCH_BAR_POSITION = stringPreferencesKey("search_bar_position")
@@ -446,6 +450,7 @@ class BrowserPreferences(private val context: Context) {
             searchEngine = prefs[Keys.SEARCH_ENGINE]
                 ?.let { runCatching { SearchEngine.valueOf(it) }.getOrNull() }
                 ?: SearchEngine.GOOGLE,
+            searchSuggestionsEnabled = prefs[Keys.SEARCH_SUGGESTIONS_ENABLED] ?: true,
             addressBarPosition = prefs[Keys.ADDRESS_BAR_POSITION]
                 ?.let { runCatching { AddressBarPosition.valueOf(it) }.getOrNull() }
                 ?: AddressBarPosition.TOP,
@@ -633,6 +638,7 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.GECKO_HTTPS_ONLY_MODE] = updated.geckoHttpsOnlyMode
         prefs[Keys.GECKO_RESIST_FINGERPRINTING] = updated.geckoResistFingerprinting
         prefs[Keys.SEARCH_ENGINE] = updated.searchEngine.name
+        prefs[Keys.SEARCH_SUGGESTIONS_ENABLED] = updated.searchSuggestionsEnabled
         prefs[Keys.ADDRESS_BAR_POSITION] = updated.addressBarPosition.name
         prefs[Keys.HOME_TOOLBAR_POSITION] = updated.homeToolbarPosition.name
         prefs[Keys.SEARCH_BAR_POSITION] = updated.searchBarPosition.name

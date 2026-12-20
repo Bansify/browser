@@ -56,6 +56,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
+import com.bansify.browser.browser.SearchSuggestionsClient
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
@@ -66,6 +67,7 @@ import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.theme.ChromeLinkBlueDark
 import com.bansify.browser.ui.theme.ChromeLinkBlueLight
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import kotlinx.coroutines.delay
 
 internal sealed interface OmniboxItem {
     val key: String
@@ -90,6 +92,10 @@ internal sealed interface OmniboxItem {
 
     data class DirectSearch(val query: String, val isUrl: Boolean) : OmniboxItem {
         override val key = "direct_$query"
+    }
+
+    data class LiveSuggestion(val query: String) : OmniboxItem {
+        override val key = "live_${query.lowercase()}"
     }
 }
 
@@ -197,7 +203,35 @@ fun OmniboxOverlay(
         }
     }
 
-    val suggestions = remember(query, openTabs, activeTab.id, recentSearches, allSiteCandidates, inlineAutocomplete) {
+    var liveSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(query, settings.searchEngine, settings.searchSuggestionsEnabled, activeTab.isIncognito) {
+        if (!SearchSuggestionsClient.shouldFetchSuggestions(
+                query = query,
+                searchEngine = settings.searchEngine,
+                suggestionsEnabled = settings.searchSuggestionsEnabled,
+                isIncognito = activeTab.isIncognito
+            )
+        ) {
+            liveSuggestions = emptyList()
+            return@LaunchedEffect
+        }
+        delay(220L)
+        liveSuggestions = SearchSuggestionsClient.fetchSuggestions(
+            query = query,
+            engine = settings.searchEngine,
+            maxResults = 5
+        )
+    }
+
+    val suggestions = remember(
+        query,
+        openTabs,
+        activeTab.id,
+        recentSearches,
+        allSiteCandidates,
+        inlineAutocomplete,
+        liveSuggestions
+    ) {
         buildList<OmniboxItem> {
             if (query.isEmpty()) {
                 recentSearches.take(6).forEach { add(OmniboxItem.RecentSearch(it)) }
@@ -214,9 +248,23 @@ fun OmniboxOverlay(
                         (it.title.contains(query, ignoreCase = true) || it.url.contains(query, ignoreCase = true))
                 }.take(2).forEach { add(OmniboxItem.OpenTabMatch(it)) }
 
-                recentSearches.filter { it.contains(query, ignoreCase = true) && !it.equals(query, ignoreCase = true) }
+                val shownQueries = mutableSetOf(query.lowercase())
+                recentSearches
+                    .filter { it.contains(query, ignoreCase = true) && !it.equals(query, ignoreCase = true) }
                     .take(3)
-                    .forEach { add(OmniboxItem.RecentSearch(it)) }
+                    .forEach {
+                        if (shownQueries.add(it.lowercase())) {
+                            add(OmniboxItem.RecentSearch(it))
+                        }
+                    }
+
+                if (!isLikelyUrl) {
+                    liveSuggestions.forEach { suggestion ->
+                        if (shownQueries.add(suggestion.lowercase())) {
+                            add(OmniboxItem.LiveSuggestion(suggestion))
+                        }
+                    }
+                }
 
                 allSiteCandidates.filter {
                     it.key != inlineAutocomplete?.key &&

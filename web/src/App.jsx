@@ -19,6 +19,7 @@ import {
 } from './components/BansifyPrimitives.jsx'
 import LegalPage, { legalPath } from './pages/Legal.jsx'
 import ReportsPage, { isReportsPath } from './pages/Reports.jsx'
+import { completeOAuthCallbackIfPresent } from './lib/adminAuth.js'
 
 const THEME_KEY = 'bansify-web-theme'
 
@@ -801,10 +802,21 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
 
+  const [authCallbackError, setAuthCallbackError] = useState('')
   const [route, setRoute] = useState(() => ({
     pathname: window.location.pathname,
     hash: window.location.hash
   }))
+
+  useEffect(() => {
+    let active = true
+    completeOAuthCallbackIfPresent().then((result) => {
+      if (!active || !result.handled) return
+      setRoute({ pathname: result.returnPath || '/reports', hash: '' })
+      setAuthCallbackError(result.ok ? '' : (result.error || 'Sign-in failed.'))
+    })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     const syncRoute = () => {
@@ -892,7 +904,11 @@ export default function App() {
         {legal ? (
           <LegalPage path={legal} onNavigateHome={() => navigateTo('/')} />
         ) : reportsActive ? (
-          <ReportsPage onNavigateHome={() => navigateTo('/')} />
+          <ReportsPage
+            onNavigateHome={() => navigateTo('/')}
+            initialAuthError={authCallbackError}
+            onClearAuthError={() => setAuthCallbackError('')}
+          />
         ) : (
           <>
             <Hero release={release} status={status} platform={platform} onNavigate={navigateTo} />
