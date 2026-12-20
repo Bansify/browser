@@ -79,8 +79,10 @@ import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -223,7 +225,8 @@ fun NativeVideoPlayerOverlay(
     val bridgeScope = rememberCoroutineScope()
     val managedSession = remember(activeTabId) { GeckoSessionRegistry.getManaged(activeTabId) }
     val activeTabIncognito = managedSession?.isIncognito ?: false
-    val activePageUrl = managedSession?._url?.value.orEmpty()
+    val activePageUrlFlow = remember(managedSession) { managedSession?._url ?: MutableStateFlow("") }
+    val activePageUrl by activePageUrlFlow.collectAsStateWithLifecycle()
 
     fun touchControls() {
         controlsVisible = true

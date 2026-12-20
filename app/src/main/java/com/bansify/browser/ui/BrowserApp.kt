@@ -53,13 +53,13 @@ import java.util.Locale
 @Composable
 fun BrowserApp(viewModel: BrowserViewModel) {
     val context = LocalContext.current
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     // Read through stringResource so configuration/locale changes recompose correctly.
     val voiceSearchPrompt = stringResource(
         R.string.voice_search_prompt_fmt,
         settings.searchEngine.displayName
     )
     val voiceSearchUnavailable = stringResource(R.string.snackbar_voice_search_unavailable)
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isSettingsLoaded by viewModel.isSettingsLoaded.collectAsStateWithLifecycle()
     val signInError by viewModel.signInError.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
