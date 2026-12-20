@@ -312,7 +312,9 @@ export async function handleAdminPatchReport(request, env, user, reportId, now) 
     ? sanitizeReportText(parsed.body.resolutionNote, 400, false)
     : (existing.resolution_note || '');
 
+  const prevFixedVersion = existing.fixed_in_version || '';
   const statusChanged = nextStatus !== existing.status;
+  const fixedVersionChanged = Boolean(nextFixedVersion && nextFixedVersion !== prevFixedVersion);
   const auditId = generatePrefixedId('aud', now);
 
   await env.DB.batch([
@@ -327,22 +329,26 @@ export async function handleAdminPatchReport(request, env, user, reportId, now) 
       reportId,
       String(user.id),
       'status_change',
-      JSON.stringify({ status: existing.status, fixedInVersion: existing.fixed_in_version || '' }),
+      JSON.stringify({ status: existing.status, fixedInVersion: prevFixedVersion }),
       JSON.stringify({ status: nextStatus, fixedInVersion: nextFixedVersion }),
       now
     )
   ]);
 
-  if (statusChanged) {
+  if (statusChanged || fixedVersionChanged) {
     const label = STATUS_LABELS[nextStatus] || nextStatus;
     const isFixed = nextStatus === 'fixed';
     const notifTitle = isFixed && nextFixedVersion
       ? `Fixed in v${nextFixedVersion}`
-      : `Status updated to ${label}`;
+      : (!statusChanged && fixedVersionChanged
+        ? `Fix version updated: v${nextFixedVersion}`
+        : `Status updated to ${label}`);
     const notifMsg = nextResolutionNote ||
       (isFixed && nextFixedVersion
         ? `Your report "${existing.title}" has been marked Fixed in v${nextFixedVersion}.`
-        : `Your report "${existing.title}" is now ${label}.`);
+        : (!statusChanged && fixedVersionChanged
+          ? `Your report "${existing.title}" now targets v${nextFixedVersion}.`
+          : `Your report "${existing.title}" is now ${label}.`));
 
     await createNotification(env.DB, {
       reportRow: existing,

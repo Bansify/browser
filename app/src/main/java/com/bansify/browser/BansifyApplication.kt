@@ -14,6 +14,11 @@ class BansifyApplication : Application() {
             BansifyCrashGuardian.onAppBootStart(this)
             runCatching { com.bansify.browser.browser.FaviconCache.init(this) }
             runCatching { com.bansify.browser.browser.ExitDataCleaner.runColdStartCleanupIfNeeded(this) }
+            runCatching {
+                val bgChecksEnabled = getSharedPreferences("bansify_boot_cache", MODE_PRIVATE)
+                    .getBoolean("background_report_checks_enabled", false)
+                com.bansify.browser.browser.ReportReplyCheckJobService.syncSchedule(this, bgChecksEnabled)
+            }
         }
     }
 

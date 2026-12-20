@@ -8,8 +8,10 @@ import android.content.ComponentName
 import android.content.Context
 import com.bansify.browser.data.CommunityReportApi
 import com.bansify.browser.data.ReportTrackingStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -22,13 +24,15 @@ import kotlinx.coroutines.launch
 class ReportReplyCheckJobService : JobService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var activeJob: Job? = null
 
     override fun onStartJob(params: JobParameters?): Boolean {
         val tokens = ReportTrackingStore.getFollowTokens(applicationContext)
         if (tokens.isEmpty()) {
             return false
         }
-        scope.launch {
+        activeJob?.cancel()
+        activeJob = scope.launch {
             var shouldRetry = false
             try {
                 CommunityReportApi.fetchNotifications(followTokens = tokens)
@@ -39,7 +43,10 @@ class ReportReplyCheckJobService : JobService() {
                     .onFailure {
                         shouldRetry = true
                     }
+            } catch (_: CancellationException) {
+                shouldRetry = true
             } finally {
+                activeJob = null
                 jobFinished(params, shouldRetry)
             }
         }
@@ -47,11 +54,14 @@ class ReportReplyCheckJobService : JobService() {
     }
 
     override fun onStopJob(params: JobParameters?): Boolean {
-        scope.cancel()
+        activeJob?.cancel()
+        activeJob = null
         return true
     }
 
     override fun onDestroy() {
+        activeJob?.cancel()
+        activeJob = null
         scope.cancel()
         super.onDestroy()
     }
