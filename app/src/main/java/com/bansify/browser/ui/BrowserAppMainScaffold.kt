@@ -6,12 +6,14 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -32,11 +35,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -523,17 +529,45 @@ internal fun BrowserAppMainScaffold(
                 }
 
                 if (activeTab.isNewTab) {
-                    com.bansify.browser.ui.screens.HomeQuickTabsSidebarOverlay(
-                        tabs = tabs,
-                        activeTabId = activeTab.id,
-                        activeIsIncognito = activeTab.isIncognito,
-                        onSelectTab = { tabId -> viewModel.selectTab(tabId) },
-                        onCloseTab = { tabId -> viewModel.closeTab(tabId) },
-                        onNewTab = { isIncog -> viewModel.createNewTab(isIncognito = isIncog) },
-                        onOpenFullTabSwitcher = { showIncog ->
-                            viewModel.openOverlay(BrowserOverlay.TabSwitcher(showIncognito = showIncog))
-                        },
-                        modifier = Modifier.fillMaxSize()
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight(0.75f)
+                            .width(28.dp)
+                            .pointerInput(activeTab.id, activeTab.isIncognito) {
+                                var totalDrag = 0f
+                                var triggered = false
+                                detectHorizontalDragGestures(
+                                    onDragStart = {
+                                        totalDrag = 0f
+                                        triggered = false
+                                    },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        if (!triggered && (dragAmount < 0f || totalDrag < 0f)) {
+                                            change.consume()
+                                            totalDrag += dragAmount
+                                            if (totalDrag <= -56f) {
+                                                triggered = true
+                                                com.bansify.browser.feedback.BansifyFeedback.selection()
+                                                viewModel.openOverlay(
+                                                    BrowserOverlay.TabSwitcher(
+                                                        showIncognito = activeTab.isIncognito
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        totalDrag = 0f
+                                        triggered = false
+                                    },
+                                    onDragCancel = {
+                                        totalDrag = 0f
+                                        triggered = false
+                                    }
+                                )
+                            }
+                            .testTag("home_swipe_tab_switcher_zone")
                     )
                 }
 

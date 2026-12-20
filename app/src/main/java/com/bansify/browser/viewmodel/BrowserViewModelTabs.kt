@@ -52,7 +52,7 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
         UrlUtils.resolveInputToUrl(
             rawInput = trimmed,
             searchEngine = currentSettings.searchEngine,
-            httpsFirst = currentSettings.httpsFirstEnabled,
+            httpsFirst = currentSettings.httpsFirstEnabled && !currentSettings.geckoHttpsOnlyMode,
             customTemplate = currentSettings.customSearchTemplate
         )
     }
@@ -431,7 +431,7 @@ fun BrowserViewModel.createNewTab(
         else -> UrlUtils.resolveInputToUrl(
             url,
             currentSettings.searchEngine,
-            currentSettings.httpsFirstEnabled,
+            currentSettings.httpsFirstEnabled && !currentSettings.geckoHttpsOnlyMode,
             currentSettings.customSearchTemplate
         )
     }

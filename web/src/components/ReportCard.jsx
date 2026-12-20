@@ -32,13 +32,14 @@ export function ReportCard({ report, hasVoted, upvoting, isTracked, onUpvote, on
       <div className="report-card-top">
         <div className="report-badges">
           <span className={`report-badge ${isBug ? 'badge-bug' : 'badge-feature'}`}>
-            {isBug ? 'Bug / Issue' : 'Feature Request'}
+            {isBug ? 'Bug / Issue' : 'Feature'}
+          </span>
+          <span className={`report-badge badge-status-${status.tone}`}>
+            <span className="status-dot" aria-hidden="true" />
+            {status.label}
           </span>
           <span className="report-badge badge-category">
             {categoryLabel(report.category)}
-          </span>
-          <span className={`report-badge badge-status-${status.tone}`}>
-            {status.label}
           </span>
           {report.fixed_in_version && (
             <span className="report-badge badge-fixed-ver">
@@ -69,44 +70,45 @@ export function ReportCard({ report, hasVoted, upvoting, isTracked, onUpvote, on
       </div>
 
       <h3 className="report-title">{report.title}</h3>
-      <p className="report-desc">{report.description}</p>
+      <p className="report-desc report-desc-clamp">{report.description}</p>
 
       <div className="report-meta">
-        <span>{formatRelativeTime(report.created_at)}</span>
-        <span>·</span>
-        <span>{report.source === 'web' ? 'Web Portal' : 'Android App'}</span>
-        {report.app_version && (
-          <>
-            <span>·</span>
-            <span>v{report.app_version}</span>
-          </>
-        )}
-        {variantTag && (
-          <>
-            <span>·</span>
-            <span>{variantTag}</span>
-          </>
-        )}
-        {engineTag && (
-          <>
-            <span>·</span>
-            <span>{engineTag}</span>
-          </>
-        )}
-        {report.android_version && (
-          <>
-            <span>·</span>
-            <span>{report.android_version}</span>
-          </>
-        )}
-        {commentCount > 0 && (
-          <>
-            <span>·</span>
-            <span className="report-comment-pill">
-              {commentCount} {commentCount === 1 ? 'reply' : 'replies'}
-            </span>
-          </>
-        )}
+        <div className="report-meta-facts">
+          <span>{formatRelativeTime(report.created_at)}</span>
+          <span aria-hidden="true">·</span>
+          <span>{report.source === 'web' ? 'Web' : 'Android'}</span>
+          {report.app_version && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>v{report.app_version}</span>
+            </>
+          )}
+          {variantTag && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{variantTag}</span>
+            </>
+          )}
+          {engineTag && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{engineTag}</span>
+            </>
+          )}
+          {report.android_version && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{report.android_version}</span>
+            </>
+          )}
+        </div>
+
+        <span className={`report-comment-pill ${commentCount > 0 ? 'has-replies' : ''}`}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+          <span>{commentCount}</span>
+        </span>
       </div>
     </article>
   )

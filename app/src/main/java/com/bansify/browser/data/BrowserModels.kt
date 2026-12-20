@@ -242,6 +242,7 @@ data class BrowserSettings(
     val webNotificationVibrateEnabled: Boolean = true,
     val quietNotificationPrompts: Boolean = false,
     val updateNotificationsEnabled: Boolean = true,
+    val backgroundReportChecksEnabled: Boolean = false,
     val incognitoHideNotificationContent: Boolean = true,
     val javascriptEnabled: Boolean = true,
     val cookiesEnabled: Boolean = true,
