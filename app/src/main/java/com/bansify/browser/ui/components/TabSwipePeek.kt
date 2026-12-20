@@ -37,7 +37,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -525,7 +529,22 @@ internal fun AdjacentTabPeekCard(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
-    val thumbBitmap = remember(tab.thumbnail) { tab.thumbnail?.asImageBitmap() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var fallbackBitmap by remember(tab.id, tab.url, tab.thumbnail) {
+        androidx.compose.runtime.mutableStateOf(
+            tab.thumbnail?.takeIf { !it.isRecycled }
+                ?: if (!tab.isIncognito && !tab.isNewTab) com.bansify.browser.browser.ThumbnailStore.peekMemory(tab.id) else null
+        )
+    }
+    androidx.compose.runtime.LaunchedEffect(tab.id, tab.url, tab.thumbnail, tab.isIncognito, tab.isNewTab) {
+        if (fallbackBitmap == null && !tab.isIncognito && !tab.isNewTab) {
+            val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.bansify.browser.browser.ThumbnailStore.loadWithFallback(context, tab.id, tab.url)
+            }
+            if (loaded != null && !loaded.isRecycled) fallbackBitmap = loaded
+        }
+    }
+    val thumbBitmap = remember(fallbackBitmap) { fallbackBitmap?.takeIf { !it.isRecycled }?.asImageBitmap() }
     val faviconBitmap = remember(tab.favicon) { tab.favicon?.asImageBitmap() }
     val host = remember(tab.url) {
         runCatching { tab.url.toUri().host?.removePrefix("www.").orEmpty() }.getOrDefault("")

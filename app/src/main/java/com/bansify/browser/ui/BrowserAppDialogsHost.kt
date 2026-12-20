@@ -269,6 +269,22 @@ internal fun BrowserAppDialogsAndSheetsHost(
         )
     }
 
+    val pendingPasskeyPrompt = com.bansify.browser.browser.gecko.PasskeyVaultBridge
+        .pendingPrompt
+        .collectAsState()
+        .value
+    pendingPasskeyPrompt?.let { prompt ->
+        com.bansify.browser.ui.components.PasskeyPromptSheet(
+            prompt = prompt,
+            onDismissCancel = {
+                com.bansify.browser.browser.gecko.PasskeyVaultBridge.cancel(prompt.requestId)
+            },
+            onUseOtherProvider = {
+                com.bansify.browser.browser.gecko.PasskeyVaultBridge.fallbackToOtherProvider(prompt.requestId)
+            }
+        )
+    }
+
     pendingHomeScreenShortcut?.let { manifestInfo ->
         AddToHomeScreenDialog(
             manifestInfo = manifestInfo,

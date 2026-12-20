@@ -6,7 +6,7 @@
   "description": "Sync, backup, and community reports API for Bansify Browser. Built and deployed by Cloudflare Workers Builds on push to main.",
   "scripts": {
     "build": "echo \"no build step: this worker is plain JavaScript\"",
-    "check": "node --check worker.js && node --check src/config.js && node --check src/http.js && node --check src/rateLimit.js && node --check src/auth.js && node --check src/schema.js && node --check src/sync.js && node --check src/backup.js && node --check src/reports.js",
+    "check": "node --check worker.js && node --check src/config.js && node --check src/http.js && node --check src/rateLimit.js && node --check src/auth.js && node --check src/adminAuth.js && node --check src/schema.js && node --check src/sync.js && node --check src/backup.js && node --check src/reports.js && node --check src/reportComments.js && node --check src/notifications.js",
     "deploy": "wrangler deploy",
     "dev": "wrangler dev"
   }

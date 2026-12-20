@@ -406,6 +406,20 @@
     }
   }
 
+  let passkeyBridgeState = { enabled: true, deviceSecure: true };
+  let passkeyReqSeq = 1;
+  const pendingPasskeyRequests = Object.create(null);
+
+  function resolvePasskeyBridgeRequest(msg) {
+    const reqId = String((msg && msg.requestId) || "");
+    if (!reqId) return;
+    const entry = pendingPasskeyRequests[reqId];
+    if (!entry) return;
+    delete pendingPasskeyRequests[reqId];
+    clearTimeout(entry.timer);
+    entry.resolve(msg.payload || { status: "fallback" });
+  }
+
   function connectNativePort() {
     try {
       port = browser.runtime.connectNative(NATIVE_APP);
@@ -417,6 +431,13 @@
           broadcastPageZoom(msg.zoomPercent);
         } else if (msg.type === "update_dark_mode") {
           broadcastDarkMode(msg.isDark, msg.forceDark);
+        } else if (msg.type === "update_passkey_state") {
+          passkeyBridgeState = {
+            enabled: Boolean(msg.enabled),
+            deviceSecure: Boolean(msg.deviceSecure)
+          };
+        } else if (msg.type === "passkey_bridge_result") {
+          resolvePasskeyBridgeRequest(msg);
         } else if (msg.type === "capture_dom_snapshot") {
           handleDomSnapshotRequest(msg);
         } else if (msg.type === "inspect_web_manifest") {
@@ -431,6 +452,12 @@
       });
       port.onDisconnect.addListener(() => {
         port = null;
+        for (const k of Object.keys(pendingPasskeyRequests)) {
+          const pending = pendingPasskeyRequests[k];
+          delete pendingPasskeyRequests[k];
+          clearTimeout(pending.timer);
+          pending.resolve({ status: "fallback" });
+        }
         setTimeout(connectNativePort, 1500);
       });
     } catch (e) {
@@ -495,16 +522,78 @@
       }
       return undefined;
     }
-    if (!port) return undefined;
-    if (!sender || !sender.tab || sender.tab.incognito) return undefined;
+    if (!sender || !sender.tab) return undefined;
+    const isIncognito = Boolean(sender.tab.incognito);
     const senderUrl = String(sender.url || sender.tab.url || "");
-    if (!senderUrl.startsWith("https://")) return undefined;
     let verifiedOrigin = "";
     try {
       verifiedOrigin = new URL(senderUrl).origin;
     } catch (_) {
       return undefined;
     }
+
+    if (msg.type === "bansify_passkey_get_state") {
+      if (isIncognito || sender.frameId !== 0 || String(msg.origin || "") !== verifiedOrigin) {
+        return Promise.resolve({ enabled: false, deviceSecure: false });
+      }
+      return Promise.resolve(passkeyBridgeState);
+    }
+
+    if (msg.type === "bansify_passkey_create" || msg.type === "bansify_passkey_get") {
+      if (!port || isIncognito || sender.frameId !== 0) {
+        return Promise.resolve({ status: "fallback" });
+      }
+      if (String(msg.origin || "") !== verifiedOrigin) {
+        return Promise.resolve({
+          status: "error",
+          errorName: "SecurityError",
+          errorMessage: "Origin mismatch."
+        });
+      }
+      const isHttps = senderUrl.startsWith("https://");
+      let isLoopback = false;
+      try {
+        const parsedHost = new URL(senderUrl).hostname;
+        isLoopback = senderUrl.startsWith("http://") && (parsedHost === "localhost" || parsedHost === "127.0.0.1");
+      } catch (_) {}
+      if (!isHttps && !isLoopback) {
+        return Promise.resolve({ status: "fallback" });
+      }
+      const reqId = "pk_" + Date.now() + "_" + (passkeyReqSeq++);
+      const geckoTabId = typeof sender.tab.id === "number" ? sender.tab.id : -1;
+      const tabUrl = String(msg.tabUrl || sender.tab.url || senderUrl);
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          if (pendingPasskeyRequests[reqId]) {
+            delete pendingPasskeyRequests[reqId];
+            resolve({
+              status: "error",
+              errorName: "NotAllowedError",
+              errorMessage: "Passkey request timed out."
+            });
+          }
+        }, 180000);
+        pendingPasskeyRequests[reqId] = { resolve, timer };
+        try {
+          port.postMessage({
+            type: msg.type,
+            requestId: reqId,
+            origin: verifiedOrigin,
+            geckoTabId: geckoTabId,
+            tabUrl: tabUrl,
+            requestJson: String(msg.requestJson || "")
+          });
+        } catch (_) {
+          delete pendingPasskeyRequests[reqId];
+          clearTimeout(timer);
+          resolve({ status: "fallback" });
+        }
+      });
+    }
+
+    if (!port) return undefined;
+    if (isIncognito) return undefined;
+    if (!senderUrl.startsWith("https://")) return undefined;
     if (String(msg.origin || "") !== verifiedOrigin) return undefined;
 
     const geckoTabId = typeof sender.tab.id === "number" ? sender.tab.id : -1;

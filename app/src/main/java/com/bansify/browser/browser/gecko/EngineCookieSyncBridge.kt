@@ -74,6 +74,12 @@ object EngineCookieSyncBridge {
     private var forceDarkWebsites: Boolean = false
 
     @Volatile
+    private var passkeysBridgeEnabled: Boolean = true
+
+    @Volatile
+    private var passkeysDeviceSecure: Boolean = false
+
+    @Volatile
     private var activeUserscriptsJson: JSONArray = JSONArray()
 
     val isPortConnected: Boolean
@@ -139,6 +145,7 @@ object EngineCookieSyncBridge {
                 })
                 pushPageZoomToPort(port)
                 pushDarkModeToPort(port)
+                pushPasskeyStateToPort(port)
                 pushUserscriptsToPort(port)
             }
         }
@@ -155,6 +162,37 @@ object EngineCookieSyncBridge {
         websiteDarkMode = isDark
         forceDarkWebsites = forceDark
         activePort?.let { pushDarkModeToPort(it) }
+    }
+
+    fun updatePasskeyState(enabled: Boolean, deviceSecure: Boolean) {
+        passkeysBridgeEnabled = enabled
+        passkeysDeviceSecure = deviceSecure
+        activePort?.let { pushPasskeyStateToPort(it) }
+    }
+
+    private fun pushPasskeyStateToPort(port: WebExtension.Port) {
+        runCatching {
+            port.postMessage(
+                JSONObject().apply {
+                    put("type", "update_passkey_state")
+                    put("enabled", passkeysBridgeEnabled)
+                    put("deviceSecure", passkeysDeviceSecure)
+                }
+            )
+        }
+    }
+
+    fun sendPasskeyBridgeResult(requestId: String, payload: JSONObject) {
+        val port = activePort ?: return
+        runCatching {
+            port.postMessage(
+                JSONObject().apply {
+                    put("type", "passkey_bridge_result")
+                    put("requestId", requestId)
+                    put("payload", payload)
+                }
+            )
+        }
     }
 
     fun updateUserscripts(scripts: List<UserscriptPayload>) {
@@ -426,6 +464,32 @@ object EngineCookieSyncBridge {
         } ?: return
 
         when (json.optString("type")) {
+            "bansify_passkey_create" -> {
+                val requestId = json.optString("requestId").trim()
+                val origin = json.optString("origin").trim()
+                val reqJson = json.optString("requestJson")
+                if (requestId.isBlank() || origin.isBlank()) return
+                PasskeyVaultBridge.handleCreateRequest(
+                    requestId = requestId,
+                    origin = origin,
+                    requestJson = reqJson
+                ) { payload ->
+                    sendPasskeyBridgeResult(requestId, payload)
+                }
+            }
+            "bansify_passkey_get" -> {
+                val requestId = json.optString("requestId").trim()
+                val origin = json.optString("origin").trim()
+                val reqJson = json.optString("requestJson")
+                if (requestId.isBlank() || origin.isBlank()) return
+                PasskeyVaultBridge.handleGetRequest(
+                    requestId = requestId,
+                    origin = origin,
+                    requestJson = reqJson
+                ) { payload ->
+                    sendPasskeyBridgeResult(requestId, payload)
+                }
+            }
             "gecko_password_field" -> {
                 val rawOrigin = json.optString("origin").trim()
                 if (!rawOrigin.startsWith("https://", ignoreCase = true)) return

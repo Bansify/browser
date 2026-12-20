@@ -216,6 +216,11 @@ object GeckoRuntimeProvider {
                 }.onFailure { t ->
                     Log.w(TAG, "Failed to bind GeckoActivityDelegateBridge", t)
                 }
+                runCatching {
+                    PasskeyVaultBridge.init(appContext, effectiveSettings.builtInPasskeysEnabled)
+                }.onFailure { t ->
+                    Log.w(TAG, "Failed to init PasskeyVaultBridge", t)
+                }
                 instance = runtime
                 _lastError.value = null
                 _status.value = RuntimeStatus.READY
@@ -544,6 +549,7 @@ object GeckoRuntimeProvider {
                     forceDark = settings.forceDarkWebsites
                 )
             }
+            PasskeyVaultBridge.setEnabled(settings.builtInPasskeysEnabled)
             GeckoSessionSettingsMapper.applyRuntimeSettings(
                 runtime = runtime,
                 settings = settings,

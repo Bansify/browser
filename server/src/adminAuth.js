@@ -1,30 +1,60 @@
 import { whoami } from './auth.js';
 import { json, maskEmail } from './http.js';
 
+const DEFAULT_ADMIN_EMAILS = ['pawan@bansify.com', 'admin@bansify.com'];
+const DEFAULT_ADMIN_USERNAMES = ['pawan', 'admin'];
+
+function parseAllowlist(raw, lower = false) {
+  return new Set(
+    String(raw || '')
+      .split(',')
+      .map((s) => (lower ? s.trim().toLowerCase() : s.trim()))
+      .filter(Boolean)
+  );
+}
+
 /**
  * Checks whether a verified Bansify Accounts user is in the server-side admin allowlist.
- * Secrets `ADMIN_USER_IDS` and optional `ADMIN_EMAILS` are configured ONLY in Cloudflare Worker env.
+ * Supports `ADMIN_USER_IDS`, `ADMIN_EMAILS`, `ADMIN_USERNAMES` Worker env vars alongside
+ * the default Bansify team accounts (`pawan` / `admin` and their `@bansify.com` emails).
+ * Every field comes strictly from server-verified `accounts.bansify.com/api/oauth/userinfo`.
  */
 export function isAdminUser(user, env) {
-  if (!user || !env) return false;
-  const ids = new Set(
-    String(env.ADMIN_USER_IDS || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-  );
-  if (ids.size > 0 && ids.has(String(user.id))) {
+  if (!user) return false;
+
+  const userId = String(user.id || '').trim();
+  const userEmail = String(user.email || '').trim().toLowerCase();
+  const userUsername = String(user.username || '').trim().replace(/^@+/, '').toLowerCase();
+  const canTrustEmail = user.emailVerified !== false && Boolean(userEmail);
+
+  const ids = parseAllowlist(env && env.ADMIN_USER_IDS, false);
+  if (ids.size > 0) {
+    if (userId && ids.has(userId)) {
+      return true;
+    }
+    // Tolerate admins accidentally pasting lowercase emails or usernames into ADMIN_USER_IDS.
+    for (const entry of ids) {
+      const normalized = entry.replace(/^@+/, '').toLowerCase();
+      if (normalized.includes('@')) {
+        if (canTrustEmail && userEmail === normalized) return true;
+      } else if (userUsername && userUsername === normalized) {
+        return true;
+      }
+    }
+  }
+
+  const emails = parseAllowlist(env && env.ADMIN_EMAILS, true);
+  for (const e of DEFAULT_ADMIN_EMAILS) emails.add(e);
+  if (canTrustEmail && emails.has(userEmail)) {
     return true;
   }
-  const emails = new Set(
-    String(env.ADMIN_EMAILS || '')
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean)
-  );
-  if (emails.size > 0 && emails.has(String(user.email || '').trim().toLowerCase())) {
+
+  const usernames = parseAllowlist(env && env.ADMIN_USERNAMES, true);
+  for (const u of DEFAULT_ADMIN_USERNAMES) usernames.add(u);
+  if (userUsername && usernames.has(userUsername)) {
     return true;
   }
+
   return false;
 }
 
@@ -92,6 +122,7 @@ export function handleAdminMe(request, user) {
       ok: true,
       isAdmin: true,
       userId: String(user.id),
+      username: String(user.username || ''),
       emailMasked: maskEmail(user.email || '')
     },
     200,

@@ -68,7 +68,7 @@ Base URL: **`https://api.browser.bansify.com`** (Workers custom domain; the
 | `POST /v1/reports/:id/comments` | Bearer or `x-report-follow-token` | Reporter reply on their own report (rate-limited, strict CORS) |
 | `GET /v1/notifications` | Bearer or `x-report-follow-tokens` | Fetch report status/reply notifications for signed-in user or anonymous follow-token hashes |
 | `POST /v1/notifications/read` | Bearer or `x-report-follow-tokens` | Mark user/device notifications as read |
-| `GET /v1/admin/me` | Admin Bearer | Verify server-side admin allowlist status (`ADMIN_USER_IDS` / `ADMIN_EMAILS`) |
+| `GET /v1/admin/me` | Admin Bearer | Verify server-side admin allowlist status (`ADMIN_USER_IDS` / `ADMIN_EMAILS` / `ADMIN_USERNAMES` + defaults) |
 | `PATCH /v1/admin/reports/:id` | Admin Bearer | Update `status`, `fixedInVersion`, `resolutionNote`; writes `report_audit_log` + reporter notification |
 | `POST /v1/admin/reports/:id/comments` | Admin Bearer | Post public `Bansify Team` reply (notifies reporter) or internal team note |
 | `DELETE /v1/admin/reports/:id/comments/:commentId` | Admin Bearer | Delete a comment and update `comment_count` (audited) |
@@ -94,8 +94,10 @@ rate limiting (60 req/min), validates payload sizes, and restricts CORS to offic
 is split across `server/worker.js` (router) and `server/src/{config,http,rateLimit,auth,adminAuth,schema,sync,backup,reports,reportComments,notifications}.js`.
 Public `/v1/reports` (list/submit/upvote) routes enforce pre-auth and IP-hashed rate limits, payload size caps (8 KB),
 strict field allowlists, and parameterized D1 statements. Detail/reply/notification/admin routes restrict
-CORS to official Bansify origins; admin endpoints require encrypted Worker secrets **`ADMIN_USER_IDS`**
-(comma-separated Bansify Account IDs) and/or **`ADMIN_EMAILS`** (optional lowercase fallback). Bindings: `DB` →
+CORS to official Bansify origins; admin endpoints verify the Bansify OAuth Bearer token server-side
+against default Bansify team accounts (`pawan` / `pawan@bansify.com`, `admin` / `admin@bansify.com`)
+plus optional encrypted Worker secrets **`ADMIN_USER_IDS`**, **`ADMIN_EMAILS`**, and
+**`ADMIN_USERNAMES`** (verified `email_verified !== false`, canonical username only). Bindings: `DB` →
 D1 `browser` (optional `ACCOUNTS` Service Binding → Worker `accounts` is supported by
 `server/src/auth.js` for zero-latency token checks). Compatibility date `2026-11-01`,
 compatibility flags `["global_fetch_strictly_public"]` (required so same-zone `fetch()`

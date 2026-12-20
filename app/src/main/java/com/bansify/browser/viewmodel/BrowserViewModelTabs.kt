@@ -83,6 +83,12 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
 }
 
 fun BrowserViewModel.navigateHome() {
+    val leavingTab = activeTab.value
+    if (!leavingTab.isNewTab) {
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(leavingTab.id) { bmp ->
+            onThumbnailCaptured(leavingTab.id, bmp)
+        }
+    }
     val currentSettings = settings.value
     val target = if (currentSettings.useCustomHomepage && currentSettings.customHomepageUrl.isNotBlank()) {
         currentSettings.customHomepageUrl
@@ -582,7 +588,7 @@ internal fun BrowserViewModel.cleanupClosedTabState(tabId: String, isIncognito: 
     }
     if (!isIncognito) {
         tabSerializedStates.remove(tabId)
-        viewModelScope.launch(Dispatchers.IO) { thumbnails.delete(tabId) }
+        viewModelScope.launch(Dispatchers.IO) { thumbnails.deletePrimaryKeepBackup(tabId) }
     } else {
         tabSerializedStates.remove(tabId)
     }
@@ -627,7 +633,7 @@ fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
             onAction = {
                 val restoredTab = target.copy(
                     id = java.util.UUID.randomUUID().toString(),
-                    thumbnail = null,
+                    thumbnail = target.thumbnail?.takeIf { !it.isRecycled },
                     isLoading = true,
                     progress = 10,
                     lastAccessedAt = System.currentTimeMillis()
@@ -635,6 +641,16 @@ fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
                 _tabs.update { it + restoredTab }
                 _activeTabId.value = restoredTab.id
                 emitLoadUrl(restoredTab.id, restoredTab.url)
+                if (restoredTab.thumbnail == null) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val fallback = thumbnails.loadWithFallback(target.id, restoredTab.url)
+                        if (fallback != null && !fallback.isRecycled) {
+                            updateTab(restoredTab.id) { cur ->
+                                if (cur.thumbnail == null) cur.copy(thumbnail = fallback) else cur
+                            }
+                        }
+                    }
+                }
                 persistNormalTabs()
             }
         )
@@ -809,6 +825,24 @@ fun BrowserViewModel.onWebPageFinished(
     }
     if (!isTransientBlank && tab != null) {
         BansifyFeedback.event(SoundEvent.PAGE_LOADED, isIncognito = tab.isIncognito)
+        // Automatically capture settled preview snapshots for the active webpage so the Tab Switcher
+        // and Home Quick Tabs sidebar always have a fresh thumbnail ready.
+        if (_activeTabId.value == tabId && !UrlUtils.isInternalBrowserUrl(trimmedUrl)) {
+            viewModelScope.launch {
+                kotlinx.coroutines.delay(550L)
+                if (_activeTabId.value == tabId) {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(tabId) { bmp ->
+                        onThumbnailCaptured(tabId, bmp)
+                    }
+                }
+                kotlinx.coroutines.delay(1350L)
+                if (_activeTabId.value == tabId) {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(tabId) { bmp ->
+                        onThumbnailCaptured(tabId, bmp)
+                    }
+                }
+            }
+        }
     }
     val isEligibleVisitedUrl = !isTransientBlank &&
         !com.bansify.browser.browser.ExitDataCleaner.isExiting &&
@@ -854,7 +888,7 @@ fun BrowserViewModel.onWebFaviconReceived(tabId: String, icon: Bitmap?) {
     }
 }
 
-internal const val MAX_IN_MEMORY_THUMBNAILS = 8
+internal const val MAX_IN_MEMORY_THUMBNAILS = 16
 
 fun BrowserViewModel.onThumbnailCaptured(tabId: String, bitmap: Bitmap) {
     val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
@@ -881,7 +915,8 @@ fun BrowserViewModel.onThumbnailCaptured(tabId: String, bitmap: Bitmap) {
         }
     }
     if (!tab.isIncognito) {
-        viewModelScope.launch(Dispatchers.IO) { thumbnails.save(tabId, bitmap) }
+        val currentUrl = tab.url
+        viewModelScope.launch(Dispatchers.IO) { thumbnails.save(tabId, bitmap, currentUrl) }
     }
 }
 

@@ -2882,7 +2882,11 @@ object GeckoSessionRegistry {
                             .coerceAtMost((targetW * 1.5f).toInt().coerceAtLeast(1))
                         val scaled = Bitmap.createScaledBitmap(rawBitmap, targetW, targetH, true)
                         if (scaled !== rawBitmap) rawBitmap.recycle()
-                        if (!scaled.isRecycled && !managed.isDestroyed && managedSessions[tabId] === managed) {
+                        if (!scaled.isRecycled &&
+                            !managed.isDestroyed &&
+                            managedSessions[tabId] === managed &&
+                            com.bansify.browser.browser.ThumbnailStore.hasMeaningfulContent(scaled)
+                        ) {
                             onCaptured(scaled)
                         }
                     }

@@ -44,7 +44,8 @@ object PasskeyCrypto {
         val credentialIdB64Url: String,
         val keystoreAlias: String,
         val publicKeyCoseBytes: ByteArray,
-        val publicKeyCoseB64Url: String
+        val publicKeyCoseB64Url: String,
+        val publicKeySpkiB64Url: String
     )
 
     fun isAndroidKeystoreAvailable(): Boolean =
@@ -99,12 +100,14 @@ object PasskeyCrypto {
         }
 
         val cose = encodeCoseEc2PublicKey(publicKey)
+        val spkiB64 = runCatching { toBase64Url(publicKey.encoded) }.getOrDefault("")
         return GeneratedPasskey(
             credentialIdBytes = credIdBytes,
             credentialIdB64Url = credIdB64Url,
             keystoreAlias = alias,
             publicKeyCoseBytes = cose,
-            publicKeyCoseB64Url = toBase64Url(cose)
+            publicKeyCoseB64Url = toBase64Url(cose),
+            publicKeySpkiB64Url = spkiB64
         )
     }
 
@@ -142,6 +145,14 @@ object PasskeyCrypto {
         return kpg.generateKeyPair().public as ECPublicKey
     }
 
+    fun isKeyAvailable(keystoreAlias: String): Boolean {
+        if (!isAndroidKeystoreAvailable() || keystoreAlias.isBlank()) return false
+        return runCatching {
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            ks.containsAlias(keystoreAlias)
+        }.getOrDefault(false)
+    }
+
     fun deleteKey(keystoreAlias: String) {
         if (!isAndroidKeystoreAvailable() || keystoreAlias.isBlank()) return
         runCatching {
@@ -155,7 +166,7 @@ object PasskeyCrypto {
     fun initSignature(keystoreAlias: String): Signature {
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         val entry = ks.getEntry(keystoreAlias, null) as? KeyStore.PrivateKeyEntry
-            ?: throw IllegalStateException("Passkey private key not found")
+            ?: throw IllegalStateException("Passkey private key not found on this device.")
         return Signature.getInstance(SIGN_ALGO).apply { initSign(entry.privateKey) }
     }
 
