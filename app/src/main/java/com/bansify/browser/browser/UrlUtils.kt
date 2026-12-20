@@ -61,9 +61,14 @@ object UrlUtils {
 
         // Explicit scheme
         if (trimmed.startsWith("http://", ignoreCase = true)) {
-            return if (httpsFirst) {
+            val rest = trimmed.substring(7)
+            // HTTPS-First must leave loopback, LAN and mDNS hosts alone. A router admin page
+            // (192.168.1.1), a NAS (nas.local) or a local dev server (localhost:3000) has no
+            // certificate, so rewriting the scheme produced an error page with no way back to
+            // http — the exact address the user typed never loaded.
+            return if (httpsFirst && !isLocalOrPrivateHost(hostOfAuthority(rest))) {
                 // removePrefix is case-sensitive; strip any casing of the scheme.
-                "https://" + trimmed.substring(7)
+                "https://$rest"
             } else {
                 trimmed
             }
@@ -75,8 +80,8 @@ object UrlUtils {
         // No whitespace and looks like a domain/host or localhost/IP
         val hasSpaces = trimmed.any { it.isWhitespace() }
         if (!hasSpaces) {
-            val isLocalhost = trimmed.startsWith("localhost", ignoreCase = true) ||
-                trimmed.matches(Regex("^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?(/.*)?$"))
+            val isLocalhost = isLocalOrPrivateHost(hostOfAuthority(trimmed)) ||
+                trimmed.matches(IPV4_INPUT_PATTERN)
             if (isLocalhost) {
                 return "http://$trimmed"
             }
@@ -87,6 +92,61 @@ object UrlUtils {
         }
 
         return buildSearchUrl(trimmed, searchEngine, customTemplate)
+    }
+
+    /** Bare IPv4 (optionally with port/path) typed into the omnibox, public or private. */
+    private val IPV4_INPUT_PATTERN = Regex("^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?(/.*)?$")
+
+    /**
+     * Host part of `host[:port][/path][?query]`, lowercased, with any userinfo and IPv6
+     * brackets removed. `user@example.com:8080/a` -> `example.com`, `[::1]:3000` -> `::1`.
+     */
+    internal fun hostOfAuthority(authorityAndPath: String): String {
+        var rest = authorityAndPath.trim()
+        val end = rest.indexOfAny(charArrayOf('/', '?', '#'))
+        if (end >= 0) rest = rest.substring(0, end)
+        rest = rest.substringAfterLast('@', rest)
+        if (rest.startsWith("[")) {
+            return rest.substringAfter('[').substringBefore(']').lowercase(Locale.US)
+        }
+        val colon = rest.lastIndexOf(':')
+        if (colon > 0 && rest.indexOf(':') == colon) {
+            val port = rest.substring(colon + 1)
+            if (port.isNotEmpty() && port.all { it.isDigit() }) rest = rest.substring(0, colon)
+        }
+        return rest.lowercase(Locale.US).removeSuffix(".")
+    }
+
+    /**
+     * Loopback, link-local, LAN and mDNS hosts. These rarely have a certificate, so HTTPS-First
+     * and the implicit scheme guess both keep them on http instead of breaking the load.
+     */
+    internal fun isLocalOrPrivateHost(host: String): Boolean {
+        val h = host.trim().lowercase(Locale.US).removeSuffix(".")
+        if (h.isEmpty()) return false
+        if (h == "localhost" || h.endsWith(".localhost")) return true
+        if (h == "::1" || h == "0:0:0:0:0:0:0:1") return true
+        if (h.contains(':') &&
+            (h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd"))
+        ) {
+            return true
+        }
+        if (h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".internal") ||
+            h.endsWith(".home.arpa")
+        ) {
+            return true
+        }
+        val octets = h.split('.')
+        if (octets.size != 4) return false
+        val parts = octets.map {
+            it.toIntOrNull()?.takeIf { octet -> octet in 0..255 } ?: return false
+        }
+        val first = parts[0]
+        val second = parts[1]
+        return first == 10 || first == 127 ||
+            (first == 192 && second == 168) ||
+            (first == 172 && second in 16..31) ||
+            (first == 169 && second == 254)
     }
 
     fun buildSearchUrl(
