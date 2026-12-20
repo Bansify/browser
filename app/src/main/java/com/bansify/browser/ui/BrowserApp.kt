@@ -30,7 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bansify.browser.R
@@ -53,7 +53,12 @@ import java.util.Locale
 @Composable
 fun BrowserApp(viewModel: BrowserViewModel) {
     val context = LocalContext.current
-    val resources = LocalResources.current
+    // Read through stringResource so configuration/locale changes recompose correctly.
+    val voiceSearchPrompt = stringResource(
+        R.string.voice_search_prompt_fmt,
+        settings.searchEngine.displayName
+    )
+    val voiceSearchUnavailable = stringResource(R.string.snackbar_voice_search_unavailable)
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isSettingsLoaded by viewModel.isSettingsLoaded.collectAsStateWithLifecycle()
     val signInError by viewModel.signInError.collectAsStateWithLifecycle()
@@ -224,13 +229,13 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
             putExtra(
                 RecognizerIntent.EXTRA_PROMPT,
-                resources.getString(R.string.voice_search_prompt_fmt, settings.searchEngine.displayName)
+                voiceSearchPrompt
             )
         }
         try {
             voiceSearchLauncher.launch(intent)
         } catch (_: ActivityNotFoundException) {
-            viewModel.showSnackbar(resources.getString(R.string.snackbar_voice_search_unavailable))
+            viewModel.showSnackbar(voiceSearchUnavailable)
         }
     }
 
