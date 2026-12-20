@@ -3,8 +3,13 @@ package com.bansify.browser.ui.screens
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PersistableBundle
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,12 +25,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,12 +58,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.bansify.browser.R
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.PasswordCrypto
+import com.bansify.browser.data.PasswordVaultHelpers
+import com.bansify.browser.data.PasswordVaultHelpers.PasswordStrength
+
+private enum class VaultAuthAction { REVEAL, EDIT, COPY_PASSWORD }
 
 @Composable
 internal fun PasswordManagerSection(
@@ -64,34 +75,81 @@ internal fun PasswordManagerSection(
     onDeleteAllCredentials: () -> Unit
 ) {
     val context = LocalContext.current
-    val grouped = remember(credentials) {
-        credentials.groupBy { it.origin }
-    }
-
     val revealedPasswords = remember { mutableStateMapOf<Long, String>() }
-    // Track both reveal and edit behind the same device-credential gate
-    var pendingVaultAction by remember { mutableStateOf<Pair<Boolean, CredentialEntity>?>(null) } // first: isEdit
+    var searchQuery by remember { mutableStateOf("") }
+    var showOnlyIssues by remember { mutableStateOf(false) }
+
+    var pendingVaultAction by remember { mutableStateOf<Pair<VaultAuthAction, CredentialEntity>?>(null) }
     var editingCredential by remember { mutableStateOf<CredentialEntity?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
-        onDispose {
-            revealedPasswords.clear()
+        onDispose { revealedPasswords.clear() }
+    }
+
+    val health = remember(credentials) {
+        val plainMap = credentials.mapNotNull { cred ->
+            PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)?.let { cred.id to it }
+        }.toMap()
+        val reused = PasswordVaultHelpers.findReusedCredentialIds(plainMap)
+        val weak = plainMap.filterValues {
+            PasswordVaultHelpers.evaluateStrength(it) == PasswordStrength.WEAK
+        }.keys
+        weak to reused
+    }
+    val weakIds = health.first
+    val reusedIds = health.second
+    val totalIssueIds = remember(weakIds, reusedIds) { weakIds + reusedIds }
+
+    val filtered = remember(credentials, searchQuery, showOnlyIssues, totalIssueIds) {
+        val q = searchQuery.trim().lowercase()
+        credentials.filter { cred ->
+            val matchIssue = !showOnlyIssues || cred.id in totalIssueIds
+            val matchQuery = q.isBlank() ||
+                cred.origin.lowercase().contains(q) ||
+                cred.username.lowercase().contains(q)
+            matchIssue && matchQuery
         }
     }
+    val grouped = remember(filtered) { filtered.groupBy { it.origin } }
 
     val authTitle = stringResource(R.string.password_manager_auth_title)
     val authSubtitle = stringResource(R.string.password_manager_auth_subtitle)
     val copiedToast = stringResource(R.string.password_manager_username_copied)
 
-    fun applyAuthorizedAction(isEdit: Boolean, cred: CredentialEntity) {
-        if (isEdit) {
-            editingCredential = cred
-        } else {
-            val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
-            if (plain != null) {
-                revealedPasswords[cred.id] = plain
+    fun copySensitivePassword(secret: String) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        val clip = ClipData.newPlainText("password", secret).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                description.extras = PersistableBundle().apply {
+                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                }
+            }
+        }
+        cm.setPrimaryClip(clip)
+        Toast.makeText(context, "Password copied (clears in 60s)", Toast.LENGTH_SHORT).show()
+        Handler(Looper.getMainLooper()).postDelayed({
+            runCatching {
+                if (cm.primaryClipDescription?.label == "password") {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        cm.clearPrimaryClip()
+                    } else {
+                        cm.setPrimaryClip(ClipData.newPlainText("", ""))
+                    }
+                }
+            }
+        }, 60_000L)
+    }
+
+    fun applyAuthorizedAction(action: VaultAuthAction, cred: CredentialEntity) {
+        when (action) {
+            VaultAuthAction.EDIT -> editingCredential = cred
+            VaultAuthAction.REVEAL -> {
+                PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)?.let { revealedPasswords[cred.id] = it }
+            }
+            VaultAuthAction.COPY_PASSWORD -> {
+                PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)?.let(::copySensitivePassword)
             }
         }
     }
@@ -102,31 +160,28 @@ internal fun PasswordManagerSection(
         val action = pendingVaultAction
         pendingVaultAction = null
         if (result.resultCode == Activity.RESULT_OK && action != null) {
-            applyAuthorizedAction(isEdit = action.first, cred = action.second)
+            applyAuthorizedAction(action = action.first, cred = action.second)
         }
     }
 
-    fun requestAuthenticatedAccess(cred: CredentialEntity, isEdit: Boolean) {
-        if (!isEdit && revealedPasswords.containsKey(cred.id)) {
+    fun requestAuthenticatedAccess(cred: CredentialEntity, action: VaultAuthAction) {
+        if (action == VaultAuthAction.REVEAL && revealedPasswords.containsKey(cred.id)) {
             revealedPasswords.remove(cred.id)
             return
         }
         val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        val deviceSecure = keyguardManager?.isDeviceSecure == true
-        if (!deviceSecure) {
-            applyAuthorizedAction(isEdit = isEdit, cred = cred)
+        if (keyguardManager?.isDeviceSecure != true) {
+            applyAuthorizedAction(action = action, cred = cred)
             return
         }
         @Suppress("DEPRECATION")
-        val confirmIntent = keyguardManager?.createConfirmDeviceCredentialIntent(authTitle, authSubtitle)
+        val confirmIntent = keyguardManager.createConfirmDeviceCredentialIntent(authTitle, authSubtitle)
         if (confirmIntent == null) {
             Toast.makeText(context, authSubtitle, Toast.LENGTH_SHORT).show()
             return
         }
-        pendingVaultAction = isEdit to cred
-        runCatching {
-            deviceCredentialLauncher.launch(confirmIntent)
-        }.onFailure {
+        pendingVaultAction = action to cred
+        runCatching { deviceCredentialLauncher.launch(confirmIntent) }.onFailure {
             pendingVaultAction = null
             Toast.makeText(context, authSubtitle, Toast.LENGTH_SHORT).show()
         }
@@ -166,6 +221,69 @@ internal fun PasswordManagerSection(
             }
         }
 
+        if (credentials.isNotEmpty() && totalIssueIds.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                onClick = { showOnlyIssues = !showOnlyIssues },
+                shape = RoundedCornerShape(18.dp),
+                color = if (showOnlyIssues) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("password_health_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WarningAmber,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Password health: ${totalIssueIds.size} to review",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "${weakIds.size} weak · ${reusedIds.size} reused · ${if (showOnlyIssues) "Showing issues (tap to show all)" else "Tap to filter"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        if (credentials.size > 2) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search logins by site or username") },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("password_search_input")
+            )
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
 
         if (credentials.isEmpty()) {
@@ -198,6 +316,13 @@ internal fun PasswordManagerSection(
                     )
                 }
             }
+        } else if (grouped.isEmpty()) {
+            Text(
+                text = "No logins match your filter.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+            )
         } else {
             grouped.entries.forEach { (origin, siteCreds) ->
                 Surface(
@@ -218,6 +343,12 @@ internal fun PasswordManagerSection(
                         siteCreds.forEachIndexed { idx, cred ->
                             val isRevealed = revealedPasswords.containsKey(cred.id)
                             val passwordText = revealedPasswords[cred.id] ?: "••••••••••••"
+                            val issueLabel = when {
+                                cred.id in weakIds && cred.id in reusedIds -> "Weak & reused"
+                                cred.id in weakIds -> "Weak password"
+                                cred.id in reusedIds -> "Reused password"
+                                else -> null
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -236,12 +367,16 @@ internal fun PasswordManagerSection(
                                         Text(
                                             text = passwordText,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = if (isRevealed) {
-                                                MaterialTheme.colorScheme.onSurface
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            }
+                                            color = if (isRevealed) MaterialTheme.colorScheme.onSurface
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        if (issueLabel != null) {
+                                            Text(
+                                                text = issueLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
                                     }
                                     IconButton(
                                         onClick = {
@@ -254,27 +389,37 @@ internal fun PasswordManagerSection(
                                         Icon(
                                             imageVector = Icons.Outlined.ContentCopy,
                                             contentDescription = stringResource(R.string.password_manager_copy_username),
-                                            modifier = Modifier.size(19.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                     IconButton(
-                                        onClick = { requestAuthenticatedAccess(cred, isEdit = false) },
+                                        onClick = { requestAuthenticatedAccess(cred, VaultAuthAction.COPY_PASSWORD) },
+                                        modifier = Modifier.testTag("credential_copy_password_${cred.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Lock,
+                                            contentDescription = "Copy password",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { requestAuthenticatedAccess(cred, VaultAuthAction.REVEAL) },
                                         modifier = Modifier.testTag("credential_reveal_${cred.id}")
                                     ) {
                                         Icon(
                                             imageVector = if (isRevealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                                             contentDescription = stringResource(R.string.password_manager_reveal),
-                                            modifier = Modifier.size(19.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                     IconButton(
-                                        onClick = { requestAuthenticatedAccess(cred, isEdit = true) },
+                                        onClick = { requestAuthenticatedAccess(cred, VaultAuthAction.EDIT) },
                                         modifier = Modifier.testTag("credential_edit_${cred.id}")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.Edit,
                                             contentDescription = stringResource(R.string.edit),
-                                            modifier = Modifier.size(19.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                     IconButton(
@@ -288,7 +433,7 @@ internal fun PasswordManagerSection(
                                             imageVector = Icons.Outlined.DeleteOutline,
                                             contentDescription = stringResource(R.string.delete),
                                             tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(19.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
@@ -307,97 +452,17 @@ internal fun PasswordManagerSection(
 
     if (showAddDialog || editingCredential != null) {
         val current = editingCredential
-        var originDraft by remember(current) { mutableStateOf(current?.origin ?: "https://") }
-        var usernameDraft by remember(current) { mutableStateOf(current?.username.orEmpty()) }
-        var passwordDraft by remember(current) {
-            mutableStateOf(
-                if (current != null) {
-                    PasswordCrypto.decrypt(current.passwordCipher, current.iv).orEmpty()
-                } else {
-                    ""
-                }
-            )
-        }
-        var showPlain by remember { mutableStateOf(false) }
-
-        AlertDialog(
-            onDismissRequest = {
+        PasswordEditDialog(
+            current = current,
+            onDismiss = {
                 showAddDialog = false
                 editingCredential = null
             },
-            title = {
-                Text(
-                    stringResource(
-                        if (current == null) R.string.password_manager_add_title else R.string.password_manager_edit_title
-                    )
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = originDraft,
-                        onValueChange = { originDraft = it },
-                        label = { Text(stringResource(R.string.field_url)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = usernameDraft,
-                        onValueChange = { usernameDraft = it },
-                        label = { Text(stringResource(R.string.password_manager_username_label)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = passwordDraft,
-                        onValueChange = { passwordDraft = it },
-                        label = { Text(stringResource(R.string.password_manager_password_label)) },
-                        singleLine = true,
-                        visualTransformation = if (showPlain) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        trailingIcon = {
-                            IconButton(onClick = { showPlain = !showPlain }) {
-                                Icon(
-                                    imageVector = if (showPlain) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                    contentDescription = stringResource(R.string.password_manager_reveal)
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (originDraft.isNotBlank() && passwordDraft.isNotBlank()) {
-                            onSaveCredential(
-                                current?.id ?: 0L,
-                                originDraft.trim(),
-                                usernameDraft.trim(),
-                                passwordDraft
-                            )
-                            if (current != null) {
-                                revealedPasswords.remove(current.id)
-                            }
-                            showAddDialog = false
-                            editingCredential = null
-                        }
-                    }
-                ) {
-                    Text(stringResource(R.string.save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showAddDialog = false
-                    editingCredential = null
-                }) {
-                    Text(stringResource(R.string.cancel))
-                }
+            onSave = { id, origin, username, plainPassword ->
+                onSaveCredential(id, origin, username, plainPassword)
+                if (current != null) revealedPasswords.remove(current.id)
+                showAddDialog = false
+                editingCredential = null
             }
         )
     }
@@ -415,10 +480,7 @@ internal fun PasswordManagerSection(
                         showDeleteAllConfirm = false
                     }
                 ) {
-                    Text(
-                        text = stringResource(R.string.delete),
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {

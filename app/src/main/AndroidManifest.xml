@@ -256,7 +256,7 @@
             android:name=".browser.WebNotificationActionReceiver"
             android:exported="false" />
 
-        <!-- Part B: Android 14+ Credential Provider Service for Bansify passkeys -->
+        <!-- Part B: Android 14+ Credential Provider Service for Bansify passkeys & passwords -->
         <service
             android:name=".autofill.BansifyCredentialProviderService"
             android:enabled="true"
@@ -265,7 +265,7 @@
             android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE"
             tools:targetApi="34">
             <intent-filter>
-                <action android:name="androidx.credentials.CREDENTIAL_PROVIDER" />
+                <action android:name="android.service.credentials.CredentialProviderService" />
             </intent-filter>
             <meta-data
                 android:name="android.credentials.provider"

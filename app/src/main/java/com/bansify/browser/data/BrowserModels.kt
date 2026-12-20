@@ -233,6 +233,8 @@ data class BrowserSettings(
     val autoSavePasswords: Boolean = false,
     /** Part C2: Origins where the user explicitly chose "Never" when asked to save a login. */
     val neverSavePasswordOrigins: Set<String> = emptySet(),
+    /** Built-in Bansify passkey vault bridge inside GeckoView tabs (works on Android 8–16+). */
+    val builtInPasskeysEnabled: Boolean = true,
     val autofillAddressesEnabled: Boolean = true,
     val notificationsEnabled: Boolean = true,
     val downloadNotificationsEnabled: Boolean = true,

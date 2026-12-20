@@ -184,7 +184,10 @@ internal fun BrowserAppMainScaffold(
             isTabletTabStripVisible = isTabletLayout,
             overflowMenuExpanded = overflowMenuExpanded,
             onOverflowMenuChange = onOverflowMenuChange,
-            onHomeClick = { viewModel.navigateHome() },
+            onHomeClick = {
+                captureActiveTabThumbnail()
+                viewModel.navigateHome()
+            },
             onAccountClick = {
                 viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BANSIFY_ACCOUNT))
             },
@@ -517,6 +520,21 @@ internal fun BrowserAppMainScaffold(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
+                }
+
+                if (activeTab.isNewTab) {
+                    com.bansify.browser.ui.screens.HomeQuickTabsSidebarOverlay(
+                        tabs = tabs,
+                        activeTabId = activeTab.id,
+                        activeIsIncognito = activeTab.isIncognito,
+                        onSelectTab = { tabId -> viewModel.selectTab(tabId) },
+                        onCloseTab = { tabId -> viewModel.closeTab(tabId) },
+                        onNewTab = { isIncog -> viewModel.createNewTab(isIncognito = isIncog) },
+                        onOpenFullTabSwitcher = { showIncog ->
+                            viewModel.openOverlay(BrowserOverlay.TabSwitcher(showIncognito = showIncog))
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
 
                 if (incomingPeekTab != null && viewportWidthPx > 0f) {

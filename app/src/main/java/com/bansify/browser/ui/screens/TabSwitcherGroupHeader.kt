@@ -431,7 +431,9 @@ private fun FolderMiniTabTile(
         isDark -> BansifyTokens.DarkBackground
         else -> Color.White
     }
-    val thumb = remember(tab.thumbnail) { tab.thumbnail?.asImageBitmap() }
+    val pastel = remember(tab.id, tab.url) {
+        com.bansify.browser.ui.components.bansifyPastelPairForKey(tab.url.ifBlank { tab.id })
+    }
 
     Box(
         modifier = modifier
@@ -439,12 +441,14 @@ private fun FolderMiniTabTile(
             .background(tileBg)
             .border(0.75.dp, borderColor, tileShape)
     ) {
-        if (thumb != null && !tab.isNewTab) {
-            Image(
-                bitmap = thumb,
+        if (!tab.isNewTab) {
+            TabThumbnailImage(
+                tab = tab,
+                pastel = pastel,
+                isDark = isDark,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
+                compact = true,
                 modifier = Modifier.fillMaxSize()
             )
             // Small favicon pill in top-left corner just like Chrome's folder mini-tiles

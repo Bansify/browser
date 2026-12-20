@@ -28,21 +28,15 @@ From [`docs/INFRASTRUCTURE.md`](INFRASTRUCTURE.md):
 - **No secret keys in JS bundles** (`web/` stays a pure static SPA on Pages).
 - **Single source of truth** on the Worker: every admin endpoint verifies the Bearer token via the existing `whoami(request, env)` helper in `server/src/auth.js`.
 
-### Allowlist Configuration (Worker Secrets / Vars)
-Store admin identifiers **only** in Cloudflare Worker secrets/env (never in git or frontend code):
-- `ADMIN_USER_IDS`: comma-separated Bansify Account IDs (primary check, immutable IDs).
-- `ADMIN_EMAILS` *(optional fallback)*: comma-separated lowercase emails if IDs are not set yet.
+### Allowlist Configuration (Defaults + Worker Secrets / Vars)
+Server-side admin checks in `server/src/adminAuth.js` run strictly against the verified payload from `accounts.bansify.com/api/oauth/userinfo`:
+- Built-in Bansify team accounts: `pawan` / `pawan@bansify.com` and `admin` / `admin@bansify.com`.
+- Optional Cloudflare Worker env vars (override/extend anytime without redeploying):
+  - `ADMIN_USER_IDS`: comma-separated Bansify Account IDs (also tolerates emails/usernames accidentally entered here).
+  - `ADMIN_EMAILS`: comma-separated lowercase emails (requires `email_verified !== false`).
+  - `ADMIN_USERNAMES`: comma-separated canonical usernames (`preferred_username` / `username` / `handle`, never mutable display `name`).
 
-```js
-// server/src/adminAuth.js (planned)
-export function isAdminUser(user, env) {
-  if (!user) return false;
-  const ids = new Set(String(env.ADMIN_USER_IDS || '').split(',').map(s => s.trim()).filter(Boolean));
-  if (ids.size > 0 && ids.has(String(user.id))) return true;
-  const emails = new Set(String(env.ADMIN_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
-  return emails.size > 0 && emails.has(String(user.email || '').trim().toLowerCase());
-}
-```
+> Note: Ensure the `pawan` and `admin` Bansify accounts stay protected with strong passwords/2FA on `accounts.bansify.com`. Mutable env vars remain supported for adding extra team members or switching strictly to immutable Account IDs.
 
 ### Security Rules
 - Always return **`401 unauthorized`** when Bearer token is missing/invalid, and **`403 forbidden`** when signed in as a non-admin.

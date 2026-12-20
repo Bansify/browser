@@ -304,106 +304,24 @@ internal fun AutofillHardeningAndRecoverySection(
             }
         }
 
-        // Part B: Passkeys provider row (API 34+) + saved passkeys list
-        ExpressiveSettingsSectionTitle(stringResource(R.string.passkey_provider_section_title))
-        Surface(
-            onClick = {
-                if (Build.VERSION.SDK_INT >= 34) {
-                    val intent = Intent("android.settings.CREDENTIAL_PROVIDER")
-                    runCatching { context.startActivity(intent) }.onFailure {
-                        runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+        // Part B + built-in GeckoView passkeys manager
+        SettingsPasskeysSection(
+            settings = settings,
+            savedPasskeys = savedPasskeys,
+            onUpdateSettings = onUpdateSettings,
+            onDeletePasskey = { pk ->
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        PasskeyCrypto.deleteKey(pk.keystoreAlias)
+                        val dao = BrowserDatabase.getInstance(context.applicationContext).browserDao()
+                        RoomPasskeyStore(dao).delete(pk.id)
                     }
-                } else {
-                    onShowSnackbar(passkeyUnavailableMsg)
+                    savedPasskeys = savedPasskeys.filterNot { it.id == pk.id }
+                    onShowSnackbar(passkeyDeletedMsg)
                 }
             },
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("passkey_provider_settings_row")
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.VpnKey,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.passkey_provider_row_title),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = if (Build.VERSION.SDK_INT >= 34) {
-                            stringResource(R.string.passkey_provider_row_subtitle)
-                        } else {
-                            stringResource(R.string.passkey_provider_row_unavailable)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-        if (savedPasskeys.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    savedPasskeys.forEach { pk ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = pk.rpName.ifBlank { pk.rpId },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = pk.userName.ifBlank { pk.rpId },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    scope.launch {
-                                        withContext(Dispatchers.IO) {
-                                            PasskeyCrypto.deleteKey(pk.keystoreAlias)
-                                            val dao = BrowserDatabase.getInstance(context.applicationContext).browserDao()
-                                            RoomPasskeyStore(dao).delete(pk.id)
-                                        }
-                                        savedPasskeys = savedPasskeys.filterNot { it.id == pk.id }
-                                        onShowSnackbar(passkeyDeletedMsg)
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = stringResource(R.string.delete),
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            onShowSnackbar = onShowSnackbar
+        )
 
         // C5: CSV Import / Export card
         ExpressiveSettingsSectionTitle(stringResource(R.string.password_import_export_title))

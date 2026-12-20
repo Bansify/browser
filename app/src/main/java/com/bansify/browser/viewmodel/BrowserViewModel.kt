@@ -693,18 +693,20 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 persistNormalTabs()
                 launch(Dispatchers.IO) {
                     val activeId = _activeTabId.value
-                    val recentThumbIds = merged
+                    val recentTabs = merged
+                        .filter { !it.isNewTab && !it.isIncognito }
                         .sortedByDescending { if (it.id == activeId) Long.MAX_VALUE else it.lastAccessedAt }
-                        .take(MAX_IN_MEMORY_THUMBNAILS)
-                        .map { it.id }
-                        .toSet()
-                    val thumbMap = recentThumbIds.associateWith { id ->
-                        runCatching { thumbnails.load(id) }.getOrNull()
-                    }
-                    _tabs.update { current ->
-                        current.map { tab ->
-                            val bmp = thumbMap[tab.id]
-                            if (bmp != null && tab.thumbnail == null) tab.copy(thumbnail = bmp) else tab
+                        .take(24)
+                    val thumbMap = recentTabs.mapNotNull { tab ->
+                        val bmp = runCatching { thumbnails.loadWithFallback(tab.id, tab.url) }.getOrNull()
+                        if (bmp != null) tab.id to bmp else null
+                    }.toMap()
+                    if (thumbMap.isNotEmpty()) {
+                        _tabs.update { current ->
+                            current.map { tab ->
+                                val bmp = thumbMap[tab.id]
+                                if (bmp != null && tab.thumbnail == null) tab.copy(thumbnail = bmp) else tab
+                            }
                         }
                     }
                     runCatching { thumbnails.prune(merged.map { it.id }.toSet()) }

@@ -181,6 +181,7 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
         val activeId = viewModel.activeTabId.value
         runCatching {
             GeckoActivityDelegateBridge.attach(this)
+            com.bansify.browser.browser.gecko.PasskeyVaultBridge.pushStateToBridge()
             com.bansify.browser.browser.gecko.GeckoSessionRegistry.bindActivity(this)
             com.bansify.browser.browser.gecko.GeckoSessionRegistry.onActivityResumed(activeId)
         }

@@ -5,38 +5,56 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import android.security.keystore.UserNotAuthenticatedException
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
+import androidx.credentials.CreatePasswordRequest
+import androidx.credentials.CreatePasswordResponse
 import androidx.credentials.CreatePublicKeyCredentialRequest
 import androidx.credentials.CreatePublicKeyCredentialResponse
 import androidx.credentials.GetCredentialResponse
+import androidx.credentials.GetPasswordOption
 import androidx.credentials.GetPublicKeyCredentialOption
+import androidx.credentials.PasswordCredential
 import androidx.credentials.PublicKeyCredential
 import androidx.credentials.exceptions.CreateCredentialCancellationException
 import androidx.credentials.exceptions.CreateCredentialUnknownException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialUnknownException
 import androidx.credentials.exceptions.NoCredentialException
-import androidx.credentials.provider.CallingAppInfo
+import androidx.credentials.exceptions.domerrors.InvalidStateError
+import androidx.credentials.exceptions.domerrors.SecurityError
+import androidx.credentials.exceptions.publickeycredential.CreatePublicKeyCredentialDomException
+import androidx.credentials.exceptions.publickeycredential.GetPublicKeyCredentialDomException
 import androidx.credentials.provider.PendingIntentHandler
 import androidx.lifecycle.lifecycleScope
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserDatabase
+import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.PasskeyCrypto
 import com.bansify.browser.data.PasskeyEntity
+import com.bansify.browser.data.PasskeyWebAuthnProtocol
+import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.RoomPasskeyStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 /**
- * Trampoline activity invoked by Android Credential Manager when the user picks Bansify to
- * create or assert a passkey (API 34+, Part B).
+ * Trampoline activity invoked by Android 14+ Credential Manager when the user selects Bansify to
+ * create or assert a **passkey** or **password**.
  *
- * Enforces device unlock / biometric verification before creating or signing with the
- * Keystore-bound EC P-256 passkey key, and increments `signCount` monotonically on every assertion.
+ * Key fixes for real sites like GitHub:
+ * - Resolves Bansify's own signing cert via [PrivilegedOriginHelper] so privileged browser calls
+ *   preserve the real website `origin` (`https://github.com`) instead of `android:apk-key-hash:...`.
+ * - Signs over `clientDataHash` directly when provided by privileged browsers (never hashes a
+ *   fabricated placeholder `clientDataJSON`).
+ * - Returns full WebAuthn Level 2/3 registration JSON (`authenticatorData`, `publicKey`,
+ *   `publicKeyAlgorithm`, `transports`, `clientExtensionResults`).
+ * - Enforces `excludeCredentials` (`InvalidStateError`) and RP-ID scope validation.
  */
 @RequiresApi(34)
 class CredentialProviderTrampolineActivity : ComponentActivity() {
@@ -53,6 +71,8 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
         when (pendingMode) {
             ACTION_CREATE_PASSKEY -> executeCreatePasskey()
             ACTION_GET_PASSKEY -> executeGetPasskey()
+            ACTION_CREATE_PASSWORD -> executeCreatePassword()
+            ACTION_GET_PASSWORD -> executeGetPassword()
             else -> finishWithCancel()
         }
     }
@@ -61,18 +81,26 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val mode = intent?.action
         pendingMode = mode
-        if (mode != ACTION_CREATE_PASSKEY && mode != ACTION_GET_PASSKEY) {
+        if (mode !in SUPPORTED_ACTIONS) {
             finishWithCancel()
             return
         }
-        requireDeviceUnlockAndProceed(mode)
+        if (mode == ACTION_CREATE_PASSWORD) {
+            // Saving a password into the vault does not need unlock gating first if device unlocked.
+            executeCreatePassword()
+            return
+        }
+        requireDeviceUnlockAndProceed(mode!!)
     }
 
     private fun requireDeviceUnlockAndProceed(mode: String) {
         val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         if (km?.isDeviceSecure != true) {
-            // Passkey Keystore keys require a screen lock; explain cleanly without crashing.
-            failCreateOrGet(getString(R.string.passkey_provider_requires_screen_lock))
+            if (mode == ACTION_GET_PASSWORD) {
+                executeGetPassword()
+            } else {
+                failCreateOrGet(getString(R.string.passkey_provider_requires_screen_lock))
+            }
             return
         }
         @Suppress("DEPRECATION")
@@ -100,72 +128,102 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
             failCreateOrGet("Invalid passkey creation request.")
             return
         }
-        val origin = resolveCallerOrigin(providerRequest.callingAppInfo, createReq.requestJson)
+        val resolved = PrivilegedOriginHelper.resolveCallerOrigin(
+            context = applicationContext,
+            callingAppInfo = providerRequest.callingAppInfo
+        )
+        val parsed = PasskeyWebAuthnProtocol.parseCreationRequest(
+            requestJson = createReq.requestJson,
+            fallbackOrigin = resolved.origin
+        )
+        if (parsed == null) {
+            failCreateOrGet("Invalid passkey registration options.")
+            return
+        }
+        if (resolved.isPrivilegedBrowser &&
+            !PasskeyWebAuthnProtocol.isValidRpIdForOrigin(parsed.rpId, resolved.origin)
+        ) {
+            returnCreateException(
+                CreatePublicKeyCredentialDomException(
+                    SecurityError(),
+                    "RP ID does not match website origin."
+                )
+            )
+            return
+        }
 
+        val providedHash = createReq.clientDataHash
         lifecycleScope.launch {
             val outcome = runCatching {
                 withContext(Dispatchers.IO) {
-                    val json = JSONObject(createReq.requestJson)
-                    val rpObj = json.getJSONObject("rp")
-                    val rpId = rpObj.getString("id").trim().lowercase()
-                    val rpName = rpObj.optString("name", rpId)
-                    val userObj = json.getJSONObject("user")
-                    val userId = userObj.optString("id")
-                    val userName = userObj.optString("name")
-                    val userDisplayName = userObj.optString("displayName", userName)
-                    val challenge = json.getString("challenge")
+                    val db = BrowserDatabase.getInstance(applicationContext)
+                    val store = RoomPasskeyStore(db.browserDao())
 
-                    // Keys use a short 15s validity window on auth-bound creation after unlock gate.
+                    if (parsed.excludeCredentialIds.isNotEmpty()) {
+                        val existing = store.findByRpId(parsed.rpId)
+                        val excluded = existing.any {
+                            parsed.excludeCredentialIds.contains(
+                                PasskeyWebAuthnProtocol.normalizeBase64Url(it.credentialId)
+                            )
+                        }
+                        if (excluded) {
+                            throw CreatePublicKeyCredentialDomException(
+                                InvalidStateError(),
+                                "A passkey for this account already exists on this device."
+                            )
+                        }
+                    }
+
                     val generated = PasskeyCrypto.generatePasskeyKey(
                         requireUserAuth = true,
                         authTimeoutSeconds = 30
                     )
                     val authData = PasskeyCrypto.buildRegistrationAuthData(
-                        rpId = rpId,
+                        rpId = parsed.rpId,
                         signCount = 0L,
                         credentialIdBytes = generated.credentialIdBytes,
                         cosePublicKeyBytes = generated.publicKeyCoseBytes,
                         userVerified = true
                     )
                     val attestationObject = PasskeyCrypto.buildNoneAttestationObject(authData)
-                    val clientDataJson = JSONObject().apply {
-                        put("type", "webauthn.create")
-                        put("challenge", challenge)
-                        put("origin", origin)
-                        put("crossOrigin", false)
-                    }.toString()
+                    val clientDataJson = if (providedHash != null && providedHash.size == 32) {
+                        PasskeyWebAuthnProtocol.buildPlaceholderClientDataJson(
+                            type = "webauthn.create",
+                            challengeB64Url = parsed.challengeB64Url,
+                            origin = resolved.origin
+                        )
+                    } else {
+                        PasskeyWebAuthnProtocol.buildClientDataJson(
+                            type = "webauthn.create",
+                            challengeB64Url = parsed.challengeB64Url,
+                            origin = resolved.origin,
+                            crossOrigin = false
+                        )
+                    }
 
-                    val db = BrowserDatabase.getInstance(applicationContext)
-                    val store = RoomPasskeyStore(db.browserDao())
                     store.save(
                         PasskeyEntity(
                             credentialId = generated.credentialIdB64Url,
-                            rpId = rpId,
-                            rpName = rpName,
-                            userId = userId,
-                            userName = userName,
-                            userDisplayName = userDisplayName,
+                            rpId = parsed.rpId,
+                            rpName = parsed.rpName,
+                            userId = parsed.userIdB64Url,
+                            userName = parsed.userName,
+                            userDisplayName = parsed.userDisplayName,
                             keystoreAlias = generated.keystoreAlias,
                             publicKeyCoseB64 = generated.publicKeyCoseB64Url,
                             signCount = 0L
                         )
                     )
 
-                    val responseJson = JSONObject().apply {
-                        put("id", generated.credentialIdB64Url)
-                        put("rawId", generated.credentialIdB64Url)
-                        put("type", "public-key")
-                        put("authenticatorAttachment", "platform")
-                        put(
-                            "response",
-                            JSONObject().apply {
-                                put("clientDataJSON", PasskeyCrypto.toBase64Url(clientDataJson.toByteArray(Charsets.UTF_8)))
-                                put("attestationObject", PasskeyCrypto.toBase64Url(attestationObject))
-                                put("transports", org.json.JSONArray().put("internal"))
-                            }
-                        )
-                    }.toString()
-                    responseJson
+                    PasskeyWebAuthnProtocol.buildRegistrationResponseJson(
+                        credentialIdB64Url = generated.credentialIdB64Url,
+                        clientDataJsonBytes = clientDataJson.toByteArray(Charsets.UTF_8),
+                        attestationObjectBytes = attestationObject,
+                        authenticatorDataBytes = authData,
+                        publicKeySpkiB64Url = generated.publicKeySpkiB64Url,
+                        transports = listOf("internal"),
+                        authenticatorAttachment = "platform"
+                    )
                 }
             }
 
@@ -178,13 +236,11 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
                 setResult(RESULT_OK, resultIntent)
                 finish()
             }.onFailure { err ->
-                val resultIntent = Intent()
-                PendingIntentHandler.setCreateCredentialException(
-                    resultIntent,
-                    CreateCredentialUnknownException(err.message ?: "Could not save passkey.")
-                )
-                setResult(RESULT_OK, resultIntent)
-                finish()
+                val ex = when (err) {
+                    is CreatePublicKeyCredentialDomException -> err
+                    else -> CreateCredentialUnknownException(err.message ?: "Could not save passkey.")
+                }
+                returnCreateException(ex)
             }
         }
     }
@@ -199,8 +255,31 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
             failCreateOrGet("Invalid passkey sign-in request.")
             return
         }
-        val origin = resolveCallerOrigin(providerRequest.callingAppInfo, option.requestJson)
+        val resolved = PrivilegedOriginHelper.resolveCallerOrigin(
+            context = applicationContext,
+            callingAppInfo = providerRequest.callingAppInfo
+        )
+        val parsed = PasskeyWebAuthnProtocol.parseAssertionRequest(
+            requestJson = option.requestJson,
+            fallbackOrigin = resolved.origin
+        )
+        if (parsed == null) {
+            failCreateOrGet("Invalid passkey sign-in options.")
+            return
+        }
+        if (resolved.isPrivilegedBrowser &&
+            !PasskeyWebAuthnProtocol.isValidRpIdForOrigin(parsed.rpId, resolved.origin)
+        ) {
+            returnGetException(
+                GetPublicKeyCredentialDomException(
+                    SecurityError(),
+                    "RP ID does not match website origin."
+                )
+            )
+            return
+        }
 
+        val providedHash = option.clientDataHash
         lifecycleScope.launch {
             val outcome = runCatching {
                 withContext(Dispatchers.IO) {
@@ -209,19 +288,27 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
                     val passkey = store.findByCredentialId(credentialId)
                         ?: throw NoCredentialException("Passkey not found.")
 
-                    val reqJson = JSONObject(option.requestJson)
-                    val challenge = reqJson.getString("challenge")
+                    val clientDataJson = if (providedHash != null && providedHash.size == 32) {
+                        PasskeyWebAuthnProtocol.buildPlaceholderClientDataJson(
+                            type = "webauthn.get",
+                            challengeB64Url = parsed.challengeB64Url,
+                            origin = resolved.origin
+                        )
+                    } else {
+                        PasskeyWebAuthnProtocol.buildClientDataJson(
+                            type = "webauthn.get",
+                            challengeB64Url = parsed.challengeB64Url,
+                            origin = resolved.origin,
+                            crossOrigin = false
+                        )
+                    }
+                    val clientDataBytes = clientDataJson.toByteArray(Charsets.UTF_8)
+                    val clientDataHash = PasskeyWebAuthnProtocol.resolveClientDataHash(
+                        providedClientDataHash = providedHash,
+                        clientDataJsonBytes = clientDataBytes
+                    )
                     val nextSignCount = store.advanceSignCount(passkey.credentialId)
                         ?: throw IllegalStateException("Could not update passkey counter.")
-
-                    val clientDataJson = JSONObject().apply {
-                        put("type", "webauthn.get")
-                        put("challenge", challenge)
-                        put("origin", origin)
-                        put("crossOrigin", false)
-                    }.toString()
-                    val clientDataBytes = clientDataJson.toByteArray(Charsets.UTF_8)
-                    val clientDataHash = PasskeyCrypto.sha256(clientDataBytes)
                     val authData = PasskeyCrypto.buildAssertionAuthData(
                         rpId = passkey.rpId,
                         signCount = nextSignCount,
@@ -230,23 +317,14 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
                     val signature = PasskeyCrypto.initSignature(passkey.keystoreAlias)
                     val sigBytes = PasskeyCrypto.signAssertion(signature, authData, clientDataHash)
 
-                    JSONObject().apply {
-                        put("id", passkey.credentialId)
-                        put("rawId", passkey.credentialId)
-                        put("type", "public-key")
-                        put("authenticatorAttachment", "platform")
-                        put(
-                            "response",
-                            JSONObject().apply {
-                                put("clientDataJSON", PasskeyCrypto.toBase64Url(clientDataBytes))
-                                put("authenticatorData", PasskeyCrypto.toBase64Url(authData))
-                                put("signature", PasskeyCrypto.toBase64Url(sigBytes))
-                                if (passkey.userId.isNotBlank()) {
-                                    put("userHandle", passkey.userId)
-                                }
-                            }
-                        )
-                    }.toString()
+                    PasskeyWebAuthnProtocol.buildAssertionResponseJson(
+                        credentialIdB64Url = passkey.credentialId,
+                        clientDataJsonBytes = clientDataBytes,
+                        authenticatorDataBytes = authData,
+                        signatureBytes = sigBytes,
+                        userHandleB64Url = passkey.userId,
+                        authenticatorAttachment = "platform"
+                    )
                 }
             }
 
@@ -259,83 +337,153 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
                 setResult(RESULT_OK, resultIntent)
                 finish()
             }.onFailure { err ->
+                val ex = when (err) {
+                    is NoCredentialException -> err
+                    is GetPublicKeyCredentialDomException -> err
+                    is KeyPermanentlyInvalidatedException -> GetCredentialUnknownException(
+                        "This passkey was invalidated after a screen lock or fingerprint change. Delete it and create a new one."
+                    )
+                    is UserNotAuthenticatedException -> GetCredentialUnknownException(
+                        "Please unlock your device again to use this passkey."
+                    )
+                    else -> GetCredentialUnknownException(err.message ?: "Could not use passkey.")
+                }
+                returnGetException(ex)
+            }
+        }
+    }
+
+    private fun executeCreatePassword() {
+        val providerRequest = PendingIntentHandler.retrieveProviderCreateCredentialRequest(intent)
+        val createReq = providerRequest?.callingRequest as? CreatePasswordRequest
+        if (createReq == null) {
+            failCreateOrGet("Invalid password save request.")
+            return
+        }
+        val resolved = PrivilegedOriginHelper.resolveCallerOrigin(
+            context = applicationContext,
+            callingAppInfo = providerRequest.callingAppInfo
+        )
+        val origin = PasswordCrypto.extractOrigin(resolved.origin)
+        if (origin.isBlank() || createReq.password.isBlank()) {
+            failCreateOrGet("Missing website or password.")
+            return
+        }
+        lifecycleScope.launch {
+            val ok = runCatching {
+                withContext(Dispatchers.IO) {
+                    val encrypted = PasswordCrypto.encrypt(createReq.password)
+                    val dao = BrowserDatabase.getInstance(applicationContext).browserDao()
+                    val existing = dao.getCredentialByOriginAndUsername(origin, createReq.id.trim())
+                    if (existing != null) {
+                        dao.updateCredential(
+                            existing.copy(
+                                passwordCipher = encrypted.cipherBase64,
+                                iv = encrypted.ivBase64,
+                                createdAt = System.currentTimeMillis()
+                            )
+                        )
+                    } else {
+                        dao.insertCredential(
+                            CredentialEntity(
+                                origin = origin,
+                                username = createReq.id.trim(),
+                                passwordCipher = encrypted.cipherBase64,
+                                iv = encrypted.ivBase64
+                            )
+                        )
+                    }
+                }
+            }.isSuccess
+
+            if (ok) {
                 val resultIntent = Intent()
-                PendingIntentHandler.setGetCredentialException(
-                    resultIntent,
-                    if (err is NoCredentialException) err
-                    else GetCredentialUnknownException(err.message ?: "Could not use passkey.")
-                )
+                PendingIntentHandler.setCreateCredentialResponse(resultIntent, CreatePasswordResponse())
                 setResult(RESULT_OK, resultIntent)
                 finish()
-            }
-        }
-    }
-
-    private fun resolveCallerOrigin(callingAppInfo: CallingAppInfo, requestJson: String): String {
-        val privilegedOrigin = runCatching {
-            callingAppInfo.getOrigin(EMPTY_PRIVILEGED_ALLOWLIST)
-        }.getOrNull()
-        if (!privilegedOrigin.isNullOrBlank()) {
-            return privilegedOrigin
-        }
-        val certBytes = runCatching {
-            val info = callingAppInfo.signingInfo
-            if (info.hasMultipleSigners()) {
-                info.apkContentsSigners.firstOrNull()?.toByteArray()
             } else {
-                info.signingCertificateHistory.firstOrNull()?.toByteArray()
+                returnCreateException(CreateCredentialUnknownException("Could not save password."))
             }
-        }.getOrNull()
-        if (certBytes != null) {
-            val digest = PasskeyCrypto.sha256(certBytes)
-            return "android:apk-key-hash:${PasskeyCrypto.toBase64Url(digest)}"
         }
-        return inferOriginFromRpId(requestJson)
     }
 
-    private fun inferOriginFromRpId(requestJson: String): String {
-        val obj = runCatching { JSONObject(requestJson) }.getOrNull() ?: return ""
-        val rpId = obj.optJSONObject("rp")?.optString("id")
-            ?: obj.optString("rpId")
-        return if (rpId.isNotBlank()) "https://${rpId.trim().lowercase()}" else ""
+    private fun executeGetPassword() {
+        val providerRequest = PendingIntentHandler.retrieveProviderGetCredentialRequest(intent)
+        val hasPasswordOption = providerRequest?.credentialOptions?.any { it is GetPasswordOption } == true
+        val rowId = intent?.getLongExtra(EXTRA_PASSWORD_ROW_ID, -1L) ?: -1L
+        if (!hasPasswordOption || rowId <= 0L) {
+            failCreateOrGet("Invalid password request.")
+            return
+        }
+        lifecycleScope.launch {
+            val outcome = runCatching {
+                withContext(Dispatchers.IO) {
+                    val dao = BrowserDatabase.getInstance(applicationContext).browserDao()
+                    val cred = dao.getAllCredentials().first().firstOrNull { it.id == rowId }
+                        ?: throw NoCredentialException("Saved login not found.")
+                    val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
+                        ?: throw GetCredentialUnknownException("Could not decrypt saved password.")
+                    PasswordCredential(cred.username, plain)
+                }
+            }
+            outcome.onSuccess { pwCred ->
+                val resultIntent = Intent()
+                PendingIntentHandler.setGetCredentialResponse(resultIntent, GetCredentialResponse(pwCred))
+                setResult(RESULT_OK, resultIntent)
+                finish()
+            }.onFailure { err ->
+                returnGetException(
+                    if (err is NoCredentialException) err
+                    else GetCredentialUnknownException(err.message ?: "Could not load password.")
+                )
+            }
+        }
+    }
+
+    private fun returnCreateException(ex: androidx.credentials.exceptions.CreateCredentialException) {
+        val resultIntent = Intent()
+        PendingIntentHandler.setCreateCredentialException(resultIntent, ex)
+        setResult(RESULT_OK, resultIntent)
+        finish()
+    }
+
+    private fun returnGetException(ex: androidx.credentials.exceptions.GetCredentialException) {
+        val resultIntent = Intent()
+        PendingIntentHandler.setGetCredentialException(resultIntent, ex)
+        setResult(RESULT_OK, resultIntent)
+        finish()
     }
 
     private fun finishWithCancel() {
-        val resultIntent = Intent()
-        when (pendingMode ?: intent?.action) {
-            ACTION_CREATE_PASSKEY -> PendingIntentHandler.setCreateCredentialException(
-                resultIntent,
-                CreateCredentialCancellationException("Canceled.")
-            )
-            else -> PendingIntentHandler.setGetCredentialException(
-                resultIntent,
-                GetCredentialCancellationException("Canceled.")
-            )
+        val action = pendingMode ?: intent?.action
+        if (action == ACTION_CREATE_PASSKEY || action == ACTION_CREATE_PASSWORD) {
+            returnCreateException(CreateCredentialCancellationException("Canceled."))
+        } else {
+            returnGetException(GetCredentialCancellationException("Canceled."))
         }
-        setResult(RESULT_OK, resultIntent)
-        finish()
     }
 
     private fun failCreateOrGet(message: String) {
-        val resultIntent = Intent()
-        when (pendingMode ?: intent?.action) {
-            ACTION_CREATE_PASSKEY -> PendingIntentHandler.setCreateCredentialException(
-                resultIntent,
-                CreateCredentialUnknownException(message)
-            )
-            else -> PendingIntentHandler.setGetCredentialException(
-                resultIntent,
-                GetCredentialUnknownException(message)
-            )
+        val action = pendingMode ?: intent?.action
+        if (action == ACTION_CREATE_PASSKEY || action == ACTION_CREATE_PASSWORD) {
+            returnCreateException(CreateCredentialUnknownException(message))
+        } else {
+            returnGetException(GetCredentialUnknownException(message))
         }
-        setResult(RESULT_OK, resultIntent)
-        finish()
     }
 
     companion object {
         const val ACTION_CREATE_PASSKEY = "com.bansify.browser.action.CREATE_PASSKEY"
         const val ACTION_GET_PASSKEY = "com.bansify.browser.action.GET_PASSKEY"
+        const val ACTION_CREATE_PASSWORD = "com.bansify.browser.action.CREATE_PASSWORD"
+        const val ACTION_GET_PASSWORD = "com.bansify.browser.action.GET_PASSWORD"
         const val EXTRA_CREDENTIAL_ID = "extra_credential_id"
-        private const val EMPTY_PRIVILEGED_ALLOWLIST = """{"apps":[]}"""
+        const val EXTRA_PASSWORD_ROW_ID = "extra_password_row_id"
+        private val SUPPORTED_ACTIONS = setOf(
+            ACTION_CREATE_PASSKEY,
+            ACTION_GET_PASSKEY,
+            ACTION_CREATE_PASSWORD,
+            ACTION_GET_PASSWORD
+        )
     }
 }

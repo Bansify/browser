@@ -24,6 +24,18 @@
   "content_scripts": [
     {
       "matches": [
+        "https://*/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "passkey_bridge.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": [
         "https://*/*"
       ],
       "js": [

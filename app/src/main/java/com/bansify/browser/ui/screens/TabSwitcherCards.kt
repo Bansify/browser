@@ -518,30 +518,14 @@ internal fun TabGridCard(
                         .border(1.dp, innerBorderColor, RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.TopCenter
                 ) {
-                    val thumb = remember(tab.thumbnail) { tab.thumbnail?.asImageBitmap() }
-                    when {
-                        tab.isNewTab -> {
-                            NewTabPageCardPreview(
-                                isIncognito = tab.isIncognito,
-                                isDark = isDark
-                            )
-                        }
-                        thumb != null -> {
-                            Image(
-                                bitmap = thumb,
-                                contentDescription = tab.title.ifBlank { defaultTabTitle },
-                                contentScale = ContentScale.FillWidth,
-                                alignment = Alignment.TopCenter,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        else -> {
-                            NeutralPagePreviewPlaceholder(
-                                pastel = cardPastel,
-                                isDark = isDark
-                            )
-                        }
-                    }
+                    TabThumbnailImage(
+                        tab = tab,
+                        pastel = cardPastel,
+                        isDark = isDark,
+                        contentDescription = tab.title.ifBlank { defaultTabTitle },
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
 

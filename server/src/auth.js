@@ -99,7 +99,25 @@ async function verifyAgainstUrl(url, auth, env) {
 
   const id = body && (body.sub || body.id || body.user_id);
   if (!id) return { ok: false, transient: false };
-  return { ok: true, user: { id: String(id), email: String(body.email || '') } };
+  const nestedUser = body && typeof body.user === 'object' && body.user ? body.user : null;
+  const rawEmail = body.email || (nestedUser && nestedUser.email) || '';
+  const rawUsername =
+    body.preferred_username ||
+    body.username ||
+    body.handle ||
+    (nestedUser && (nestedUser.preferred_username || nestedUser.username || nestedUser.handle)) ||
+    '';
+  const emailVerified =
+    body.email_verified !== false && !(nestedUser && nestedUser.email_verified === false);
+  return {
+    ok: true,
+    user: {
+      id: String(id).trim(),
+      email: String(rawEmail || '').trim().toLowerCase(),
+      username: String(rawUsername || '').trim().replace(/^@+/, '').toLowerCase(),
+      emailVerified
+    }
+  };
 }
 
 /**

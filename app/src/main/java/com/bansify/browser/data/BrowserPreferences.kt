@@ -109,6 +109,7 @@ class BrowserPreferences(private val context: Context) {
                 .putBoolean("save_form_data", settings.saveFormDataEnabled)
                 .putBoolean("auto_save_passwords", settings.autoSavePasswords)
                 .putString("never_save_origins", settings.neverSavePasswordOrigins.joinToString("\n"))
+                .putBoolean("built_in_passkeys_enabled", settings.builtInPasskeysEnabled)
                 .putBoolean("autofill_addresses", settings.autofillAddressesEnabled)
                 .putBoolean("notifications_enabled", settings.notificationsEnabled)
                 .putBoolean("download_notifications", settings.downloadNotificationsEnabled)
@@ -232,6 +233,7 @@ class BrowserPreferences(private val context: Context) {
             ?.filter { it.isNotBlank() }
             ?.toSet()
             .orEmpty()
+        val builtInPasskeysEnabled = runCatching { bootCache.getBoolean("built_in_passkeys_enabled", true) }.getOrDefault(true)
         val autofillAddressesEnabled = runCatching { bootCache.getBoolean("autofill_addresses", true) }.getOrDefault(true)
         val notificationsEnabled = runCatching { bootCache.getBoolean("notifications_enabled", true) }.getOrDefault(true)
         val downloadNotificationsEnabled = runCatching { bootCache.getBoolean("download_notifications", true) }.getOrDefault(true)
@@ -307,6 +309,7 @@ class BrowserPreferences(private val context: Context) {
             saveFormDataEnabled = saveFormDataEnabled,
             autoSavePasswords = autoSavePasswords,
             neverSavePasswordOrigins = neverSavePasswordOrigins,
+            builtInPasskeysEnabled = builtInPasskeysEnabled,
             autofillAddressesEnabled = autofillAddressesEnabled,
             notificationsEnabled = notificationsEnabled,
             downloadNotificationsEnabled = downloadNotificationsEnabled,
@@ -376,6 +379,7 @@ class BrowserPreferences(private val context: Context) {
         val CLEAR_ON_EXIT_TABS = booleanPreferencesKey("clear_on_exit_tabs")
         val SAVE_FORM_DATA = booleanPreferencesKey("save_form_data")
         val AUTO_SAVE_PASSWORDS = booleanPreferencesKey("auto_save_passwords")
+        val BUILT_IN_PASSKEYS_ENABLED = booleanPreferencesKey("built_in_passkeys_enabled")
         val NEVER_SAVE_ORIGINS = stringPreferencesKey("never_save_origins")
         val AUTOFILL_ADDRESSES = booleanPreferencesKey("autofill_addresses")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
@@ -516,6 +520,7 @@ class BrowserPreferences(private val context: Context) {
                 ?.filter { it.isNotBlank() }
                 ?.toSet()
                 .orEmpty(),
+            builtInPasskeysEnabled = prefs[Keys.BUILT_IN_PASSKEYS_ENABLED] ?: true,
             autofillAddressesEnabled = prefs[Keys.AUTOFILL_ADDRESSES] ?: true,
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
             downloadNotificationsEnabled = prefs[Keys.DOWNLOAD_NOTIFICATIONS] ?: true,
@@ -675,6 +680,7 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.SAVE_FORM_DATA] = updated.saveFormDataEnabled
         prefs[Keys.AUTO_SAVE_PASSWORDS] = updated.autoSavePasswords
         prefs[Keys.NEVER_SAVE_ORIGINS] = updated.neverSavePasswordOrigins.joinToString("\n")
+        prefs[Keys.BUILT_IN_PASSKEYS_ENABLED] = updated.builtInPasskeysEnabled
         prefs[Keys.AUTOFILL_ADDRESSES] = updated.autofillAddressesEnabled
         prefs[Keys.NOTIFICATIONS_ENABLED] = updated.notificationsEnabled
         prefs[Keys.DOWNLOAD_NOTIFICATIONS] = updated.downloadNotificationsEnabled
