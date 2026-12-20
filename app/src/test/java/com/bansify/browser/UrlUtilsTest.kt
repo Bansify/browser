@@ -70,6 +70,45 @@ class UrlUtilsTest {
     }
 
     @Test
+    fun `https first never upgrades loopback or lan hosts`() {
+        // A router page, a NAS or a local dev server has no certificate: upgrading the scheme
+        // only ever produced an error page for the address the user typed.
+        assertEquals("http://localhost:3000", resolve("http://localhost:3000", httpsFirst = true))
+        assertEquals("http://127.0.0.1:8080/app", resolve("http://127.0.0.1:8080/app", httpsFirst = true))
+        assertEquals("http://192.168.1.1", resolve("http://192.168.1.1", httpsFirst = true))
+        assertEquals("http://192.168.1.1/admin", resolve("http://192.168.1.1/admin", httpsFirst = true))
+        assertEquals("http://10.0.0.5:9090", resolve("http://10.0.0.5:9090", httpsFirst = true))
+        assertEquals("http://172.20.0.4", resolve("http://172.20.0.4", httpsFirst = true))
+        assertEquals("http://169.254.1.1", resolve("http://169.254.1.1", httpsFirst = true))
+        assertEquals("http://[::1]:3000", resolve("http://[::1]:3000", httpsFirst = true))
+        assertEquals("http://router.local", resolve("http://router.local", httpsFirst = true))
+        assertEquals("http://nas.lan/files", resolve("http://nas.lan/files", httpsFirst = true))
+    }
+
+    @Test
+    fun `lan hosts typed without a scheme open over http`() {
+        assertEquals("http://192.168.1.1", resolve("192.168.1.1"))
+        assertEquals("http://10.0.0.5:8080", resolve("10.0.0.5:8080"))
+        assertEquals("http://router.local", resolve("router.local"))
+    }
+
+    @Test
+    fun `public hosts are still upgraded to https`() {
+        assertEquals("https://example.com/page", resolve("http://example.com/page", httpsFirst = true))
+        // 172.32 is outside the 172.16/12 private block, so it is a public address.
+        assertEquals("https://172.32.0.1", resolve("http://172.32.0.1", httpsFirst = true))
+        // A hostname that merely starts with "fc" is not an IPv6 unique-local address.
+        assertEquals("https://fczone.com", resolve("http://fczone.com", httpsFirst = true))
+    }
+
+    @Test
+    fun `host extraction drops userinfo port path and ipv6 brackets`() {
+        assertEquals("example.com", UrlUtils.hostOfAuthority("user@example.com:8080/a?b=1"))
+        assertEquals("::1", UrlUtils.hostOfAuthority("[::1]:3000"))
+        assertEquals("192.168.1.1", UrlUtils.hostOfAuthority("192.168.1.1"))
+    }
+
+    @Test
     fun `plain words become a search`() {
         assertEquals(
             "https://www.google.com/search?q=bansify+browser",
