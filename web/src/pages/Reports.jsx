@@ -408,11 +408,11 @@ export default function ReportsPage({ onNavigateHome, initialAuthError = '', onC
               </label>
             </div>
             <label className="form-field">
-              <span>Short Title</span>
+              <span>Short Title <small className="muted">({formTitle.length}/120)</small></span>
               <input type="text" required minLength={4} maxLength={120} placeholder={formKind === 'bug' ? 'e.g. uBlock Origin popup layout clips on small screen' : 'e.g. Add custom wallpaper option on Home page'} value={formTitle} onChange={(e) => setFormTitle(e.target.value)} />
             </label>
             <label className="form-field">
-              <span>Details &amp; Steps</span>
+              <span>Details &amp; Steps <small className="muted">({formDesc.length}/2000)</small></span>
               <textarea required minLength={10} maxLength={2000} rows={4} placeholder={formKind === 'bug' ? 'Describe what happened, what site or screen you were on, and how to reproduce it…' : 'Describe the feature you would like to see and how it helps your browsing…'} value={formDesc} onChange={(e) => setFormDesc(e.target.value)} />
             </label>
             <input type="text" name="website" tabIndex={-1} autoComplete="off" className="sr-only" aria-hidden="true" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} />

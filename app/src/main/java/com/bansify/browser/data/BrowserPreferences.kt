@@ -117,6 +117,7 @@ class BrowserPreferences(private val context: Context) {
                 .putBoolean("web_notification_vibrate", settings.webNotificationVibrateEnabled)
                 .putBoolean("quiet_notification_prompts", settings.quietNotificationPrompts)
                 .putBoolean("update_notifications_enabled", settings.updateNotificationsEnabled)
+                .putBoolean("background_report_checks_enabled", settings.backgroundReportChecksEnabled)
                 .putBoolean("incognito_hide_notif_content", settings.incognitoHideNotificationContent)
                 .putBoolean("javascript_enabled", settings.javascriptEnabled)
                 .putBoolean("cookies_enabled", settings.cookiesEnabled)
@@ -241,6 +242,7 @@ class BrowserPreferences(private val context: Context) {
         val webNotificationVibrateEnabled = runCatching { bootCache.getBoolean("web_notification_vibrate", true) }.getOrDefault(true)
         val quietNotificationPrompts = runCatching { bootCache.getBoolean("quiet_notification_prompts", false) }.getOrDefault(false)
         val updateNotificationsEnabled = runCatching { bootCache.getBoolean("update_notifications_enabled", true) }.getOrDefault(true)
+        val backgroundReportChecksEnabled = runCatching { bootCache.getBoolean("background_report_checks_enabled", false) }.getOrDefault(false)
         val incognitoHideNotificationContent = runCatching { bootCache.getBoolean("incognito_hide_notif_content", true) }.getOrDefault(true)
         val javascriptEnabled = runCatching { bootCache.getBoolean("javascript_enabled", true) }.getOrDefault(true)
         val cookiesEnabled = runCatching { bootCache.getBoolean("cookies_enabled", true) }.getOrDefault(true)
@@ -317,6 +319,7 @@ class BrowserPreferences(private val context: Context) {
             webNotificationVibrateEnabled = webNotificationVibrateEnabled,
             quietNotificationPrompts = quietNotificationPrompts,
             updateNotificationsEnabled = updateNotificationsEnabled,
+            backgroundReportChecksEnabled = backgroundReportChecksEnabled,
             incognitoHideNotificationContent = incognitoHideNotificationContent,
             javascriptEnabled = javascriptEnabled,
             cookiesEnabled = cookiesEnabled,
@@ -388,6 +391,7 @@ class BrowserPreferences(private val context: Context) {
         val WEB_NOTIFICATION_VIBRATE = booleanPreferencesKey("web_notification_vibrate")
         val QUIET_NOTIFICATION_PROMPTS = booleanPreferencesKey("quiet_notification_prompts")
         val UPDATE_NOTIFICATIONS_ENABLED = booleanPreferencesKey("update_notifications_enabled")
+        val BACKGROUND_REPORT_CHECKS_ENABLED = booleanPreferencesKey("background_report_checks_enabled")
         val INCOGNITO_HIDE_NOTIF_CONTENT = booleanPreferencesKey("incognito_hide_notif_content")
         val JAVASCRIPT_ENABLED = booleanPreferencesKey("javascript_enabled")
         val COOKIES_ENABLED = booleanPreferencesKey("cookies_enabled")
@@ -528,6 +532,7 @@ class BrowserPreferences(private val context: Context) {
             webNotificationVibrateEnabled = prefs[Keys.WEB_NOTIFICATION_VIBRATE] ?: true,
             quietNotificationPrompts = prefs[Keys.QUIET_NOTIFICATION_PROMPTS] ?: false,
             updateNotificationsEnabled = prefs[Keys.UPDATE_NOTIFICATIONS_ENABLED] ?: true,
+            backgroundReportChecksEnabled = prefs[Keys.BACKGROUND_REPORT_CHECKS_ENABLED] ?: false,
             incognitoHideNotificationContent = prefs[Keys.INCOGNITO_HIDE_NOTIF_CONTENT] ?: true,
             javascriptEnabled = prefs[Keys.JAVASCRIPT_ENABLED] ?: true,
             cookiesEnabled = prefs[Keys.COOKIES_ENABLED] ?: true,
@@ -688,6 +693,7 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.WEB_NOTIFICATION_VIBRATE] = updated.webNotificationVibrateEnabled
         prefs[Keys.QUIET_NOTIFICATION_PROMPTS] = updated.quietNotificationPrompts
         prefs[Keys.UPDATE_NOTIFICATIONS_ENABLED] = updated.updateNotificationsEnabled
+        prefs[Keys.BACKGROUND_REPORT_CHECKS_ENABLED] = updated.backgroundReportChecksEnabled
         prefs[Keys.INCOGNITO_HIDE_NOTIF_CONTENT] = updated.incognitoHideNotificationContent
         prefs[Keys.JAVASCRIPT_ENABLED] = updated.javascriptEnabled
         prefs[Keys.COOKIES_ENABLED] = updated.cookiesEnabled

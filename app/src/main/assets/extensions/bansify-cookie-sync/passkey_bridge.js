@@ -2,7 +2,12 @@
  * Bansify Built-In Passkey Vault Bridge (GeckoView WebExtension, document_start, top-frame only).
  *
  * Uses Gecko's privileged `wrappedJSObject` / `exportFunction` / `cloneInto` APIs so strict
- * site CSPs (like GitHub's) never block it.
+ * site CSPs (like GitHub's and Google's) never block it.
+ *
+ * Critical Gecko Xray rule:
+ * - EVERY function passed into `new pageWin.Promise(...)` or into a page-world Promise's
+ *   `.then(...)` / `.catch(...)` MUST be exported with `exportFunction(..., pageWin)`, otherwise
+ *   Gecko throws `TypeError: Permission denied to access object`.
  *
  * Security boundaries:
  * - Strictly top-level frame (`window.top === window.self`).
@@ -26,25 +31,58 @@
   var pageWin = window.wrappedJSObject;
   var ORIGIN = window.location.origin;
 
+  function createPagePromise(executor) {
+    return new pageWin.Promise(exportFunction(executor, pageWin));
+  }
+
+  function forwardPagePromise(pagePromise, resolve, reject) {
+    if (!pagePromise || typeof pagePromise.then !== "function") {
+      reject(makePageError("NotSupportedError", "Passkeys are not supported on this device."));
+      return;
+    }
+    try {
+      pagePromise.then(
+        exportFunction(function (val) {
+          resolve(val);
+        }, pageWin),
+        exportFunction(function (err) {
+          reject(err);
+        }, pageWin)
+      );
+    } catch (err) {
+      reject(makePageError("NotSupportedError", "Could not delegate passkey request."));
+    }
+  }
+
   function toBase64Url(buf) {
     if (!buf) return "";
-    var bytes;
-    if (buf instanceof ArrayBuffer) {
-      bytes = new Uint8Array(buf);
-    } else if (ArrayBuffer.isView(buf)) {
-      bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-    } else if (typeof buf.byteLength === "number" && typeof buf.slice === "function") {
-      bytes = new Uint8Array(buf.slice(0));
-    } else {
-      try {
-        bytes = new Uint8Array(buf);
-      } catch (_) {
-        return "";
+    var bytes = null;
+    try {
+      if ((pageWin.ArrayBuffer && buf instanceof pageWin.ArrayBuffer) || buf instanceof ArrayBuffer) {
+        bytes = new pageWin.Uint8Array(buf);
+      } else if (buf.buffer && typeof buf.byteLength === "number") {
+        var offset = typeof buf.byteOffset === "number" ? buf.byteOffset : 0;
+        bytes = new pageWin.Uint8Array(buf.buffer, offset, buf.byteLength);
+      } else if (typeof buf.byteLength === "number") {
+        bytes = new pageWin.Uint8Array(buf);
+      } else if (typeof buf.length === "number") {
+        bytes = buf;
       }
+    } catch (_) {
+      try {
+        if (buf.buffer && typeof buf.buffer.slice === "function") {
+          var start = typeof buf.byteOffset === "number" ? buf.byteOffset : 0;
+          var end = start + (typeof buf.byteLength === "number" ? buf.byteLength : 0);
+          bytes = new Uint8Array(buf.buffer.slice(start, end));
+        } else if (typeof buf.slice === "function") {
+          bytes = new Uint8Array(buf.slice(0));
+        }
+      } catch (_) {}
     }
+    if (!bytes || typeof bytes.length !== "number") return "";
     var binary = "";
     for (var i = 0; i < bytes.length; i++) {
-      binary += String.fromCharCode(bytes[i]);
+      binary += String.fromCharCode(bytes[i] & 0xff);
     }
     return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
@@ -74,6 +112,17 @@
       err.name = String(name || "NotAllowedError");
       return err;
     }
+  }
+
+  function definePageMethod(target, name, fn) {
+    try {
+      exportFunction(fn, target, { defineAs: name });
+      return;
+    } catch (_) {}
+    var exported = exportFunction(fn, pageWin);
+    try {
+      target[name] = exported;
+    } catch (_) {}
   }
 
   function serializeCreationOptions(pk) {
@@ -168,16 +217,13 @@
       ? fromBase64UrlToPageArrayBuffer(respJson.publicKey)
       : null;
     var alg = typeof respJson.publicKeyAlgorithm === "number" ? respJson.publicKeyAlgorithm : -7;
-    var transportsArr = cloneInto(
-      Array.isArray(respJson.transports) ? respJson.transports : ["internal"],
-      pageWin
-    );
+    var transportsList = Array.isArray(respJson.transports) ? respJson.transports.slice() : ["internal"];
 
     var responseObj = cloneInto({}, pageWin);
     responseObj.clientDataJSON = clientDataBuf;
     responseObj.attestationObject = attestationBuf;
     responseObj.getTransports = exportFunction(function () {
-      return transportsArr;
+      return cloneInto(transportsList, pageWin);
     }, pageWin);
     responseObj.getAuthenticatorData = exportFunction(function () {
       return authDataBuf;
@@ -245,18 +291,27 @@
       creds.__bansifyPasskeyPatched = true;
     } catch (_) {}
 
-    var origCreate = creds.create ? creds.create.bind(creds) : null;
-    var origGet = creds.get ? creds.get.bind(creds) : null;
+    var origCreate = typeof creds.create === "function" ? creds.create.bind(creds) : null;
+    var origGet = typeof creds.get === "function" ? creds.get.bind(creds) : null;
 
     function getBridgeState() {
-      return browser.runtime
-        .sendMessage({ type: "bansify_passkey_get_state", origin: ORIGIN })
-        .catch(function () {
-          return { enabled: false, deviceSecure: false };
-        });
+      try {
+        return browser.runtime
+          .sendMessage({ type: "bansify_passkey_get_state", origin: ORIGIN })
+          .then(
+            function (st) {
+              return st || { enabled: false, deviceSecure: false };
+            },
+            function () {
+              return { enabled: false, deviceSecure: false };
+            }
+          );
+      } catch (_) {
+        return Promise.resolve({ enabled: false, deviceSecure: false });
+      }
     }
 
-    // Patch PublicKeyCredential capability probes so GitHub & WebAuthn sites see full passkey support.
+    // Patch PublicKeyCredential capability probes so Google, GitHub & WebAuthn sites see full support.
     if (pageWin.PublicKeyCredential) {
       var pkc = pageWin.PublicKeyCredential;
       var origUvpaa =
@@ -272,76 +327,82 @@
           ? pkc.getClientCapabilities.bind(pkc)
           : null;
 
-      try {
-        pkc.isUserVerifyingPlatformAuthenticatorAvailable = exportFunction(function () {
-          return new pageWin.Promise(function (resolve) {
-            getBridgeState().then(function (st) {
-              if (st && st.enabled && st.deviceSecure) {
-                resolve(true);
-              } else if (origUvpaa) {
-                origUvpaa().then(resolve, function () {
+      definePageMethod(pkc, "isUserVerifyingPlatformAuthenticatorAvailable", function () {
+        return createPagePromise(function (resolve) {
+          getBridgeState().then(function (st) {
+            if (st && st.enabled && st.deviceSecure) {
+              resolve(true);
+            } else if (origUvpaa) {
+              forwardPagePromise(
+                origUvpaa(),
+                resolve,
+                function () {
                   resolve(false);
-                });
-              } else {
-                resolve(false);
-              }
-            });
+                }
+              );
+            } else {
+              resolve(false);
+            }
           });
-        }, pageWin);
-      } catch (_) {}
+        });
+      });
 
-      try {
-        pkc.isConditionalMediationAvailable = exportFunction(function () {
-          return new pageWin.Promise(function (resolve) {
-            getBridgeState().then(function (st) {
-              if (st && st.enabled) {
-                resolve(true);
-              } else if (origCond) {
-                origCond().then(resolve, function () {
+      definePageMethod(pkc, "isConditionalMediationAvailable", function () {
+        return createPagePromise(function (resolve) {
+          getBridgeState().then(function (st) {
+            if (st && st.enabled) {
+              resolve(true);
+            } else if (origCond) {
+              forwardPagePromise(
+                origCond(),
+                resolve,
+                function () {
                   resolve(false);
-                });
-              } else {
-                resolve(false);
-              }
-            });
+                }
+              );
+            } else {
+              resolve(false);
+            }
           });
-        }, pageWin);
-      } catch (_) {}
+        });
+      });
 
-      try {
-        pkc.getClientCapabilities = exportFunction(function () {
-          return new pageWin.Promise(function (resolve) {
-            getBridgeState().then(function (st) {
-              var ready = Boolean(st && st.enabled && st.deviceSecure);
-              if (ready) {
-                resolve(
-                  cloneInto(
-                    {
-                      conditionalCreate: false,
-                      conditionalGet: true,
-                      hybridTransport: false,
-                      passkeyPlatformAuthenticator: true,
-                      userVerifyingPlatformAuthenticator: true,
-                      relatedOrigins: false
-                    },
-                    pageWin
-                  )
-                );
-              } else if (origCaps) {
-                origCaps().then(resolve, function () {
+      definePageMethod(pkc, "getClientCapabilities", function () {
+        return createPagePromise(function (resolve) {
+          getBridgeState().then(function (st) {
+            var ready = Boolean(st && st.enabled && st.deviceSecure);
+            if (ready) {
+              resolve(
+                cloneInto(
+                  {
+                    conditionalCreate: false,
+                    conditionalGet: true,
+                    hybridTransport: false,
+                    passkeyPlatformAuthenticator: true,
+                    userVerifyingPlatformAuthenticator: true,
+                    relatedOrigins: false
+                  },
+                  pageWin
+                )
+              );
+            } else if (origCaps) {
+              forwardPagePromise(
+                origCaps(),
+                resolve,
+                function () {
                   resolve(cloneInto({}, pageWin));
-                });
-              } else {
-                resolve(cloneInto({}, pageWin));
-              }
-            });
+                }
+              );
+            } else {
+              resolve(cloneInto({}, pageWin));
+            }
           });
-        }, pageWin);
-      } catch (_) {}
+        });
+      });
     }
 
     if (origCreate) {
-      creds.create = exportFunction(function (options) {
+      definePageMethod(creds, "create", function (options) {
         if (!options || !options.publicKey) {
           return origCreate(options);
         }
@@ -351,7 +412,7 @@
         } catch (err) {
           return origCreate(options);
         }
-        return new pageWin.Promise(function (resolve, reject) {
+        return createPagePromise(function (resolve, reject) {
           browser.runtime
             .sendMessage({
               type: "bansify_passkey_create",
@@ -362,7 +423,7 @@
             .then(
               function (res) {
                 if (!res || res.status === "fallback") {
-                  origCreate(options).then(resolve, reject);
+                  forwardPagePromise(origCreate(options), resolve, reject);
                   return;
                 }
                 if (res.status === "ok" && res.credential) {
@@ -381,15 +442,15 @@
                 );
               },
               function () {
-                origCreate(options).then(resolve, reject);
+                forwardPagePromise(origCreate(options), resolve, reject);
               }
             );
         });
-      }, pageWin);
+      });
     }
 
     if (origGet) {
-      creds.get = exportFunction(function (options) {
+      definePageMethod(creds, "get", function (options) {
         if (!options || !options.publicKey) {
           return origGet(options);
         }
@@ -404,7 +465,7 @@
         } catch (err) {
           return origGet(options);
         }
-        return new pageWin.Promise(function (resolve, reject) {
+        return createPagePromise(function (resolve, reject) {
           browser.runtime
             .sendMessage({
               type: "bansify_passkey_get",
@@ -415,7 +476,7 @@
             .then(
               function (res) {
                 if (!res || res.status === "fallback") {
-                  origGet(options).then(resolve, reject);
+                  forwardPagePromise(origGet(options), resolve, reject);
                   return;
                 }
                 if (res.status === "ok" && res.credential) {
@@ -434,11 +495,11 @@
                 );
               },
               function () {
-                origGet(options).then(resolve, reject);
+                forwardPagePromise(origGet(options), resolve, reject);
               }
             );
         });
-      }, pageWin);
+      });
     }
   }
 

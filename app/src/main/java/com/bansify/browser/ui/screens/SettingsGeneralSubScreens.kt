@@ -457,6 +457,23 @@ internal fun LazyListScope.settingsNotificationsItems(
         )
 
         Spacer(modifier = Modifier.height(14.dp))
+        ExpressiveSettingsSectionTitle(stringResource(R.string.notifications_privacy_section))
+        NotificationPrivacyNoticeCard(
+            title = stringResource(R.string.notifications_privacy_card_title),
+            body = stringResource(R.string.notifications_privacy_card_body),
+            footnote = stringResource(R.string.notifications_privacy_card_footnote),
+            testTag = "settings_notifications_privacy_notice"
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        BackgroundReportChecksSwitchCard(
+            checked = settings.backgroundReportChecksEnabled,
+            onCheckedChange = { enabled ->
+                onUpdateSettings { it.copy(backgroundReportChecksEnabled = enabled) }
+                com.bansify.browser.browser.ReportReplyCheckJobService.syncSchedule(context, enabled)
+            }
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
         ExpressiveSettingsSectionTitle(stringResource(R.string.notifications_website_section))
         ExpressiveSwitchCard(
             index = 0,

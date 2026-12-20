@@ -80,13 +80,14 @@ object UrlUtils {
         // No whitespace and looks like a domain/host or localhost/IP
         val hasSpaces = trimmed.any { it.isWhitespace() }
         if (!hasSpaces) {
+            val matchesDottedQuad = trimmed.matches(IPV4_INPUT_PATTERN)
             val isLocalhost = isLocalOrPrivateHost(hostOfAuthority(trimmed)) ||
-                trimmed.matches(IPV4_INPUT_PATTERN)
+                (matchesDottedQuad && isValidIpv4Host(hostOfAuthority(trimmed)))
             if (isLocalhost) {
                 return "http://$trimmed"
             }
 
-            if (Patterns.WEB_URL.matcher(trimmed).matches() && trimmed.contains('.')) {
+            if (!matchesDottedQuad && Patterns.WEB_URL.matcher(trimmed).matches() && trimmed.contains('.')) {
                 return "https://$trimmed"
             }
         }
@@ -96,6 +97,15 @@ object UrlUtils {
 
     /** Bare IPv4 (optionally with port/path) typed into the omnibox, public or private. */
     private val IPV4_INPUT_PATTERN = Regex("^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?(/.*)?$")
+
+    internal fun isValidIpv4Host(host: String): Boolean {
+        val octets = host.split('.')
+        if (octets.size != 4) return false
+        return octets.all { part ->
+            val value = part.toIntOrNull() ?: return false
+            value in 0..255
+        }
+    }
 
     /**
      * Host part of `host[:port][/path][?query]`, lowercased, with any userinfo and IPv6

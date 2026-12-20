@@ -256,6 +256,12 @@
             android:name=".browser.WebNotificationActionReceiver"
             android:exported="false" />
 
+        <!-- Optional zero-Firebase JobScheduler check for community report replies -->
+        <service
+            android:name=".browser.ReportReplyCheckJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Part B: Android 14+ Credential Provider Service for Bansify passkeys & passwords -->
         <service
             android:name=".autofill.BansifyCredentialProviderService"

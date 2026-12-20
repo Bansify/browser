@@ -109,6 +109,20 @@ class UrlUtilsTest {
     }
 
     @Test
+    fun `invalid dotted quads become a search instead of an error page`() {
+        assertEquals(
+            "https://www.google.com/search?q=999.999.999.999",
+            resolve("999.999.999.999")
+        )
+        assertEquals(
+            "https://www.google.com/search?q=1.2.3.999",
+            resolve("1.2.3.999")
+        )
+        assertTrue(UrlUtils.isValidIpv4Host("192.168.1.1"))
+        assertFalse(UrlUtils.isValidIpv4Host("999.1.1.1"))
+    }
+
+    @Test
     fun `plain words become a search`() {
         assertEquals(
             "https://www.google.com/search?q=bansify+browser",

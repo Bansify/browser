@@ -170,6 +170,11 @@ object GeckoRuntimeProvider {
                     isDark = GeckoSessionSettingsMapper.isWebsiteDarkModeActive(effectiveSettings, systemDark),
                     forceDark = effectiveSettings.forceDarkWebsites
                 )
+                runCatching {
+                    PasskeyVaultBridge.init(appContext, effectiveSettings.builtInPasskeysEnabled)
+                }.onFailure { t ->
+                    Log.w(TAG, "Failed to pre-seed PasskeyVaultBridge", t)
+                }
 
                 val runtime = GeckoRuntime.create(appContext, runtimeSettingsBuilder.build())
                 runCatching {

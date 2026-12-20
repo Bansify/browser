@@ -44,7 +44,7 @@ export function AdminAuthBar({
           </div>
         ) : (
           <span className="muted small">
-            Track updates on reports you submit right in this browser.
+            Private, no-push updates · Check replies on your submitted reports right here.
           </span>
         )}
         {authError && <span className="admin-error-inline">{authError}</span>}
@@ -96,7 +96,10 @@ export function AdminAuthBar({
                         }}
                       >
                         <div className="notif-item-top">
-                          <strong>{n.title}</strong>
+                          <span className="notif-item-title-wrap">
+                            {!n.is_read && <span className="notif-unread-dot" aria-hidden="true" />}
+                            <strong>{n.title}</strong>
+                          </span>
                           <span className="muted small">{formatRelativeTime(n.created_at)}</span>
                         </div>
                         <p className="notif-item-msg">{n.message}</p>

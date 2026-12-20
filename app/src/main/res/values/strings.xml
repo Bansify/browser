@@ -1053,6 +1053,15 @@
     <string name="notifications_recent_section">Recent website notifications</string>
     <string name="notifications_recent_empty">No recent alerts from open websites in this session.</string>
     <string name="notifications_quiet_prompt_fmt">%1$s wants to send notifications</string>
+    <string name="notifications_privacy_icon_desc">Privacy notice</string>
+    <string name="notifications_privacy_section">Background push &amp; privacy</string>
+    <string name="notifications_privacy_card_title">No background push tracking</string>
+    <string name="notifications_privacy_card_body">Bansify intentionally does not bundle Google Play Services or Firebase Cloud Messaging (FCM) to avoid sharing device push tokens, delivery metadata, or adding third-party messaging SDKs. Because of this, websites cannot send notifications after the app is closed.</string>
+    <string name="notifications_privacy_card_footnote">While Bansify is open or active in the background, website and download alerts work using the separate controls below.</string>
+    <string name="my_reports_privacy_note_title">Private, no-push updates</string>
+    <string name="my_reports_privacy_note_body">Bansify never sends push notification tokens to Google or third parties. Updates are checked when you open My Reports, or optionally every ~6 hours via Android JobScheduler if enabled in Notification settings.</string>
+    <string name="notifications_bg_report_checks_title">Background report reply checks</string>
+    <string name="notifications_bg_report_checks_subtitle">Off by default. Zero Firebase — uses Android JobScheduler every ~6 hours while online to check replies on your anonymous reports.</string>
 
     <!-- External App Links Handoff & Settings -->
     <string name="external_app_prompt_title_fmt">Open in %1$s?</string>

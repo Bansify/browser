@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +56,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -156,11 +160,32 @@ private fun CrashRecoveryScreenContent(
     onClosePreview: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var copiedNotice by remember { mutableStateOf<String?>(null) }
     var showOnlyAppFrames by remember { mutableStateOf(false) }
+    var sendingAnon by remember { mutableStateOf(false) }
+    var sentReportId by remember { mutableStateOf<String?>(null) }
+    var sendError by remember { mutableStateOf<String?>(null) }
 
     val shortException = remember(report.exceptionClass) {
         report.exceptionClass.substringAfterLast('.')
+    }
+
+    fun sendAnonymously() {
+        if (sendingAnon || sentReportId != null) return
+        sendingAnon = true
+        sendError = null
+        scope.launch {
+            CrashReportSubmitHelper.submitAnonymously(report)
+                .onSuccess { id ->
+                    sentReportId = id
+                    copiedNotice = "Crash sent anonymously (ID: $id). URLs and personal data removed."
+                }
+                .onFailure { err ->
+                    sendError = err.message ?: "Could not send report. Check your connection and retry."
+                }
+            sendingAnon = false
+        }
     }
 
     fun copyFullReport() {
@@ -443,6 +468,83 @@ private fun CrashRecoveryScreenContent(
                         text = "Safe Mode",
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+            }
+
+            // 1-Tap Anonymous Send to Bansify
+            if (!isPreview) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (sentReportId != null) Color(0xFF153B2B) else Color(0xFF1E1B2B),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            1.dp,
+                            if (sentReportId != null) Color(0xFF3E9C71) else Color(0xFF38324F),
+                            RoundedCornerShape(16.dp)
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (sentReportId != null) {
+                                "Anonymous report sent ($sentReportId)"
+                            } else {
+                                "Help fix this crash (1-tap, anonymous)"
+                            },
+                            color = if (sentReportId != null) Color(0xFF9FF6C9) else Color(0xFFF0EBF4),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Only sanitized app stack frames, exception type, and app/Android version are sent. No URLs, history, accounts, or analytics SDKs.",
+                            color = Color(0xFFB7B0C2),
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp
+                        )
+                        sendError?.let { err ->
+                            Text(
+                                text = err,
+                                color = Color(0xFFFFB4AB),
+                                fontSize = 11.5.sp
+                            )
+                        }
+                        if (sentReportId == null) {
+                            Button(
+                                onClick = { sendAnonymously() },
+                                enabled = !sendingAnon,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF77E5B4),
+                                    contentColor = Color(0xFF063823)
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("crash_action_send_anon")
+                            ) {
+                                if (sendingAnon) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color(0xFF063823)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Sending anonymously…", fontWeight = FontWeight.Bold)
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.Send,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Send anonymously to Bansify", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
