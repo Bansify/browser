@@ -103,6 +103,10 @@ internal fun AutofillHardeningAndRecoverySection(
     val exportFailMsg = stringResource(R.string.password_export_failed)
     val exportNeedsRkMsg = stringResource(R.string.password_export_needs_rk)
     val importFailMsg = stringResource(R.string.password_import_failed)
+    val importSummaryFmt = stringResource(R.string.password_import_summary_fmt)
+    val passkeyUnavailableMsg = stringResource(R.string.passkey_provider_row_unavailable)
+    val passkeyDeletedMsg = stringResource(R.string.passkey_deleted)
+    val recoveryKeyResetDoneMsg = stringResource(R.string.recovery_key_reset_done)
 
     val plainCsvExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -222,8 +226,9 @@ internal fun AutofillHardeningAndRecoverySection(
                 }
                 isImporting = false
                 onShowSnackbar(
-                    context.getString(
-                        R.string.password_import_summary_fmt,
+                    String.format(
+                        java.util.Locale.getDefault(),
+                        importSummaryFmt,
                         summary.importedCount,
                         summary.updatedCount,
                         summary.skippedCount
@@ -309,7 +314,7 @@ internal fun AutofillHardeningAndRecoverySection(
                         runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
                     }
                 } else {
-                    onShowSnackbar(context.getString(R.string.passkey_provider_row_unavailable))
+                    onShowSnackbar(passkeyUnavailableMsg)
                 }
             },
             shape = RoundedCornerShape(20.dp),
@@ -384,7 +389,7 @@ internal fun AutofillHardeningAndRecoverySection(
                                             RoomPasskeyStore(dao).delete(pk.id)
                                         }
                                         savedPasskeys = savedPasskeys.filterNot { it.id == pk.id }
-                                        onShowSnackbar(context.getString(R.string.passkey_deleted))
+                                        onShowSnackbar(passkeyDeletedMsg)
                                     }
                                 }
                             ) {
@@ -585,7 +590,7 @@ internal fun AutofillHardeningAndRecoverySection(
                 RecoveryKeyDeviceStore.clearAll(context)
                 RecoveryKeyDeviceStore.saveSnapshot(context, next, wordsToWrap = null)
                 vaultSnapshot = next
-                onShowSnackbar(context.getString(R.string.recovery_key_reset_done))
+                onShowSnackbar(recoveryKeyResetDoneMsg)
             },
             onRequestExportPlainCsv = {
                 showRecoveryFlow = false

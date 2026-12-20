@@ -3,6 +3,7 @@ package com.bansify.browser.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import com.bansify.browser.R
 import com.bansify.browser.browser.*
 import com.bansify.browser.data.BansifyAccountState
@@ -48,6 +49,9 @@ internal fun BrowserAppOverflowMenuHost(
     onPinCurrentPageToHomeScreen: () -> Unit
 ) {
     val context = LocalContext.current
+    val nothingToPrintMsg = stringResource(R.string.snackbar_nothing_to_print)
+    val desktopSiteEnabledMsg = stringResource(R.string.snackbar_desktop_site_enabled)
+    val mobileSiteEnabledMsg = stringResource(R.string.snackbar_mobile_site_enabled)
 
     ChromeOverflowMenu(
         expanded = overflowMenuExpanded,
@@ -97,7 +101,7 @@ internal fun BrowserAppOverflowMenuHost(
                     viewModel.showSnackbar(msg)
                 }
             } else {
-                viewModel.showSnackbar(context.getString(R.string.snackbar_nothing_to_print))
+                viewModel.showSnackbar(nothingToPrintMsg)
             }
         },
         onReadingMode = onOpenReadingModeForCurrentTab,
@@ -116,9 +120,7 @@ internal fun BrowserAppOverflowMenuHost(
             val enabled = viewModel.toggleDesktopSiteForActiveTab()
             com.bansify.browser.browser.gecko.GeckoSessionRegistry.setDesktopSite(activeTab.id, enabled)
             viewModel.showSnackbar(
-                context.getString(
-                    if (enabled) R.string.snackbar_desktop_site_enabled else R.string.snackbar_mobile_site_enabled
-                )
+                if (enabled) desktopSiteEnabledMsg else mobileSiteEnabledMsg
             )
         },
         onExtensions = {
