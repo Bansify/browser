@@ -439,7 +439,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
+  flex-shrink: 0;
 }
 
 .scallop-icon-btn {
@@ -489,8 +489,8 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  min-width: 0;
-  padding-right: 6px;
+  flex-shrink: 0;
+  padding-right: 4px;
 }
 
 .top-brand img {
@@ -515,14 +515,17 @@ kbd {
 .top-nav-pills {
   display: none;
   align-items: center;
+  justify-content: center;
   gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .nav-pill-link {
-  padding: 7px 13px;
+  padding: 6px 10px;
   border-radius: var(--r-pill);
   font-family: var(--font-display);
-  font-size: 0.86rem;
+  font-size: 0.83rem;
   font-weight: 600;
   color: var(--on-surface-variant);
   transition: background-color var(--ease-state), color var(--ease-state);
@@ -2278,6 +2281,395 @@ tbody tr:hover td {
   margin-top: 24px;
 }
 
+/* ---------- Admin Bar, Notifications & Report Discussion Modal ---------- */
+
+.admin-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 14px 0 16px;
+  padding: 10px 14px;
+  border-radius: var(--r-lg);
+  background: var(--surface-container-low);
+  border: 1px solid var(--outline-soft);
+}
+
+.admin-bar-left,
+.admin-bar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-session-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  background: var(--card-mint);
+  color: var(--on-card-mint);
+  font-size: 0.85rem;
+}
+
+.admin-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.admin-error-inline {
+  color: #b3261e;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.admin-auth-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+}
+
+.notif-wrap {
+  position: relative;
+}
+
+.notif-bell-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  gap: 6px;
+}
+
+.notif-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.notif-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(340px, 88vw);
+  max-height: 380px;
+  overflow-y: auto;
+  z-index: 80;
+  padding: 12px;
+  border-radius: var(--r-xl);
+  background: var(--surface-container);
+  border: 1px solid var(--outline-soft);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
+}
+
+.notif-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--outline-soft);
+  margin-bottom: 8px;
+}
+
+.notif-mark-btn {
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.notif-empty {
+  padding: 10px 4px;
+}
+
+.notif-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.notif-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  padding: 9px 10px;
+  background: var(--surface-container-low);
+  color: var(--on-surface);
+  cursor: pointer;
+}
+
+.notif-item.is-unread {
+  border-color: var(--primary);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.notif-item-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+
+.notif-item-msg {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  opacity: 0.9;
+}
+
+.report-card-interactive {
+  cursor: pointer;
+  transition: transform var(--ease-state), border-color var(--ease-state);
+}
+
+.report-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary);
+}
+
+.report-card-interactive.is-tracked {
+  border-color: var(--primary);
+}
+
+.badge-fixed-ver {
+  background: var(--card-mint);
+  color: var(--on-card-mint);
+}
+
+.badge-yours {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.badge-internal {
+  background: var(--card-peach);
+  color: var(--on-card-peach);
+}
+
+.report-comment-pill {
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.report-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  background: var(--backdrop-scrim);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.report-modal {
+  width: min(680px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: var(--r-xl);
+  padding: 20px;
+  background: var(--surface-container);
+  border: 1px solid var(--outline-soft);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+
+.report-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.report-modal-body {
+  display: grid;
+  gap: 14px;
+}
+
+.report-modal-title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.report-modal-desc {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.55;
+}
+
+.resolution-banner {
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  background: var(--card-mint);
+  color: var(--on-card-mint);
+  font-size: 0.9rem;
+}
+
+.admin-controls-box {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  background: var(--surface-container-low);
+  border: 1px solid var(--outline-soft);
+}
+
+.admin-controls-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.admin-confirm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  background: var(--card-rose);
+  color: var(--on-card-rose);
+}
+
+.btn-danger-sm {
+  border: none;
+  border-radius: var(--r-pill);
+  padding: 6px 12px;
+  background: #b3261e;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-link-danger {
+  border: none;
+  background: transparent;
+  color: #b3261e;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.comments-section {
+  display: grid;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--outline-soft);
+}
+
+.comments-section h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.comments-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.comment-item {
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-container-low);
+  border: 1px solid var(--outline-soft);
+}
+
+.comment-item.is-admin {
+  border-color: var(--primary);
+}
+
+.comment-item.is-internal {
+  background: var(--card-peach);
+  color: var(--on-card-peach);
+}
+
+.comment-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.comment-author {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+}
+
+.comment-body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.9rem;
+}
+
+.comment-composer {
+  display: grid;
+  gap: 8px;
+}
+
+.comment-composer textarea {
+  width: 100%;
+  border-radius: var(--r-md);
+  border: 1px solid var(--outline-soft);
+  padding: 10px 12px;
+  background: var(--surface-container-low);
+  color: var(--on-surface);
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  resize: vertical;
+}
+
+.comment-composer-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.internal-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
 /* ---------- Animations ---------- */
 
 @keyframes fadeIn {
@@ -2322,18 +2714,38 @@ tbody tr:hover td {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  .quick-jump-kbd {
+    display: inline;
+  }
+}
+
+@media (min-width: 1080px) {
   .top-nav-pills {
     display: flex;
   }
 
+  .quick-jump-text,
   .quick-jump-kbd {
-    display: inline;
+    display: none;
+  }
+
+  .quick-jump-chip {
+    width: 38px;
+    padding: 0;
+    justify-content: center;
   }
 }
 
 @media (min-width: 1100px) {
   .platform-bento-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1160px) {
+  .nav-pill-link {
+    padding: 7px 12px;
+    font-size: 0.85rem;
   }
 }
 

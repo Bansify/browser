@@ -134,7 +134,7 @@ internal fun HomeCardSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 22.dp, end = 16.dp, bottom = 5.dp)
+            .padding(start = 22.dp, end = 16.dp, bottom = 6.dp)
             .then(if (headerTestTag != null) Modifier.testTag(headerTestTag) else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -205,7 +205,6 @@ internal fun Wordmark(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(top = 18.dp, bottom = 14.dp)
             .testTag("ntp_brand_big_pill")
     ) {
         val brandFontSize = when {
@@ -213,9 +212,21 @@ internal fun Wordmark(
             maxWidth < 380.dp -> 29.5.sp
             else -> 33.sp
         }
+        val topGap = when {
+            maxWidth < 340.dp -> 24.dp
+            maxWidth < 420.dp -> 30.dp
+            else -> 36.dp
+        }
+        val bottomGap = when {
+            maxWidth < 340.dp -> 18.dp
+            maxWidth < 420.dp -> 22.dp
+            else -> 26.dp
+        }
 
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = topGap, bottom = bottomGap),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -230,7 +241,7 @@ internal fun Wordmark(
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
                 text = "Made In India ❤️ Made For World",

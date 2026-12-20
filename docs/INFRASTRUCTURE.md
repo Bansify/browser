@@ -33,7 +33,10 @@ autofill_entries   id (<user_id>:<id>), user_id, label, value_cipher, iv, kind, 
 credentials        id (<user_id>:<id>), user_id, origin, username, password_cipher, iv, updated_at, deleted
 backup_meta        user_id, kind, version, chunks, bytes, updated_at
 backups            user_id, kind, chunk_index, data
-community_reports  id, kind, category, title, description, status, source, app_version, engine_variant, active_engine, android_version, upvotes, created_at
+community_reports  id, kind, category, title, description, status, source, app_version, engine_variant, active_engine, android_version, upvotes, created_at, reporter_user_id, reporter_token_hash, resolution_note, fixed_in_version, comment_count, updated_at
+report_comments    id, report_id, author_role, author_label, author_user_id, body, is_internal, created_at
+report_notifications id, report_id, recipient_user_id, recipient_token_hash, event_type, title, message, new_status, fixed_in_version, is_read, created_at
+report_audit_log   id, report_id, actor_user_id, action, old_value, new_value, created_at
 ```
 
 No history table, by design: history never leaves the device. All sync `ON CONFLICT(id)` upserts
@@ -44,8 +47,11 @@ collide or overwrite each other's rows. `shortcut_entries` and `autofill_entries
 `autofill_entries` stores strictly E2E-encrypted payloads (`value_cipher`, `iv`, generic non-PII
 `label`). `community_reports` is defined in
 `server/migrations/0002_community_reports.sql` (and auto-bootstrapped with `CREATE TABLE IF NOT EXISTS`
-on first hit) and stores strictly anonymous bug reports & feature requests with no account ID, email,
-or raw IP address.
+on first hit). Migration `server/migrations/0006_report_comments_and_notifications.sql` (also
+idempotently ensured by `server/src/schema.js`) adds optional `reporter_user_id`, SHA-256 hashed
+`reporter_token_hash` (for anonymous follow tokens), `resolution_note`, `fixed_in_version`,
+`comment_count`, `updated_at`, plus `report_comments`, `report_notifications`, and `report_audit_log`.
+Raw follow tokens and raw IP addresses are never stored.
 
 ### Worker `browser` — sync, backup & community reports API
 
@@ -55,9 +61,18 @@ Base URL: **`https://api.browser.bansify.com`** (Workers custom domain; the
 | Endpoint | Auth | Purpose |
 |---|---|---|
 | `GET /health` | none | `{ok:true}` deploy check (public CORS) |
-| `GET /v1/reports` | none | Public categorized listing of anonymous bug reports & feature requests (`?kind=`, `?category=`, `?status=`, `?q=`, `?sort=newest\|top`, `?limit=`, `?offset=`) + live counts |
-| `POST /v1/reports` | none | Anonymous bug report / feature request submission (strict allowlist validation, 8 req/10 min per IP hash, duplicate guard) |
+| `GET /v1/reports` | none | Public categorized listing of anonymous bug reports & feature requests (`?kind=`, `?category=`, `?status=`, `?q=`, `?sort=newest\|top`, `?limit=`, `?offset=`) + live counts, `resolution_note`, `fixed_in_version`, `comment_count`, `updated_at` |
+| `POST /v1/reports` | optional Bearer / `followToken` | Anonymous bug report / feature request submission (strict allowlist validation, 8 req/10 min per IP hash, duplicate guard; stores optional `reporter_user_id` or `sha256('follow:' + followToken)`) |
 | `POST /v1/reports/:id/upvote` | none | Anonymous community upvote increment (rate-limited per IP hash) |
+| `GET /v1/reports/:id` | optional Bearer / `x-report-follow-token` | Report detail + public discussion thread (`is_internal = 1` visible only to admins; `canReply` derived server-side) |
+| `POST /v1/reports/:id/comments` | Bearer or `x-report-follow-token` | Reporter reply on their own report (rate-limited, strict CORS) |
+| `GET /v1/notifications` | Bearer or `x-report-follow-tokens` | Fetch report status/reply notifications for signed-in user or anonymous follow-token hashes |
+| `POST /v1/notifications/read` | Bearer or `x-report-follow-tokens` | Mark user/device notifications as read |
+| `GET /v1/admin/me` | Admin Bearer | Verify server-side admin allowlist status (`ADMIN_USER_IDS` / `ADMIN_EMAILS`) |
+| `PATCH /v1/admin/reports/:id` | Admin Bearer | Update `status`, `fixedInVersion`, `resolutionNote`; writes `report_audit_log` + reporter notification |
+| `POST /v1/admin/reports/:id/comments` | Admin Bearer | Post public `Bansify Team` reply (notifies reporter) or internal team note |
+| `DELETE /v1/admin/reports/:id/comments/:commentId` | Admin Bearer | Delete a comment and update `comment_count` (audited) |
+| `DELETE /v1/admin/reports/:id` | Admin Bearer | Delete a report and its thread/notifications (audited) |
 | `GET /v1/me` | Bearer | user + device list + backup metadata |
 | `POST /v1/sync/push` | Bearer | user-scoped upsert of bookmarks (max 500) / shortcuts (max 500) / tabs (max 200) / E2E-encrypted autofill (max 500) / E2E-encrypted credentials (max 500) |
 | `GET /v1/sync/pull?since=<ms>` | Bearer | changes since a cursor (bookmarks, shortcuts, tabs, autofill, credentials, devices) |
@@ -69,15 +84,18 @@ Every authenticated request verifies the bearer token against
 SHA-256 token digest, with a `User-Agent` header and 8s `AbortController` timeout; returns HTTP
 `503 auth_service_unavailable` on upstream outage/network errors instead of falsely returning
 `401 unauthorized`), ensures the sync/backup D1 tables and lookup indexes exist via
-`CREATE TABLE IF NOT EXISTS` (`server/src/schema.js`, matching `server/migrations/0003_sync_schema.sql`),
+`CREATE TABLE IF NOT EXISTS` (`server/src/schema.js`, matching `server/migrations/0003_sync_schema.sql`
+and `0006_report_comments_and_notifications.sql`),
 chunks `/v1/sync/push` D1 batches in groups of 80 statements, batches `/v1/sync/pull` queries,
 verifies backup chunk completeness on `GET`, wraps all routes in clean JSON error handling
 with `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`, enforces per-user isolate
 rate limiting (60 req/min), validates payload sizes, and restricts CORS to official Bansify origins
 (`browser.bansify.com`, `accounts.bansify.com`, `bansify.com`, `www.bansify.com`). Worker source
-is split across `server/worker.js` (router) and `server/src/{config,http,rateLimit,auth,schema,sync,backup,reports}.js`.
-Public `/v1/reports` routes enforce pre-auth and IP-hashed rate limits, payload size caps (8 KB),
-strict field allowlists, and parameterized D1 statements. Bindings: `DB` →
+is split across `server/worker.js` (router) and `server/src/{config,http,rateLimit,auth,adminAuth,schema,sync,backup,reports,reportComments,notifications}.js`.
+Public `/v1/reports` (list/submit/upvote) routes enforce pre-auth and IP-hashed rate limits, payload size caps (8 KB),
+strict field allowlists, and parameterized D1 statements. Detail/reply/notification/admin routes restrict
+CORS to official Bansify origins; admin endpoints require encrypted Worker secrets **`ADMIN_USER_IDS`**
+(comma-separated Bansify Account IDs) and/or **`ADMIN_EMAILS`** (optional lowercase fallback). Bindings: `DB` →
 D1 `browser` (optional `ACCOUNTS` Service Binding → Worker `accounts` is supported by
 `server/src/auth.js` for zero-latency token checks). Compatibility date `2026-11-01`,
 compatibility flags `["global_fetch_strictly_public"]` (required so same-zone `fetch()`

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -356,7 +357,7 @@ fun ChromeHomeScreen(
                     }
                 } else {
                     item(key = "ntp_top_spacer", contentType = "spacer") {
-                        Spacer(Modifier.height(topSystemBarPadding + 6.dp))
+                        Spacer(Modifier.height(topSystemBarPadding + 16.dp))
                     }
                 }
 
@@ -374,7 +375,7 @@ fun ChromeHomeScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 2.dp, bottom = 8.dp)
+                                .padding(top = 4.dp, bottom = 14.dp)
                                 .alpha(if (isSearchPinned) 0f else 1f)
                                 .testTag("ntp_top_search_bar_container")
                         ) {
@@ -405,7 +406,7 @@ fun ChromeHomeScreen(
             if (hasTopDockSection) {
                 item(key = "ntp_quick_actions_and_rows") {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(4.dp))
 
                         if (settings.showNtpShortcuts) {
                             HomeCardSectionHeader(
@@ -424,7 +425,7 @@ fun ChromeHomeScreen(
                                 onDeleteShortcut = onDeleteShortcut,
                                 onReorderShortcuts = onReorderShortcuts
                             )
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(14.dp))
                         }
 
                         if (settings.showNtpBookmarks) {
@@ -439,7 +440,7 @@ fun ChromeHomeScreen(
                                 bookmarks = bookmarks,
                                 onOpenUrl = onOpenUrl
                             )
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(14.dp))
                         }
 
                         // Bansify Apps / Services Dock Card (Mail, Drive, Accounts, Notes, Pay, Files)
@@ -455,7 +456,7 @@ fun ChromeHomeScreen(
                                 onOpenService = onOpenService,
                                 onOpenFiles = onOpenDownloads
                             )
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(14.dp))
                         }
                     }
                 }
@@ -483,7 +484,7 @@ fun ChromeHomeScreen(
                             onOpenHelpSupport = onOpenHelpSupport,
                             onOpenSettings = onOpenSettings
                         )
-                        Spacer(Modifier.height(if (showDiscoverSection) 12.dp else 6.dp))
+                        Spacer(Modifier.height(if (showDiscoverSection) 16.dp else 10.dp))
                     }
                 }
             }
@@ -620,10 +621,12 @@ fun ChromeHomeScreen(
 
         // Bottom-sticky Search Bar when user selects Bottom position in Homepage settings
         if (!searchAtTop) {
+            val dockWithBottomToolbar = topHeaderBar == null
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(if (canScrollDown) background.copy(alpha = 0.96f) else Color.Transparent)
+                    .background(if (canScrollDown || dockWithBottomToolbar) background else Color.Transparent)
+                    .navigationBarsPadding()
                     .testTag("ntp_bottom_search_bar_container")
             ) {
                 if (canScrollDown) {
@@ -635,7 +638,7 @@ fun ChromeHomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = if (topHeaderBar == null) 8.dp else 12.dp)
+                        .padding(top = 10.dp, bottom = if (topHeaderBar == null) 8.dp else 12.dp)
                 ) {
                     SearchPill(
                         isIncognito = isIncognito,

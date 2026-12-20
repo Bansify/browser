@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Star
@@ -276,6 +277,45 @@ fun HelpSupportScreen(
                             imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                             contentDescription = "Open public reports",
                             tint = if (isDark) BansifyPastelPalette.Blue.container else BansifyPastelPalette.Blue.onContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                ExpressiveGroupedCard(index = 0, totalCount = 1, pastel = BansifyPastelPalette.Mint) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                BansifyFeedback.click()
+                                onNavigateSubScreen(SettingsSubScreen.MY_REPORTS)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("help_open_my_reports_card"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressivePastelIconBadge(
+                            icon = Icons.Outlined.Notifications,
+                            pastel = BansifyPastelPalette.Mint
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "My Reports & Updates",
+                                color = onSurface,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Read Bansify Team replies & see when fixes ship",
+                                color = onVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = "Open my reports",
+                            tint = if (isDark) BansifyPastelPalette.Mint.container else BansifyPastelPalette.Mint.onContainer,
                             modifier = Modifier.size(18.dp)
                         )
                     }

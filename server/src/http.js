@@ -2,8 +2,8 @@ import { ALLOWED_ORIGINS, MAX_ID_LEN } from './config.js';
 
 export function corsHeaders(request, allowPublic) {
   const headers = {
-    'Access-Control-Allow-Headers': 'authorization,content-type',
-    'Access-Control-Allow-Methods': 'GET,PUT,POST,DELETE,OPTIONS',
+    'Access-Control-Allow-Headers': 'authorization,content-type,x-report-follow-token,x-report-follow-tokens',
+    'Access-Control-Allow-Methods': 'GET,PUT,POST,PATCH,DELETE,OPTIONS',
     'Vary': 'Origin'
   };
   const origin = request ? (request.headers.get('Origin') || '') : '';
@@ -85,11 +85,28 @@ export function escapeLikeQuery(raw) {
   return raw.replace(/[\\%_]/g, '\\$&');
 }
 
+export function generatePrefixedId(prefix, now) {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  const randHex = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+  return prefix + '_' + Math.floor(now).toString(36) + '_' + randHex;
+}
+
 export function generateReportId(now) {
   const bytes = new Uint8Array(4);
   crypto.getRandomValues(bytes);
   const randHex = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
   return 'rep_' + Math.floor(now).toString(36) + '_' + randHex;
+}
+
+export function maskEmail(rawEmail) {
+  const clean = String(rawEmail || '').trim();
+  const at = clean.indexOf('@');
+  if (at <= 0) return 'admin';
+  const local = clean.slice(0, at);
+  const domain = clean.slice(at + 1);
+  const visible = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return `${visible}***@${domain}`;
 }
 
 /**

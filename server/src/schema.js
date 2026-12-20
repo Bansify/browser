@@ -150,7 +150,13 @@ export async function ensureCommunityReportsSchema(db) {
       "active_engine TEXT NOT NULL DEFAULT ''," +
       "android_version TEXT NOT NULL DEFAULT ''," +
       'upvotes INTEGER NOT NULL DEFAULT 0,' +
-      'created_at INTEGER NOT NULL)'
+      'created_at INTEGER NOT NULL,' +
+      'reporter_user_id TEXT,' +
+      'reporter_token_hash TEXT,' +
+      "resolution_note TEXT NOT NULL DEFAULT ''," +
+      "fixed_in_version TEXT NOT NULL DEFAULT ''," +
+      'comment_count INTEGER NOT NULL DEFAULT 0,' +
+      'updated_at INTEGER NOT NULL DEFAULT 0)'
     ),
     db.prepare(
       'CREATE INDEX IF NOT EXISTS idx_community_reports_created ON community_reports(created_at DESC)'
@@ -162,5 +168,91 @@ export async function ensureCommunityReportsSchema(db) {
       'CREATE INDEX IF NOT EXISTS idx_community_reports_category_created ON community_reports(category, created_at DESC)'
     )
   ]);
+
+  // Upgrade existing community_reports tables created before migration 0006.
+  const infoRes = await db.prepare('PRAGMA table_info(community_reports)').all();
+  const existingCols = new Set((infoRes.results || []).map((col) => String(col.name)));
+  const alterStatements = [];
+  if (!existingCols.has('reporter_user_id')) {
+    alterStatements.push('ALTER TABLE community_reports ADD COLUMN reporter_user_id TEXT');
+  }
+  if (!existingCols.has('reporter_token_hash')) {
+    alterStatements.push('ALTER TABLE community_reports ADD COLUMN reporter_token_hash TEXT');
+  }
+  if (!existingCols.has('resolution_note')) {
+    alterStatements.push("ALTER TABLE community_reports ADD COLUMN resolution_note TEXT NOT NULL DEFAULT ''");
+  }
+  if (!existingCols.has('fixed_in_version')) {
+    alterStatements.push("ALTER TABLE community_reports ADD COLUMN fixed_in_version TEXT NOT NULL DEFAULT ''");
+  }
+  if (!existingCols.has('comment_count')) {
+    alterStatements.push('ALTER TABLE community_reports ADD COLUMN comment_count INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!existingCols.has('updated_at')) {
+    alterStatements.push('ALTER TABLE community_reports ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0');
+  }
+  for (const sql of alterStatements) {
+    await db.prepare(sql).run();
+  }
+
+  await db.batch([
+    db.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_community_reports_reporter_user ' +
+      'ON community_reports(reporter_user_id, updated_at DESC)'
+    ),
+    db.prepare(
+      'CREATE TABLE IF NOT EXISTS report_comments (' +
+      'id TEXT PRIMARY KEY,' +
+      'report_id TEXT NOT NULL,' +
+      'author_role TEXT NOT NULL,' +
+      'author_label TEXT NOT NULL,' +
+      'author_user_id TEXT,' +
+      'body TEXT NOT NULL,' +
+      'is_internal INTEGER NOT NULL DEFAULT 0,' +
+      'created_at INTEGER NOT NULL,' +
+      'FOREIGN KEY (report_id) REFERENCES community_reports(id) ON DELETE CASCADE)'
+    ),
+    db.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_report_comments_report_created ' +
+      'ON report_comments(report_id, created_at ASC)'
+    ),
+    db.prepare(
+      'CREATE TABLE IF NOT EXISTS report_notifications (' +
+      'id TEXT PRIMARY KEY,' +
+      'report_id TEXT NOT NULL,' +
+      'recipient_user_id TEXT,' +
+      'recipient_token_hash TEXT,' +
+      'event_type TEXT NOT NULL,' +
+      'title TEXT NOT NULL,' +
+      'message TEXT NOT NULL,' +
+      "new_status TEXT NOT NULL DEFAULT ''," +
+      "fixed_in_version TEXT NOT NULL DEFAULT ''," +
+      'is_read INTEGER NOT NULL DEFAULT 0,' +
+      'created_at INTEGER NOT NULL)'
+    ),
+    db.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_report_notif_user ' +
+      'ON report_notifications(recipient_user_id, created_at DESC)'
+    ),
+    db.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_report_notif_token ' +
+      'ON report_notifications(recipient_token_hash, created_at DESC)'
+    ),
+    db.prepare(
+      'CREATE TABLE IF NOT EXISTS report_audit_log (' +
+      'id TEXT PRIMARY KEY,' +
+      'report_id TEXT NOT NULL,' +
+      'actor_user_id TEXT NOT NULL,' +
+      'action TEXT NOT NULL,' +
+      "old_value TEXT NOT NULL DEFAULT ''," +
+      "new_value TEXT NOT NULL DEFAULT ''," +
+      'created_at INTEGER NOT NULL)'
+    ),
+    db.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_report_audit_report_created ' +
+      'ON report_audit_log(report_id, created_at DESC)'
+    )
+  ]);
+
   reportsSchemaReady = true;
 }
