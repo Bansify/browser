@@ -11,7 +11,15 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **Instant native crash on `armeabi-v7a` devices & Android TV (`app/build.gradle.kts`, `BansifyApplication.kt`):**
+  - Switched from extracting only `jni/armeabi-v7a/**` onto `geckoview-arm64-v8a` to the official multi-ABI `org.mozilla.geckoview:geckoview` artifact (with `splits.abi` and `ndk.abiFilters` keeping release APKs/AABs strictly `arm64-v8a` / `armeabi-v7a`). Previously, `armeabi-v7a` (and `x86_64`) builds shipped `arm64-v8a`'s `assets/omni.ja`, missing `armeabi-v7a/greprefs.js` and `defaults/pref/armeabi-v7a/geckoview-prefs.js`, causing GeckoView to close silently before the crash recovery screen could run. `assets/omni.ja` grows by only ~34 KB and `verifyReleaseApkSize` now verifies both ABIs' prefs are present.
+  - Wrapped `GeckoSessionRegistry.onTrimMemory` forwarding in `runCatching` for low-RAM TV resilience.
+- **GitHub CI compile & lint failures (`BrowserApp.kt`, `BrowserAppOverlaysHost.kt`, `SettingsAutofillHardeningSection.kt`, `NativeVideoPlayerOverlay.kt`):**
+  - Fixed `Unresolved reference 'settings'` in `BrowserApp.kt` (moved `val settings` declaration above `voiceSearchPrompt`) plus 7 Android Lint errors (`LocalContextGetResourceValueCall` and `StateFlowValueCalledInComposition`).
+
 ### Added
+- **500–800 line source file rule (`AGENTS.md` §11, `docs/CODE_STYLE.md`)**: Documented the ≤500-line target and 800-line hard limit for source files.
 - **Passkeys Provider & Password Manager Hardening (Parts B, C1–C5, D & E)**:
   - **Passkey provider on Android 14+ (Part B)**: Bansify now registers as an Android `CredentialProviderService` storing device-bound passkeys in Android Keystore (preferring StrongBox with TEE fallback, requiring screen lock verification, invalidated on new biometric enrollment, monotonic `signCount`).
   - **Smarter login saving & auto-save (C1–C2)**: Added an **Auto-save logins** switch that defaults **OFF** everywhere (never prompted during onboarding). When ON, confirmed logins save silently with an **Undo** snackbar. Login capture now tracks a SHA-256 hash only, waits for navigation or form removal without error markers, re-arms after failed attempts, ignores cross-origin redirects, skips `autocomplete="new-password"` until navigation, and separates **Not now** from **Never** (with a manageable blocked-sites list).

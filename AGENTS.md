@@ -79,3 +79,12 @@ Workers Builds, root directory `server`) are self-contained subfolders.
   `web-preview`): Cloudflare Pages (`browserweb`) automatically generates a live preview URL at
   `https://<branch>.browserweb.pages.dev` without affecting `main` or Android. Locally, run
   `cd web && npm install && npm run dev`.
+
+## 11. Keep source files within 500–800 lines
+
+Every new or substantially edited source file must stay within **500–800 lines** (aim for **≤ 500 lines**; **800 lines** is the hard ceiling).
+
+- Split large files cleanly by responsibility (e.g. screen shell vs sections/dialogs, engine facade vs helpers, ViewModel slices) instead of growing monoliths.
+- Do not add code that pushes an already-near-limit file past **800 lines**; extract a cohesive helper/component file in the same change.
+- Pre-existing legacy files currently over 800 lines (tracked for gradual splitting, not blind big-bang rewrites) must shrink over time whenever they are touched for non-trivial work.
+
