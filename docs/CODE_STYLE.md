@@ -23,7 +23,7 @@ second way of doing the same thing.
 - Every interactive element gets a `contentDescription` or a visible label; icons without
   text need one.
 - Prefer `MaterialTheme.colorScheme` / `MaterialTheme.typography` over literal values.
-- Keep one screen per file. If a file passes ~500 lines, split the pieces out.
+- Keep one screen per file. Aim for **≤ 500 lines** and never exceed the **800-line hard limit** (see `AGENTS.md` §11); split cohesive sections/helpers out before a file crosses it.
 
 ## Kotlin
 

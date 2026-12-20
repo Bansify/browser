@@ -111,13 +111,13 @@ Mozilla ships a new stable GeckoView release roughly every four weeks. Keeping t
 2. **Bump the pinned version:**
    - Update `geckoview = "<version>"` in `gradle/libs.versions.toml` (all per-ABI artifacts share this version ref).
    - Update `GECKO_RELEASE_VERSION` and fallback UAs in `GeckoEngineController.kt` to match the major version (e.g. `162.0` → `163.0`).
-   - Do **not** switch back to the fat `geckoview` AAR; `app/build.gradle.kts` extracts only `jni/armeabi-v7a/**` (for split/all-ABI builds) and `jni/x86_64/**` (local debug only) on top of `geckoview-arm64-v8a`.
+   - Keep `implementation(libs.geckoview)` (multi-ABI AAR) — per-ABI `omni.ja` files omit other ABIs' `<abi>/greprefs.js` and `defaults/pref/<abi>/geckoview-prefs.js`, so extracting only `jni/armeabi-v7a/**` onto `geckoview-arm64-v8a` causes an instant native crash on 32-bit `armeabi-v7a` devices/TVs without triggering the crash screen. `splits.abi` and `ndk.abiFilters` strip unused native `.so` libraries automatically (only `+34 KB` in `omni.ja`).
 3. **Verify compilation, tests, R8, and APK size:**
    ```sh
    ./gradlew :app:testDebugUnitTest :app:assembleDebug
    ./gradlew :app:assembleRelease :app:verifyReleaseApkSize -PsplitAbis=true
    ```
-   Confirm only `arm64-v8a` and `armeabi-v7a` release APKs are produced, no `x86`/`x86_64` `.so` slipped in, and both APKs stay within budget.
+   Confirm only `arm64-v8a` and `armeabi-v7a` release APKs are produced, no `x86`/`x86_64` `.so` slipped in, `verifyReleaseApkSize` confirms both ABIs' prefs inside `assets/omni.ja`, and both APKs stay within budget.
 4. **Update `CHANGELOG.md`** under `[Unreleased]` with the old/new GeckoView versions, any API/R8 fixes, and both APK sizes.
 5. **Ship as a pre-release first:** push to `main` so `build_apk.yml` publishes a GitHub **pre-release** (`prerelease: true`). Do **not** promote to stable until a real-device tester passes the checklist below on **both** `arm64-v8a` and `armeabi-v7a`:
    - Cold launch speed & zero crash on launch

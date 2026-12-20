@@ -1,6 +1,6 @@
 # Architecture
 
-Single-module Android app (`minSdk 26` / Android 8.0+) powered natively by **Mozilla GeckoView** per-ABI artifacts (`org.mozilla.geckoview:geckoview-arm64-v8a` / `geckoview-armeabi-v7a`) and built-in **Firefox WebExtensions**. One activity (`MainActivity`) hosts all Jetpack Compose UI; `BrowserViewModel` owns browser state; Room and DataStore hold everything that survives a restart.
+Single-module Android app (`minSdk 26` / Android 8.0+) powered natively by **Mozilla GeckoView** (`org.mozilla.geckoview:geckoview`, filtered to `arm64-v8a` / `armeabi-v7a` via `splits.abi` and `ndk.abiFilters` so each APK ships its own ABI prefs inside `assets/omni.ja`) and built-in **Firefox WebExtensions**. One activity (`MainActivity`) hosts all Jetpack Compose UI; `BrowserViewModel` owns browser state; Room and DataStore hold everything that survives a restart.
 
 ## Layers
 
@@ -36,7 +36,7 @@ links that arrive while the app is already running; `launchMode` is `singleTask`
 Bansify Browser renders every normal and Incognito tab inside Mozilla GeckoView:
 
 - **`browser/gecko/GeckoRuntimeProvider.kt`**: Thread-safe singleton managing Mozilla
-  `GeckoRuntime` (`org.mozilla.geckoview:geckoview-arm64-v8a` + extracted per-ABI native libraries). Applies runtime privacy defaults
+  `GeckoRuntime` (`org.mozilla.geckoview:geckoview` with per-ABI native library filtering and multi-ABI `assets/omni.ja`). Applies runtime privacy defaults
   (`remoteDebuggingEnabled`, `autoplayDefault`, Safe Browsing, `ContentBlocking` levels,
   English-only `en-US`/`en` `locales`), handles scoped profile context clearing (`clearDataForSessionContext`), and
   binds the built-in `bansify-cookie-sync` WebExtension bridge on startup.
