@@ -316,9 +316,11 @@ fun BrowserViewModel.updateSettings(transform: (BrowserSettings) -> BrowserSetti
     ) {
         com.bansify.browser.browser.ExitDataCleaner.syncWithSettings(getApplication(), preview)
     }
-    if (preview.defaultDesktopSite != previous.defaultDesktopSite) {
+    val nextDesktopDefault = effectiveDefaultDesktopSite(preview)
+    val prevDesktopDefault = effectiveDefaultDesktopSite(previous)
+    if (nextDesktopDefault != prevDesktopDefault) {
         _tabs.update { tabs ->
-            tabs.map { it.copy(isDesktopSite = preview.defaultDesktopSite) }
+            tabs.map { it.copy(isDesktopSite = nextDesktopDefault) }
         }
         persistNormalTabs()
     }
@@ -335,13 +337,17 @@ fun BrowserViewModel.onExitDataCleared(clearHistory: Boolean, clearTabs: Boolean
         tabSerializedStates.clear()
         com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearAllSerializedStates()
         val freshTab = com.bansify.browser.data.BrowserTab(
-            isDesktopSite = settings.value.defaultDesktopSite
+            isDesktopSite = effectiveDefaultDesktopSite()
         )
         _tabs.value = listOf(freshTab)
         _activeTabId.value = freshTab.id
         _recentlyClosedTabs.value = emptyList()
     }
 }
+
+internal fun BrowserViewModel.effectiveDefaultDesktopSite(
+    s: BrowserSettings = settings.value
+): Boolean = com.bansify.browser.ui.tv.shouldDefaultToDesktopSite(s, isTvFormFactorActive)
 
 fun BrowserViewModel.completeOnboarding() {
     _onboardingOverride.value = true

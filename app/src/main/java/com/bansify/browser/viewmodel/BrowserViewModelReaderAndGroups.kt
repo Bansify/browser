@@ -56,7 +56,7 @@ fun BrowserViewModel.createNewTabInGroup(
         url = BrowserTab.NEW_TAB_URL,
         title = if (isIncognito) getString(R.string.new_incognito_tab) else getString(R.string.new_tab),
         isIncognito = isIncognito,
-        isDesktopSite = settings.value.defaultDesktopSite,
+        isDesktopSite = effectiveDefaultDesktopSite(),
         groupName = cleanName,
         groupColor = groupColor,
         isSecure = true,
@@ -193,7 +193,7 @@ fun BrowserViewModel.closeTabGroup(groupName: String, isIncognito: Boolean) {
     if (remaining.isEmpty()) {
         val fresh = BrowserTab(
             isIncognito = false,
-            isDesktopSite = settings.value.defaultDesktopSite
+            isDesktopSite = effectiveDefaultDesktopSite()
         )
         _tabs.value = listOf(fresh)
         _activeTabId.value = fresh.id

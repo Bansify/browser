@@ -414,13 +414,21 @@ internal class GeckoSessionDisplayControls(
                     if (managed.isDestroyed || managedSessions[tabId] !== managed) return@accept
                     if (rawBitmap == null || rawBitmap.isRecycled || rawBitmap.width <= 0 || rawBitmap.height <= 0) return@accept
                     runCatching {
-                        val scale = (440f / rawBitmap.width.toFloat()).coerceIn(0.24f, 0.65f)
-                        val targetW = (rawBitmap.width * scale).toInt().coerceAtLeast(1)
-                        val targetH = (rawBitmap.height * scale).toInt()
-                            .coerceAtLeast(1)
-                            .coerceAtMost((targetW * 1.5f).toInt().coerceAtLeast(1))
-                        val scaled = Bitmap.createScaledBitmap(rawBitmap, targetW, targetH, true)
-                        if (scaled !== rawBitmap) rawBitmap.recycle()
+                        val plan = com.bansify.browser.browser.gecko.computeThumbnailCropPlan(
+                            rawWidth = rawBitmap.width,
+                            rawHeight = rawBitmap.height,
+                            targetMaxWidth = 440,
+                            maxAspectRatio = 1.5f
+                        )
+                        val cropped = if (plan.cropHeight < rawBitmap.height) {
+                            Bitmap.createBitmap(rawBitmap, 0, 0, plan.cropWidth, plan.cropHeight).also {
+                                if (it !== rawBitmap) rawBitmap.recycle()
+                            }
+                        } else {
+                            rawBitmap
+                        }
+                        val scaled = Bitmap.createScaledBitmap(cropped, plan.targetWidth, plan.targetHeight, true)
+                        if (scaled !== cropped) cropped.recycle()
                         if (!scaled.isRecycled &&
                             !managed.isDestroyed &&
                             managedSessions[tabId] === managed &&
@@ -428,6 +436,46 @@ internal class GeckoSessionDisplayControls(
                         ) {
                             onCaptured(scaled)
                         }
+                    }
+                },
+                { _ -> }
+            )
+        }
+    }
+
+    /**
+     * Samples the median color along the rendered webpage's bottom edge so the Android navigation
+     * bar seamlessly matches the website background when the address bar sits at the top.
+     */
+    fun sampleBottomEdgeColorAsync(tabId: String, onColor: (Int) -> Unit) {
+        val managed = managedSessions[tabId] ?: return
+        if (managed.isDestroyed || !managed.session.isOpen) return
+        val view = managed.attachedView ?: return
+        if (view.width <= 0 || view.height <= 0) return
+        runCatching {
+            view.capturePixels().accept(
+                { rawBitmap ->
+                    if (managed.isDestroyed || managedSessions[tabId] !== managed) {
+                        rawBitmap?.takeIf { !it.isRecycled }?.recycle()
+                        return@accept
+                    }
+                    if (rawBitmap == null || rawBitmap.isRecycled || rawBitmap.width < 4 || rawBitmap.height < 8) {
+                        return@accept
+                    }
+                    val color = runCatching {
+                        val w = rawBitmap.width
+                        val h = rawBitmap.height
+                        val sampleY = (h - 1 - (h * 0.015f).toInt().coerceAtLeast(2)).coerceIn(0, h - 1)
+                        val count = 9
+                        val samples = IntArray(count) { i ->
+                            val x = ((w - 1) * (i + 1) / (count + 1)).coerceIn(0, w - 1)
+                            rawBitmap.getPixel(x, sampleY)
+                        }
+                        com.bansify.browser.browser.gecko.pickDominantBottomEdgeColor(samples)
+                    }.getOrNull()
+                    if (!rawBitmap.isRecycled) rawBitmap.recycle()
+                    if (color != null && !managed.isDestroyed && managedSessions[tabId] === managed) {
+                        onColor(color)
                     }
                 },
                 { _ -> }

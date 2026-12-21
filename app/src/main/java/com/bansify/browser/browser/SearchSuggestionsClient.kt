@@ -86,7 +86,8 @@ object SearchSuggestionsClient {
             parseSuggestions(body, engine, query.trim(), maxResults)
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            if (t is VirtualMachineError) throw t
             emptyList()
         } finally {
             runCatching { connection?.disconnect() }

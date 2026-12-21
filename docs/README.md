@@ -10,6 +10,7 @@ row here.
 | [../README.md](../README.md) | What the app is, features, quick start |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the code is organised and how data flows |
 | [CODE_MAP.md](CODE_MAP.md) | AI & contributor GPS map: feature → files → tests |
+| [AI_PLAYBOOK.md](AI_PLAYBOOK.md) | Continuous 9.0+ workflow: auto-fix vs ask-first, auto-split, zero-regression checklist |
 | [AI_ARCHITECTURE_PLAN.md](AI_ARCHITECTURE_PLAN.md) | Phase-by-phase 5.8/10 → 9.0+/10 AI-readiness roadmap & debt ledger |
 | [BUILD.md](BUILD.md) | Prerequisites, commands, variants, signing |
 | [RELEASING.md](RELEASING.md) | Versioning, secrets, store checklist |

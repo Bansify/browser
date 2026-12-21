@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -244,6 +245,21 @@ internal fun LazyListScope.settingsAddressBarItems(
                         }
                     )
                 }
+            }
+        )
+        Spacer(modifier = Modifier.height(18.dp))
+        ExpressiveSettingsSectionTitle("Tab switching gestures")
+        ExpressiveSwitchCard(
+            index = 0,
+            totalCount = 1,
+            title = "Swipe edges to open & close tabs",
+            subtitle = "Slide inward from the left or right edge to open the Tabs screen or return to your last tab",
+            checked = settings.edgeSwipeTabsEnabled,
+            icon = Icons.Outlined.SwapHoriz,
+            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
+            testTag = "settings_edge_swipe_tabs_switch",
+            onCheckedChange = { enabled ->
+                onUpdateSettings { it.copy(edgeSwipeTabsEnabled = enabled) }
             }
         )
     }

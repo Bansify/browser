@@ -301,6 +301,7 @@ data class BrowserSettings(
     val tvOverscanMarginDp: Int = 0,
     val tvShowQuickBar: Boolean = true,
     val tvForceDesktopSite: Boolean = true,
+    val edgeSwipeTabsEnabled: Boolean = true,
     val onboardingCompleted: Boolean = false
 ) {
     /** Template to use for searches: the custom one when selected and valid, else the engine's. */

@@ -20,6 +20,7 @@ import com.bansify.browser.browser.resolveExternalAppCandidate
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.ui.gecko.PullRefreshGeckoLayout
+import kotlinx.coroutines.CancellationException
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
@@ -466,6 +467,7 @@ internal fun openAndLoadServiceSession(
         session.loadUri(holder.currentUrl.ifBlank { holder.initialUrl })
         true
     } catch (t: Throwable) {
+        if (t is CancellationException || t is VirtualMachineError) throw t
         Log.e(SERVICE_GECKO_TAG, "Failed to open GeckoSession for service=$serviceKey", t)
         runOnMainIfAlive(holder) { onMainFrameError() }
         false

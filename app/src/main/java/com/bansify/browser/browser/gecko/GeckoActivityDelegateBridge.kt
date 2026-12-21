@@ -106,6 +106,7 @@ object GeckoActivityDelegateBridge : GeckoRuntime.ActivityDelegate {
         try {
             host.launchGeckoPendingIntent(requestId, intent)
         } catch (t: Throwable) {
+            if (t is VirtualMachineError) throw t
             onPendingIntentLaunchFailed(requestId, t)
         }
         return result

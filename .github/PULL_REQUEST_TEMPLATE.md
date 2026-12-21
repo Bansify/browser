@@ -8,6 +8,7 @@
 
 ## How it was tested
 
+- [ ] `python3 scripts/check_ai_guardrails.py` (< 1s)
 - [ ] `./gradlew :app:testDebugUnitTest`
 - [ ] `./gradlew :app:assembleDebug`
 - [ ] `./gradlew :app:assembleRelease` (R8 path)
@@ -22,9 +23,10 @@ Device / Android version used:
 
 ## Checklist
 
-- [ ] `AGENTS.md` rules are respected (`applicationId` unchanged, no secrets in code, history never synced)
+- [ ] `AGENTS.md` and `docs/AI_PLAYBOOK.md` rules are respected (`applicationId` unchanged, no secrets in code, history never synced)
 - [ ] No `.github/workflows/*` file was edited without explicit permission
 - [ ] New user-facing strings are in `strings.xml`, not hardcoded
 - [ ] No new dependency was added without a reason in the description
-- [ ] Source files stay under 500–800 lines
+- [ ] Source files target **250–500 lines** and never exceed the **800-line hard ceiling** (split automatically if needed)
+- [ ] `docs/CODE_MAP.md` and `CHANGELOG.md` updated if files, tests, or behavior changed
 - [ ] Tests were added or updated, and none were deleted or weakened

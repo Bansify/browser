@@ -167,6 +167,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     @Volatile
     internal var lastAuthExpiredNoticeMs: Long = 0L
 
+    @Volatile
+    internal var isTvFormFactorActive: Boolean = false
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val remoteTabs: StateFlow<List<com.bansify.browser.sync.SyncedRemoteTab>> =
         repository.activeProfileIdFlow

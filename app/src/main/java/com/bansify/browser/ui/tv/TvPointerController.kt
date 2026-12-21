@@ -3,8 +3,8 @@ package com.bansify.browser.ui.tv
 import android.app.Activity
 import android.os.SystemClock
 import android.view.InputDevice
-import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +13,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -21,27 +22,14 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserSettings
-import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.feedback.BansifyFeedback
-import com.bansify.browser.viewmodel.*
+import com.bansify.browser.viewmodel.BrowserViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-
-/**
- * Activity-level Android TV remote & virtual pointer dispatcher.
- * Hooked inside [com.bansify.browser.MainActivity.dispatchKeyEvent] before browser views consume keys.
- */
-object TvRemoteInputDispatcher {
-    @Volatile
-    var activeHandler: ((KeyEvent) -> Boolean)? = null
-}
 
 enum class TvEdgeScrollDirection {
     NONE, UP, DOWN, LEFT, RIGHT
@@ -63,18 +51,24 @@ class TvPointerController(
     var clickRippleToken by mutableIntStateOf(0)
     var edgeScrollDir by mutableStateOf(TvEdgeScrollDirection.NONE)
     var isImePaused by mutableStateOf(false)
-    var lastActivityMs by mutableStateOf(SystemClock.uptimeMillis())
+    var lastActivityMs by mutableLongStateOf(SystemClock.uptimeMillis())
 
-    internal var holdUp = false
-    internal var holdDown = false
-    internal var holdLeft = false
-    internal var holdRight = false
-    internal var holdStartMs = 0L
+    var holdUp by mutableStateOf(false)
+    var holdDown by mutableStateOf(false)
+    var holdLeft by mutableStateOf(false)
+    var holdRight by mutableStateOf(false)
+    internal var holdStartMs: Long = 0L
 
     private var longPressJob: Job? = null
     private var longPressTriggered = false
+    private var centerDownConsumed = false
     private var initializedPosition = false
-    private val pendingTouchRunnables = mutableListOf<Pair<android.view.View, Runnable>>()
+    private val scrollAccumulator = TvScrollAccumulator()
+    private var pendingDownView: View? = null
+    private var pendingDownTime: Long = 0L
+    private var pendingDownX: Float = 0f
+    private var pendingDownY: Float = 0f
+    private var pendingUpRunnable: Runnable? = null
 
     fun updateViewport(width: Float, height: Float, offsetX: Float, offsetY: Float) {
         if (width <= 0f || height <= 0f) return
@@ -100,15 +94,12 @@ class TvPointerController(
         holdStartMs = 0L
         edgeScrollDir = TvEdgeScrollDirection.NONE
         isPressed = false
+        centerDownConsumed = false
+        longPressTriggered = false
         longPressJob?.cancel()
         longPressJob = null
-        longPressTriggered = false
-        if (pendingTouchRunnables.isNotEmpty()) {
-            pendingTouchRunnables.forEach { (view, runnable) ->
-                runCatching { view.removeCallbacks(runnable) }
-            }
-            pendingTouchRunnables.clear()
-        }
+        scrollAccumulator.reset()
+        cancelPendingTouch()
     }
 
     fun wakeCursor() {
@@ -118,92 +109,151 @@ class TvPointerController(
 
     fun hasActiveDirection(): Boolean = holdUp || holdDown || holdLeft || holdRight
 
-    fun nudge(dx: Float, dy: Float) {
+    fun nudge(dx: Float, dy: Float, activity: Activity? = null) {
         if (viewportWidth <= 0f || viewportHeight <= 0f) return
-        cursorX = (cursorX + dx).coerceIn(0f, viewportWidth)
-        cursorY = (cursorY + dy).coerceIn(0f, viewportHeight)
+        val nextX = (cursorX + dx).coerceIn(0f, viewportWidth)
+        val nextY = (cursorY + dy).coerceIn(0f, viewportHeight)
+        if (nextX != cursorX || nextY != cursorY) {
+            cursorX = nextX
+            cursorY = nextY
+            dispatchHoverMove(activity)
+        }
     }
 
-    fun dispatchTap(activity: Activity?) {
-        val decorView = activity?.window?.decorView ?: return
-        val x = windowOffsetX + cursorX
-        val y = windowOffsetY + cursorY
-        val downTime = SystemClock.uptimeMillis()
-        val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0).apply {
-            source = InputDevice.SOURCE_TOUCHSCREEN
-        }
-        decorView.dispatchTouchEvent(down)
-        var entry: Pair<android.view.View, Runnable>? = null
-        val upRunnable = Runnable {
-            entry?.let { pendingTouchRunnables.remove(it) }
-            val upTime = SystemClock.uptimeMillis()
-            val up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, x, y, 0).apply {
-                source = InputDevice.SOURCE_TOUCHSCREEN
+    private fun cancelPendingTouch() {
+        val view = pendingDownView
+        val runnable = pendingUpRunnable
+        if (view != null && runnable != null) {
+            runCatching { view.removeCallbacks(runnable) }
+            val now = SystemClock.uptimeMillis()
+            runCatching {
+                val cancelEvent = MotionEvent.obtain(
+                    pendingDownTime, now, MotionEvent.ACTION_CANCEL,
+                    pendingDownX, pendingDownY, 0
+                ).apply {
+                    source = InputDevice.SOURCE_TOUCHSCREEN
+                }
+                view.dispatchTouchEvent(cancelEvent)
+                cancelEvent.recycle()
             }
-            decorView.dispatchTouchEvent(up)
-            down.recycle()
-            up.recycle()
         }
-        entry = decorView to upRunnable
-        pendingTouchRunnables.add(entry)
-        decorView.postDelayed(upRunnable, 32L)
+        pendingDownView = null
+        pendingUpRunnable = null
     }
 
-    fun dispatchLongPress(activity: Activity?) {
-        val decorView = activity?.window?.decorView ?: return
-        val x = windowOffsetX + cursorX
-        val y = windowOffsetY + cursorY
-        val downTime = SystemClock.uptimeMillis()
-        val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0).apply {
-            source = InputDevice.SOURCE_TOUCHSCREEN
-        }
-        decorView.dispatchTouchEvent(down)
-        var entry: Pair<android.view.View, Runnable>? = null
-        val upRunnable = Runnable {
-            entry?.let { pendingTouchRunnables.remove(it) }
-            val upTime = SystemClock.uptimeMillis()
-            val up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, x, y, 0).apply {
-                source = InputDevice.SOURCE_TOUCHSCREEN
-            }
-            decorView.dispatchTouchEvent(up)
-            down.recycle()
-            up.recycle()
-        }
-        entry = decorView to upRunnable
-        pendingTouchRunnables.add(entry)
-        decorView.postDelayed(upRunnable, 620L)
-    }
-
-    fun dispatchScroll(
-        activity: Activity?,
-        dxPx: Float,
-        dyPx: Float
-    ) {
+    private fun dispatchHoverMove(activity: Activity?) {
         val decorView = activity?.window?.decorView ?: return
         val x = windowOffsetX + cursorX
         val y = windowOffsetY + cursorY
         val now = SystemClock.uptimeMillis()
-        val props = arrayOf(MotionEvent.PointerProperties().apply {
-            id = 0
-            toolType = MotionEvent.TOOL_TYPE_MOUSE
-        })
-        val coords = arrayOf(MotionEvent.PointerCoords().apply {
-            this.x = x
-            this.y = y
-            setAxisValue(MotionEvent.AXIS_VSCROLL, -dyPx / 48f)
-            setAxisValue(MotionEvent.AXIS_HSCROLL, -dxPx / 48f)
-        })
-        val scrollEvent = MotionEvent.obtain(
-            now, now, MotionEvent.ACTION_SCROLL,
-            1, props, coords, 0, 0, 1f, 1f, 0, 0,
-            InputDevice.SOURCE_MOUSE, 0
-        )
-        decorView.dispatchGenericMotionEvent(scrollEvent)
-        scrollEvent.recycle()
+        runCatching {
+            val props = arrayOf(
+                MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = MotionEvent.TOOL_TYPE_MOUSE
+                }
+            )
+            val coords = arrayOf(
+                MotionEvent.PointerCoords().apply {
+                    this.x = x
+                    this.y = y
+                }
+            )
+            val hover = MotionEvent.obtain(
+                now, now, MotionEvent.ACTION_HOVER_MOVE,
+                1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                InputDevice.SOURCE_MOUSE, 0
+            )
+            decorView.dispatchGenericMotionEvent(hover)
+            hover.recycle()
+        }
+    }
+
+    private fun dispatchTimedTouch(activity: Activity?, durationMs: Long) {
+        val decorView = activity?.window?.decorView ?: return
+        cancelPendingTouch()
+        val x = windowOffsetX + cursorX
+        val y = windowOffsetY + cursorY
+        val downTime = SystemClock.uptimeMillis()
+        runCatching {
+            val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0).apply {
+                source = InputDevice.SOURCE_TOUCHSCREEN
+            }
+            decorView.dispatchTouchEvent(down)
+            down.recycle()
+        }
+        pendingDownView = decorView
+        pendingDownTime = downTime
+        pendingDownX = x
+        pendingDownY = y
+        val upRunnable = Runnable {
+            pendingDownView = null
+            pendingUpRunnable = null
+            runCatching {
+                val upTime = SystemClock.uptimeMillis()
+                val up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, x, y, 0).apply {
+                    source = InputDevice.SOURCE_TOUCHSCREEN
+                }
+                decorView.dispatchTouchEvent(up)
+                up.recycle()
+            }
+        }
+        pendingUpRunnable = upRunnable
+        decorView.postDelayed(upRunnable, durationMs)
+    }
+
+    fun dispatchTap(activity: Activity?) {
+        dispatchTimedTouch(activity, durationMs = 32L)
+    }
+
+    fun dispatchLongPress(activity: Activity?) {
+        dispatchTimedTouch(activity, durationMs = 620L)
+    }
+
+    fun dispatchScroll(activity: Activity?, dxPx: Float, dyPx: Float) {
+        val step = scrollAccumulator.accumulate(dxPx, dyPx) ?: return
+        sendScrollEvent(activity, step.hScrollUnits, step.vScrollUnits)
+    }
+
+    fun dispatchScrollImmediate(activity: Activity?, dxPx: Float, dyPx: Float) {
+        scrollAccumulator.reset()
+        sendScrollEvent(activity, -dxPx / 48f, -dyPx / 48f)
+    }
+
+    private fun sendScrollEvent(activity: Activity?, hUnits: Float, vUnits: Float) {
+        if (hUnits == 0f && vUnits == 0f) return
+        val decorView = activity?.window?.decorView ?: return
+        val x = windowOffsetX + cursorX
+        val y = windowOffsetY + cursorY
+        val now = SystemClock.uptimeMillis()
+        runCatching {
+            val props = arrayOf(
+                MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = MotionEvent.TOOL_TYPE_MOUSE
+                }
+            )
+            val coords = arrayOf(
+                MotionEvent.PointerCoords().apply {
+                    this.x = x
+                    this.y = y
+                    setAxisValue(MotionEvent.AXIS_VSCROLL, vUnits)
+                    setAxisValue(MotionEvent.AXIS_HSCROLL, hUnits)
+                }
+            )
+            val scrollEvent = MotionEvent.obtain(
+                now, now, MotionEvent.ACTION_SCROLL,
+                1, props, coords, 0, 0, 1f, 1f, 0, 0,
+                InputDevice.SOURCE_MOUSE, 0
+            )
+            decorView.dispatchGenericMotionEvent(scrollEvent)
+            scrollEvent.recycle()
+        }
     }
 
     internal fun onCenterKeyDown(activity: Activity?) {
         wakeCursor()
+        centerDownConsumed = true
         isPressed = true
         longPressTriggered = false
         clickRippleToken++
@@ -216,7 +266,9 @@ class TvPointerController(
         }
     }
 
-    internal fun onCenterKeyUp(activity: Activity?) {
+    internal fun onCenterKeyUp(activity: Activity?): Boolean {
+        if (!centerDownConsumed) return false
+        centerDownConsumed = false
         isPressed = false
         longPressJob?.cancel()
         longPressJob = null
@@ -225,6 +277,30 @@ class TvPointerController(
             dispatchTap(activity)
         }
         longPressTriggered = false
+        return true
+    }
+
+    internal inline fun handleDirectionKey(
+        isDown: Boolean,
+        isUp: Boolean,
+        dx: Float,
+        dy: Float,
+        activity: Activity?,
+        setHeld: (Boolean) -> Unit
+    ) {
+        if (isDown) {
+            if (!hasActiveDirection()) holdStartMs = SystemClock.uptimeMillis()
+            setHeld(true)
+            wakeCursor()
+            nudge(dx, dy, activity)
+        } else if (isUp) {
+            setHeld(false)
+            if (!hasActiveDirection()) {
+                holdStartMs = 0L
+                edgeScrollDir = TvEdgeScrollDirection.NONE
+                scrollAccumulator.reset()
+            }
+        }
     }
 }
 
@@ -240,28 +316,29 @@ internal fun rememberTvPointerController(
     val scope = rememberCoroutineScope()
     val controller = remember(scope) { TvPointerController(scope) }
     val context = LocalContext.current
-    val activity = context as? Activity
+    val activity = remember(context) { context.findActivity() }
     val density = LocalDensity.current
+    val moving = controller.holdUp || controller.holdDown || controller.holdLeft || controller.holdRight
 
-    // 60fps virtual pointer physics & edge auto-scroll loop
+    // Event-driven 60fps virtual pointer physics — only wakes Choreographer while D-pad is held!
     LaunchedEffect(
         isTvMode,
         settings.tvPointerEnabled,
         settings.tvPointerSpeed,
         settings.tvPointerAcceleration,
         settings.tvEdgeScrollSpeed,
-        settings.tvPointerAutoHideSec
+        moving
     ) {
-        if (!isTvMode || !settings.tvPointerEnabled) {
-            controller.clearHeldDirections()
+        if (!isTvMode || !settings.tvPointerEnabled || !moving) {
+            controller.edgeScrollDir = TvEdgeScrollDirection.NONE
             return@LaunchedEffect
         }
         val basePxPerSec = with(density) { 420.dp.toPx() }
         val edgeZonePx = with(density) { 42.dp.toPx() }
-        val scrollPxPerSec = with(density) { 640.dp.toPx() } * settings.tvEdgeScrollSpeed
+        val scrollPxPerSec = with(density) { 680.dp.toPx() } * settings.tvEdgeScrollSpeed
         var lastFrameNs = 0L
 
-        while (isActive) {
+        while (isActive && controller.hasActiveDirection()) {
             withFrameNanos { frameNs ->
                 val dt = if (lastFrameNs == 0L) 0.016f else ((frameNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
                 lastFrameNs = frameNs
@@ -269,52 +346,68 @@ internal fun rememberTvPointerController(
                 val nowMs = SystemClock.uptimeMillis()
                 val dirX = (if (controller.holdRight) 1f else 0f) - (if (controller.holdLeft) 1f else 0f)
                 val dirY = (if (controller.holdDown) 1f else 0f) - (if (controller.holdUp) 1f else 0f)
+                if (dirX == 0f && dirY == 0f) return@withFrameNanos
 
-                if (dirX != 0f || dirY != 0f) {
-                    controller.wakeCursor()
-                    val heldMs = (nowMs - controller.holdStartMs).coerceAtLeast(0L)
-                    val accel = if (settings.tvPointerAcceleration) {
-                        val t = (heldMs / 650f).coerceIn(0f, 1f)
-                        0.72f + (t * t * 1.65f)
-                    } else {
-                        1.0f
-                    }
-                    val speed = basePxPerSec * settings.tvPointerSpeed * accel
-                    val norm = if (dirX != 0f && dirY != 0f) 0.7071f else 1f
-                    controller.nudge(dirX * speed * norm * dt, dirY * speed * norm * dt)
-
-                    val w = controller.viewportWidth
-                    val h = controller.viewportHeight
-                    if (w > 0f && h > 0f) {
-                        val edgeDx = when {
-                            dirX < 0f && controller.cursorX <= edgeZonePx -> -scrollPxPerSec * dt
-                            dirX > 0f && controller.cursorX >= w - edgeZonePx -> scrollPxPerSec * dt
-                            else -> 0f
-                        }
-                        val edgeDy = when {
-                            dirY < 0f && controller.cursorY <= edgeZonePx -> -scrollPxPerSec * dt
-                            dirY > 0f && controller.cursorY >= h - edgeZonePx -> scrollPxPerSec * dt
-                            else -> 0f
-                        }
-                        controller.edgeScrollDir = when {
-                            edgeDy < 0f -> TvEdgeScrollDirection.UP
-                            edgeDy > 0f -> TvEdgeScrollDirection.DOWN
-                            edgeDx < 0f -> TvEdgeScrollDirection.LEFT
-                            edgeDx > 0f -> TvEdgeScrollDirection.RIGHT
-                            else -> TvEdgeScrollDirection.NONE
-                        }
-                        if (edgeDx != 0f || edgeDy != 0f) {
-                            controller.dispatchScroll(activity, edgeDx, edgeDy)
-                        }
-                    }
+                controller.wakeCursor()
+                val heldMs = (nowMs - controller.holdStartMs).coerceAtLeast(0L)
+                val accel = if (settings.tvPointerAcceleration) {
+                    val t = (heldMs / 650f).coerceIn(0f, 1f)
+                    0.72f + (t * t * 1.65f)
                 } else {
-                    controller.edgeScrollDir = TvEdgeScrollDirection.NONE
-                    val hideSec = settings.tvPointerAutoHideSec
-                    if (hideSec > 0 && controller.isCursorVisible && (nowMs - controller.lastActivityMs) > hideSec * 1000L) {
-                        controller.isCursorVisible = false
+                    1.0f
+                }
+                val speed = basePxPerSec * settings.tvPointerSpeed * accel
+                val norm = if (dirX != 0f && dirY != 0f) 0.7071f else 1f
+                controller.nudge(dirX * speed * norm * dt, dirY * speed * norm * dt, activity)
+
+                val w = controller.viewportWidth
+                val h = controller.viewportHeight
+                if (w > 0f && h > 0f) {
+                    val edgeDx = when {
+                        dirX < 0f && controller.cursorX <= edgeZonePx -> -scrollPxPerSec * dt
+                        dirX > 0f && controller.cursorX >= w - edgeZonePx -> scrollPxPerSec * dt
+                        else -> 0f
+                    }
+                    val edgeDy = when {
+                        dirY < 0f && controller.cursorY <= edgeZonePx -> -scrollPxPerSec * dt
+                        dirY > 0f && controller.cursorY >= h - edgeZonePx -> scrollPxPerSec * dt
+                        else -> 0f
+                    }
+                    controller.edgeScrollDir = when {
+                        edgeDy < 0f -> TvEdgeScrollDirection.UP
+                        edgeDy > 0f -> TvEdgeScrollDirection.DOWN
+                        edgeDx < 0f -> TvEdgeScrollDirection.LEFT
+                        edgeDx > 0f -> TvEdgeScrollDirection.RIGHT
+                        else -> TvEdgeScrollDirection.NONE
+                    }
+                    if (edgeDx != 0f || edgeDy != 0f) {
+                        controller.dispatchScroll(activity, edgeDx, edgeDy)
                     }
                 }
             }
+        }
+    }
+
+    // Zero-CPU idle auto-hide timer (replaces continuous idle 60fps Choreographer polling).
+    LaunchedEffect(
+        isTvMode,
+        settings.tvPointerEnabled,
+        settings.tvPointerAutoHideSec,
+        controller.isCursorVisible,
+        controller.lastActivityMs,
+        moving
+    ) {
+        if (!isTvMode || !settings.tvPointerEnabled) {
+            controller.clearHeldDirections()
+            return@LaunchedEffect
+        }
+        val hideSec = settings.tvPointerAutoHideSec
+        if (hideSec <= 0 || !controller.isCursorVisible || moving) return@LaunchedEffect
+        val elapsedMs = (SystemClock.uptimeMillis() - controller.lastActivityMs).coerceAtLeast(0L)
+        val remainingMs = (hideSec * 1000L - elapsedMs).coerceAtLeast(0L)
+        delay(remainingMs)
+        if (!controller.hasActiveDirection()) {
+            controller.isCursorVisible = false
         }
     }
 
@@ -348,149 +441,3 @@ internal fun rememberTvPointerController(
 
     return controller
 }
-
-private fun handleTvRemoteKeyEvent(
-    event: KeyEvent,
-    controller: TvPointerController,
-    activity: Activity?,
-    settings: BrowserSettings,
-    viewModel: BrowserViewModel,
-    overflowMenuExpanded: Boolean,
-    onOverflowMenuChange: (Boolean) -> Unit,
-    onNavigateBackInCurrentTab: () -> Unit,
-    nudgeStepPx: Float,
-    channelScrollPx: Float
-): Boolean {
-    // Let Ctrl/Alt hardware keyboard shortcuts fall through to BrowserShortcutDispatcher
-    if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
-
-    val keyCode = event.keyCode
-    val isDown = event.action == KeyEvent.ACTION_DOWN
-    val isUp = event.action == KeyEvent.ACTION_UP
-
-    // Dedicated TV Remote Buttons (work in BOTH Virtual Pointer & D-Pad Focus modes)
-    if (isDown && event.repeatCount == 0) {
-        when (keyCode) {
-            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_PROG_BLUE, KeyEvent.KEYCODE_BUTTON_Y -> {
-                val nextPointer = !settings.tvPointerEnabled
-                controller.clearHeldDirections()
-                BansifyFeedback.selection()
-                viewModel.updateSettings { it.copy(tvPointerEnabled = nextPointer) }
-                viewModel.showSnackbar(
-                    if (nextPointer) "TV Virtual Pointer ON (Press Menu for D-Pad)"
-                    else "TV D-Pad Focus Mode ON (Press Menu for Pointer)"
-                )
-                return true
-            }
-            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> {
-                controller.dispatchScroll(activity, 0f, -channelScrollPx)
-                return true
-            }
-            KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> {
-                controller.dispatchScroll(activity, 0f, channelScrollPx)
-                return true
-            }
-            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_NAVIGATE_PREVIOUS, KeyEvent.KEYCODE_BUTTON_B -> {
-                if (viewModel.overlay.value is BrowserOverlay.Service &&
-                    com.bansify.browser.ui.screens.ServiceBackDispatcher.activeBackHandler?.invoke() == true
-                ) {
-                    return true
-                }
-                onNavigateBackInCurrentTab()
-                return true
-            }
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_NAVIGATE_NEXT -> {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.goForward(viewModel.activeTab.value.id)
-                return true
-            }
-            KeyEvent.KEYCODE_SEARCH, KeyEvent.KEYCODE_VOICE_ASSIST -> {
-                val tab = viewModel.activeTab.value
-                viewModel.openOverlay(BrowserOverlay.Omnibox(if (tab.isNewTab) "" else tab.url))
-                return true
-            }
-            KeyEvent.KEYCODE_BOOKMARK -> {
-                if (!viewModel.activeTab.value.isNewTab) {
-                    viewModel.toggleBookmarkForActiveTab()
-                }
-                return true
-            }
-            KeyEvent.KEYCODE_PROG_RED -> {
-                onOverflowMenuChange(!overflowMenuExpanded)
-                return true
-            }
-            KeyEvent.KEYCODE_PROG_GREEN -> {
-                val tab = viewModel.activeTab.value
-                viewModel.openOverlay(BrowserOverlay.TabSwitcher(showIncognito = tab.isIncognito))
-                return true
-            }
-            KeyEvent.KEYCODE_PROG_YELLOW -> {
-                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.TV_SETTINGS))
-                return true
-            }
-        }
-    }
-
-    if (!settings.tvPointerEnabled) return false
-
-    // Auto-yield D-pad to the TV on-screen keyboard whenever IME is open
-    val decorView = activity?.window?.decorView
-    val imeOpen = decorView != null &&
-        ViewCompat.getRootWindowInsets(decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
-    controller.isImePaused = imeOpen && settings.tvAutoPausePointerOnKeyboard
-    if (controller.isImePaused) {
-        if (controller.hasActiveDirection()) controller.clearHeldDirections()
-        return false
-    }
-
-    // Virtual Pointer D-Pad directional movement & OK/Enter click injection
-    when (keyCode) {
-        KeyEvent.KEYCODE_DPAD_UP -> {
-            controller.handleDirectionKey(isDown, isUp, 0f, -nudgeStepPx) { controller.holdUp = it }
-            return true
-        }
-        KeyEvent.KEYCODE_DPAD_DOWN -> {
-            controller.handleDirectionKey(isDown, isUp, 0f, nudgeStepPx) { controller.holdDown = it }
-            return true
-        }
-        KeyEvent.KEYCODE_DPAD_LEFT -> {
-            controller.handleDirectionKey(isDown, isUp, -nudgeStepPx, 0f) { controller.holdLeft = it }
-            return true
-        }
-        KeyEvent.KEYCODE_DPAD_RIGHT -> {
-            controller.handleDirectionKey(isDown, isUp, nudgeStepPx, 0f) { controller.holdRight = it }
-            return true
-        }
-        KeyEvent.KEYCODE_DPAD_CENTER,
-        KeyEvent.KEYCODE_ENTER,
-        KeyEvent.KEYCODE_NUMPAD_ENTER,
-        KeyEvent.KEYCODE_BUTTON_A -> {
-            if (isDown && event.repeatCount == 0) {
-                controller.onCenterKeyDown(activity)
-            } else if (isUp) {
-                controller.onCenterKeyUp(activity)
-            }
-            return true
-        }
-    }
-
-    return false
-}
-
-private inline fun TvPointerController.handleDirectionKey(
-    isDown: Boolean,
-    isUp: Boolean,
-    dx: Float,
-    dy: Float,
-    setHeld: (Boolean) -> Unit
-) {
-    if (isDown) {
-        if (!hasActiveDirection()) holdStartMs = SystemClock.uptimeMillis()
-        setHeld(true)
-        wakeCursor()
-        nudge(dx, dy)
-    } else if (isUp) {
-        setHeld(false)
-        if (!hasActiveDirection()) holdStartMs = 0L
-    }
-}
-

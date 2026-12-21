@@ -27,10 +27,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,9 +45,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.bansify.browser.browser.gecko.isLightArgbColor
+import com.bansify.browser.ui.components.EdgeSwipeTabZones
+import com.bansify.browser.ui.tv.findActivity
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -343,12 +350,51 @@ internal fun BrowserAppMainScaffold(
     }
 
     val isStandaloneApp by viewModel.isStandaloneWebAppMode.collectAsState()
+    val currentOverlay by viewModel.overlay.collectAsState()
+    val isDarkBrowserTheme = LocalIsDarkBrowserTheme.current
     val isGeckoFullscreen = geckoFullscreenTabId != null && geckoFullscreenTabId == activeTab.id && !activeTab.isNewTab
     val hideChromeForWebApp = (isStandaloneApp && !activeTab.isNewTab) || isGeckoFullscreen
+
+    // Chrome-style top-address-bar mode: let Android navigation bar match the webpage's background color.
+    val useWebPageNavBar = !activeTab.isNewTab &&
+        !isBottomAddressBar &&
+        !hideChromeForWebApp &&
+        !activeTab.isIncognito
+    val webPageNavBarColors = remember { mutableStateMapOf<String, Int>() }
+    val defaultWebNavBarArgb = if (isDarkBrowserTheme && settings.forceDarkWebsites) 0xFF131318.toInt() else 0xFFFFFFFF.toInt()
+    val resolvedWebNavBarArgb = webPageNavBarColors[activeTab.id] ?: defaultWebNavBarArgb
+
+    LaunchedEffect(useWebPageNavBar, activeTab.id, activeTab.url, activeTab.isLoading, isDarkBrowserTheme, settings.forceDarkWebsites) {
+        if (!useWebPageNavBar || currentOverlay != BrowserOverlay.None) return@LaunchedEffect
+        kotlinx.coroutines.delay(if (activeTab.isLoading) 350L else 180L)
+        com.bansify.browser.browser.gecko.GeckoSessionRegistry.sampleBottomEdgeColorAsync(activeTab.id) { sampledArgb ->
+            webPageNavBarColors[activeTab.id] = sampledArgb
+        }
+    }
+
+    val view = LocalView.current
+    val hostWindow = remember(context) { context.findActivity()?.window }
+    val shouldSyncWebNavIcons = useWebPageNavBar && currentOverlay == BrowserOverlay.None && !view.isInEditMode
+    val isLightWebNavIcons = isLightArgbColor(resolvedWebNavBarArgb)
+    if (shouldSyncWebNavIcons) {
+        SideEffect {
+            val controller = hostWindow?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+            controller?.isAppearanceLightNavigationBars = isLightWebNavIcons
+        }
+    }
+    DisposableEffect(shouldSyncWebNavIcons, isDarkBrowserTheme) {
+        onDispose {
+            if (shouldSyncWebNavIcons) {
+                val controller = hostWindow?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+                controller?.isAppearanceLightNavigationBars = !isDarkBrowserTheme
+            }
+        }
+    }
 
     val scaffoldBg = when {
         isGeckoFullscreen -> Color.Black
         activeTab.isIncognito -> com.bansify.browser.ui.theme.IncognitoBackground
+        useWebPageNavBar -> Color(resolvedWebNavBarArgb)
         !activeTab.isNewTab && (isBottomAddressBar || hideChromeForWebApp) -> MaterialTheme.colorScheme.surface
         else -> com.bansify.browser.ui.components.expressiveCanvasColor()
     }
@@ -528,48 +574,17 @@ internal fun BrowserAppMainScaffold(
                     }
                 }
 
-                if (activeTab.isNewTab) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .fillMaxHeight(0.75f)
-                            .width(28.dp)
-                            .pointerInput(activeTab.id, activeTab.isIncognito) {
-                                var totalDrag = 0f
-                                var triggered = false
-                                detectHorizontalDragGestures(
-                                    onDragStart = {
-                                        totalDrag = 0f
-                                        triggered = false
-                                    },
-                                    onHorizontalDrag = { change, dragAmount ->
-                                        if (!triggered && (dragAmount < 0f || totalDrag < 0f)) {
-                                            change.consume()
-                                            totalDrag += dragAmount
-                                            if (totalDrag <= -56f) {
-                                                triggered = true
-                                                com.bansify.browser.feedback.BansifyFeedback.selection()
-                                                viewModel.openOverlay(
-                                                    BrowserOverlay.TabSwitcher(
-                                                        showIncognito = activeTab.isIncognito
-                                                    )
-                                                )
-                                            }
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        totalDrag = 0f
-                                        triggered = false
-                                    },
-                                    onDragCancel = {
-                                        totalDrag = 0f
-                                        triggered = false
-                                    }
-                                )
-                            }
-                            .testTag("home_swipe_tab_switcher_zone")
-                    )
-                }
+                EdgeSwipeTabZones(
+                    enabled = settings.edgeSwipeTabsEnabled && !hideChromeForWebApp,
+                    rightEdgeTestTag = "home_swipe_tab_switcher_zone",
+                    leftEdgeTestTag = "left_edge_swipe_tab_switcher_zone",
+                    onTrigger = {
+                        captureActiveTabThumbnail()
+                        viewModel.openOverlay(
+                            BrowserOverlay.TabSwitcher(showIncognito = activeTab.isIncognito)
+                        )
+                    }
+                )
 
                 if (incomingPeekTab != null && viewportWidthPx > 0f) {
                     val peekOffsetPx = if (dragPx > 0f) dragPx - viewportWidthPx else dragPx + viewportWidthPx

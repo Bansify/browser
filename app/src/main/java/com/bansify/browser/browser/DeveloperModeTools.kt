@@ -13,6 +13,7 @@ import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import org.json.JSONTokener
 
 /**
@@ -412,7 +413,8 @@ object DeveloperModeTools {
             if (bytes == null || bytes.isEmpty()) return "Unsigned / Debug"
             val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
             digest.joinToString("") { "%02x".format(it) }.take(16)
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            if (t is CancellationException || t is VirtualMachineError) throw t
             "Unavailable"
         }
     }

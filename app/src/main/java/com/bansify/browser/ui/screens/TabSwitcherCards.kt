@@ -523,7 +523,7 @@ internal fun TabGridCard(
                         pastel = cardPastel,
                         isDark = isDark,
                         contentDescription = tab.title.ifBlank { defaultTabTitle },
-                        contentScale = ContentScale.FillWidth,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
