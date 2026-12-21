@@ -27,6 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import com.bansify.browser.browser.gecko.SmoothWheelAccumulator
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -118,9 +123,12 @@ fun Modifier.desktopRightClick(
  */
 fun Modifier.desktopMouseDragAndWheelScroll(
     scrollableState: ScrollableState,
-    wheelStepDp: Dp = 140.dp
+    wheelStepDp: Dp = 108.dp
 ): Modifier = composed {
     val wheelStepPx = with(LocalDensity.current) { wheelStepDp.toPx() }
+    val scope = rememberCoroutineScope()
+    val smoother = remember(scrollableState) { SmoothWheelAccumulator() }
+    val activeJob = remember(scrollableState) { arrayOfNulls<Job>(1) }
     this
         .pointerInput(scrollableState, wheelStepPx) {
             awaitPointerEventScope {
@@ -131,7 +139,30 @@ fun Modifier.desktopMouseDragAndWheelScroll(
                         val scrollY = change.scrollDelta.y
                         if (abs(scrollY) > 0.001f) {
                             change.consume()
-                            scrollableState.dispatchRawDelta(scrollY * wheelStepPx)
+                            smoother.addImpulse(scrollY * wheelStepPx)
+                            if (activeJob[0]?.isActive != true) {
+                                activeJob[0] = scope.launch {
+                                    var lastNanos = 0L
+                                    while (smoother.isActive) {
+                                        val stepPx = withFrameNanos { nowNanos ->
+                                            val dt = if (lastNanos == 0L) {
+                                                1f / 60f
+                                            } else {
+                                                (nowNanos - lastNanos) / 1_000_000_000f
+                                            }
+                                            lastNanos = nowNanos
+                                            smoother.step(dt)
+                                        }
+                                        if (abs(stepPx) > 0.01f) {
+                                            val consumed = scrollableState.dispatchRawDelta(stepPx)
+                                            if (abs(consumed) < 0.01f) {
+                                                smoother.reset()
+                                                break
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

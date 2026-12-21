@@ -127,11 +127,18 @@ internal fun OmniboxSuggestionItemCard(
     searchEngineName: String,
     onSubmitUrl: (String) -> Unit,
     onSwitchToTab: (String) -> Unit,
-    onInsertText: (String) -> Unit
+    onInsertText: (String) -> Unit,
+    isHighlighted: Boolean = false
 ) {
+    val containerColor = if (isHighlighted) {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+    } else {
+        com.bansify.browser.ui.components.expressiveCardColor()
+    }
     ExpressiveGroupedCard(
         index = index,
         totalCount = totalCount,
+        containerColor = containerColor,
         modifier = Modifier.fillMaxWidth()
     ) {
         when (item) {

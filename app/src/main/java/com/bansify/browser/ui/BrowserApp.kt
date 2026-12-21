@@ -341,6 +341,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     val isTvMode = resolvedFormFactor == DeviceFormFactor.ANDROID_TV
+    val isDesktopMode = resolvedFormFactor == DeviceFormFactor.DESKTOP
     LaunchedEffect(isTvMode) {
         viewModel.isTvFormFactorActive = isTvMode
     }
@@ -348,7 +349,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     val useIncognitoTheme = activeTab.isIncognito &&
         (overlay == BrowserOverlay.None || overlay is BrowserOverlay.Omnibox)
 
-    val canUseBottomChrome = resolvedFormFactor != DeviceFormFactor.DESKTOP && !isTvMode
+    val canUseBottomChrome = !isDesktopMode && !isTvMode
     val isBottomAddressBar = canUseBottomChrome && if (activeTab.isNewTab) {
         settings.homeToolbarPosition == AddressBarPosition.BOTTOM
     } else {
@@ -405,6 +406,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 findInPage = findInPage,
                 isBottomAddressBar = isBottomAddressBar,
                 isTabletLayout = isTabletLayout,
+                isDesktopMode = isDesktopMode,
                 overflowMenuExpanded = overflowMenuExpanded,
                 onOverflowMenuChange = { overflowMenuExpanded = it },
                 downloadChipState = downloadChipState,
@@ -458,7 +460,8 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 consoleEntries = consoleEntries,
                 devErrorEntries = devErrorEntries,
                 onLaunchVoiceSearch = { launchVoiceSearch() },
-                onAddCurrentPageToReadingList = { addCurrentPageToList() }
+                onAddCurrentPageToReadingList = { addCurrentPageToList() },
+                isDesktopMode = isDesktopMode
             )
 
             BrowserAppDialogsAndSheetsHost(

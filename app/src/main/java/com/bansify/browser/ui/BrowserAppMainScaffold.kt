@@ -101,7 +101,8 @@ internal fun BrowserAppMainScaffold(
     readingList: List<ReadingListEntity>,
     pageError: PageError?,
     onLaunchVoiceSearch: () -> Unit,
-    onOpenReadingMode: () -> Unit = {}
+    onOpenReadingMode: () -> Unit = {},
+    isDesktopMode: Boolean = false
 ) {
     val context = LocalContext.current
     var dismissedFillKey by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -485,7 +486,83 @@ internal fun BrowserAppMainScaffold(
                         .fillMaxSize()
                         .offset { IntOffset(dragPx.roundToInt(), 0) }
                 ) {
-                    if (activeTab.isNewTab) {
+                    if (activeTab.isNewTab && isDesktopMode) {
+                        com.bansify.browser.ui.screens.DesktopHomeScreen(
+                            isIncognito = activeTab.isIncognito,
+                            settings = settings,
+                            shortcuts = shortcuts,
+                            bookmarks = bookmarks,
+                            topSystemBarPadding = if (!isTabletLayout) topSystemBarInsetHeight else 0.dp,
+                            topHeaderBar = if (!isBottomAddressBar) {
+                                { toolbarComposable(true) }
+                            } else {
+                                null
+                            },
+                            onSearchClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },
+                            onVoiceSearchClick = onLaunchVoiceSearch,
+                            onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) },
+                            onAddShortcut = { title, url -> viewModel.addShortcut(title, url) },
+                            onUpdateShortcut = { shortcut -> viewModel.updateShortcut(shortcut) },
+                            onDeleteShortcut = { id -> viewModel.deleteShortcut(id) },
+                            onReorderShortcuts = { ordered -> viewModel.reorderShortcuts(ordered) },
+                            onToggleIncognitoBlockThirdParty = { block ->
+                                viewModel.toggleIncognitoBlockThirdPartyCookies(block)
+                            },
+                            onOpenDownloads = { viewModel.openOverlay(BrowserOverlay.Downloads) },
+                            onOpenBookmarks = { viewModel.openOverlay(BrowserOverlay.Bookmarks) },
+                            onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) },
+                            onSelectSearchEngine = { engine ->
+                                viewModel.updateSettings { it.copy(searchEngine = engine) }
+                            },
+                            onCustomizeHomeClick = {
+                                viewModel.openOverlay(
+                                    BrowserOverlay.Settings(
+                                        subScreen = SettingsSubScreen.HOMEPAGE,
+                                        closeOnBack = true
+                                    )
+                                )
+                            },
+                            onOpenBugReport = {
+                                viewModel.openOverlay(
+                                    BrowserOverlay.Settings(
+                                        subScreen = SettingsSubScreen.BUG_REPORT,
+                                        closeOnBack = true
+                                    )
+                                )
+                            },
+                            onOpenFeatureFeedback = {
+                                viewModel.openOverlay(
+                                    BrowserOverlay.Settings(
+                                        subScreen = SettingsSubScreen.FEEDBACK,
+                                        closeOnBack = true
+                                    )
+                                )
+                            },
+                            onOpenCommunity = {
+                                viewModel.openOverlay(
+                                    BrowserOverlay.Settings(
+                                        subScreen = SettingsSubScreen.COMMUNITY_CREDITS,
+                                        closeOnBack = true
+                                    )
+                                )
+                            },
+                            discoverState = discoverState,
+                            onHydrateDiscoverCache = { viewModel.hydrateDiscoverCacheIfPresent() },
+                            onDiscoverVisible = { viewModel.onDiscoverVisible() },
+                            onRefreshDiscoverMore = { scrollBack -> viewModel.refreshDiscoverMore(scrollBack) },
+                            onOpenHelpSupport = {
+                                viewModel.openOverlay(
+                                    BrowserOverlay.Settings(
+                                        subScreen = SettingsSubScreen.HELP_SUPPORT,
+                                        closeOnBack = true
+                                    )
+                                )
+                            },
+                            onOpenSettings = {
+                                viewModel.openOverlay(BrowserOverlay.Settings())
+                            }
+                        )
+                    } else if (activeTab.isNewTab) {
                         ChromeHomeScreen(
                         isIncognito = activeTab.isIncognito,
                         settings = settings,

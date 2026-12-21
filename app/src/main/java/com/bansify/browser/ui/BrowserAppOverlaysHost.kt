@@ -169,7 +169,8 @@ internal fun BrowserAppOverlaysHost(
     consoleEntries: List<DeveloperModeTools.ConsoleEntry>,
     devErrorEntries: List<DeveloperModeTools.DevErrorEntry>,
     onLaunchVoiceSearch: () -> Unit,
-    onAddCurrentPageToReadingList: () -> Unit
+    onAddCurrentPageToReadingList: () -> Unit,
+    isDesktopMode: Boolean = false
 ) {
     val context = LocalContext.current
 
@@ -177,29 +178,54 @@ internal fun BrowserAppOverlaysHost(
         BrowserOverlay.None -> Unit
 
         is BrowserOverlay.Omnibox -> {
-            OmniboxOverlay(
-                activeTab = activeTab,
-                openTabs = tabs,
-                bookmarks = bookmarks,
-                history = history,
-                shortcuts = shortcuts,
-                recentSearches = recentSearches,
-                settings = settings,
-                onDismiss = { viewModel.closeOverlay() },
-                onSubmitUrl = { input -> viewModel.openUrlInActiveTab(input) },
-                onVoiceSearchClick = onLaunchVoiceSearch,
-                onNewTabClick = { viewModel.createNewTab(isIncognito = false) },
-                onSwitchToTab = { tabId -> viewModel.selectTab(tabId) },
-                onShareCurrentUrl = {
-                    if (!activeTab.isNewTab) shareBrowserText(context, activeTab.title, activeTab.url)
-                },
-                onCopyCurrentUrl = {
-                    if (!activeTab.isNewTab) copyBrowserUrlToClipboard(context, viewModel, activeTab.url)
-                },
-                onSelectSearchEngine = { engine ->
-                    viewModel.updateSettings { it.copy(searchEngine = engine) }
-                }
-            )
+            if (isDesktopMode) {
+                com.bansify.browser.ui.screens.DesktopOmniboxPopup(
+                    activeTab = activeTab,
+                    openTabs = tabs,
+                    bookmarks = bookmarks,
+                    history = history,
+                    shortcuts = shortcuts,
+                    recentSearches = recentSearches,
+                    settings = settings,
+                    onDismiss = { viewModel.closeOverlay() },
+                    onSubmitUrl = { input -> viewModel.openUrlInActiveTab(input) },
+                    onVoiceSearchClick = onLaunchVoiceSearch,
+                    onSwitchToTab = { tabId -> viewModel.selectTab(tabId) },
+                    onShareCurrentUrl = {
+                        if (!activeTab.isNewTab) shareBrowserText(context, activeTab.title, activeTab.url)
+                    },
+                    onCopyCurrentUrl = {
+                        if (!activeTab.isNewTab) copyBrowserUrlToClipboard(context, viewModel, activeTab.url)
+                    },
+                    onSelectSearchEngine = { engine ->
+                        viewModel.updateSettings { it.copy(searchEngine = engine) }
+                    }
+                )
+            } else {
+                OmniboxOverlay(
+                    activeTab = activeTab,
+                    openTabs = tabs,
+                    bookmarks = bookmarks,
+                    history = history,
+                    shortcuts = shortcuts,
+                    recentSearches = recentSearches,
+                    settings = settings,
+                    onDismiss = { viewModel.closeOverlay() },
+                    onSubmitUrl = { input -> viewModel.openUrlInActiveTab(input) },
+                    onVoiceSearchClick = onLaunchVoiceSearch,
+                    onNewTabClick = { viewModel.createNewTab(isIncognito = false) },
+                    onSwitchToTab = { tabId -> viewModel.selectTab(tabId) },
+                    onShareCurrentUrl = {
+                        if (!activeTab.isNewTab) shareBrowserText(context, activeTab.title, activeTab.url)
+                    },
+                    onCopyCurrentUrl = {
+                        if (!activeTab.isNewTab) copyBrowserUrlToClipboard(context, viewModel, activeTab.url)
+                    },
+                    onSelectSearchEngine = { engine ->
+                        viewModel.updateSettings { it.copy(searchEngine = engine) }
+                    }
+                )
+            }
         }
 
         is BrowserOverlay.TabSwitcher -> {

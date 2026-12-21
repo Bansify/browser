@@ -103,6 +103,7 @@
 
     <!-- Omnibox -->
     <string name="omnibox_search_or_type_url_fmt">Search %1$s or type URL</string>
+    <string name="desktop_omnibox_keyboard_hint">Use ↑↓ arrows to navigate · Enter to open · Esc to close</string>
     <string name="omnibox_open_website">Open website</string>
     <string name="omnibox_engine_search_fmt">%1$s search</string>
     <string name="omnibox_switch_to_tab_fmt">Switch to tab • %1$s</string>
