@@ -244,6 +244,7 @@ object UserscriptManager {
                     onResult = onResult
                 )
             } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException || t is VirtualMachineError) throw t
                 Log.w(TAG, "Failed importing userscript from $contentUri", t)
                 fail(t.message ?: "Failed to read userscript file.")
             }
@@ -313,6 +314,7 @@ object UserscriptManager {
                     conn.disconnect()
                 }
             } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException || t is VirtualMachineError) throw t
                 Log.w(TAG, "Failed downloading userscript $cleanUrl", t)
                 fail(t.message ?: "Failed to download userscript.")
             }

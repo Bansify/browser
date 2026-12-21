@@ -263,6 +263,7 @@ object GeckoRuntimeProvider {
                 Log.i(TAG, "Real Mozilla GeckoRuntime initialized successfully")
                 runtime
             } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException || t is VirtualMachineError) throw t
                 Log.e(TAG, "GeckoRuntime initialization failed", t)
                 _lastError.value = "${t.javaClass.simpleName}: ${t.message ?: "unknown error"}"
                 _status.value = RuntimeStatus.FAILED
@@ -565,6 +566,7 @@ object GeckoRuntimeProvider {
                 EngineCookieSyncBridge.bind(runtime)
             }
         } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException || t is VirtualMachineError) throw t
             Log.w(TAG, "Failed to apply settings to GeckoRuntime", t)
         }
     }
@@ -576,7 +578,9 @@ object GeckoRuntimeProvider {
         synchronized(lock) {
             try {
                 instance?.shutdown()
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                if (t is VirtualMachineError) throw t
+                Log.w(TAG, "GeckoRuntime.shutdown() failed", t)
             }
             instance = null
             lastRuntimeSyncKey = null

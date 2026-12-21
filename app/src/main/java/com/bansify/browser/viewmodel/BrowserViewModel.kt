@@ -26,17 +26,14 @@ import com.bansify.browser.data.ReadingListEntity
 import com.bansify.browser.data.ReadingModeContent
 import com.bansify.browser.data.RealBansifyAccountProvider
 import com.bansify.browser.data.ShortcutEntity
-import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.SitePermissionStore
 import com.bansify.browser.data.SnackbarEvent
 import com.bansify.browser.data.WebAppManifestInfo
-import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.sync.SyncEngine
 import com.bansify.browser.updater.UpdatePreferences
 import com.bansify.browser.updater.UpdateState
 import java.util.concurrent.atomic.AtomicLong
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -51,7 +48,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 class BrowserViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -176,21 +172,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         repository.activeProfileIdFlow
             .flatMapLatest { pid -> syncEngine.remoteTabsForProfile(pid) }
             .catch { emit(emptyList()) }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5000),
-                initialValue = emptyList()
-            )
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val hasSyncPassphrase: StateFlow<Boolean> =
         ((accountProvider as? RealBansifyAccountProvider)?.hasSyncPassphrase
             ?: kotlinx.coroutines.flow.flowOf(false))
             .catch { emit(false) }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.Eagerly,
-                initialValue = false
-            )
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     internal val _isIncognitoLocked = MutableStateFlow(false)
     val isIncognitoLocked: StateFlow<Boolean> = _isIncognitoLocked.asStateFlow()
@@ -201,11 +189,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     ) { state, syncing ->
         state.copy(isSyncing = syncing)
     }.catch { emit(BansifyAccountState()) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = BansifyAccountState()
-        )
+        .stateIn(viewModelScope, SharingStarted.Eagerly, BansifyAccountState())
 
     internal val _onboardingOverride = MutableStateFlow<Boolean?>(null)
     internal val _isSettingsLoaded = MutableStateFlow(preferences.isOnboardingCompletedFast() != null)
@@ -216,67 +200,35 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _onboardingOverride
     ) { stored, overrideCompleted ->
         _isSettingsLoaded.value = true
-        if (overrideCompleted != null) {
-            stored.copy(onboardingCompleted = overrideCompleted)
-        } else {
-            stored
-        }
+        if (overrideCompleted != null) stored.copy(onboardingCompleted = overrideCompleted) else stored
     }.catch {
         _isSettingsLoaded.value = true
         emit(preferences.readFastBootSettings())
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = preferences.readFastBootSettings()
-    )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, preferences.readFastBootSettings())
 
     val bookmarks: StateFlow<List<BookmarkEntity>> = repository.bookmarks
         .catch { emit(emptyList()) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val history: StateFlow<List<HistoryEntity>> = repository.history
         .catch { emit(emptyList()) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val downloads: StateFlow<List<DownloadEntity>> = repository.downloads
         .catch { emit(emptyList()) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val shortcuts: StateFlow<List<ShortcutEntity>> = repository.shortcuts
         .catch { emit(emptyList()) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val credentials: StateFlow<List<CredentialEntity>> = repository.credentials
         .catch { emit(emptyList()) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = emptyList()
-        )
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val readingList: StateFlow<List<ReadingListEntity>> = repository.readingList
         .catch { emit(emptyList()) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val initialTab = BrowserTab()
     internal val _tabs = MutableStateFlow(listOf(initialTab))
@@ -287,11 +239,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     val activeTab: StateFlow<BrowserTab> = combine(_tabs, _activeTabId) { list, id ->
         list.firstOrNull { it.id == id } ?: list.firstOrNull() ?: BrowserTab()
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = initialTab
-    )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, initialTab)
 
     internal val _recentlyClosedTabs = MutableStateFlow<List<ClosedTab>>(emptyList())
     val recentlyClosedTabs: StateFlow<List<ClosedTab>> = _recentlyClosedTabs.asStateFlow()
@@ -326,56 +274,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         ((accountProvider as? RealBansifyAccountProvider)?.profileAccountsFlow(profiles)
             ?: kotlinx.coroutines.flow.flowOf(emptyMap()))
             .catch { emit(emptyMap()) }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.Eagerly,
-                initialValue = emptyMap()
-            )
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     internal val addressStore = com.bansify.browser.data.SavedAddressStore(application)
     val savedAddresses: StateFlow<List<com.bansify.browser.data.SavedAddress>> = addressStore.addresses
 
-    fun saveAddress(address: com.bansify.browser.data.SavedAddress) {
-        addressStore.saveAddress(address)
-        val accountId = accountState.value.userId
-        val profileId = activeProfile.value.id
-        viewModelScope.launch {
-            syncEngine.clearPendingAutofillDeletion(address.id, accountId, profileId)
-            scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
-        }
-        showSnackbar("Saved address")
-    }
-
-    fun deleteAddress(id: String) {
-        addressStore.deleteAddress(id)
-        val accountId = accountState.value.userId
-        val profileId = activeProfile.value.id
-        viewModelScope.launch {
-            syncEngine.recordAutofillDeleted(id, accountId, profileId)
-            scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
-        }
-        showSnackbar("Address removed")
-    }
-
     internal val _pendingDownloadConfirm = MutableStateFlow<PendingDownloadConfirmRequest?>(null)
     val pendingDownloadConfirm: StateFlow<PendingDownloadConfirmRequest?> = _pendingDownloadConfirm.asStateFlow()
-
-    fun requestDownloadConfirmation(request: PendingDownloadConfirmRequest) {
-        _pendingDownloadConfirm.value?.let { prev -> runCatching { prev.onCancel() } }
-        _pendingDownloadConfirm.value = request
-    }
-
-    fun confirmPendingDownload(finalFileName: String) {
-        val pending = _pendingDownloadConfirm.value ?: return
-        _pendingDownloadConfirm.value = null
-        runCatching { pending.onConfirm(finalFileName) }
-    }
-
-    fun cancelPendingDownload() {
-        val pending = _pendingDownloadConfirm.value ?: return
-        _pendingDownloadConfirm.value = null
-        runCatching { pending.onCancel() }
-    }
 
     internal val _showProfileSwitcherSheet = MutableStateFlow(false)
     val showProfileSwitcherSheet: StateFlow<Boolean> = _showProfileSwitcherSheet.asStateFlow()
@@ -383,66 +288,23 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _showExtensionsToolbarSheet = MutableStateFlow(false)
     val showExtensionsToolbarSheet: StateFlow<Boolean> = _showExtensionsToolbarSheet.asStateFlow()
 
-    fun setExtensionsToolbarSheetVisible(visible: Boolean) {
-        _showExtensionsToolbarSheet.value = visible
-    }
-
     internal val _activeInAppDocument = MutableStateFlow<com.bansify.browser.data.InAppDocumentItem?>(null)
     val activeInAppDocument: StateFlow<com.bansify.browser.data.InAppDocumentItem?> = _activeInAppDocument.asStateFlow()
 
-    fun openInAppDocument(doc: com.bansify.browser.data.InAppDocumentItem) {
-        _activeInAppDocument.value = doc
-    }
-
-    fun closeInAppDocument() {
-        _activeInAppDocument.value = null
-    }
-
     internal val _isStandaloneWebAppMode = MutableStateFlow(false)
     val isStandaloneWebAppMode: StateFlow<Boolean> = _isStandaloneWebAppMode.asStateFlow()
-
-    fun setStandaloneWebAppMode(enabled: Boolean) {
-        _isStandaloneWebAppMode.value = enabled
-    }
 
     internal val _readingModeContent = MutableStateFlow<ReadingModeContent?>(null)
     val readingModeContent: StateFlow<ReadingModeContent?> = _readingModeContent.asStateFlow()
 
     internal val _detectedVideos = MutableStateFlow<Map<String, com.bansify.browser.ui.components.DetectedWebVideo>>(emptyMap())
-    val activeTabDetectedVideo: StateFlow<com.bansify.browser.ui.components.DetectedWebVideo?> = combine(
-        _detectedVideos,
-        _activeTabId
-    ) { map, tabId ->
-        map[tabId]
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = null
-    )
+    val activeTabDetectedVideo: StateFlow<com.bansify.browser.ui.components.DetectedWebVideo?> =
+        combine(_detectedVideos, _activeTabId) { map, tabId -> map[tabId] }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     internal val _activeNativeVideoPlayer = MutableStateFlow<com.bansify.browser.ui.components.DetectedWebVideo?>(null)
-    val activeNativeVideoPlayer: StateFlow<com.bansify.browser.ui.components.DetectedWebVideo?> = _activeNativeVideoPlayer.asStateFlow()
-
-    fun onWebVideoDetected(tabId: String, videoUrl: String, title: String) {
-        val cleanUrl = videoUrl.trim()
-        if (cleanUrl.isBlank()) return
-        val tabTitle = title.ifBlank { _tabs.value.firstOrNull { it.id == tabId }?.title.orEmpty() }
-        _detectedVideos.update { current ->
-            current + (tabId to com.bansify.browser.ui.components.DetectedWebVideo(tabId, cleanUrl, tabTitle))
-        }
-    }
-
-    fun dismissDetectedVideoForTab(tabId: String) {
-        _detectedVideos.update { it - tabId }
-    }
-
-    fun openNativeVideoPlayer(video: com.bansify.browser.ui.components.DetectedWebVideo) {
-        _activeNativeVideoPlayer.value = video
-    }
-
-    fun closeNativeVideoPlayer() {
-        _activeNativeVideoPlayer.value = null
-    }
+    val activeNativeVideoPlayer: StateFlow<com.bansify.browser.ui.components.DetectedWebVideo?> =
+        _activeNativeVideoPlayer.asStateFlow()
 
     internal val _editingBookmark = MutableStateFlow<BookmarkEntity?>(null)
     val editingBookmark: StateFlow<BookmarkEntity?> = _editingBookmark.asStateFlow()
@@ -461,11 +323,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     val passkeys: StateFlow<List<com.bansify.browser.data.PasskeyEntity>> = repository.passkeys
         .catch { emit(emptyList()) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     internal val _passwordFieldOrigins = MutableStateFlow<Map<String, String>>(emptyMap())
 
@@ -476,16 +334,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         credentials
     ) { originMap, tabId, allCreds ->
         val origin = originMap[tabId].orEmpty()
-        if (origin.isBlank()) {
-            emptyList()
-        } else {
-            allCreds.filter { it.origin.equals(origin, ignoreCase = true) }
-        }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = emptyList()
-    )
+        if (origin.isBlank()) emptyList() else allCreds.filter { it.origin.equals(origin, ignoreCase = true) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     internal val _pendingHomeScreenShortcut = MutableStateFlow<WebAppManifestInfo?>(null)
     val pendingHomeScreenShortcut: StateFlow<WebAppManifestInfo?> = _pendingHomeScreenShortcut.asStateFlow()
@@ -501,22 +351,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     internal val _osNotificationPermissionRequests = Channel<(Boolean) -> Unit>(Channel.UNLIMITED)
     val osNotificationPermissionRequests = _osNotificationPermissionRequests.receiveAsFlow()
-
-    fun requestOsNotificationPermission(onResult: (Boolean) -> Unit) {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
-            onResult(true)
-            return
-        }
-        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
-            getApplication(),
-            android.Manifest.permission.POST_NOTIFICATIONS
-        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            onResult(true)
-        } else {
-            _osNotificationPermissionRequests.trySend(onResult)
-        }
-    }
 
     internal fun emitDestroyedTab(tabId: String) {
         _destroyedTabIds.trySend(tabId)
@@ -567,12 +401,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     internal var groupCounter = 1
     val groupColors = listOf(
-        0xFF8AB4F8L,
-        0xFFF28B82L,
-        0xFFFDD663L,
-        0xFF81C995L,
-        0xFFC58AF9L,
-        0xFF78D9ECL
+        0xFF8AB4F8L, 0xFFF28B82L, 0xFFFDD663L, 0xFF81C995L, 0xFFC58AF9L, 0xFF78D9ECL
     )
 
     internal val _downloadProgress = MutableStateFlow<Map<Long, Float>>(emptyMap())
@@ -589,132 +418,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal var lastOomSnackbarMs: Long = 0L
 
     init {
-        runCatching { com.bansify.browser.browser.BansifyCrashGuardian.install(application) }
-        runCatching { BansifyFeedback.init(application) }
-        runCatching {
-            com.bansify.browser.browser.WebNotificationManager.init(application, settings.value)
-        }
-        repository.setActiveProfile(activeProfile.value.id)
-        com.bansify.browser.browser.gecko.GeckoSessionRegistry.activeProfileId = activeProfile.value.id
-        (accountProvider as? RealBansifyAccountProvider)?.setActiveProfile(activeProfile.value.id)
-        viewModelScope.launch {
-            settings.collect { currentSettings ->
-                com.bansify.browser.browser.WebNotificationManager.updateSettings(currentSettings)
-            }
-        }
-        viewModelScope.launch {
-            sitePermissionDecisions.collect { decisions ->
-                val blocked = decisions
-                    .filter { it.permission == SitePermission.NOTIFICATIONS && !it.granted }
-                    .map { it.origin }
-                    .toSet()
-                com.bansify.browser.browser.WebNotificationManager.updateBlockedHosts(blocked)
-            }
-        }
-        viewModelScope.launch {
-            profileAccounts.collect { accountMap ->
-                accountMap.forEach { (profileId, acc) ->
-                    if (acc.isSignedIn && acc.displayName.isNotBlank()) {
-                        profileStore.syncAccountNameToProfile(profileId, acc.displayName)
-                    }
-                }
-            }
-        }
-        watchDownloads()
-        viewModelScope.launch(com.bansify.browser.browser.BansifyCrashGuardian.coroutineExceptionHandler("VM_INIT")) {
-            runCatching { repository.ensureDefaultShortcuts(activeProfile.value.id) }
-                .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("SEED_SHORTCUTS", it, application) }
-
-            val safeBootActive = com.bansify.browser.browser.BansifyCrashGuardian.consumeSafeRecoveryBootFlag()
-            val wipeSavedTabsAfterCrash = com.bansify.browser.browser.BansifyCrashGuardian.consumeSafeModeWipeTabsFlag(application)
-            if (safeBootActive || wipeSavedTabsAfterCrash) {
-                com.bansify.browser.data.BrowserProfileStore.clearAllSavedTabsSync(application)
-                runCatching { database.browserDao().clearAllSavedTabsEveryProfile() }
-                    .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("SAFE_MODE_WIPE_TABS", it, application) }
-            }
-            if (safeBootActive) {
-                isInitialTabsRestored = true
-                showSnackbar("Safe Recovery Mode: started with a clean tab after previous crash")
-                return@launch
-            }
-
-            // Ensure any pending Clear Data on Exit cleanup finishes before restoring saved tabs.
-            runCatching {
-                com.bansify.browser.browser.ExitDataCleaner.runStartupRecoveryCleanupIfNeeded(application)
-            }
-
-            val saved = runCatching { repository.loadSavedTabs(activeProfile.value.id) }
-                .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("LOAD_SAVED_TABS", it, application) }
-                .getOrDefault(emptyList())
-
-            val restoredStateMap = saved.mapNotNull { entity ->
-                entity.sessionStateJson?.takeIf { it.isNotBlank() }?.let { entity.tabId to it }
-            }.toMap()
-            if (restoredStateMap.isNotEmpty()) {
-                tabSerializedStates.putAll(restoredStateMap)
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.restoreSerializedStates(restoredStateMap)
-            }
-
-            val restoredFromRoom = saved.map {
-                BrowserTab(
-                    id = it.tabId,
-                    url = it.url,
-                    title = it.title,
-                    isIncognito = false,
-                    isDesktopSite = it.isDesktopSite,
-                    groupName = it.groupName,
-                    groupColor = it.groupColor,
-                    isSecure = it.url.startsWith("https://", ignoreCase = true),
-                    lastAccessedAt = it.lastAccessedAt
-                )
-            }
-
-            val restored = if (restoredFromRoom.isNotEmpty()) {
-                restoredFromRoom
-            } else {
-                runCatching {
-                    profileStore.loadTabsForProfile(activeProfile.value.id)
-                        .filter { !it.isIncognito }
-                }.getOrDefault(emptyList())
-            }
-
-            if (restored.isNotEmpty()) {
-                val restoredIds = restored.map { it.id }.toSet()
-                val startupExtraTabs = _tabs.value.filter { tab ->
-                    tab.id !in restoredIds && (!tab.isNewTab || tab.isIncognito)
-                }
-                val merged = restored + startupExtraTabs
-                _tabs.value = merged
-                _activeTabId.value = startupExtraTabs.lastOrNull()?.id
-                    ?: restored.maxByOrNull { it.lastAccessedAt }?.id
-                    ?: restored.last().id
-                isInitialTabsRestored = true
-                pruneInactiveTabsIfEnabled()
-                persistNormalTabs()
-                launch(Dispatchers.IO) {
-                    val activeId = _activeTabId.value
-                    val recentTabs = merged
-                        .filter { !it.isNewTab && !it.isIncognito }
-                        .sortedByDescending { if (it.id == activeId) Long.MAX_VALUE else it.lastAccessedAt }
-                        .take(24)
-                    val thumbMap = recentTabs.mapNotNull { tab ->
-                        val bmp = runCatching { thumbnails.loadWithFallback(tab.id, tab.url) }.getOrNull()
-                        if (bmp != null) tab.id to bmp else null
-                    }.toMap()
-                    if (thumbMap.isNotEmpty()) {
-                        _tabs.update { current ->
-                            current.map { tab ->
-                                val bmp = thumbMap[tab.id]
-                                if (bmp != null && tab.thumbnail == null) tab.copy(thumbnail = bmp) else tab
-                            }
-                        }
-                    }
-                    runCatching { thumbnails.prune(merged.map { it.id }.toSet()) }
-                }
-            } else {
-                isInitialTabsRestored = true
-            }
-        }
+        initializeBrowserViewModel(application)
     }
 
     internal fun getString(resId: Int, vararg formatArgs: Any): String {
@@ -728,109 +432,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun lockIncognitoTabsIfEnabled() {
-        if (settings.value.lockIncognitoOnLeave && _tabs.value.any { it.isIncognito }) {
-            _isIncognitoLocked.value = true
-        }
-    }
-
-    fun unlockIncognitoTabs() {
-        _isIncognitoLocked.value = false
-    }
-
-    fun switchToNormalTabFromIncognitoLock() {
-        val normalTab = _tabs.value.lastOrNull { !it.isIncognito }
-        if (normalTab != null) {
-            _activeTabId.value = normalTab.id
-            _overlay.value = BrowserOverlay.None
-        } else {
-            val fresh = BrowserTab(isIncognito = false)
-            _tabs.update { it + fresh }
-            _activeTabId.value = fresh.id
-            _overlay.value = BrowserOverlay.None
-            persistNormalTabs()
-        }
-    }
-
-    internal fun onSessionStatePersisted(tabId: String, serializedState: String) {
-        val tab = _tabs.value.firstOrNull { it.id == tabId }
-        if (tab != null && tab.isIncognito) return
-        if (serializedState.isBlank()) return
-        tabSerializedStates[tabId] = serializedState
-        persistNormalTabs()
-    }
-
-    internal fun persistNormalTabs() {
-        if (!isInitialTabsRestored || com.bansify.browser.browser.ExitDataCleaner.isExiting) return
-        persistTabsJob?.cancel()
-        persistTabsJob = viewModelScope.launch(Dispatchers.IO) {
-            if (com.bansify.browser.browser.ExitDataCleaner.isExiting) return@launch
-            val current = _tabs.value
-            val profileId = activeProfile.value.id
-            val validIds = current.filter { !it.isIncognito }.map { it.id }.toSet()
-            tabSerializedStates.keys.retainAll(validIds)
-            val liveExported = com.bansify.browser.browser.gecko.GeckoSessionRegistry
-                .exportSerializedSessionStates(validIds)
-            val combinedStates = HashMap<String, String>(tabSerializedStates.size + liveExported.size).apply {
-                putAll(tabSerializedStates)
-                putAll(liveExported)
-            }
-            tabSerializedStates.putAll(combinedStates)
-            runCatching { profileStore.saveTabsForProfile(profileId, current) }
-            runCatching { repository.persistOpenTabs(current, profileId, combinedStates) }
-        }
-    }
-
     override fun onCleared() {
-        val cb = connectivityNetworkCallback
-        if (cb != null) {
-            connectivityNetworkCallback = null
-            connectivityCallbackRegistered = false
-            runCatching {
-                val cm = getApplication<Application>()
-                    .getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-                cm?.unregisterNetworkCallback(cb)
-            }
-        }
-        _pendingPermission.value?.let { pending ->
-            _pendingPermission.value = null
-            runCatching { pending.onResult(false) }
-        }
-        while (pendingPermissionQueue.isNotEmpty()) {
-            val queued = pendingPermissionQueue.removeFirst()
-            runCatching { queued.onResult(false) }
-        }
-        _pendingExternalAppPrompt.value = null
-        pendingExternalAppQueue.clear()
-        autoSyncJob?.cancel()
-        persistTabsJob?.cancel()
-        profileSwitchJob?.cancel()
+        cleanupOnCleared()
         super.onCleared()
     }
 }
-
-/** A main-frame load failure shown over the page instead of a blank screen. */
-data class PageError(
-    val tabId: String,
-    val url: String,
-    val message: String,
-    val isSslError: Boolean
-)
-
-/** A permission request waiting for the user's answer. */
-data class PendingSitePermission(
-    val tabId: String,
-    val origin: String,
-    val permission: SitePermission,
-    val onResult: (Boolean) -> Unit
-)
-
-/** A download awaiting user filename confirmation when "Ask where to save" is enabled. */
-data class PendingDownloadConfirmRequest(
-    val suggestedFileName: String,
-    val url: String,
-    val mimeType: String,
-    val sizeBytes: Long,
-    val onConfirm: (String) -> Unit,
-    val onCancel: () -> Unit
-)

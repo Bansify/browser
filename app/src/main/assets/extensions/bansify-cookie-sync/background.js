@@ -226,10 +226,21 @@
     return candidates[0];
   }
 
+  function isSecurePasswordOrigin(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== "string") return false;
+    if (rawUrl.startsWith("https://")) return true;
+    try {
+      const parsed = new URL(rawUrl);
+      return parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function fillGeckoCredential(msg) {
     try {
       const origin = String(msg.origin || "");
-      if (!origin.startsWith("https://")) return;
+      if (!isSecurePasswordOrigin(origin)) return;
       const geckoTabId = typeof msg.geckoTabId === "number" ? msg.geckoTabId : -1;
       const targetUrl = String(msg.tabUrl || "");
       const tab = await findSingleTargetTab(geckoTabId, targetUrl, origin, false);
@@ -593,7 +604,7 @@
 
     if (!port) return undefined;
     if (isIncognito) return undefined;
-    if (!senderUrl.startsWith("https://")) return undefined;
+    if (!isSecurePasswordOrigin(senderUrl)) return undefined;
     if (String(msg.origin || "") !== verifiedOrigin) return undefined;
 
     const geckoTabId = typeof sender.tab.id === "number" ? sender.tab.id : -1;

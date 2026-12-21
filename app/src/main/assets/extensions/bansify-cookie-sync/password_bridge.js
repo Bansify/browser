@@ -8,7 +8,11 @@
   "use strict";
 
   if (window.top !== window.self) return;
-  if (!window.location || window.location.protocol !== "https:") return;
+  if (!window.location) return;
+  const proto = window.location.protocol;
+  const host = window.location.hostname || "";
+  const isLoopback = host === "localhost" || host === "127.0.0.1";
+  if (proto !== "https:" && !(proto === "http:" && isLoopback)) return;
 
   const ORIGIN = window.location.origin;
   let lastReportedHasField = null;

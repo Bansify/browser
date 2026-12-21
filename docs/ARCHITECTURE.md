@@ -157,7 +157,7 @@ logic:
 
 ## Persistence
 
-**Room** (`BrowserDatabase`, version 7 with explicit migrations `MIGRATION_1_2` through `MIGRATION_6_7`, no destructive fallback) — seven profile-scoped tables, all with a DAO in `BrowserDao`:
+**Room** (`BrowserDatabase`, version 9 with explicit migrations `MIGRATION_1_2` through `MIGRATION_8_9`, no destructive fallback) — profile-scoped tables including `passkeys`, all with a DAO in `BrowserDao`:
 
 | Table | Holds |
 |---|---|
