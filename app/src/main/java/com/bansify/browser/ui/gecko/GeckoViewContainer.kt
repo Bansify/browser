@@ -57,9 +57,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.util.TypedValue
 import com.bansify.browser.browser.gecko.GeckoContextMenuBridge
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
+import com.bansify.browser.browser.gecko.MouseScrollConfig
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.BansifyFeedback
@@ -116,6 +118,37 @@ internal class BansifyGeckoView(context: Context) : GeckoView(context) {
     ) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
         syncSessionFocus(gainFocus)
+    }
+
+    override fun setSession(session: GeckoSession) {
+        super.setSession(session)
+        applyOptimalMouseScrollFactor(session)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        session?.let { applyOptimalMouseScrollFactor(it) }
+    }
+
+    private fun applyOptimalMouseScrollFactor(targetSession: GeckoSession) {
+        runCatching {
+            val metrics = context.resources.displayMetrics
+            val outValue = TypedValue()
+            val listItemHeightPx = if (
+                context.theme.resolveAttribute(android.R.attr.listPreferredItemHeight, outValue, true)
+            ) {
+                outValue.getDimension(metrics)
+            } else {
+                0f
+            }
+            val scaledVerticalPx = ViewConfiguration.get(context).scaledVerticalScrollFactor
+            val scrollFactor = MouseScrollConfig.computeGeckoWheelScrollFactorPx(
+                density = metrics.density,
+                scaledVerticalScrollFactorPx = scaledVerticalPx,
+                listPreferredItemHeightPx = listItemHeightPx
+            )
+            targetSession.panZoomController.setScrollFactor(scrollFactor)
+        }
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {

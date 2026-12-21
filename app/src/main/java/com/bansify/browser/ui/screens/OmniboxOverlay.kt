@@ -33,10 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -46,17 +43,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
-import com.bansify.browser.browser.SearchSuggestionsClient
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
@@ -67,7 +61,6 @@ import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.theme.ChromeLinkBlueDark
 import com.bansify.browser.ui.theme.ChromeLinkBlueLight
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
-import kotlinx.coroutines.delay
 
 internal sealed interface OmniboxItem {
     val key: String
@@ -125,154 +118,29 @@ fun OmniboxOverlay(
 ) {
     BackHandler { onDismiss() }
 
-    val initialText = if (activeTab.isNewTab) "" else activeTab.url
-    var fieldValue by remember {
-        mutableStateOf(
-            TextFieldValue(
-                text = initialText,
-                selection = TextRange(0, initialText.length)
-            )
-        )
-    }
-    // Suppress inline autocomplete whenever the user backspaces, deletes, moves the cursor,
-    // adds a space, or edits an existing URL so autocomplete never traps or overrides input.
-    var suppressInlineAutocomplete by remember { mutableStateOf(initialText.isNotEmpty()) }
+    val inputState = rememberOmniboxInputState(activeTab = activeTab)
+    val resolved = rememberOmniboxSuggestions(
+        state = inputState,
+        activeTab = activeTab,
+        openTabs = openTabs,
+        bookmarks = bookmarks,
+        history = history,
+        shortcuts = shortcuts,
+        recentSearches = recentSearches,
+        settings = settings
+    )
+    val rawText = inputState.rawText
+    val query = inputState.query
+    val inlineAutocomplete = resolved.inlineAutocomplete
+    val suggestions = resolved.items
 
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
 
-    val rawText = fieldValue.text
-    val query = rawText.trim()
     val isDark = LocalIsDarkBrowserTheme.current
     val linkBlue = if (isDark) ChromeLinkBlueDark else ChromeLinkBlueLight
-
-    // Build unified site candidates from shortcuts, bookmarks, and history for rich inline autocomplete
-    val allSiteCandidates = remember(shortcuts, bookmarks, history) {
-        buildList {
-            shortcuts.forEach {
-                add(
-                    OmniboxItem.SiteMatch(
-                        id = "sc_${it.id}",
-                        title = it.title,
-                        url = it.url,
-                        displayUrl = it.url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/'),
-                        accentColor = it.accentColor
-                    )
-                )
-            }
-            bookmarks.forEach {
-                add(
-                    OmniboxItem.SiteMatch(
-                        id = "bm_${it.id}",
-                        title = it.title,
-                        url = it.url,
-                        displayUrl = it.url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
-                    )
-                )
-            }
-            history.distinctBy { it.url }.forEach {
-                add(
-                    OmniboxItem.SiteMatch(
-                        id = "hi_${it.id}",
-                        title = it.title,
-                        url = it.url,
-                        displayUrl = it.url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
-                    )
-                )
-            }
-        }.distinctBy { it.displayUrl.lowercase() }
-    }
-
-    // Inline Chrome-style domain autocomplete: only active while typing forward at the end of input
-    val canShowInlineAutocomplete = !suppressInlineAutocomplete &&
-        rawText.length >= 2 &&
-        !rawText.contains(' ') &&
-        !rawText.startsWith("http", ignoreCase = true) &&
-        fieldValue.selection.collapsed &&
-        fieldValue.selection.end == rawText.length
-
-    val inlineAutocomplete = remember(rawText, canShowInlineAutocomplete, allSiteCandidates) {
-        if (!canShowInlineAutocomplete) {
-            null
-        } else {
-            allSiteCandidates.firstOrNull {
-                it.displayUrl.startsWith(rawText, ignoreCase = true) && it.displayUrl.length > rawText.length
-            }
-        }
-    }
-
-    var liveSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(query, settings.searchEngine, settings.searchSuggestionsEnabled, activeTab.isIncognito) {
-        if (!SearchSuggestionsClient.shouldFetchSuggestions(
-                query = query,
-                searchEngine = settings.searchEngine,
-                suggestionsEnabled = settings.searchSuggestionsEnabled,
-                isIncognito = activeTab.isIncognito
-            )
-        ) {
-            liveSuggestions = emptyList()
-            return@LaunchedEffect
-        }
-        delay(220L)
-        liveSuggestions = SearchSuggestionsClient.fetchSuggestions(
-            query = query,
-            engine = settings.searchEngine,
-            maxResults = 5
-        )
-    }
-
-    val suggestions = remember(
-        query,
-        openTabs,
-        activeTab.id,
-        recentSearches,
-        allSiteCandidates,
-        inlineAutocomplete,
-        liveSuggestions
-    ) {
-        buildList<OmniboxItem> {
-            if (query.isEmpty()) {
-                recentSearches.take(6).forEach { add(OmniboxItem.RecentSearch(it)) }
-                allSiteCandidates.take(6).forEach { add(it) }
-            } else {
-                inlineAutocomplete?.let { add(it) }
-
-                val isLikelyUrl = query.contains('.') && !query.contains(' ')
-                // Keep direct search/navigation for the user's exact typed text right at hand
-                add(OmniboxItem.DirectSearch(query = query, isUrl = isLikelyUrl))
-
-                openTabs.filter {
-                    it.id != activeTab.id && !it.isNewTab &&
-                        (it.title.contains(query, ignoreCase = true) || it.url.contains(query, ignoreCase = true))
-                }.take(2).forEach { add(OmniboxItem.OpenTabMatch(it)) }
-
-                val shownQueries = mutableSetOf(query.lowercase())
-                recentSearches
-                    .filter { it.contains(query, ignoreCase = true) && !it.equals(query, ignoreCase = true) }
-                    .take(3)
-                    .forEach {
-                        if (shownQueries.add(it.lowercase())) {
-                            add(OmniboxItem.RecentSearch(it))
-                        }
-                    }
-
-                if (!isLikelyUrl) {
-                    liveSuggestions.forEach { suggestion ->
-                        if (shownQueries.add(suggestion.lowercase())) {
-                            add(OmniboxItem.LiveSuggestion(suggestion))
-                        }
-                    }
-                }
-
-                allSiteCandidates.filter {
-                    it.key != inlineAutocomplete?.key &&
-                        (it.title.contains(query, ignoreCase = true) || it.displayUrl.contains(query, ignoreCase = true))
-                }.take(6).forEach { add(it) }
-            }
-        }
-    }
 
     Surface(
         color = expressiveCanvasColor(),
@@ -350,38 +218,12 @@ fun OmniboxOverlay(
                         }
 
                         BasicTextField(
-                            value = fieldValue,
+                            value = inputState.fieldValue,
                             onValueChange = { next ->
-                                val prevText = fieldValue.text
-                                val nextText = next.text
-                                val isDeleting = nextText.length < prevText.length
-                                val isCursorMovedOnly = nextText == prevText && next.selection != fieldValue.selection
-                                val isTypingForwardAtEnd = nextText.length > prevText.length &&
-                                    next.selection.collapsed &&
-                                    next.selection.end == nextText.length &&
-                                    !nextText.contains(' ')
-                                val wasShowingAutocomplete = inlineAutocomplete != null
-
-                                if (isDeleting && wasShowingAutocomplete &&
-                                    nextText.length == prevText.length - 1 &&
-                                    prevText.startsWith(nextText) &&
-                                    next.composition == null
-                                ) {
-                                    // First backspace removes only the highlighted autocomplete suffix,
-                                    // preserving the user's exact typed text (matching Chrome Android).
-                                    suppressInlineAutocomplete = true
-                                    fieldValue = fieldValue.copy(selection = TextRange(prevText.length))
-                                } else {
-                                    suppressInlineAutocomplete = when {
-                                        isDeleting -> true
-                                        isCursorMovedOnly -> true
-                                        nextText.isEmpty() -> false
-                                        nextText.contains(' ') -> true
-                                        isTypingForwardAtEnd -> false
-                                        else -> true
-                                    }
-                                    fieldValue = next
-                                }
+                                inputState.onValueChange(
+                                    next = next,
+                                    hadInlineAutocomplete = inlineAutocomplete != null
+                                )
                             },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
@@ -404,7 +246,7 @@ fun OmniboxOverlay(
                                 .focusRequester(focusRequester)
                                 .testTag("omnibox_text_input"),
                             decorationBox = { inner ->
-                                if (fieldValue.text.isEmpty()) {
+                                if (rawText.isEmpty()) {
                                     Text(
                                         text = stringResource(
                                             R.string.omnibox_search_or_type_url_fmt,
@@ -421,12 +263,9 @@ fun OmniboxOverlay(
                         )
                     }
 
-                    if (fieldValue.text.isNotEmpty()) {
+                    if (rawText.isNotEmpty()) {
                         IconButton(
-                            onClick = {
-                                suppressInlineAutocomplete = false
-                                fieldValue = TextFieldValue("")
-                            },
+                            onClick = { inputState.clear() },
                             modifier = Modifier
                                 .size(38.dp)
                                 .testTag("omnibox_clear_button")
@@ -470,11 +309,7 @@ fun OmniboxOverlay(
                             onShareCurrentUrl = onShareCurrentUrl,
                             onCopyCurrentUrl = onCopyCurrentUrl,
                             onEditUrl = {
-                                suppressInlineAutocomplete = true
-                                fieldValue = TextFieldValue(
-                                    text = activeTab.url,
-                                    selection = TextRange(activeTab.url.length)
-                                )
+                                inputState.replaceWith(activeTab.url, moveCursorToEnd = true)
                             }
                         )
                     }
@@ -490,10 +325,7 @@ fun OmniboxOverlay(
                         searchEngineName = settings.searchEngine.displayName,
                         onSubmitUrl = onSubmitUrl,
                         onSwitchToTab = onSwitchToTab,
-                        onInsertText = { inserted ->
-                            suppressInlineAutocomplete = true
-                            fieldValue = TextFieldValue(inserted, TextRange(inserted.length))
-                        }
+                        onInsertText = { inserted -> inputState.replaceWith(inserted) }
                     )
                 }
 

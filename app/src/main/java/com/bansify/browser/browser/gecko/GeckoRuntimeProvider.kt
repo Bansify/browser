@@ -144,6 +144,7 @@ object GeckoRuntimeProvider {
                 } else {
                     1.0f
                 }
+                val scrollConfigPath = MouseScrollConfig.ensureScrollConfigFile(appContext.filesDir)
                 val runtimeSettingsBuilder = GeckoRuntimeSettings.Builder()
                     .aboutConfigEnabled(
                         effectiveSettings.developerModeUnlocked && effectiveSettings.developerOptionsEnabled
@@ -156,6 +157,9 @@ object GeckoRuntimeProvider {
                     .automaticFontSizeAdjustment(false)
                     .fontSizeFactor(initialZoomFactor)
                     .forceUserScalableEnabled(effectiveSettings.forceEnableZoom)
+                if (scrollConfigPath != null) {
+                    runtimeSettingsBuilder.configFilePath(scrollConfigPath)
+                }
                 val effectiveColorScheme = GeckoSessionSettingsMapper
                     .resolveEffectivePreferredColorScheme(effectiveSettings, systemDark)
                 runtimeSettingsBuilder
