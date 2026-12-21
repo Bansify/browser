@@ -83,6 +83,12 @@ fun PasskeyPromptSheet(
         pendingAction = null
         if (result.resultCode == Activity.RESULT_OK && action != null) {
             action()
+        } else if (action != null) {
+            Toast.makeText(
+                context,
+                "Verification cancelled.",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 

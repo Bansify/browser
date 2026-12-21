@@ -5,6 +5,7 @@ import android.content.Context
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.UserNotAuthenticatedException
 import com.bansify.browser.data.BrowserDatabase
+import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.PasskeyCrypto
 import com.bansify.browser.data.PasskeyEntity
 import com.bansify.browser.data.PasskeyWebAuthnProtocol
@@ -123,10 +124,11 @@ object PasskeyVaultBridge {
         }
 
         scope.launch {
+            val profileId = BrowserProfileStore.getActiveProfileId(ctx)
             val db = BrowserDatabase.getInstance(ctx)
             val store = RoomPasskeyStore(db.browserDao())
             if (parsed.excludeCredentialIds.isNotEmpty()) {
-                val existing = store.findByRpId(parsed.rpId)
+                val existing = store.findByRpId(parsed.rpId, profileId)
                 val alreadyExists = existing.any {
                     parsed.excludeCredentialIds.contains(
                         PasskeyWebAuthnProtocol.normalizeBase64Url(it.credentialId)
@@ -184,10 +186,11 @@ object PasskeyVaultBridge {
         }
 
         scope.launch {
+            val profileId = BrowserProfileStore.getActiveProfileId(ctx)
             val db = BrowserDatabase.getInstance(ctx)
             val store = RoomPasskeyStore(db.browserDao())
             val allowNorm = parsed.allowCredentialIds
-            val matches = store.findByRpId(parsed.rpId).filter { entity ->
+            val matches = store.findByRpId(parsed.rpId, profileId).filter { entity ->
                 allowNorm.isEmpty() || allowNorm.contains(
                     PasskeyWebAuthnProtocol.normalizeBase64Url(entity.credentialId)
                 )
@@ -240,6 +243,7 @@ object PasskeyVaultBridge {
                         origin = request.origin,
                         crossOrigin = false
                     )
+                    val profileId = BrowserProfileStore.getActiveProfileId(ctx)
                     val db = BrowserDatabase.getInstance(ctx)
                     RoomPasskeyStore(db.browserDao()).save(
                         PasskeyEntity(
@@ -251,7 +255,8 @@ object PasskeyVaultBridge {
                             userDisplayName = request.userDisplayName,
                             keystoreAlias = generated.keystoreAlias,
                             publicKeyCoseB64 = generated.publicKeyCoseB64Url,
-                            signCount = 0L
+                            signCount = 0L,
+                            profileId = profileId
                         )
                     )
                     PasskeyWebAuthnProtocol.buildRegistrationResponseJson(

@@ -12,6 +12,10 @@ All notable changes to this project are recorded here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **Autofill, Password Manager & Passkey hardening (`CredentialOriginMatcher.kt`, `BansifyAutofillService.kt`, `AutofillAuthActivity.kt`, `BansifyCredentialProviderService.kt`, `CredentialProviderTrampolineActivity.kt`, `PasskeyVaultBridge.kt`, `PasskeyPromptSheet.kt`, `BrowserDao.kt`, `BrowserProfileStore.kt`):**
+  - Added `www.` / subdomain-safe website matching (rejecting bare public suffixes like `github.io`), exact `androidapp://<package>` native-app matching (preventing website password leakage to lookalike apps), and `neverSavePasswordOrigins` enforcement in `BansifyAutofillService`.
+  - Scoped all passkey and password reads/writes across `PasskeyVaultBridge`, `BansifyCredentialProviderService`, `CredentialProviderTrampolineActivity`, and `BansifyAutofillService` to the active browser profile via `BrowserProfileStore.getActiveProfileId`.
+  - Replaced full-table Flow scans with a direct `BrowserDao.getCredentialById` query, gated `ACTION_CREATE_PASSWORD` behind device unlock when screen lock is enabled, and added clear cancellation feedback when unlock is dismissed in `PasskeyPromptSheet`.
 - **Android Lint blocker & 5 reliability bug fixes (`ReportNotificationHelper.kt`, `CommunityReportApi.kt`, `ReportReplyCheckJobService.kt`, `BansifyApplication.kt`, `server/src/reportComments.js`, `ReportAndCrashHelpersTest.kt`):**
   - Fixed `[MissingPermission]` Android Lint error on `nm.notify(...)` and moved the `POST_NOTIFICATIONS` check *before* marking notification IDs as notified so unread alerts aren't permanently dropped, plus widened notification ID hash mask to reduce collisions and caught `SecurityException`.
   - Rethrew `CancellationException` before generic `Exception` catches in all 4 `CommunityReportApi` suspend calls so cancelled coroutines stop cleanly instead of surfacing false errors.

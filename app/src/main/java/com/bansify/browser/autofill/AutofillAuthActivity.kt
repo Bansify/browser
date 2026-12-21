@@ -17,7 +17,6 @@ import com.bansify.browser.R
 import com.bansify.browser.data.BrowserDatabase
 import com.bansify.browser.data.PasswordCrypto
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -73,7 +72,7 @@ class AutofillAuthActivity : ComponentActivity() {
         lifecycleScope.launch {
             val dataset = withContext(Dispatchers.IO) {
                 val dao = BrowserDatabase.getInstance(applicationContext).browserDao()
-                val cred = dao.getAllCredentials().first().firstOrNull { it.id == credId }
+                val cred = dao.getCredentialById(credId)
                     ?: return@withContext null
                 val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
                     ?: return@withContext null
