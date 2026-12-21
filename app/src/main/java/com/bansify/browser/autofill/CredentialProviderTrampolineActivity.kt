@@ -32,6 +32,7 @@ import androidx.credentials.provider.PendingIntentHandler
 import androidx.lifecycle.lifecycleScope
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserDatabase
+import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.PasskeyCrypto
 import com.bansify.browser.data.PasskeyEntity
@@ -39,7 +40,6 @@ import com.bansify.browser.data.PasskeyWebAuthnProtocol
 import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.RoomPasskeyStore
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -85,11 +85,6 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
             finishWithCancel()
             return
         }
-        if (mode == ACTION_CREATE_PASSWORD) {
-            // Saving a password into the vault does not need unlock gating first if device unlocked.
-            executeCreatePassword()
-            return
-        }
         requireDeviceUnlockAndProceed(mode!!)
     }
 
@@ -98,6 +93,8 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
         if (km?.isDeviceSecure != true) {
             if (mode == ACTION_GET_PASSWORD) {
                 executeGetPassword()
+            } else if (mode == ACTION_CREATE_PASSWORD) {
+                executeCreatePassword()
             } else {
                 failCreateOrGet(getString(R.string.passkey_provider_requires_screen_lock))
             }
@@ -156,11 +153,12 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
         lifecycleScope.launch {
             val outcome = runCatching {
                 withContext(Dispatchers.IO) {
+                    val profileId = BrowserProfileStore.getActiveProfileId(applicationContext)
                     val db = BrowserDatabase.getInstance(applicationContext)
                     val store = RoomPasskeyStore(db.browserDao())
 
                     if (parsed.excludeCredentialIds.isNotEmpty()) {
-                        val existing = store.findByRpId(parsed.rpId)
+                        val existing = store.findByRpId(parsed.rpId, profileId)
                         val excluded = existing.any {
                             parsed.excludeCredentialIds.contains(
                                 PasskeyWebAuthnProtocol.normalizeBase64Url(it.credentialId)
@@ -211,7 +209,8 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
                             userDisplayName = parsed.userDisplayName,
                             keystoreAlias = generated.keystoreAlias,
                             publicKeyCoseB64 = generated.publicKeyCoseB64Url,
-                            signCount = 0L
+                            signCount = 0L,
+                            profileId = profileId
                         )
                     )
 
@@ -372,9 +371,10 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
         lifecycleScope.launch {
             val ok = runCatching {
                 withContext(Dispatchers.IO) {
+                    val profileId = BrowserProfileStore.getActiveProfileId(applicationContext)
                     val encrypted = PasswordCrypto.encrypt(createReq.password)
                     val dao = BrowserDatabase.getInstance(applicationContext).browserDao()
-                    val existing = dao.getCredentialByOriginAndUsername(origin, createReq.id.trim())
+                    val existing = dao.getCredentialByOriginAndUsername(origin, createReq.id.trim(), profileId)
                     if (existing != null) {
                         dao.updateCredential(
                             existing.copy(
@@ -389,7 +389,8 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
                                 origin = origin,
                                 username = createReq.id.trim(),
                                 passwordCipher = encrypted.cipherBase64,
-                                iv = encrypted.ivBase64
+                                iv = encrypted.ivBase64,
+                                profileId = profileId
                             )
                         )
                     }
@@ -419,7 +420,7 @@ class CredentialProviderTrampolineActivity : ComponentActivity() {
             val outcome = runCatching {
                 withContext(Dispatchers.IO) {
                     val dao = BrowserDatabase.getInstance(applicationContext).browserDao()
-                    val cred = dao.getAllCredentials().first().firstOrNull { it.id == rowId }
+                    val cred = dao.getCredentialById(rowId)
                         ?: throw NoCredentialException("Saved login not found.")
                     val plain = PasswordCrypto.decrypt(cred.passwordCipher, cred.iv)
                         ?: throw GetCredentialUnknownException("Could not decrypt saved password.")

@@ -155,6 +155,14 @@ interface BrowserDao {
     @Query("SELECT * FROM credentials WHERE profileId = :profileId ORDER BY origin ASC, username ASC")
     fun getAllCredentials(profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID): Flow<List<CredentialEntity>>
 
+    @Query("SELECT * FROM credentials WHERE profileId = :profileId ORDER BY createdAt DESC")
+    suspend fun getAllCredentialsSnapshot(
+        profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    ): List<CredentialEntity>
+
+    @Query("SELECT * FROM credentials WHERE id = :id LIMIT 1")
+    suspend fun getCredentialById(id: Long): CredentialEntity?
+
     @Query("SELECT * FROM credentials WHERE profileId = :profileId AND origin = :origin ORDER BY createdAt DESC")
     suspend fun getCredentialsForOrigin(
         origin: String,

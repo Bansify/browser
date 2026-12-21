@@ -19,6 +19,7 @@ import android.view.autofill.AutofillId
 import android.widget.RemoteViews
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserDatabase
+import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.PasswordCrypto
 import kotlinx.coroutines.CoroutineScope
@@ -59,25 +60,44 @@ class BansifyAutofillService : AutofillService() {
             return
         }
 
-        val domain = parsed.webDomain
-        val originCandidates = if (!domain.isNullOrBlank()) {
-            listOf("https://${domain.lowercase()}", "http://${domain.lowercase()}")
-        } else {
-            emptyList()
+        val callerPackage = structure.activityComponent?.packageName?.takeIf {
+            it.isNotBlank() && it != packageName
+        }
+        val saveOrigin = CredentialOriginMatcher.storageOriginForSave(parsed.webDomain, callerPackage)
+        if (parsed.webDomain.isNullOrBlank() && callerPackage.isNullOrBlank()) {
+            callback.onSuccess(null)
+            return
         }
 
         val job = scope.launch {
+            val profileId = BrowserProfileStore.getActiveProfileId(applicationContext)
+            val blockedOrigins = CredentialOriginMatcher.readNeverSaveOrigins(applicationContext)
+            val allowSave = saveOrigin.isNotBlank() &&
+                !CredentialOriginMatcher.isBlockedOrigin(saveOrigin, blockedOrigins)
+
             val db = BrowserDatabase.getInstance(applicationContext)
             val dao = db.browserDao()
-            val matches = mutableListOf<CredentialEntity>()
-            for (origin in originCandidates) {
-                matches.addAll(dao.getCredentialsForOrigin(origin))
-            }
+            val allCreds = dao.getAllCredentialsSnapshot(profileId)
+            val scoredMatches = allCreds
+                .mapNotNull { cred ->
+                    val score = CredentialOriginMatcher.matchScore(
+                        savedOrigin = cred.origin,
+                        webDomain = parsed.webDomain,
+                        packageName = callerPackage
+                    )
+                    if (score > 0) cred to score else null
+                }
+                .sortedWith(
+                    compareByDescending<Pair<CredentialEntity, Int>> { it.second }
+                        .thenByDescending { it.first.createdAt }
+                )
+                .map { it.first }
+                .distinctBy { it.id }
+                .take(5)
 
-            if (matches.isEmpty()) {
-                // Still offer SaveInfo when a login form is detected on an HTTPS/domain page.
-                val saveInfo = buildSaveInfo(parsed)
-                if (saveInfo != null && !domain.isNullOrBlank()) {
+            if (scoredMatches.isEmpty()) {
+                val saveInfo = if (allowSave) buildSaveInfo(parsed) else null
+                if (saveInfo != null) {
                     callback.onSuccess(FillResponse.Builder().setSaveInfo(saveInfo).build())
                 } else {
                     callback.onSuccess(null)
@@ -86,12 +106,9 @@ class BansifyAutofillService : AutofillService() {
             }
 
             val responseBuilder = FillResponse.Builder()
-            val topMatches = matches.distinctBy { it.id }.take(5)
-            for ((index, cred) in topMatches.withIndex()) {
-                val label = cred.username.ifBlank {
-                    cred.origin.removePrefix("https://").removePrefix("http://")
-                }
-                val subtitle = cred.origin.removePrefix("https://").removePrefix("http://")
+            for ((index, cred) in scoredMatches.withIndex()) {
+                val subtitle = CredentialOriginMatcher.displayHost(cred.origin)
+                val label = cred.username.ifBlank { subtitle }
                 val presentation = buildPresentation(label, subtitle)
 
                 val authIntent = Intent(this@BansifyAutofillService, AutofillAuthActivity::class.java).apply {
@@ -114,7 +131,9 @@ class BansifyAutofillService : AutofillService() {
                 responseBuilder.addDataset(dsBuilder.build())
             }
 
-            buildSaveInfo(parsed)?.let { responseBuilder.setSaveInfo(it) }
+            if (allowSave) {
+                buildSaveInfo(parsed)?.let { responseBuilder.setSaveInfo(it) }
+            }
             callback.onSuccess(responseBuilder.build())
         }
         cancellationSignal.setOnCancelListener { job.cancel() }
@@ -127,24 +146,32 @@ class BansifyAutofillService : AutofillService() {
             return
         }
         val parsed = parseStructure(structure)
-        val rawDomain = parsed.webDomain
         val password = parsed.passwordValue
-        if (rawDomain.isNullOrBlank() || password.isNullOrBlank()) {
+        if (password.isNullOrBlank()) {
             callback.onSuccess()
             return
         }
-        val origin = PasswordCrypto.extractOrigin("https://$rawDomain")
+        val callerPackage = structure.activityComponent?.packageName?.takeIf {
+            it.isNotBlank() && it != packageName
+        }
+        val origin = CredentialOriginMatcher.storageOriginForSave(parsed.webDomain, callerPackage)
         if (origin.isBlank()) {
             callback.onSuccess()
             return
         }
+        val blockedOrigins = CredentialOriginMatcher.readNeverSaveOrigins(applicationContext)
+        if (CredentialOriginMatcher.isBlockedOrigin(origin, blockedOrigins)) {
+            callback.onSuccess()
+            return
+        }
         val username = parsed.usernameValue.orEmpty().trim()
+        val profileId = BrowserProfileStore.getActiveProfileId(applicationContext)
 
         scope.launch {
             runCatching {
                 val encrypted = PasswordCrypto.encrypt(password)
                 val dao = BrowserDatabase.getInstance(applicationContext).browserDao()
-                val existing = dao.getCredentialByOriginAndUsername(origin, username)
+                val existing = dao.getCredentialByOriginAndUsername(origin, username, profileId)
                 if (existing != null) {
                     dao.updateCredential(
                         existing.copy(
@@ -159,7 +186,8 @@ class BansifyAutofillService : AutofillService() {
                             origin = origin,
                             username = username,
                             passwordCipher = encrypted.cipherBase64,
-                            iv = encrypted.ivBase64
+                            iv = encrypted.ivBase64,
+                            profileId = profileId
                         )
                     )
                 }

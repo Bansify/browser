@@ -305,6 +305,14 @@ class BrowserProfileStore(context: Context) {
         private const val KEY_ACTIVE_PROFILE_ID = "active_profile_id"
         private const val KEY_PROFILES_V2_MIGRATED = "profiles_v2_migrated"
 
+        fun getActiveProfileId(context: Context): String {
+            return runCatching {
+                val p = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                p.getString(KEY_ACTIVE_PROFILE_ID, null)?.trim()?.takeIf { it.isNotBlank() }
+                    ?: DEFAULT_PROFILE_ID
+            }.getOrDefault(DEFAULT_PROFILE_ID)
+        }
+
         /**
          * Synchronously removes saved tab snapshots for every browser profile so "Clear Data on
          * Exit -> Open tabs" is never resurrected from SharedPreferences on the next launch.

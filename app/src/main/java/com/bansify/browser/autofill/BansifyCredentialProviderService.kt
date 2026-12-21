@@ -27,8 +27,8 @@ import androidx.credentials.provider.ProviderClearCredentialStateRequest
 import androidx.credentials.provider.PublicKeyCredentialEntry
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserDatabase
+import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.PasskeyWebAuthnProtocol
-import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.RoomPasskeyStore
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -132,6 +132,7 @@ class BansifyCredentialProviderService : CredentialProviderService() {
 
         val callingInfo = request.callingAppInfo
         val job = scope.launch {
+            val profileId = BrowserProfileStore.getActiveProfileId(applicationContext)
             val db = BrowserDatabase.getInstance(applicationContext)
             val dao = db.browserDao()
             val store = RoomPasskeyStore(dao)
@@ -150,7 +151,7 @@ class BansifyCredentialProviderService : CredentialProviderService() {
                     fallbackOrigin = resolvedOrigin.origin
                 ) ?: continue
                 val allowNorm = parsed.allowCredentialIds
-                val matches = store.findByRpId(parsed.rpId).filter { entity ->
+                val matches = store.findByRpId(parsed.rpId, profileId).filter { entity ->
                     allowNorm.isEmpty() || allowNorm.contains(
                         PasskeyWebAuthnProtocol.normalizeBase64Url(entity.credentialId)
                     )
@@ -187,14 +188,28 @@ class BansifyCredentialProviderService : CredentialProviderService() {
                 }
             }
 
-            // 2. Password candidates (for privileged browsers like Bansify itself)
-            if (pwOptions.isNotEmpty() && originHost.isNotBlank()) {
-                val pwCandidates = buildList {
-                    val exactHttps = PasswordCrypto.extractOrigin(resolvedOrigin.origin)
-                    if (exactHttps.isNotBlank()) addAll(dao.getCredentialsForOrigin(exactHttps))
-                    addAll(dao.getCredentialsForOrigin("https://$originHost"))
-                    addAll(dao.getCredentialsForOrigin("https://www.$originHost"))
-                }.distinctBy { it.id }.take(6)
+            // 2. Password candidates (for privileged browsers like Bansify itself & native apps)
+            if (pwOptions.isNotEmpty()) {
+                val callerPkg = callingInfo?.packageName?.takeIf {
+                    it.isNotBlank() && it != packageName
+                }
+                val webDomain = originHost.takeIf { it.isNotBlank() }
+                val pwCandidates = dao.getAllCredentialsSnapshot(profileId)
+                    .mapNotNull { cred ->
+                        val score = CredentialOriginMatcher.matchScore(
+                            savedOrigin = cred.origin,
+                            webDomain = webDomain,
+                            packageName = callerPkg
+                        )
+                        if (score > 0) cred to score else null
+                    }
+                    .sortedWith(
+                        compareByDescending<Pair<com.bansify.browser.data.CredentialEntity, Int>> { it.second }
+                            .thenByDescending { it.first.createdAt }
+                    )
+                    .map { it.first }
+                    .distinctBy { it.id }
+                    .take(6)
 
                 for ((optIdx, option) in pwOptions.withIndex()) {
                     val allowedUsers = option.allowedUserIds
@@ -216,7 +231,7 @@ class BansifyCredentialProviderService : CredentialProviderService() {
                             intent,
                             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                         )
-                        val hostLabel = cred.origin.removePrefix("https://").removePrefix("http://")
+                        val hostLabel = CredentialOriginMatcher.displayHost(cred.origin)
                         entries.add(
                             PasswordCredentialEntry(
                                 context = this@BansifyCredentialProviderService,
