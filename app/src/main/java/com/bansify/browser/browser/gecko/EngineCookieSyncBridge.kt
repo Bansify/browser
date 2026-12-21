@@ -456,6 +456,18 @@ object EngineCookieSyncBridge {
         return resolved
     }
 
+    internal fun isSecurePasswordOrigin(rawOrigin: String): Boolean {
+        val clean = rawOrigin.trim().lowercase(java.util.Locale.US)
+        if (clean.startsWith("https://")) return true
+        if (!clean.startsWith("http://")) return false
+        val host = clean.removePrefix("http://")
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+            .substringBefore(':')
+        return host == "localhost" || host == "127.0.0.1"
+    }
+
     private fun handleExtensionMessage(message: Any) {
         val json = when (message) {
             is JSONObject -> message
@@ -492,7 +504,7 @@ object EngineCookieSyncBridge {
             }
             "gecko_password_field" -> {
                 val rawOrigin = json.optString("origin").trim()
-                if (!rawOrigin.startsWith("https://", ignoreCase = true)) return
+                if (!isSecurePasswordOrigin(rawOrigin)) return
                 val origin = PasswordCrypto.extractOrigin(rawOrigin)
                 if (origin.isBlank()) return
                 val geckoTabId = json.optInt("geckoTabId", -1)
@@ -505,7 +517,7 @@ object EngineCookieSyncBridge {
             }
             "gecko_password_submitted" -> {
                 val rawOrigin = json.optString("origin").trim()
-                if (!rawOrigin.startsWith("https://", ignoreCase = true)) return
+                if (!isSecurePasswordOrigin(rawOrigin)) return
                 val origin = PasswordCrypto.extractOrigin(rawOrigin)
                 val username = json.optString("username").trim()
                 val password = json.optString("password")
@@ -527,7 +539,7 @@ object EngineCookieSyncBridge {
             }
             "gecko_password_outcome" -> {
                 val rawOrigin = json.optString("origin").trim()
-                if (!rawOrigin.startsWith("https://", ignoreCase = true)) return
+                if (!isSecurePasswordOrigin(rawOrigin)) return
                 val origin = PasswordCrypto.extractOrigin(rawOrigin)
                 if (origin.isBlank()) return
                 val geckoTabId = json.optInt("geckoTabId", -1)

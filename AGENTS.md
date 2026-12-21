@@ -80,11 +80,39 @@ Workers Builds, root directory `server`) are self-contained subfolders.
   `https://<branch>.browserweb.pages.dev` without affecting `main` or Android. Locally, run
   `cd web && npm install && npm run dev`.
 
-## 11. Keep source files within 500–800 lines
+## 11. Keep source files modular: 250–500 lines target, 800 hard ceiling
 
-Every new or substantially edited source file must stay within **500–800 lines** (aim for **≤ 500 lines**; **800 lines** is the hard ceiling).
+Every new or substantially edited source file must aim for **250–500 lines** with **one clear responsibility**. **800 lines** is the hard ceiling — never the target.
 
-- Split large files cleanly by responsibility (e.g. screen shell vs sections/dialogs, engine facade vs helpers, ViewModel slices) instead of growing monoliths.
-- Do not add code that pushes an already-near-limit file past **800 lines**; extract a cohesive helper/component file in the same change.
-- Pre-existing legacy files currently over 800 lines (tracked for gradual splitting, not blind big-bang rewrites) must shrink over time whenever they are touched for non-trivial work.
+- Split by responsibility and clean boundary (e.g. `Screen.kt` shell + `Sections.kt` + `Dialogs.kt`, engine facade + cohesive collaborators, feature controllers). Never do "fake splits" (`FooPart1.kt` / `FooPart2.kt` or extension files mutating the same giant shared state bag).
+- Do not add code that pushes an already-near-limit file past **800 lines**; extract a cohesive helper/component in the same change.
+- Pre-existing legacy files currently over 800 lines are tracked in `docs/AI_ARCHITECTURE_PLAN.md` (23 files as of 2026-12-21) and must shrink whenever touched for non-trivial work.
 
+## 12. Mandatory Read-Before-Edit Protocol (`docs/CODE_MAP.md`)
+
+Before modifying source files, consult **`docs/CODE_MAP.md`** for the feature area you are touching:
+
+- Read only the primary and invariant files listed for that feature instead of guessing across unrelated modules.
+- Check the **Sensitive / High-Risk Files** section (for example, `passkey_bridge.js`, `backup_rules.xml`, `data_extraction_rules.xml`, `BrowserDatabase.kt`, `UserAgentUtils.kt`, and `GeckoEngineController.kt`).
+- Run the exact matching unit test suite listed for that feature before claiming the change is complete.
+
+## 13. Never break existing working flows — test-lock before refactoring
+
+When splitting a monolith or modifying a core flow (tabs, navigation, autofill, passkeys, sync, ETP, backup rules):
+
+- First confirm existing unit/Robolectric tests pass, or add a small contract test locking current behavior.
+- Extract **one cohesive collaborator at a time**, keeping the public API stable, and re-run compile + targeted tests after each step.
+- Do not touch unrelated working files outside the task scope (e.g., never casually edit `passkey_bridge.js` while working on unrelated UI/sync code).
+
+## 14. Singleton, state & cancellation hygiene
+
+- Do **not** introduce new stateful mutable `object` singletons for business logic or engine collaborators; prefer plain classes with explicit inputs/outputs or constructor injection so code stays unit-testable and side-effect free.
+- Every `catch (t: Throwable)` block must rethrow `kotlinx.coroutines.CancellationException` and `VirtualMachineError` and log non-fatal failures with context. Never leave empty silent catches.
+- Any new `SharedPreferences` or `DataStore` holding sensitive or device-bound data must be added to **both** `app/src/main/res/xml/backup_rules.xml` and `app/src/main/res/xml/data_extraction_rules.xml` (`<cloud-backup>` and `<device-transfer>`).
+
+## 15. Keep AI documentation & roadmap in sync
+
+Whenever you complete a phase, split a monolith, add a feature folder, or add a regression test:
+
+- Update **`docs/CODE_MAP.md`** (routing table and test list) and **`docs/AI_ARCHITECTURE_PLAN.md`** (debt ledger status and score progress) in the same change.
+- Record user-facing or architectural changes under `## [Unreleased]` in **`CHANGELOG.md`**.

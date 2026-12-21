@@ -161,6 +161,32 @@ internal fun SettingsPasskeysSection(
             }
         }
 
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("passkey_device_only_notice")
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Security,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "Passkeys stay strictly in this phone's hardware keystore and cannot be synced or exported. Always keep a backup sign-in method (password or recovery codes) before resetting or uninstalling.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+        }
+
         // System-wide Android 14+ Credential Provider link
         Surface(
             onClick = {
@@ -317,6 +343,9 @@ internal fun SettingsPasskeysSection(
                                 val lastUsed = PasswordVaultHelpers.formatCompactDate(
                                     if (pk.lastUsedAt > 0L) pk.lastUsedAt else pk.createdAt
                                 )
+                                val rowKeyHealthy = remember(pk.keystoreAlias) {
+                                    PasskeyCrypto.isKeyAvailable(pk.keystoreAlias)
+                                }
                                 Text(
                                     text = "${pk.rpId} · Used $lastUsed · #${pk.signCount}",
                                     style = MaterialTheme.typography.labelSmall,
@@ -324,6 +353,16 @@ internal fun SettingsPasskeysSection(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                if (!rowKeyHealthy) {
+                                    Text(
+                                        text = "Key unavailable on this device — delete & recreate",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.error,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             IconButton(
                                 onClick = { confirmDeletePasskey = pk },

@@ -19,8 +19,9 @@ import java.util.Base64
  * Hardware-backed WebAuthn / passkey cryptography (Part B).
  *
  * - Keys are generated inside `AndroidKeyStore` (EC P-256 / ES256), never exported.
- * - Requires user authentication (`setUserAuthenticationRequired(true)`) and invalidates the key
- *   if new biometrics are enrolled (`setInvalidatedByBiometricEnrollment(true)`).
+ * - Requires user authentication (`setUserAuthenticationRequired(true)`) on every use while
+ *   keeping keys usable if the user adds another fingerprint (`setInvalidatedByBiometricEnrollment(false)`),
+ *   matching Chrome/Bitwarden so non-exportable passkeys are not silently wiped.
  * - Prefers StrongBox (`setIsStrongBoxBacked(true)`) on supported devices (API 28+), falling back
  *   transparently to TEE when StrongBox is unavailable.
  */
@@ -124,7 +125,7 @@ object PasskeyCrypto {
         )
             .setAlgorithmParameterSpec(ECGenParameterSpec(EC_CURVE))
             .setDigests(KeyProperties.DIGEST_SHA256)
-            .setInvalidatedByBiometricEnrollment(true)
+            .setInvalidatedByBiometricEnrollment(false)
 
         if (requireUserAuth) {
             builder.setUserAuthenticationRequired(true)

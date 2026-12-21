@@ -23,7 +23,7 @@ second way of doing the same thing.
 - Every interactive element gets a `contentDescription` or a visible label; icons without
   text need one.
 - Prefer `MaterialTheme.colorScheme` / `MaterialTheme.typography` over literal values.
-- Keep one screen per file. Aim for **≤ 500 lines** and never exceed the **800-line hard limit** (see `AGENTS.md` §11); split cohesive sections/helpers out before a file crosses it.
+- Keep one screen per file. Aim for **250–500 lines** with one clear responsibility and never exceed the **800-line hard limit** (see `AGENTS.md` §11); avoid fake splits (`FooPart1.kt` / `FooPart2.kt`).
 
 ## Kotlin
 
@@ -31,7 +31,7 @@ second way of doing the same thing.
 - Prefer immutable `data class` state and `StateFlow` over mutable fields.
 - Coroutines: `viewModelScope` in the ViewModel, `Dispatchers.IO` for disk work, no
   blocking calls on the main thread.
-- Catch only what you can handle; never swallow an exception with an empty `catch`.
+- Catch only what you can handle; never swallow an exception with an empty `catch`, and always rethrow `CancellationException` and `VirtualMachineError` when catching `Throwable` (`AGENTS.md` §14).
 - Public functions get a KDoc line only when the name does not already say it.
 
 ## Resources

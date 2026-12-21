@@ -463,6 +463,7 @@ object GeckoDownloadHelper {
                 }
                 throw ce
             } catch (t: Throwable) {
+                if (t is VirtualMachineError) throw t
                 Log.w(TAG, "Failed isolated incognito download $finalFileName", t)
                 runCatching { activeStreamForCancel?.close() }
                 withContext(NonCancellable + Dispatchers.Main) {
@@ -594,6 +595,7 @@ object GeckoDownloadHelper {
             }
             return StreamWriteResult(bytesWritten, finalFileName, savedPathOrUri)
         } catch (t: Throwable) {
+            if (t is VirtualMachineError) throw t
             pendingMediaStoreUri?.let { orphanUri ->
                 runCatching { context.contentResolver.delete(orphanUri, null, null) }
             }
@@ -688,6 +690,7 @@ object GeckoDownloadHelper {
                 }
                 throw ce
             } catch (t: Throwable) {
+                if (t is VirtualMachineError) throw t
                 Log.w(TAG, "Failed streaming GeckoView download $fileName", t)
                 runCatching { inputStream.close() }
                 withContext(NonCancellable + Dispatchers.Main) {

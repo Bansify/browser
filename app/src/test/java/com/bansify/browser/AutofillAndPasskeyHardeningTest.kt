@@ -3,6 +3,7 @@ package com.bansify.browser
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.bansify.browser.autofill.CredentialOriginMatcher
+import com.bansify.browser.browser.gecko.EngineCookieSyncBridge
 import com.bansify.browser.data.BrowserProfileStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -86,5 +87,22 @@ class AutofillAndPasskeyHardeningTest {
             .putString("active_profile_id", "profile_work")
             .commit()
         assertEquals("profile_work", BrowserProfileStore.getActiveProfileId(context))
+    }
+
+    @Test
+    fun securePasswordOriginAllowsHttpsAndLoopbackButRejectsPublicHttp() {
+        assertTrue(EngineCookieSyncBridge.isSecurePasswordOrigin("https://example.com"))
+        assertTrue(EngineCookieSyncBridge.isSecurePasswordOrigin("https://github.com/login"))
+        assertTrue(EngineCookieSyncBridge.isSecurePasswordOrigin("http://localhost:3000"))
+        assertTrue(EngineCookieSyncBridge.isSecurePasswordOrigin("http://localhost/login"))
+        assertTrue(EngineCookieSyncBridge.isSecurePasswordOrigin("http://127.0.0.1:8080/login"))
+        assertTrue(EngineCookieSyncBridge.isSecurePasswordOrigin("HTTP://LOCALHOST:5173"))
+
+        assertFalse(EngineCookieSyncBridge.isSecurePasswordOrigin("http://example.com"))
+        assertFalse(EngineCookieSyncBridge.isSecurePasswordOrigin("http://192.168.1.1"))
+        assertFalse(EngineCookieSyncBridge.isSecurePasswordOrigin("http://localhost.evil.com"))
+        assertFalse(EngineCookieSyncBridge.isSecurePasswordOrigin("http://127.0.0.1.evil.com"))
+        assertFalse(EngineCookieSyncBridge.isSecurePasswordOrigin("http://localhost@evil.com"))
+        assertFalse(EngineCookieSyncBridge.isSecurePasswordOrigin("javascript:alert(1)"))
     }
 }
