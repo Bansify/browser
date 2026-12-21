@@ -109,7 +109,7 @@ fun TvSettingsSection(
             icon = Icons.Outlined.DesktopWindows,
             pastel = BansifyPastelPalette.Cyan,
             title = "Desktop layout by default on TV",
-            subtitle = "Loads full 16:9 widescreen desktop sites automatically",
+            subtitle = "Loads full 16:9 widescreen desktop sites automatically in TV mode",
             checked = settings.tvForceDesktopSite,
             testTag = "tv_setting_desktop_default",
             onCheckedChange = { enabled -> onUpdateSettings { it.copy(tvForceDesktopSite = enabled) } }
@@ -188,9 +188,9 @@ fun TvSettingsSection(
             }
             val bindings = listOf(
                 "D-Pad Arrows" to "Move pointer smoothly & edge-scroll pages",
-                "OK / Center" to "Click links, buttons & video controls",
+                "OK / Select" to "Click links, buttons & video controls",
                 "Hold OK" to "Long-press for context menus & editing",
-                "Menu / Info" to "Instant switch between Pointer & D-Pad Focus",
+                "Menu / Info / Blue" to "Instant switch between Pointer & D-Pad Focus",
                 "Ch+ / Ch-" to "Fast page scroll up & down",
                 "Rewind / FF" to "Navigate Back & Forward",
                 "Search / Mic" to "Open address bar & search"

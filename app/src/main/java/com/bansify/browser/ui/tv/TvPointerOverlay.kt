@@ -1,6 +1,5 @@
 package com.bansify.browser.ui.tv
 
-import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -12,9 +11,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -68,6 +71,7 @@ import com.bansify.browser.viewmodel.updateSettings
  * Hosts the zero-recomposition 60fps Virtual Pointer canvas and the sleek TV Quick Control HUD
  * on top of the root Compose tree when Android TV mode is active.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TvRemoteAndPointerHost(
     isTvMode: Boolean,
@@ -88,8 +92,20 @@ internal fun TvRemoteAndPointerHost(
 
     if (!isTvMode) return
 
+    // Reactive IME visibility sync so the virtual pointer returns immediately when the TV keyboard hides.
+    val imeVisible = WindowInsets.isImeVisible
+    LaunchedEffect(imeVisible, settings.tvAutoPausePointerOnKeyboard, settings.tvPointerEnabled) {
+        val paused = imeVisible && settings.tvAutoPausePointerOnKeyboard && settings.tvPointerEnabled
+        controller.isImePaused = paused
+        if (paused) {
+            controller.clearHeldDirections()
+        } else if (settings.tvPointerEnabled) {
+            controller.wakeCursor()
+        }
+    }
+
     val context = LocalContext.current
-    val activity = context as? Activity
+    val activity = remember(context) { context.findActivity() }
     val density = LocalDensity.current
     val scrollJumpPx = with(density) { 280.dp.toPx() } * settings.tvEdgeScrollSpeed
 
@@ -118,11 +134,11 @@ internal fun TvRemoteAndPointerHost(
                 },
                 onScrollUp = {
                     BansifyFeedback.dialTick()
-                    controller.dispatchScroll(activity, 0f, -scrollJumpPx)
+                    controller.dispatchScrollImmediate(activity, 0f, -scrollJumpPx)
                 },
                 onScrollDown = {
                     BansifyFeedback.dialTick()
-                    controller.dispatchScroll(activity, 0f, scrollJumpPx)
+                    controller.dispatchScrollImmediate(activity, 0f, scrollJumpPx)
                 },
                 onOpenTvSettings = {
                     BansifyFeedback.click()
@@ -178,7 +194,6 @@ private fun TvVirtualPointerCanvas(
             val pressScale = if (controller.isPressed) 0.88f else 1f
             val rProg = rippleProgress.value
 
-            // Click ripple ring
             if (rProg < 1f) {
                 val rippleRadius = pointerPx * (0.45f + rProg * 1.15f)
                 drawCircle(
@@ -189,7 +204,6 @@ private fun TvVirtualPointerCanvas(
                 )
             }
 
-            // Edge scroll glow indicator
             if (controller.edgeScrollDir != TvEdgeScrollDirection.NONE) {
                 drawCircle(
                     color = color.fillColor.copy(alpha = 0.22f),
@@ -302,37 +316,45 @@ private fun TvQuickControlHud(
             .testTag("tv_quick_control_hud")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Row(
+            Box(
                 modifier = Modifier
-                    .height(30.dp)
+                    .minimumInteractiveComponentSize()
+                    .tvFocusRing(BansifyTokens.FullShape, accentColor = pillFg)
                     .clip(BansifyTokens.FullShape)
-                    .background(pillBg)
                     .clickable(onClick = onTogglePointer)
-                    .padding(horizontal = 10.dp)
                     .testTag("tv_hud_mode_toggle"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = if (pointerEnabled) Icons.Outlined.AdsClick else Icons.Outlined.Gamepad,
-                    contentDescription = "Toggle TV pointer mode",
-                    tint = pillFg,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = when {
-                        isImePaused -> "Keyboard"
-                        pointerEnabled -> "Pointer"
-                        else -> "D-Pad"
-                    },
-                    color = pillFg,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .clip(BansifyTokens.FullShape)
+                        .background(pillBg)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = if (pointerEnabled) Icons.Outlined.AdsClick else Icons.Outlined.Gamepad,
+                        contentDescription = "Toggle TV pointer mode",
+                        tint = pillFg,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = when {
+                            isImePaused -> "Keyboard"
+                            pointerEnabled -> "Pointer"
+                            else -> "D-Pad"
+                        },
+                        color = pillFg,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             TvHudIconPill(
@@ -374,18 +396,26 @@ private fun TvHudIconPill(
 ) {
     Box(
         modifier = Modifier
-            .size(30.dp)
+            .minimumInteractiveComponentSize()
+            .tvFocusRing(CircleShape, accentColor = fg)
             .clip(CircleShape)
-            .background(bg)
             .clickable(onClick = onClick)
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = fg,
-            modifier = Modifier.size(16.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(bg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = fg,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }

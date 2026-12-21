@@ -147,7 +147,7 @@ fun BrowserViewModel.adoptPopupTab(
             else -> "Loading..."
         },
         isIncognito = isIncognito,
-        isDesktopSite = settings.value.defaultDesktopSite,
+        isDesktopSite = effectiveDefaultDesktopSite(),
         openerTabId = openerTabId,
         isSecure = isSecureBrowserUrl(resolvedUrl) || resolvedUrl == "about:blank",
         isLoading = true,
@@ -194,7 +194,7 @@ fun BrowserViewModel.createNewTab(
             else -> UrlUtils.extractDisplayHost(resolved)
         },
         isIncognito = isIncognito,
-        isDesktopSite = currentSettings.defaultDesktopSite,
+        isDesktopSite = effectiveDefaultDesktopSite(currentSettings),
         openerTabId = openerTabId,
         isSecure = isSecureBrowserUrl(resolved),
         isLoading = resolved != BrowserTab.NEW_TAB_URL,
@@ -268,7 +268,7 @@ fun BrowserViewModel.pruneInactiveTabsIfEnabled() {
     }
     val remaining = currentTabs.filterNot { it.id in staleIds }
     _tabs.value = remaining.ifEmpty {
-        listOf(BrowserTab(isIncognito = false, isDesktopSite = settings.value.defaultDesktopSite))
+        listOf(BrowserTab(isIncognito = false, isDesktopSite = effectiveDefaultDesktopSite()))
     }
     if (_tabs.value.none { it.id == _activeTabId.value }) {
         _activeTabId.value = _tabs.value.last().id
@@ -337,7 +337,7 @@ fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
     cleanupClosedTabState(tabId, target.isIncognito)
 
     if (remaining.isEmpty()) {
-        val replacement = BrowserTab(isIncognito = false, isDesktopSite = settings.value.defaultDesktopSite)
+        val replacement = BrowserTab(isIncognito = false, isDesktopSite = effectiveDefaultDesktopSite())
         _tabs.value = listOf(replacement)
         _activeTabId.value = replacement.id
     } else {
@@ -413,7 +413,7 @@ fun BrowserViewModel.closeAllTabs(incognitoOnly: Boolean) {
     }
     val remaining = currentList.filter { it.isIncognito != incognitoOnly }
     if (remaining.isEmpty()) {
-        val fresh = BrowserTab(isIncognito = false, isDesktopSite = settings.value.defaultDesktopSite)
+        val fresh = BrowserTab(isIncognito = false, isDesktopSite = effectiveDefaultDesktopSite())
         _tabs.value = listOf(fresh)
         _activeTabId.value = fresh.id
         _overlay.value = BrowserOverlay.None

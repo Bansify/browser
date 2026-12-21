@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,8 +69,11 @@ import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
+import com.bansify.browser.ui.components.EdgeSwipeTabZones
 import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.abs
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.IncognitoBackground
 import com.bansify.browser.ui.theme.IncognitoOnSurface
@@ -178,7 +182,8 @@ fun TabSwitcherScreen(
     onRenameGroup: (oldName: String, newName: String, isIncognito: Boolean) -> Unit = { _, _, _ -> },
     onRecolorGroup: (groupName: String, newColor: Long, isIncognito: Boolean) -> Unit = { _, _, _ -> },
     onUngroupAll: (groupName: String, isIncognito: Boolean) -> Unit = { _, _ -> },
-    onCloseGroup: (groupName: String, isIncognito: Boolean) -> Unit = { _, _ -> }
+    onCloseGroup: (groupName: String, isIncognito: Boolean) -> Unit = { _, _ -> },
+    edgeSwipeTabsEnabled: Boolean = true
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val density = LocalDensity.current
@@ -416,28 +421,69 @@ fun TabSwitcherScreen(
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
-                TabSwitcherTopBar(
-                    isDark = isDark,
-                    showingIncognito = showingIncognito,
-                    normalTabCount = normalTabs.size,
-                    incognitoTabCount = incognitoTabs.size,
-                    hasDisplayedTabs = displayedTabs.isNotEmpty(),
-                    mutedColor = mutedColor,
-                    menuExpanded = menuExpanded,
-                    onSelectNormalSegment = {
-                        expandedGroupName = null
-                        showingIncognito = false
-                    },
-                    onSelectIncognitoSegment = {
-                        expandedGroupName = null
-                        showingIncognito = true
-                    },
-                    onCreateNewTab = onCreateNewTab,
-                    onOpenNewGroupDialog = { showCreateGroupDialog = true },
-                    onSetMenuExpanded = { menuExpanded = it },
-                    onCloseAllTabs = onCloseAllTabs,
-                    onOpenSettings = onOpenSettings
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (edgeSwipeTabsEnabled && expandedGroupName == null) {
+                                Modifier.pointerInput(onDismiss) {
+                                    var totalDrag = 0f
+                                    var triggered = false
+                                    val thresholdPx = 44.dp.toPx()
+                                    detectHorizontalDragGestures(
+                                        onDragStart = {
+                                            totalDrag = 0f
+                                            triggered = false
+                                        },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            if (!triggered) {
+                                                totalDrag += dragAmount
+                                                if (abs(totalDrag) >= thresholdPx) {
+                                                    triggered = true
+                                                    change.consume()
+                                                    BansifyFeedback.selection()
+                                                    onDismiss()
+                                                }
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            totalDrag = 0f
+                                            triggered = false
+                                        },
+                                        onDragCancel = {
+                                            totalDrag = 0f
+                                            triggered = false
+                                        }
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
+                    TabSwitcherTopBar(
+                        isDark = isDark,
+                        showingIncognito = showingIncognito,
+                        normalTabCount = normalTabs.size,
+                        incognitoTabCount = incognitoTabs.size,
+                        hasDisplayedTabs = displayedTabs.isNotEmpty(),
+                        mutedColor = mutedColor,
+                        menuExpanded = menuExpanded,
+                        onSelectNormalSegment = {
+                            expandedGroupName = null
+                            showingIncognito = false
+                        },
+                        onSelectIncognitoSegment = {
+                            expandedGroupName = null
+                            showingIncognito = true
+                        },
+                        onCreateNewTab = onCreateNewTab,
+                        onOpenNewGroupDialog = { showCreateGroupDialog = true },
+                        onSetMenuExpanded = { menuExpanded = it },
+                        onCloseAllTabs = onCloseAllTabs,
+                        onOpenSettings = onOpenSettings
+                    )
+                }
 
                 if (displayedTabs.isEmpty()) {
                     TabSwitcherEmptyState(
@@ -628,6 +674,16 @@ fun TabSwitcherScreen(
                     }
                 }
             }
+
+            // Non-conflicting edge swipe zones to return to the last active tab (never steals card swipe-to-close)
+            EdgeSwipeTabZones(
+                enabled = edgeSwipeTabsEnabled && expandedGroupName == null && draggedTab == null,
+                edgeWidth = 22.dp,
+                heightFraction = 0.72f,
+                leftEdgeTestTag = "tab_switcher_left_edge_return_zone",
+                rightEdgeTestTag = "tab_switcher_right_edge_return_zone",
+                onTrigger = onDismiss
+            )
 
             // Chrome-style Expanded Tab Group Folder Modal
             val openGroup = expandedGroupName

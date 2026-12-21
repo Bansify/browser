@@ -116,7 +116,7 @@ private fun BrowserViewModel.resetTabUiStateForProfileTransition(): BrowserTab {
     isInitialTabsRestored = false
     tabSerializedStates.clear()
     GeckoSessionRegistry.clearAllSerializedStates()
-    val placeholder = BrowserTab(isDesktopSite = settings.value.defaultDesktopSite)
+    val placeholder = BrowserTab(isDesktopSite = effectiveDefaultDesktopSite())
     _tabs.value = listOf(placeholder)
     _activeTabId.value = placeholder.id
     _pageError.value = null
@@ -154,7 +154,7 @@ private suspend fun BrowserViewModel.restoreTabsForProfile(
     }
     val loadedTabs = roomTabs.ifEmpty {
         profileStore.loadTabsForProfile(profileId).ifEmpty {
-            listOf(BrowserTab(isDesktopSite = settings.value.defaultDesktopSite))
+            listOf(BrowserTab(isDesktopSite = effectiveDefaultDesktopSite()))
         }
     }
     transitionPlaceholder?.let { emitDestroyedTab(it.id) }

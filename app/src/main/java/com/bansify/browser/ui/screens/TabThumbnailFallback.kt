@@ -65,7 +65,7 @@ internal fun TabThumbnailImage(
     isDark: Boolean,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.FillWidth,
+    contentScale: ContentScale = ContentScale.Crop,
     compact: Boolean = false
 ) {
     if (tab.isNewTab) {

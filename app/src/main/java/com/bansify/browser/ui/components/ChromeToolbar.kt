@@ -1,44 +1,14 @@
 package com.bansify.browser.ui.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.ChromeReaderMode
-import androidx.compose.material.icons.outlined.DesktopWindows
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.ManageAccounts
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,34 +16,29 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.bansify.browser.R
+import com.bansify.browser.browser.gecko.ExtensionActionController
+import com.bansify.browser.browser.gecko.ExtensionManager
 import com.bansify.browser.data.BansifyAccountState
+import com.bansify.browser.data.BrowserProfile
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.SearchBarPosition
-import com.bansify.browser.data.ToolbarShortcut
+import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.IncognitoBackground
+import com.bansify.browser.ui.theme.IncognitoSurface
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 sealed interface ToolbarDownloadChipState {
     data object Hidden : ToolbarDownloadChipState
@@ -88,6 +53,8 @@ sealed interface ToolbarDownloadChipState {
  * - Tab switcher button: tap or immediate vertical slide opens Tab Switcher; hold opens quick options popup
  *   (`Close tab`, `New tab`, `New Incognito tab`, `Add tab to new group`) with exact screen-space hit-testing.
  * - 3-dot button: hold or drag down opens overflow menu with exact boundsInRoot hit-testing (leaving menu clears selection).
+ *
+ * Delegates row rendering to [ChromeToolbarNewTabRow] and [ChromeToolbarWebPageRow].
  */
 @Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalFoundationApi::class)
@@ -122,7 +89,7 @@ fun ChromeToolbar(
     isTabletTabStripVisible: Boolean = false,
     onShieldClick: () -> Unit = {},
     inScrollableHome: Boolean = false,
-    activeProfile: com.bansify.browser.data.BrowserProfile? = null,
+    activeProfile: BrowserProfile? = null,
     onProfileSwitcherClick: () -> Unit = onAccountClick,
     onProfileLongClick: () -> Unit = {},
     onAddTabToNewGroupClick: () -> Unit = {},
@@ -137,7 +104,7 @@ fun ChromeToolbar(
     onPasteAndGo: (String) -> Unit = {},
     onToggleAddressBarPosition: () -> Unit = {},
     onEditUrlClick: () -> Unit = onOmniboxClick,
-    onSelectSearchEngine: (com.bansify.browser.data.SearchEngine) -> Unit = {},
+    onSelectSearchEngine: (SearchEngine) -> Unit = {},
     onExtensionsClick: () -> Unit = {},
     onOpenExtensionsManager: () -> Unit = onExtensionsClick,
     onBackClick: () -> Unit = {},
@@ -156,13 +123,12 @@ fun ChromeToolbar(
     var tabButtonScreenOrigin by remember { mutableStateOf(Offset.Zero) }
     var overflowButtonRootOrigin by remember { mutableStateOf(Offset.Zero) }
 
-    val hostView = LocalView.current
     val isDark = LocalIsDarkBrowserTheme.current
-    val isSimple = com.bansify.browser.ui.theme.LocalIsSimpleTheme.current
+    val isSimple = LocalIsSimpleTheme.current
 
     val toolbarBg = when {
         inScrollableHome -> Color.Transparent
-        activeTab.isIncognito -> if (activeTab.isNewTab) com.bansify.browser.ui.theme.IncognitoBackground else com.bansify.browser.ui.theme.IncognitoSurface
+        activeTab.isIncognito -> if (activeTab.isNewTab) IncognitoBackground else IncognitoSurface
         activeTab.isNewTab -> expressiveCanvasColor()
         isSimple -> if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
         isBottomPlacement -> if (isDark) BansifyTokens.DarkSurfaceContainerLow else BansifyTokens.LightSurfaceContainerLow
@@ -238,7 +204,9 @@ fun ChromeToolbar(
                                 isIncognito = activeTab.isIncognito
                             )
                         }
-                    } else Modifier
+                    } else {
+                        Modifier
+                    }
                 )
                 .then(insetModifier)
         ) {
@@ -282,8 +250,8 @@ fun ChromeToolbar(
                         )
                 ) {
                     val availableWidthDp = maxWidth.value.toInt()
-                    val installedExtsForCount by com.bansify.browser.browser.gecko.ExtensionManager.extensions.collectAsState()
-                    val extSnapshotsForCount by com.bansify.browser.browser.gecko.ExtensionActionController.actionSnapshots.collectAsState()
+                    val installedExtsForCount by ExtensionManager.extensions.collectAsState()
+                    val extSnapshotsForCount by ExtensionActionController.actionSnapshots.collectAsState()
                     val inlineExtCount = remember(installedExtsForCount, extSnapshotsForCount) {
                         installedExtsForCount.count { ext ->
                             ext.metaData.enabled != false && extSnapshotsForCount[ext.id]?.hasAction == true
@@ -299,474 +267,86 @@ fun ChromeToolbar(
                     }
 
                     if (activeTab.isNewTab) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = barHeight)
-                                .graphicsLayer { translationX = activeTranslationX }
-                                .padding(horizontal = barPadding, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (settings.homepageEnabled) {
-                                HomeFlowerToolbarButton(
-                                    pastel = BansifyPastelPalette.Purple,
-                                    onClick = onHomeClick,
-                                    testTag = "toolbar_home_button",
-                                    size = 44.dp
-                                ) { tint ->
-                                    Icon(
-                                        imageVector = Icons.Outlined.Home,
-                                        contentDescription = stringResource(R.string.cd_home),
-                                        tint = tint,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            } else if (activeTab.isIncognito) {
-                                HomeFlowerToolbarButton(
-                                    pastel = BansifyPastelPalette.Purple,
-                                    onClick = null,
-                                    testTag = "toolbar_incognito_badge",
-                                    size = 44.dp
-                                ) { tint ->
-                                    IncognitoIcon(size = 20.dp, tint = tint)
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            if (!activeTab.isIncognito) {
-                                HomeFlowerToolbarButton(
-                                    pastel = BansifyPastelPalette.Peach,
-                                    onClick = onProfileSwitcherClick,
-                                    onLongClick = onProfileLongClick,
-                                    testTag = "toolbar_profile_switcher_button",
-                                    size = 44.dp
-                                ) { tint ->
-                                    Icon(
-                                        imageVector = Icons.Outlined.ManageAccounts,
-                                        contentDescription = activeProfile?.name ?: "Browser profile",
-                                        tint = tint,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-
-                                Box {
-                                    HomeFlowerToolbarButton(
-                                        pastel = BansifyPastelPalette.Mint,
-                                        onClick = onOpenBrowserAlerts,
-                                        testTag = "toolbar_browser_notifications_button",
-                                        size = 44.dp
-                                    ) { tint ->
-                                        Icon(
-                                            imageVector = Icons.Outlined.Notifications,
-                                            contentDescription = stringResource(R.string.cd_browser_alerts),
-                                            tint = tint,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    if (hasUnreadBrowserAlerts) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(top = 4.dp, end = 4.dp)
-                                                .size(9.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(0xFFEF4444))
-                                                .border(1.5.dp, toolbarBg.takeIf { it != Color.Transparent } ?: expressiveCanvasColor(), CircleShape)
-                                                .testTag("toolbar_browser_notifications_red_dot")
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (isTabletTabStripVisible) {
-                                DesktopInlineExtensionsRow(
-                                    activeTabId = activeTab.id,
-                                    maxInlineActions = desktopPlan.maxInlineExtensions,
-                                    buttonSize = 40.dp,
-                                    onOpenExtensionsManager = onOpenExtensionsManager,
-                                    onShowSnackbar = onShowSnackbar
-                                )
-                            }
-
-                            if (!isTabletTabStripVisible) {
-                                Box(
-                                    modifier = Modifier.onGloballyPositioned { coords ->
-                                        tabButtonScreenOrigin = coords.originOnScreen(hostView)
-                                    }
-                                ) {
-                                    HomeFlowerToolbarButton(
-                                        pastel = BansifyPastelPalette.Cyan,
-                                        onClick = onTabSwitcherClick,
-                                        gestureModifier = Modifier.chromeHoldOrDragMenuTrigger(
-                                            key = "ntp_tab_trigger_$isBottomPlacement",
-                                            openMenuOnImmediateDrag = false,
-                                            anchorOriginProvider = { tabButtonScreenOrigin },
-                                            onTap = onTabSwitcherClick,
-                                            onImmediateVerticalSlide = onTabSwitcherClick,
-                                            onOpenMenu = { tabQuickMenuExpanded = true },
-                                            resolveHitKey = { TabQuickMenuDragCoordinator.resolveHitKey(it) },
-                                            onHighlightKeyChange = { TabQuickMenuDragCoordinator.highlightedRowKey = it },
-                                            onSelectKey = { key -> TabQuickMenuDragCoordinator.triggerKey(key) }
-                                        ),
-                                        testTag = "tab_switcher_button",
-                                        size = 44.dp
-                                    ) { tint -> ChromeTabCountBadge(count = tabCount, color = tint, size = 20.dp) }
-
-                                    ChromeTabQuickMenuPopup(
-                                        expanded = tabQuickMenuExpanded,
-                                        onDismiss = { tabQuickMenuExpanded = false; TabQuickMenuDragCoordinator.clear() },
-                                        onCloseActiveTabClick = onCloseActiveTabClick,
-                                        onNewTabClick = onNewTabClick,
-                                        onNewIncognitoTabClick = onNewIncognitoTabClick,
-                                        onAddTabToNewGroupClick = onAddTabToNewGroupClick
-                                    )
-                                }
-                            }
-
-                            Box(
-                                modifier = Modifier.onGloballyPositioned { coords ->
-                                    overflowButtonRootOrigin = coords.positionInRoot()
-                                }
-                            ) {
-                                HomeFlowerToolbarButton(
-                                    pastel = BansifyPastelPalette.Peach,
-                                    onClick = { onOverflowMenuChange(true) },
-                                    gestureModifier = Modifier.chromeHoldOrDragMenuTrigger(
-                                        key = "ntp_overflow_trigger_$isBottomPlacement",
-                                        openMenuOnImmediateDrag = true,
-                                        anchorOriginProvider = { overflowButtonRootOrigin },
-                                        onTap = { onOverflowMenuChange(true) },
-                                        onOpenMenu = { onOverflowMenuChange(true) },
-                                        resolveHitKey = { OverflowMenuDragCoordinator.resolveHitKey(it) },
-                                        onHighlightKeyChange = { OverflowMenuDragCoordinator.highlightedRowKey = it },
-                                        onSelectKey = { key -> OverflowMenuDragCoordinator.triggerKey(key) }
-                                    ),
-                                    testTag = "overflow_menu_button",
-                                    size = 44.dp
-                                ) { tint ->
-                                    Icon(
-                                        imageVector = Icons.Default.MoreVert,
-                                        contentDescription = stringResource(R.string.cd_more_options),
-                                        tint = tint,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                overflowMenuContent()
-                            }
-                        }
+                        ChromeToolbarNewTabRow(
+                            activeTab = activeTab,
+                            tabCount = tabCount,
+                            settings = settings,
+                            activeProfile = activeProfile,
+                            toolbarBg = toolbarBg,
+                            barHeight = barHeight,
+                            barPadding = barPadding,
+                            activeTranslationX = activeTranslationX,
+                            isBottomPlacement = isBottomPlacement,
+                            isTabletTabStripVisible = isTabletTabStripVisible,
+                            desktopPlan = desktopPlan,
+                            hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
+                            tabQuickMenuExpanded = tabQuickMenuExpanded,
+                            onTabQuickMenuExpandedChange = { tabQuickMenuExpanded = it },
+                            tabButtonScreenOrigin = tabButtonScreenOrigin,
+                            onTabButtonScreenOriginChange = { tabButtonScreenOrigin = it },
+                            overflowButtonRootOrigin = overflowButtonRootOrigin,
+                            onOverflowButtonRootOriginChange = { overflowButtonRootOrigin = it },
+                            onHomeClick = onHomeClick,
+                            onProfileSwitcherClick = onProfileSwitcherClick,
+                            onProfileLongClick = onProfileLongClick,
+                            onOpenBrowserAlerts = onOpenBrowserAlerts,
+                            onOpenExtensionsManager = onOpenExtensionsManager,
+                            onShowSnackbar = onShowSnackbar,
+                            onTabSwitcherClick = onTabSwitcherClick,
+                            onCloseActiveTabClick = onCloseActiveTabClick,
+                            onNewTabClick = onNewTabClick,
+                            onNewIncognitoTabClick = onNewIncognitoTabClick,
+                            onAddTabToNewGroupClick = onAddTabToNewGroupClick,
+                            onOverflowMenuChange = onOverflowMenuChange,
+                            overflowMenuContent = overflowMenuContent
+                        )
                     } else {
-                        val navBtnSize = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 34.dp else 38.dp
-                        val navIconSize = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 16.dp else 18.dp
-                        val rowSpacing = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 4.dp else 6.dp
-
-                        // Webpage Header: Desktop mode uses Home -> Back -> Reload/Stop -> Forward -> [URL pill] -> Desktop Actions -> Inline Extensions -> Extensions -> 3-dot
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = barHeight)
-                                .graphicsLayer { translationX = activeTranslationX }
-                                .padding(horizontal = barPadding, vertical = if (isTabletTabStripVisible) 5.dp else 0.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(rowSpacing)
-                        ) {
-                            if (settings.homepageEnabled) {
-                                HomeFlowerToolbarButton(
-                                    pastel = BansifyPastelPalette.Purple,
-                                    onClick = onHomeClick,
-                                    testTag = "toolbar_home_button",
-                                    size = navBtnSize
-                                ) { tint ->
-                                    Icon(
-                                        imageVector = Icons.Outlined.Home,
-                                        contentDescription = stringResource(R.string.cd_home),
-                                        tint = tint,
-                                        modifier = Modifier.size(navIconSize)
-                                    )
-                                }
-                            }
-
-                            if (isTabletTabStripVisible && desktopPlan.showLeftNavControls) {
-                                HomeFlowerToolbarButton(
-                                    pastel = BansifyPastelPalette.Blue,
-                                    onClick = onBackClick,
-                                    enabled = activeTab.canGoBack,
-                                    testTag = "desktop_toolbar_back_button",
-                                    size = navBtnSize
-                                ) { tint ->
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                        contentDescription = stringResource(R.string.cd_back),
-                                        tint = tint,
-                                        modifier = Modifier.size(navIconSize)
-                                    )
-                                }
-                                HomeFlowerToolbarButton(
-                                    pastel = if (activeTab.isLoading) BansifyPastelPalette.Rose else BansifyPastelPalette.Mint,
-                                    onClick = onReloadOrStopClick,
-                                    testTag = if (activeTab.isLoading) "desktop_toolbar_stop_button" else "desktop_toolbar_reload_button",
-                                    size = navBtnSize
-                                ) { tint ->
-                                    Icon(
-                                        imageVector = if (activeTab.isLoading) Icons.Default.Close else Icons.Default.Refresh,
-                                        contentDescription = stringResource(if (activeTab.isLoading) R.string.cd_stop else R.string.cd_reload),
-                                        tint = tint,
-                                        modifier = Modifier.size(navIconSize)
-                                    )
-                                }
-                                HomeFlowerToolbarButton(
-                                    pastel = BansifyPastelPalette.Cyan,
-                                    onClick = onForwardClick,
-                                    enabled = activeTab.canGoForward,
-                                    testTag = "desktop_toolbar_forward_button",
-                                    size = navBtnSize
-                                ) { tint ->
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-                                        contentDescription = stringResource(R.string.cd_forward),
-                                        tint = tint,
-                                        modifier = Modifier.size(navIconSize)
-                                    )
-                                }
-                            }
-
-                            val displayUrl = remember(activeTab.url, activeTab.title) {
-                                if (com.bansify.browser.browser.UrlUtils.isExtensionUrl(activeTab.url)) {
-                                    val extName = com.bansify.browser.browser.gecko.ExtensionActionController.resolveDisplayNameForUrl(activeTab.url)
-                                    extName
-                                        ?: activeTab.title.takeIf { it.isNotBlank() && it != "Extension" }
-                                        ?: "Extension"
-                                } else {
-                                    activeTab.url
-                                        .removePrefix("https://")
-                                        .removePrefix("http://")
-                                        .removePrefix("www.")
-                                        .trimEnd('/')
-                                }
-                            }
-
-                            Box(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 42.dp)
-                                        .clip(RoundedCornerShape(22.dp))
-                                        .background(urlPillBg)
-                                        .border(1.1.dp, urlPillBorderBrush, RoundedCornerShape(22.dp))
-                                        .desktopHoverAndFocus(shape = RoundedCornerShape(22.dp))
-                                        .desktopRightClick(key = "url_rc_${activeTab.id}") {
-                                            addressBarMenuExpanded = true
-                                        }
-                                        .chromeAddressBarGestures(
-                                            key = activeTab.id to isBottomPlacement,
-                                            onTap = onOmniboxClick,
-                                            onLongPress = { addressBarMenuExpanded = true },
-                                            onSwipeOpenAllTabs = onTabSwitcherClick
-                                        )
-                                        .testTag("omnibox_bar")
-                                        .padding(start = 7.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    ScallopSecurityBadge(
-                                        isIncognito = activeTab.isIncognito,
-                                        isSecure = activeTab.isSecure,
-                                        isDark = isDark,
-                                        onClick = onPageInfoClick
-                                    )
-
-                                    Spacer(modifier = Modifier.width(8.dp))
-
-                                    Text(
-                                        text = displayUrl,
-                                        style = MaterialTheme.typography.bodyLarge.copy(
-                                            fontSize = 14.5.sp,
-                                            lineHeight = 20.sp,
-                                            fontWeight = FontWeight.Medium
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-
-                                AddressBarContextMenu(
-                                    expanded = addressBarMenuExpanded,
-                                    currentUrl = activeTab.url,
-                                    isBottomPlacement = isBottomPlacement,
-                                    onDismiss = { addressBarMenuExpanded = false },
-                                    onCopyUrl = onCopyUrl,
-                                    onPasteAndGo = onPasteAndGo,
-                                    onToggleAddressBarPosition = onToggleAddressBarPosition,
-                                    onEditUrl = onEditUrlClick,
-                                    onShareUrl = onShareClick,
-                                    onPageInfoClick = onPageInfoClick
-                                )
-                            }
-
-                            if (isTabletTabStripVisible) {
-                                desktopPlan.visibleActions.forEach { action ->
-                                    when (action) {
-                                        DesktopAddressBarAction.BOOKMARK -> {
-                                            HomeFlowerToolbarButton(
-                                                pastel = if (isBookmarked) BansifyPastelPalette.Rose else BansifyPastelPalette.Peach,
-                                                onClick = onToggleBookmarkClick,
-                                                activeHighlight = isBookmarked,
-                                                testTag = "desktop_toolbar_bookmark_button",
-                                                size = navBtnSize
-                                            ) { tint ->
-                                                Icon(
-                                                    imageVector = if (isBookmarked) Icons.Default.Star else Icons.Outlined.StarBorder,
-                                                    contentDescription = stringResource(R.string.cd_bookmark),
-                                                    tint = tint,
-                                                    modifier = Modifier.size(navIconSize)
-                                                )
-                                            }
-                                        }
-                                        DesktopAddressBarAction.READER_MODE -> {
-                                            HomeFlowerToolbarButton(
-                                                pastel = BansifyPastelPalette.Peach,
-                                                onClick = onReaderModeClick,
-                                                testTag = "desktop_toolbar_reader_button",
-                                                size = navBtnSize
-                                            ) { tint ->
-                                                Icon(
-                                                    imageVector = Icons.Outlined.ChromeReaderMode,
-                                                    contentDescription = stringResource(R.string.reading_mode_title),
-                                                    tint = tint,
-                                                    modifier = Modifier.size(navIconSize)
-                                                )
-                                            }
-                                        }
-                                        DesktopAddressBarAction.SHARE -> {
-                                            HomeFlowerToolbarButton(
-                                                pastel = BansifyPastelPalette.Blue,
-                                                onClick = onShareClick,
-                                                testTag = "desktop_toolbar_share_button",
-                                                size = navBtnSize
-                                            ) { tint ->
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Share,
-                                                    contentDescription = stringResource(R.string.share),
-                                                    tint = tint,
-                                                    modifier = Modifier.size(navIconSize)
-                                                )
-                                            }
-                                        }
-                                        DesktopAddressBarAction.DESKTOP_SITE -> {
-                                            HomeFlowerToolbarButton(
-                                                pastel = BansifyPastelPalette.Cyan,
-                                                onClick = onToggleDesktopSiteClick,
-                                                activeHighlight = activeTab.isDesktopSite,
-                                                testTag = "desktop_toolbar_desktop_site_button",
-                                                size = navBtnSize
-                                            ) { tint ->
-                                                Icon(
-                                                    imageVector = Icons.Outlined.DesktopWindows,
-                                                    contentDescription = stringResource(R.string.desktop_site),
-                                                    tint = tint,
-                                                    modifier = Modifier.size(navIconSize)
-                                                )
-                                            }
-                                        }
-                                        DesktopAddressBarAction.SITE_INFO -> {
-                                            HomeFlowerToolbarButton(
-                                                pastel = BansifyPastelPalette.Mint,
-                                                onClick = onPageInfoClick,
-                                                testTag = "desktop_toolbar_site_info_button",
-                                                size = navBtnSize
-                                            ) { tint ->
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Tune,
-                                                    contentDescription = stringResource(R.string.cd_page_info),
-                                                    tint = tint,
-                                                    modifier = Modifier.size(navIconSize)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                DesktopInlineExtensionsRow(
-                                    activeTabId = activeTab.id,
-                                    maxInlineActions = desktopPlan.maxInlineExtensions,
-                                    buttonSize = navBtnSize,
-                                    onOpenExtensionsManager = onOpenExtensionsManager,
-                                    onShowSnackbar = onShowSnackbar
-                                )
-                            } else if (settings.toolbarShortcut != ToolbarShortcut.NONE) {
-                                ToolbarShortcutButton(
-                                    shortcut = settings.toolbarShortcut,
-                                    isBookmarked = isBookmarked,
-                                    isIncognito = activeTab.isIncognito,
-                                    onNewTabClick = onNewTabClick,
-                                    onShareClick = onShareClick,
-                                    onToggleBookmarkClick = onToggleBookmarkClick
-                                )
-                            }
-
-                            if (!isTabletTabStripVisible) {
-                                Box(
-                                    modifier = Modifier.onGloballyPositioned { coords ->
-                                        tabButtonScreenOrigin = coords.originOnScreen(hostView)
-                                    }
-                                ) {
-                                    HomeFlowerToolbarButton(
-                                        pastel = if (activeTab.isIncognito) BansifyPastelPalette.Blue else BansifyPastelPalette.Cyan,
-                                        onClick = onTabSwitcherClick,
-                                        gestureModifier = Modifier.chromeHoldOrDragMenuTrigger(
-                                            key = "web_tab_trigger_${activeTab.id}_$isBottomPlacement",
-                                            openMenuOnImmediateDrag = false,
-                                            anchorOriginProvider = { tabButtonScreenOrigin },
-                                            onTap = onTabSwitcherClick,
-                                            onImmediateVerticalSlide = onTabSwitcherClick,
-                                            onOpenMenu = { tabQuickMenuExpanded = true },
-                                            resolveHitKey = { TabQuickMenuDragCoordinator.resolveHitKey(it) },
-                                            onHighlightKeyChange = { TabQuickMenuDragCoordinator.highlightedRowKey = it },
-                                            onSelectKey = { key -> TabQuickMenuDragCoordinator.triggerKey(key) }
-                                        ),
-                                        testTag = "tab_switcher_button",
-                                        size = 38.dp
-                                    ) { tint -> ChromeTabCountBadge(count = tabCount, color = tint) }
-
-                                    ChromeTabQuickMenuPopup(
-                                        expanded = tabQuickMenuExpanded,
-                                        onDismiss = { tabQuickMenuExpanded = false; TabQuickMenuDragCoordinator.clear() },
-                                        onCloseActiveTabClick = onCloseActiveTabClick,
-                                        onNewTabClick = onNewTabClick,
-                                        onNewIncognitoTabClick = onNewIncognitoTabClick,
-                                        onAddTabToNewGroupClick = onAddTabToNewGroupClick
-                                    )
-                                }
-                            }
-
-                            Box(
-                                modifier = Modifier.onGloballyPositioned { coords ->
-                                    overflowButtonRootOrigin = coords.positionInRoot()
-                                }
-                            ) {
-                                HomeFlowerToolbarButton(
-                                    pastel = if (activeTab.isIncognito) BansifyPastelPalette.Purple else BansifyPastelPalette.Peach,
-                                    onClick = { onOverflowMenuChange(true) },
-                                    gestureModifier = Modifier.chromeHoldOrDragMenuTrigger(
-                                        key = "web_overflow_trigger_${activeTab.id}_$isBottomPlacement",
-                                        openMenuOnImmediateDrag = true,
-                                        anchorOriginProvider = { overflowButtonRootOrigin },
-                                        onTap = { onOverflowMenuChange(true) },
-                                        onOpenMenu = { onOverflowMenuChange(true) },
-                                        resolveHitKey = { OverflowMenuDragCoordinator.resolveHitKey(it) },
-                                        onHighlightKeyChange = { OverflowMenuDragCoordinator.highlightedRowKey = it },
-                                        onSelectKey = { key -> OverflowMenuDragCoordinator.triggerKey(key) }
-                                    ),
-                                    testTag = "overflow_menu_button",
-                                    size = 38.dp
-                                ) { tint ->
-                                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.cd_more_options), tint = tint, modifier = Modifier.size(18.dp))
-                                }
-                                overflowMenuContent()
-                            }
-                        }
+                        ChromeToolbarWebPageRow(
+                            activeTab = activeTab,
+                            tabCount = tabCount,
+                            settings = settings,
+                            isBookmarked = isBookmarked,
+                            isDark = isDark,
+                            urlPillBg = urlPillBg,
+                            urlPillBorderBrush = urlPillBorderBrush,
+                            barHeight = barHeight,
+                            barPadding = barPadding,
+                            activeTranslationX = activeTranslationX,
+                            isBottomPlacement = isBottomPlacement,
+                            isTabletTabStripVisible = isTabletTabStripVisible,
+                            desktopPlan = desktopPlan,
+                            addressBarMenuExpanded = addressBarMenuExpanded,
+                            onAddressBarMenuExpandedChange = { addressBarMenuExpanded = it },
+                            tabQuickMenuExpanded = tabQuickMenuExpanded,
+                            onTabQuickMenuExpandedChange = { tabQuickMenuExpanded = it },
+                            tabButtonScreenOrigin = tabButtonScreenOrigin,
+                            onTabButtonScreenOriginChange = { tabButtonScreenOrigin = it },
+                            overflowButtonRootOrigin = overflowButtonRootOrigin,
+                            onOverflowButtonRootOriginChange = { overflowButtonRootOrigin = it },
+                            onHomeClick = onHomeClick,
+                            onBackClick = onBackClick,
+                            onReloadOrStopClick = onReloadOrStopClick,
+                            onForwardClick = onForwardClick,
+                            onOmniboxClick = onOmniboxClick,
+                            onPageInfoClick = onPageInfoClick,
+                            onCopyUrl = onCopyUrl,
+                            onPasteAndGo = onPasteAndGo,
+                            onToggleAddressBarPosition = onToggleAddressBarPosition,
+                            onEditUrlClick = onEditUrlClick,
+                            onShareClick = onShareClick,
+                            onToggleBookmarkClick = onToggleBookmarkClick,
+                            onReaderModeClick = onReaderModeClick,
+                            onToggleDesktopSiteClick = onToggleDesktopSiteClick,
+                            onOpenExtensionsManager = onOpenExtensionsManager,
+                            onShowSnackbar = onShowSnackbar,
+                            onTabSwitcherClick = onTabSwitcherClick,
+                            onCloseActiveTabClick = onCloseActiveTabClick,
+                            onNewTabClick = onNewTabClick,
+                            onNewIncognitoTabClick = onNewIncognitoTabClick,
+                            onAddTabToNewGroupClick = onAddTabToNewGroupClick,
+                            onOverflowMenuChange = onOverflowMenuChange,
+                            overflowMenuContent = overflowMenuContent
+                        )
                     }
 
                     if (incomingHeaderTab != null && headerWidthPx > 0f && translateHeaderContent) {

@@ -443,6 +443,7 @@ class BrowserPreferences(private val context: Context) {
         val TV_OVERSCAN_MARGIN_DP = intPreferencesKey("tv_overscan_margin_dp")
         val TV_SHOW_QUICK_BAR = booleanPreferencesKey("tv_show_quick_bar")
         val TV_FORCE_DESKTOP_SITE = booleanPreferencesKey("tv_force_desktop_site")
+        val EDGE_SWIPE_TABS_ENABLED = booleanPreferencesKey("edge_swipe_tabs_enabled")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val SHORTCUTS_SEEDED = booleanPreferencesKey("shortcuts_seeded")
     }
@@ -597,6 +598,7 @@ class BrowserPreferences(private val context: Context) {
             tvOverscanMarginDp = (prefs[Keys.TV_OVERSCAN_MARGIN_DP] ?: 0).coerceIn(0, 32),
             tvShowQuickBar = prefs[Keys.TV_SHOW_QUICK_BAR] ?: true,
             tvForceDesktopSite = prefs[Keys.TV_FORCE_DESKTOP_SITE] ?: true,
+            edgeSwipeTabsEnabled = prefs[Keys.EDGE_SWIPE_TABS_ENABLED] ?: true,
             onboardingCompleted = (prefs[Keys.ONBOARDING_COMPLETED] ?: false).also { completed ->
                 if (prefs.contains(Keys.ONBOARDING_COMPLETED)) {
                     cacheOnboardingCompleted(completed)
@@ -745,6 +747,7 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.TV_OVERSCAN_MARGIN_DP] = updated.tvOverscanMarginDp.coerceIn(0, 32)
         prefs[Keys.TV_SHOW_QUICK_BAR] = updated.tvShowQuickBar
         prefs[Keys.TV_FORCE_DESKTOP_SITE] = updated.tvForceDesktopSite
+        prefs[Keys.EDGE_SWIPE_TABS_ENABLED] = updated.edgeSwipeTabsEnabled
         prefs[Keys.ONBOARDING_COMPLETED] = updated.onboardingCompleted
         cacheFastBootSettings(updated)
     }

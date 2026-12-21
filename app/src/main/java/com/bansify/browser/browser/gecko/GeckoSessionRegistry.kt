@@ -564,6 +564,7 @@ object GeckoSessionRegistry {
     fun setPageZoomPercent(zoomPercent: Int, settings: BrowserSettings = latestSettings) = displayControls.setPageZoomPercent(zoomPercent, settings)
     fun setDarkModeState(isDark: Boolean, forceDark: Boolean, settings: BrowserSettings = latestSettings) = displayControls.setDarkModeState(isDark, forceDark, settings)
     fun captureThumbnailAsync(tabId: String, onCaptured: (Bitmap) -> Unit) = displayControls.captureThumbnailAsync(tabId, onCaptured)
+    fun sampleBottomEdgeColorAsync(tabId: String, onColor: (Int) -> Unit) = displayControls.sampleBottomEdgeColorAsync(tabId, onColor)
 
     fun destroy(tabId: String, preserveState: Boolean = false) {
         lifecycleCoordinator.cancelPendingPriorityDrop(tabId)

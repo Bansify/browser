@@ -8,6 +8,7 @@ import com.bansify.browser.browser.UrlUtils
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Collections
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -150,7 +151,8 @@ object GeckoFaviconFetcher {
                 } else if (!isIncognito) {
                     failedOrigins.add(origin)
                 }
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                if (t is CancellationException || t is VirtualMachineError) throw t
                 if (!isIncognito) {
                     failedOrigins.add(origin)
                 }

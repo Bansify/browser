@@ -238,7 +238,8 @@ internal fun BrowserAppOverlaysHost(
                 },
                 onCloseGroup = { groupName, isIncognito ->
                     viewModel.closeTabGroup(groupName, isIncognito)
-                }
+                },
+                edgeSwipeTabsEnabled = settings.edgeSwipeTabsEnabled
             )
         }
 

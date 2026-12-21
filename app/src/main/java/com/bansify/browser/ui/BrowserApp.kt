@@ -341,6 +341,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     val isTvMode = resolvedFormFactor == DeviceFormFactor.ANDROID_TV
+    LaunchedEffect(isTvMode) {
+        viewModel.isTvFormFactorActive = isTvMode
+    }
 
     val useIncognitoTheme = activeTab.isIncognito &&
         (overlay == BrowserOverlay.None || overlay is BrowserOverlay.Omnibox)

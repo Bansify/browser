@@ -86,7 +86,7 @@ Every new or substantially edited source file must aim for **250–500 lines** w
 
 - Split by responsibility and clean boundary (e.g. `Screen.kt` shell + `Sections.kt` + `Dialogs.kt`, engine facade + cohesive collaborators, feature controllers). Never do "fake splits" (`FooPart1.kt` / `FooPart2.kt` or extension files mutating the same giant shared state bag).
 - Do not add code that pushes an already-near-limit file past **800 lines**; extract a cohesive helper/component in the same change.
-- Pre-existing legacy files currently over 800 lines are tracked in `docs/AI_ARCHITECTURE_PLAN.md` (23 files as of 2026-12-21) and must shrink whenever touched for non-trivial work.
+- Pre-existing legacy files over 800 lines have all been eliminated (`0` remaining as of Phase 4); `scripts/check_ai_guardrails.py` enforces this ceiling automatically.
 
 ## 12. Mandatory Read-Before-Edit Protocol (`docs/CODE_MAP.md`)
 
@@ -116,3 +116,24 @@ Whenever you complete a phase, split a monolith, add a feature folder, or add a 
 
 - Update **`docs/CODE_MAP.md`** (routing table and test list) and **`docs/AI_ARCHITECTURE_PLAN.md`** (debt ledger status and score progress) in the same change.
 - Record user-facing or architectural changes under `## [Unreleased]` in **`CHANGELOG.md`**.
+- Run `python3 scripts/check_ai_guardrails.py` (< 1s) to verify file sizes, `catch (Throwable)` guards, Room migrations, sync history privacy, backup/transfer parity, and UA/ETP invariants.
+
+## 16. Proactive Quality, Autonomous Fixes & Escalation (`docs/AI_PLAYBOOK.md`)
+
+Do not operate as a blind command runner — apply senior engineering judgment on every task:
+
+- **Auto-fix minor, safe issues immediately:** When you encounter small bugs or rule violations in touched or adjacent code (unused imports, unguarded `catch (Throwable)`, minor null-safety bugs, missing `contentDescription`/`testTag`, stale docs/comments), fix them in the same change and mention them briefly instead of asking for permission on trivial decisions.
+- **Auto-split files that breach size rules:** If an edit pushes a Kotlin file past **800 lines** (or substantially grows a multi-responsibility file past **500 lines**), split it proactively into cohesive collaborators following **`docs/AI_PLAYBOOK.md`** — never leave a rule violation behind waiting for approval.
+- **Escalate serious issues with real recommendations:** For high-risk problems (security/passkey/auth flaws, potential data loss, breaking API/UX changes, or anything touching protected files like `.github/workflows/*`, `passkey_bridge.js`, or production `server/` infrastructure), **do not** silently alter them. Report the exact impact, risk, and recommended safe option.
+- **Surface genuine improvements honestly:** If you spot a concrete design flaw or better approach beyond what was asked, call it out briefly with clear trade-offs.
+
+## 17. Pre-Finish Verification Gate
+
+Never claim a task is complete without verifying:
+
+1. `python3 scripts/check_ai_guardrails.py` exits `0` (< 1s).
+2. The app compiles cleanly (`compile_applet` or `./gradlew :app:compileDebugKotlin`).
+3. Matching unit tests pass (`./gradlew :app:testDebugUnitTest --tests ...`, or the full suite for shared/core changes and refactors).
+4. Docs (`docs/CODE_MAP.md`, `CHANGELOG.md`, and `docs/INFRASTRUCTURE.md` if applicable) match the actual code.
+5. Report only verified results — never estimate or invent test counts, build status, or behavior.
+

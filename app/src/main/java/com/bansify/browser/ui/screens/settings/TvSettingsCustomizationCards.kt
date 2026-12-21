@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import com.bansify.browser.ui.components.ExpressivePastelIconBadge
 import com.bansify.browser.ui.screens.ExpressiveSettingsSectionTitle
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.tv.drawTvPointerGraphic
+import com.bansify.browser.ui.tv.tvFocusRing
 import kotlin.math.roundToInt
 
 @Composable
@@ -204,12 +206,15 @@ internal fun TvPointerAppearanceSection(
                             if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.LightContainerHigh
                         }
                         val pillBorder = if (selected) MaterialTheme.colorScheme.primary else onVariant.copy(alpha = 0.16f)
+                        val styleShape = RoundedCornerShape(16.dp)
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
+                                .minimumInteractiveComponentSize()
+                                .tvFocusRing(styleShape)
+                                .clip(styleShape)
                                 .background(pillBg)
-                                .border(if (selected) 1.5.dp else 1.dp, pillBorder, RoundedCornerShape(16.dp))
+                                .border(if (selected) 1.5.dp else 1.dp, pillBorder, styleShape)
                                 .clickable {
                                     BansifyFeedback.selection()
                                     onUpdateSettings { it.copy(tvPointerStyle = style) }
@@ -286,6 +291,8 @@ internal fun TvPointerAppearanceSection(
                         val selected = settings.tvPointerColor == pc
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .tvFocusRing(CircleShape)
                                 .size(40.dp)
                                 .clip(CircleShape)
                                 .background(pc.fillColor)
@@ -341,20 +348,29 @@ internal fun TvChoiceChip(
 
     Box(
         modifier = modifier
-            .height(36.dp)
+            .minimumInteractiveComponentSize()
+            .tvFocusRing(BansifyTokens.FullShape, accentColor = fg)
             .clip(BansifyTokens.FullShape)
-            .background(bg)
-            .border(if (selected) 1.3.dp else 0.9.dp, border, BansifyTokens.FullShape)
             .clickable(onClick = onClick)
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            color = fg,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp)
+                .clip(BansifyTokens.FullShape)
+                .background(bg)
+                .border(if (selected) 1.3.dp else 0.9.dp, border, BansifyTokens.FullShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                color = fg,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
+            )
+        }
     }
 }
