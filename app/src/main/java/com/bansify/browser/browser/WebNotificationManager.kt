@@ -1,32 +1,23 @@
 package com.bansify.browser.browser
 
 import android.Manifest
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
-import android.util.Base64
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.bansify.browser.MainActivity
-import com.bansify.browser.R
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.SitePermissionStore
 import com.bansify.browser.updater.RemoteRelease
+import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,23 +28,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.WebNotification
 import org.mozilla.geckoview.WebNotificationDelegate
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.IdentityHashMap
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.abs
 
 /**
  * Chrome-parity Website & Browser Notification engine for GeckoView.
- *
- * Bridges GeckoView's [WebNotificationDelegate] to Android O+ notification channels with:
- * - Tag-based replacement (`notification.tag` + host) per Web Notifications spec
- * - Expandable [Notification.BigTextStyle] & [Notification.BigPictureStyle] + async site icon/image loading
- * - Custom sound, vibration (`notification.vibrate`), silent mode (`notification.silent`), and `requireInteraction`
- * - Action buttons ("Site settings" & 1-tap "Mute site") plus proper swipe-dismiss (`notification.dismiss()`)
- * - Incognito lock-screen redaction and automatic cleanup when private browsing tabs close
- * - In-app recent website notifications feed + system update & test notifications
+ * Delegates channel/notification construction to [WebNotificationBuilder] and image loading
+ * to [WebNotificationImageLoader].
  */
 object WebNotificationManager {
 
@@ -76,11 +55,7 @@ object WebNotificationManager {
 
     private const val BASE_WEB_NOTIF_ID = 20_000
     private const val WEB_NOTIF_ID_SPAN = 100_000
-    private const val UPDATE_NOTIF_ID = 19_500
-    private const val TEST_NOTIF_ID = 19_501
     private const val MAX_RECENT_HISTORY = 40
-    private const val MAX_IMAGE_BYTES = 1024 * 1024
-    private const val MAX_IMAGE_DIM_PX = 768
 
     data class RecentWebNotification(
         val id: String,
@@ -92,7 +67,7 @@ object WebNotificationManager {
         val wasSilent: Boolean = false
     )
 
-    private data class TrackedNotification(
+    internal data class TrackedNotification(
         val key: String,
         val androidId: Int,
         val host: String,
@@ -180,50 +155,7 @@ object WebNotificationManager {
     }
 
     fun ensureChannels(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-
-        if (nm.getNotificationChannel(CHANNEL_WEB_HIGH) == null) {
-            nm.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_WEB_HIGH,
-                    "Website notifications",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = "Alerts and messages from websites you allow"
-                    enableVibration(true)
-                    setShowBadge(true)
-                }
-            )
-        }
-
-        if (nm.getNotificationChannel(CHANNEL_WEB_SILENT) == null) {
-            nm.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_WEB_SILENT,
-                    "Silent website notifications",
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply {
-                    description = "Quiet updates from websites without sound or pop-ups"
-                    enableVibration(false)
-                    setSound(null, null)
-                    setShowBadge(true)
-                }
-            )
-        }
-
-        if (nm.getNotificationChannel(CHANNEL_APP_UPDATES) == null) {
-            nm.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_APP_UPDATES,
-                    "Browser updates",
-                    NotificationManager.IMPORTANCE_DEFAULT
-                ).apply {
-                    description = "Alerts when a new Bansify Browser release or beta update is available"
-                    setShowBadge(true)
-                }
-            )
-        }
+        WebNotificationBuilder.ensureChannels(context)
     }
 
     private fun handleShowNotification(notification: WebNotification) {
@@ -311,7 +243,7 @@ object WebNotificationManager {
             null
         }
 
-        postAndroidNotification(
+        WebNotificationBuilder.postAndroidNotification(
             ctx = ctx,
             tracked = tracked,
             settings = settings,
@@ -326,22 +258,25 @@ object WebNotificationManager {
             settings.webNotificationVibrateEnabled &&
             tracked.vibrate.isNotEmpty()
         ) {
-            triggerCustomWebVibration(ctx, tracked.vibrate)
+            WebNotificationBuilder.triggerCustomWebVibration(ctx, tracked.vibrate)
         }
 
-        // Load rich notification image / avatar / manifest icon asynchronously without blocking UI.
         scope.launch {
-            val loaded = loadRichBitmap(ctx, imageUrl, sourceUrl, isIncognito = notification.privateBrowsing)
-                ?: return@launch
+            val loaded = WebNotificationImageLoader.loadRichBitmap(
+                ctx = ctx,
+                imageUrl = imageUrl,
+                sourceUrl = sourceUrl,
+                isIncognito = notification.privateBrowsing
+            ) ?: return@launch
             if (activeByKey[key] !== tracked) return@launch
             val isWideBanner = imageUrl.isNotBlank() &&
-                loaded.bitmap.width >= 240 &&
-                loaded.bitmap.width >= loaded.bitmap.height * 1.2f
-            postAndroidNotification(
+                loaded.width >= 240 &&
+                loaded.width >= loaded.height * 1.2f
+            WebNotificationBuilder.postAndroidNotification(
                 ctx = ctx,
                 tracked = tracked,
                 settings = latestSettings,
-                bitmap = loaded.bitmap,
+                bitmap = loaded,
                 isBannerPicture = isWideBanner,
                 onlyAlertOnce = true
             )
@@ -354,20 +289,17 @@ object WebNotificationManager {
         val tracked = activeByKey[key]
         if (tracked != null && tracked.webNotification === notification) {
             activeByKey.remove(key)
-            cancelAndroidNotification(ctx, tracked.androidId)
+            WebNotificationBuilder.cancelAndroidNotification(ctx, tracked.androidId)
         }
     }
 
-    /**
-     * Invoked when the user taps a website notification body in the Android shade.
-     */
     fun handleNotificationClicked(key: String?) {
         if (key.isNullOrBlank()) return
         val tracked = activeByKey.remove(key) ?: return
         synchronized(lock) {
             tracked.webNotification?.let { activeKeyByWebNotif.remove(it) }
         }
-        appContext?.let { cancelAndroidNotification(it, tracked.androidId) }
+        appContext?.let { WebNotificationBuilder.cancelAndroidNotification(it, tracked.androidId) }
         tracked.webNotification?.let { webNotif ->
             mainHandler.post {
                 runCatching { webNotif.click() }
@@ -376,9 +308,6 @@ object WebNotificationManager {
         }
     }
 
-    /**
-     * Invoked when the user swipes away a website notification.
-     */
     fun handleNotificationDismissed(key: String?) {
         if (key.isNullOrBlank()) return
         val tracked = activeByKey.remove(key) ?: return
@@ -393,14 +322,10 @@ object WebNotificationManager {
         }
     }
 
-    /**
-     * Invoked from the "Mute site" notification action button. Blocks future notifications
-     * from [host] in [SitePermissionStore] and dismisses all active alerts from that host.
-     */
     fun handleMuteSiteAction(context: Context, key: String?, host: String?, androidId: Int) {
         val app = context.applicationContext
         if (androidId > 0) {
-            cancelAndroidNotification(app, androidId)
+            WebNotificationBuilder.cancelAndroidNotification(app, androidId)
         }
         if (!key.isNullOrBlank()) {
             val tracked = activeByKey.remove(key)
@@ -432,7 +357,7 @@ object WebNotificationManager {
                 tracked.webNotification?.let { activeKeyByWebNotif.remove(it) }
             }
             tracked.webNotification?.let { dismissSafely(it) }
-            cancelAndroidNotification(ctx, tracked.androidId)
+            WebNotificationBuilder.cancelAndroidNotification(ctx, tracked.androidId)
         }
     }
 
@@ -444,9 +369,6 @@ object WebNotificationManager {
         _recentNotifications.update { list -> list.filterNot { it.id == id } }
     }
 
-    /**
-     * Posts a local Android notification for an available app or beta update when enabled.
-     */
     fun postUpdateAvailableNotification(
         context: Context,
         release: RemoteRelease,
@@ -456,296 +378,35 @@ object WebNotificationManager {
         val cleanVer = release.versionName.removePrefix("v").trim()
         if (cleanVer.isBlank() || cleanVer.equals(lastNotifiedUpdateVersion, ignoreCase = true)) return
         lastNotifiedUpdateVersion = cleanVer
-
-        val app = context.applicationContext
-        ensureChannels(app)
-
-        val tapIntent = Intent(app, MainActivity::class.java).apply {
-            action = ACTION_OPEN_UPDATE_SHEET
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val contentPending = PendingIntent.getActivity(
-            app,
-            UPDATE_NOTIF_ID,
-            tapIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val title = if (release.isPrerelease) {
-            "Beta update available: v$cleanVer"
-        } else {
-            "Bansify Browser update: v$cleanVer"
-        }
-        val body = release.whatsChangedSummary
-
-        val builder = buildBaseBuilder(app, CHANNEL_APP_UPDATES)
-            .setSmallIcon(R.drawable.ic_notification_logo)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(Notification.BigTextStyle().bigText(body))
-            .setContentIntent(contentPending)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-
-        notifySafely(app, UPDATE_NOTIF_ID, builder.build())
+        WebNotificationBuilder.postUpdateNotification(context.applicationContext, cleanVer, release)
     }
 
-    /**
-     * Fires an immediate sample Chrome-style website notification so the user can test
-     * OS permissions, heads-up display, sound/vibration, and notification channels.
-     */
     fun postTestNotification(context: Context, settings: BrowserSettings): Boolean {
         val app = context.applicationContext
         if (!canPostNotifications(app)) return false
-        ensureChannels(app)
-
-        val channelId = if (settings.webNotificationSoundEnabled) CHANNEL_WEB_HIGH else CHANNEL_WEB_SILENT
-        val settingsIntent = Intent(app, MainActivity::class.java).apply {
-            action = ACTION_OPEN_NOTIFICATION_SETTINGS
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val contentPending = PendingIntent.getActivity(
-            app,
-            TEST_NOTIF_ID,
-            settingsIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val title = "Website notifications are active"
-        val body = "Sites you allow can show rich alerts with badges, icons, and quick mute controls while tabs are open."
-        val builder = buildBaseBuilder(app, channelId)
-            .setSmallIcon(R.drawable.ic_notification_logo)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setSubText("bansify.com")
-            .setStyle(Notification.BigTextStyle().bigText(body))
-            .setContentIntent(contentPending)
-            .setAutoCancel(true)
-            .setWhen(System.currentTimeMillis())
-            .setShowWhen(true)
-
-        if (!settings.webNotificationSoundEnabled) {
-            builder.setOnlyAlertOnce(true)
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O && !settings.webNotificationSoundEnabled) {
-            @Suppress("DEPRECATION")
-            builder.setPriority(Notification.PRIORITY_LOW)
-            @Suppress("DEPRECATION")
-            builder.setSound(null)
-            @Suppress("DEPRECATION")
-            builder.setVibrate(longArrayOf())
-        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            @Suppress("DEPRECATION")
-            builder.setPriority(Notification.PRIORITY_HIGH)
-        }
-
-        notifySafely(app, TEST_NOTIF_ID, builder.build())
+        WebNotificationBuilder.postTestNotification(app, settings)
         return true
     }
 
-    private fun postAndroidNotification(
-        ctx: Context,
-        tracked: TrackedNotification,
-        settings: BrowserSettings,
-        bitmap: Bitmap?,
-        isBannerPicture: Boolean,
-        onlyAlertOnce: Boolean
-    ) {
-        val useSilentChannel = tracked.silent || !settings.webNotificationSoundEnabled
-        val channelId = if (useSilentChannel) CHANNEL_WEB_SILENT else CHANNEL_WEB_HIGH
-
-        val openIntent = Intent(ctx, MainActivity::class.java).apply {
-            action = ACTION_OPEN_WEB_NOTIFICATION
-            putExtra(EXTRA_NOTIF_KEY, tracked.key)
-            putExtra(EXTRA_SOURCE_URL, tracked.sourceUrl)
-            putExtra(EXTRA_HOST, tracked.host)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val contentPending = PendingIntent.getActivity(
-            ctx,
-            tracked.androidId,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val dismissIntent = Intent(ctx, WebNotificationActionReceiver::class.java).apply {
-            action = ACTION_DISMISS_WEB_NOTIFICATION
-            putExtra(EXTRA_NOTIF_KEY, tracked.key)
-        }
-        val deletePending = PendingIntent.getBroadcast(
-            ctx,
-            tracked.androidId + 1,
-            dismissIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val settingsIntent = Intent(ctx, MainActivity::class.java).apply {
-            action = ACTION_OPEN_NOTIFICATION_SETTINGS
-            putExtra(EXTRA_HOST, tracked.host)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val settingsPending = PendingIntent.getActivity(
-            ctx,
-            tracked.androidId + 2,
-            settingsIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val builder = buildBaseBuilder(ctx, channelId)
-            .setSmallIcon(R.drawable.ic_notification_logo)
-            .setContentTitle(tracked.title)
-            .setContentIntent(contentPending)
-            .setDeleteIntent(deletePending)
-            .setAutoCancel(!tracked.requireInteraction)
-            .setOnlyAlertOnce(onlyAlertOnce)
-            .setWhen(System.currentTimeMillis())
-            .setShowWhen(true)
-
-        if (tracked.text.isNotBlank()) {
-            builder.setContentText(tracked.text)
-        }
-
-        val subLabel = when {
-            tracked.privateBrowsing -> "Private tab"
-            tracked.host.isNotBlank() -> tracked.host
-            else -> "Website"
-        }
-        builder.setSubText(subLabel)
-
-        if (useSilentChannel) {
-            builder.setOnlyAlertOnce(true)
-        }
-
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            @Suppress("DEPRECATION")
-            builder.setPriority(if (useSilentChannel) Notification.PRIORITY_LOW else Notification.PRIORITY_HIGH)
-            if (useSilentChannel) {
-                @Suppress("DEPRECATION")
-                builder.setSound(null)
-                @Suppress("DEPRECATION")
-                builder.setVibrate(longArrayOf())
-            } else if (settings.webNotificationVibrateEnabled && tracked.vibrate.isNotEmpty()) {
-                @Suppress("DEPRECATION")
-                builder.setVibrate(buildSafeVibratePattern(tracked.vibrate))
-            }
-        }
-
-        if (bitmap != null && !bitmap.isRecycled) {
-            builder.setLargeIcon(bitmap)
-            if (isBannerPicture) {
-                val picStyle = Notification.BigPictureStyle()
-                    .bigPicture(bitmap)
-                    .setBigContentTitle(tracked.title)
-                if (tracked.text.isNotBlank()) {
-                    picStyle.setSummaryText(tracked.text)
-                }
-                builder.setStyle(picStyle)
-            } else if (tracked.text.isNotBlank()) {
-                builder.setStyle(Notification.BigTextStyle().bigText(tracked.text))
-            }
-        } else if (tracked.text.isNotBlank()) {
-            builder.setStyle(Notification.BigTextStyle().bigText(tracked.text))
-        }
-
-        // Actions: "Site settings" + (for normal tabs) "Mute site"
-        builder.addAction(
-            Notification.Action.Builder(
-                null,
-                ctx.getString(R.string.notification_action_site_settings),
-                settingsPending
-            ).build()
-        )
-        if (!tracked.privateBrowsing && tracked.host.isNotBlank()) {
-            val muteIntent = Intent(ctx, WebNotificationActionReceiver::class.java).apply {
-                action = ACTION_MUTE_SITE_NOTIFICATIONS
-                putExtra(EXTRA_NOTIF_KEY, tracked.key)
-                putExtra(EXTRA_HOST, tracked.host)
-                putExtra(EXTRA_ANDROID_NOTIF_ID, tracked.androidId)
-            }
-            val mutePending = PendingIntent.getBroadcast(
-                ctx,
-                tracked.androidId + 3,
-                muteIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            builder.addAction(
-                Notification.Action.Builder(
-                    null,
-                    ctx.getString(R.string.notification_action_mute_site),
-                    mutePending
-                ).build()
-            )
-        }
-
-        if (tracked.privateBrowsing && settings.incognitoHideNotificationContent) {
-            val publicVersion = buildBaseBuilder(ctx, channelId)
-                .setSmallIcon(R.drawable.ic_notification_logo)
-                .setContentTitle(ctx.getString(R.string.notification_incognito_public_title))
-                .setContentText(ctx.getString(R.string.notification_incognito_public_body))
-                .build()
-            builder.setVisibility(Notification.VISIBILITY_PRIVATE)
-            builder.setPublicVersion(publicVersion)
-        } else {
-            builder.setVisibility(Notification.VISIBILITY_PUBLIC)
-        }
-
-        notifySafely(ctx, tracked.androidId, builder.build())
-    }
-
-    private fun buildBaseBuilder(context: Context, channelId: String): Notification.Builder {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(context, channelId)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(context)
-        }
-    }
-
-    private fun notifySafely(context: Context, id: Int, notification: Notification) {
-        runCatching {
-            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            nm?.notify(id, notification)
-        }.onFailure { t ->
-            Log.w(TAG, "Notification notify failed for id=$id", t)
-        }
-    }
-
-    private fun cancelAndroidNotification(context: Context, id: Int) {
-        runCatching {
-            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            nm?.cancel(id)
-        }
-    }
-
     private fun cancelAllActiveWebNotifications(context: Context) {
-        val entries = activeByKey.values.toList()
-        entries.forEach { tracked ->
+        activeByKey.values.toList().forEach { tracked ->
             activeByKey.remove(tracked.key)
             synchronized(lock) {
                 tracked.webNotification?.let { activeKeyByWebNotif.remove(it) }
             }
             tracked.webNotification?.let { dismissSafely(it) }
-            cancelAndroidNotification(context, tracked.androidId)
+            WebNotificationBuilder.cancelAndroidNotification(context, tracked.androidId)
         }
     }
 
     private fun cancelNotificationsForHosts(context: Context, targetHosts: Set<String>) {
-        val matches = activeByKey.values.filter { normalizeHost(it.host) in targetHosts }
-        matches.forEach { tracked ->
+        activeByKey.values.filter { normalizeHost(it.host) in targetHosts }.forEach { tracked ->
             activeByKey.remove(tracked.key)
             synchronized(lock) {
                 tracked.webNotification?.let { activeKeyByWebNotif.remove(it) }
             }
             tracked.webNotification?.let { dismissSafely(it) }
-            cancelAndroidNotification(context, tracked.androidId)
+            WebNotificationBuilder.cancelAndroidNotification(context, tracked.androidId)
         }
     }
 
@@ -762,42 +423,11 @@ object WebNotificationManager {
         }
     }
 
-    private fun triggerCustomWebVibration(context: Context, rawPattern: IntArray) {
-        val pattern = buildSafeVibratePattern(rawPattern)
-        if (pattern.size < 2) return
-        runCatching {
-            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-                vm?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            } ?: return
-            if (!vibrator.hasVibrator()) return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(pattern, -1)
-            }
-        }
-    }
+    internal fun buildSafeVibratePattern(raw: IntArray): LongArray =
+        WebNotificationBuilder.buildSafeVibratePattern(raw)
 
-    internal fun buildSafeVibratePattern(raw: IntArray): LongArray {
-        if (raw.isEmpty()) return longArrayOf()
-        val capped = raw.take(8).map { it.coerceIn(0, 600).toLong() }
-        // Android waveform expects [initialDelay, vibrate, pause, vibrate, ...]
-        return (listOf(0L) + capped).toLongArray()
-    }
-
-    internal fun formatDirectionalText(raw: String, textDirection: String?): String {
-        if (raw.isBlank()) return ""
-        return when (textDirection?.lowercase()) {
-            "rtl" -> "\u200F$raw"
-            "ltr" -> "\u200E$raw"
-            else -> raw
-        }
-    }
+    internal fun formatDirectionalText(raw: String, textDirection: String?): String =
+        WebNotificationBuilder.formatDirectionalText(raw, textDirection)
 
     internal fun extractHost(sourceUrl: String): String {
         if (sourceUrl.isBlank()) return ""
@@ -807,117 +437,4 @@ object WebNotificationManager {
 
     internal fun normalizeHost(host: String): String =
         host.trim().lowercase().removePrefix("www.")
-
-    private data class LoadedBitmap(val bitmap: Bitmap)
-
-    private suspend fun loadRichBitmap(
-        ctx: Context,
-        imageUrl: String,
-        sourceUrl: String,
-        isIncognito: Boolean
-    ): LoadedBitmap? {
-        if (imageUrl.startsWith("data:image/", ignoreCase = true)) {
-            val comma = imageUrl.indexOf(',')
-            if (comma > 0 && imageUrl.substring(0, comma).contains("base64", ignoreCase = true)) {
-                val decoded = runCatching {
-                    val b64 = imageUrl.substring(comma + 1)
-                    val bytes = Base64.decode(b64, Base64.DEFAULT)
-                    if (bytes.size <= MAX_IMAGE_BYTES) decodeBounded(bytes) else null
-                }.getOrNull()
-                if (decoded != null) return LoadedBitmap(decoded)
-            }
-        }
-        if (imageUrl.startsWith("https://", ignoreCase = true) ||
-            imageUrl.startsWith("http://", ignoreCase = true)
-        ) {
-            val downloaded = downloadBoundedImage(imageUrl)
-            if (downloaded != null) return LoadedBitmap(downloaded)
-        }
-        if (!isIncognito && sourceUrl.isNotBlank()) {
-            val fav = runCatching { FaviconCache.loadOrFetch(sourceUrl, null, ctx) }.getOrNull()
-            if (fav != null && !fav.isRecycled) return LoadedBitmap(fav)
-        }
-        return null
-    }
-
-    private fun downloadBoundedImage(rawUrl: String): Bitmap? = runCatching {
-        var currentUrl = rawUrl
-        var redirects = 0
-        while (redirects <= 3) {
-            val url = URL(currentUrl)
-            val proto = url.protocol.lowercase()
-            if (proto != "http" && proto != "https") return null
-            val host = url.host?.lowercase().orEmpty()
-            if (host.isBlank() || isPrivateHost(host)) return null
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 4_000
-                readTimeout = 4_000
-                instanceFollowRedirects = false
-                setRequestProperty("Accept", "image/png,image/jpeg,image/webp,image/*,*/*;q=0.8")
-            }
-            try {
-                val code = conn.responseCode
-                if (code in 300..399) {
-                    val loc = conn.getHeaderField("Location")?.trim().orEmpty()
-                    if (loc.isBlank()) return null
-                    currentUrl = URL(url, loc).toString()
-                    redirects++
-                    continue
-                }
-                if (code !in 200..299) return null
-                if (conn.contentLengthLong > MAX_IMAGE_BYTES) return null
-                val bytes = conn.inputStream.use { input ->
-                    val out = java.io.ByteArrayOutputStream()
-                    val buf = ByteArray(8192)
-                    var total = 0
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        total += n
-                        if (total > MAX_IMAGE_BYTES) return null
-                        out.write(buf, 0, n)
-                    }
-                    out.toByteArray()
-                }
-                return decodeBounded(bytes)
-            } finally {
-                conn.disconnect()
-            }
-        }
-        null
-    }.getOrNull()
-
-    private fun decodeBounded(bytes: ByteArray): Bitmap? {
-        if (bytes.isEmpty()) return null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while ((bounds.outWidth / sample) > MAX_IMAGE_DIM_PX * 2 ||
-            (bounds.outHeight / sample) > MAX_IMAGE_DIM_PX * 2
-        ) {
-            sample *= 2
-        }
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-            ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
-    }
-
-    private fun isPrivateHost(host: String): Boolean {
-        val h = host.trim().trimEnd('.').lowercase()
-        if (h == "localhost" || h.endsWith(".localhost") || h.endsWith(".local") ||
-            h.endsWith(".internal") || h.endsWith(".lan") || h.startsWith("[") || h.contains(':')
-        ) {
-            return true
-        }
-        val parts = h.split('.')
-        if (parts.size == 4 && parts.all { p -> p.toIntOrNull()?.let { it in 0..255 } == true }) {
-            val a = parts[0].toInt()
-            val b = parts[1].toInt()
-            return a == 10 || a == 127 || a == 0 ||
-                (a == 169 && b == 254) || (a == 192 && b == 168) ||
-                (a == 172 && b in 16..31) || (a == 100 && b in 64..127)
-        }
-        return false
-    }
 }

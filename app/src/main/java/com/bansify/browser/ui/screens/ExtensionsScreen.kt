@@ -1,58 +1,26 @@
 package com.bansify.browser.ui.screens
 
-import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.TravelExplore
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,16 +28,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.browser.gecko.ExtensionActionController
@@ -79,17 +40,11 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
-import com.bansify.browser.ui.components.BansifyPillSwitch
 import com.bansify.browser.ui.components.DEFAULT_USERSCRIPT_TEMPLATE
-import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
-import com.bansify.browser.ui.components.ExpressivePastelIconBadge
 import com.bansify.browser.ui.components.InstalledUserscriptCard
-import com.bansify.browser.ui.components.UserscriptEditorDialog
-import com.bansify.browser.ui.components.bansifyPastelPair
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
-import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import org.mozilla.geckoview.WebExtension
 
@@ -217,151 +172,24 @@ fun ExtensionsScreen(
                 )
             }
 
-            // Top Action Buttons: Row 1 (AMO + .xpi) & Row 2 (.user.js import + new script)
             item(key = "extensions_actions_row") {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                BansifyFeedback.click()
-                                onBrowseAmoInGeckoTab(ExtensionManager.AMO_ANDROID_STORE_URL)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("extensions_browse_amo_btn"),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.TravelExplore,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Browse AMO Store",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        FilledTonalButton(
-                            onClick = {
-                                BansifyFeedback.click()
-                                xpiPickerLauncher.launch(arrayOf("*/*"))
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("extensions_import_xpi_btn"),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.FileOpen,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Import .xpi File",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                ExtensionsActionsRow(
+                    onBrowseAmo = { onBrowseAmoInGeckoTab(ExtensionManager.AMO_ANDROID_STORE_URL) },
+                    onImportXpi = { xpiPickerLauncher.launch(arrayOf("*/*")) },
+                    onImportUserscript = { scriptPickerLauncher.launch(arrayOf("*/*")) },
+                    onNewUserscript = {
+                        editorTargetScript = null
+                        editorInitialCode = DEFAULT_USERSCRIPT_TEMPLATE
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        FilledTonalButton(
-                            onClick = {
-                                BansifyFeedback.click()
-                                scriptPickerLauncher.launch(arrayOf("*/*"))
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("extensions_import_userscript_btn"),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Code,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Import .user.js",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        FilledTonalButton(
-                            onClick = {
-                                BansifyFeedback.click()
-                                editorTargetScript = null
-                                editorInitialCode = DEFAULT_USERSCRIPT_TEMPLATE
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("extensions_new_userscript_btn"),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "New / Paste Script",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
+                )
             }
 
             if (isInstalling) {
                 item(key = "extensions_installing_banner") {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                strokeWidth = 2.5.dp
-                            )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Text(
-                                text = "Verifying & installing Firefox WebExtension...",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
+                    ExtensionsInstallingBanner(isDark = isDark)
                 }
             }
 
-            // Category 1: Default Extensions (auto-installed & active by default, zero APK bloat)
             item(key = "extensions_default_section_title") {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ExpressiveSettingsSectionTitle(ExtensionManager.DEFAULT_EXTENSIONS_CATEGORY)
@@ -447,54 +275,13 @@ fun ExtensionsScreen(
                 }
             }
 
-            // Category 2: Additional User-Installed Extensions
             item(key = "extensions_installed_section_title") {
                 ExpressiveSettingsSectionTitle("Installed Extensions (${customExtensions.size})")
             }
 
             if (customExtensions.isEmpty()) {
                 item(key = "extensions_empty_state") {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("extensions_empty_state_card")
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(52.dp)
-                                    .clip(CircleShape)
-                                    .background(BansifyPastelPalette.Peach.container),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Extension,
-                                    contentDescription = null,
-                                    tint = BansifyPastelPalette.Peach.onContainer,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            }
-                            Text(
-                                text = "No additional extensions installed",
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Browse official add-ons from addons.mozilla.org or import a signed .xpi package from your device.",
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    ExtensionsEmptyStateCard(isDark = isDark)
                 }
             } else {
                 itemsIndexed(customExtensions, key = { _, ext -> ext.id }) { index, ext ->
@@ -545,7 +332,6 @@ fun ExtensionsScreen(
                 }
             }
 
-            // Category 3: Userscripts (.user.js)
             item(key = "userscripts_section_title") {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ExpressiveSettingsSectionTitle("Userscripts (.user.js) (${userscripts.size})")
@@ -560,50 +346,7 @@ fun ExtensionsScreen(
 
             if (userscripts.isEmpty()) {
                 item(key = "userscripts_empty_state") {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = if (isDark) BansifyTokens.DarkContainer else BansifyTokens.LightContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("userscripts_empty_state_card")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(BansifyPastelPalette.Mint.container),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Code,
-                                    contentDescription = null,
-                                    tint = BansifyPastelPalette.Mint.onContainer,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "No userscripts installed",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "Supports ==UserScript== headers (@match, @include, @exclude, @run-at) and GM_* APIs.",
-                                    fontSize = 12.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+                    UserscriptsEmptyStateCard(isDark = isDark)
                 }
             } else {
                 itemsIndexed(userscripts, key = { _, script -> "us_${script.id}" }) { index, script ->
@@ -639,7 +382,6 @@ fun ExtensionsScreen(
                 }
             }
 
-            // Category 4: Quick Recommended AMO Extensions Strip
             item(key = "extensions_featured_amo") {
                 ExpressiveSettingsSectionTitle("Popular on Mozilla Add-ons")
                 Row(
@@ -669,565 +411,18 @@ fun ExtensionsScreen(
         }
     }
 
-    extensionToRemove?.let { target ->
-        val name = target.metaData?.name?.takeIf { it.isNotBlank() } ?: target.id
-        AlertDialog(
-            onDismissRequest = { extensionToRemove = null },
-            title = { Text("Remove \"$name\"?") },
-            text = {
-                Text("This will uninstall the extension and remove its stored data from GeckoView.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val ext = target
-                        extensionToRemove = null
-                        ExtensionManager.uninstall(context, ext) { res ->
-                            res.onFailure { e ->
-                                onShowSnackbar(e.message ?: "Failed to remove extension")
-                            }
-                        }
-                    },
-                    modifier = Modifier.testTag("extension_remove_confirm_btn")
-                ) {
-                    Text("Remove", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { extensionToRemove = null }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-
-    userscriptToRemove?.let { target ->
-        AlertDialog(
-            onDismissRequest = { userscriptToRemove = null },
-            title = { Text("Remove \"${target.name}\"?") },
-            text = {
-                Text("This will delete the userscript from Bansify Browser and stop running it on websites.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val scriptId = target.id
-                        userscriptToRemove = null
-                        UserscriptManager.removeScript(context, scriptId)
-                    },
-                    modifier = Modifier.testTag("userscript_remove_confirm_btn")
-                ) {
-                    Text("Remove", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { userscriptToRemove = null }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-
-    editorInitialCode?.let { initialCode ->
-        val target = editorTargetScript
-        UserscriptEditorDialog(
-            title = if (target != null) "Edit \"${target.name}\"" else "New / Paste Userscript",
-            initialCode = initialCode,
-            onDismiss = {
-                editorTargetScript = null
-                editorInitialCode = null
-            },
-            onSave = { updatedCode ->
-                if (target != null) {
-                    UserscriptManager.updateScriptCode(context, target.id, updatedCode)
-                        .onSuccess {
-                            editorTargetScript = null
-                            editorInitialCode = null
-                        }
-                        .onFailure { err ->
-                            onShowSnackbar(err.message ?: "Failed to update userscript")
-                        }
-                } else {
-                    UserscriptManager.promptAndSaveScript(
-                        context = context,
-                        rawCode = updatedCode,
-                        fileName = "custom.user.js",
-                        requireConfirmation = false
-                    ) { res ->
-                        res.onSuccess {
-                            editorTargetScript = null
-                            editorInitialCode = null
-                        }.onFailure { err ->
-                            onShowSnackbar(err.message ?: "Failed to save userscript")
-                        }
-                    }
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun QuickAmoChip(
-    label: String,
-    slugUrl: String,
-    modifier: Modifier = Modifier,
-    onClick: (String) -> Unit
-) {
-    val isDark = LocalIsDarkBrowserTheme.current
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (isDark) BansifyTokens.DarkContainerHigh else BansifyTokens.LightContainerHigh,
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable {
-                BansifyFeedback.click()
-                onClick(slugUrl)
-            }
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Add,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(15.dp)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-    }
-}
-
-@Composable
-private fun DefaultExtensionPendingCard(
-    spec: ExtensionManager.DefaultExtensionSpec,
-    status: ExtensionManager.DefaultExtensionStatus?,
-    index: Int,
-    totalCount: Int,
-    onInstall: () -> Unit,
-    onOpenAmoPage: () -> Unit
-) {
-    val phase = status?.phase ?: ExtensionManager.DefaultExtensionPhase.PENDING
-    val isInstalling = phase == ExtensionManager.DefaultExtensionPhase.INSTALLING
-
-    ExpressiveGroupedCard(
-        index = index,
-        totalCount = totalCount,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("default_extension_card_${spec.id}")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ExpressivePastelIconBadge(
-                    icon = Icons.Outlined.Shield,
-                    pastel = bansifyPastelPair(index)
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = spec.name,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                        ) {
-                            Text(
-                                text = "Default",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = when (phase) {
-                            ExtensionManager.DefaultExtensionPhase.INSTALLING ->
-                                "Downloading & installing automatically from Mozilla Add-ons…"
-                            ExtensionManager.DefaultExtensionPhase.WAITING_FOR_NETWORK ->
-                                "Waiting for internet connection to install & activate automatically"
-                            ExtensionManager.DefaultExtensionPhase.FAILED ->
-                                status?.errorMessage ?: "Automatic download failed — tap Retry Install"
-                            ExtensionManager.DefaultExtensionPhase.REMOVED_BY_USER ->
-                                "Removed by you • Tap Install to restore default protection"
-                            ExtensionManager.DefaultExtensionPhase.PENDING ->
-                                spec.summary
-                            ExtensionManager.DefaultExtensionPhase.INSTALLED ->
-                                spec.summary
-                        },
-                        fontSize = 13.sp,
-                        color = if (phase == ExtensionManager.DefaultExtensionPhase.FAILED) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
-            }
-
-            if (isInstalling) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp
-                    )
-                    Text(
-                        text = "Activating automatically once download completes…",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilledTonalButton(
-                        onClick = onInstall,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("default_ext_install_btn_${spec.id}"),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (phase == ExtensionManager.DefaultExtensionPhase.FAILED) {
-                                "Retry Install"
-                            } else {
-                                "Install & Enable"
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    TextButton(
-                        onClick = onOpenAmoPage,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("default_ext_amo_btn_${spec.id}")
-                    ) {
-                        Text("Mozilla Add-ons")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun InstalledExtensionCard(
-    extension: WebExtension,
-    isDefaultExtension: Boolean,
-    iconBitmap: Bitmap?,
-    hasInteractiveAction: Boolean,
-    index: Int,
-    totalCount: Int,
-    expanded: Boolean,
-    onToggleExpand: () -> Unit,
-    onOpenDashboard: (url: String, title: String) -> Unit,
-    onOpenPanel: () -> Unit,
-    onToggleEnabled: (Boolean) -> Unit,
-    onTogglePrivateBrowsing: (Boolean) -> Unit,
-    onRequestRemove: () -> Unit
-) {
-    val meta = extension.metaData
-    val name = meta?.name?.takeIf { it.isNotBlank() } ?: extension.id
-    val version = meta?.version.orEmpty()
-    val description = meta?.description?.takeIf { it.isNotBlank() } ?: "Firefox WebExtension (${extension.id})"
-    val isEnabled = meta?.enabled ?: true
-    val isAllowedInPrivate = meta?.allowedInPrivateBrowsing ?: false
-    val optionsUrl = meta?.optionsPageUrl?.takeIf { it.isNotBlank() }
-    val imageBitmap = remember(iconBitmap) { iconBitmap?.asImageBitmap() }
-    val rawPermissions = remember(extension.id, meta) {
-        val perms = meta?.requiredPermissions?.toList().orEmpty()
-        val origins = meta?.requiredOrigins?.toList().orEmpty()
-        val dataPerms = meta?.requiredDataCollectionPermissions?.toList().orEmpty()
-        (perms + origins + dataPerms).map { ExtensionManager.formatPermissionLabel(it) }.distinct()
-    }
-
-    ExpressiveGroupedCard(
-        index = index,
-        totalCount = totalCount,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("extension_item_${extension.id}")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onToggleExpand() }
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (imageBitmap != null) {
-                    val pastel = bansifyPastelPair(index)
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(pastel.container),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            bitmap = imageBitmap,
-                            contentDescription = name,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                } else {
-                    ExpressivePastelIconBadge(
-                        icon = Icons.Outlined.Extension,
-                        pastel = bansifyPastelPair(index)
-                    )
-                }
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = name,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (isDefaultExtension) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                            ) {
-                                Text(
-                                    text = "Default",
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        if (version.isNotBlank()) {
-                            Text(
-                                text = "v$version",
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = description,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = if (expanded) 4 else 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                BansifyPillSwitch(
-                    checked = isEnabled,
-                    onCheckedChange = onToggleEnabled
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = if (expanded) "Collapse details" else "Expand details",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            AnimatedVisibility(visible = expanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (isEnabled && (optionsUrl != null || hasInteractiveAction)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (optionsUrl != null) {
-                                FilledTonalButton(
-                                    onClick = { onOpenDashboard(optionsUrl, name) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("extension_open_dashboard_btn_${extension.id}"),
-                                    shape = RoundedCornerShape(14.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Tune,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Dashboard / Settings", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                            if (hasInteractiveAction) {
-                                FilledTonalButton(
-                                    onClick = onOpenPanel,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("extension_open_panel_btn_${extension.id}"),
-                                    shape = RoundedCornerShape(14.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Extension,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Open Panel", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = "ID: ${extension.id}",
-                        fontSize = 11.5.sp,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    // Allow in Private Browsing (Incognito) toggle — secure default OFF
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                            .clickable { onTogglePrivateBrowsing(!isAllowedInPrivate) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Public,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Run in Incognito (Private tabs)",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Allow this extension to access pages in private GeckoView tabs",
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        BansifyPillSwitch(
-                            checked = isAllowedInPrivate,
-                            onCheckedChange = onTogglePrivateBrowsing
-                        )
-                    }
-
-                    if (rawPermissions.isNotEmpty()) {
-                        Text(
-                            text = "Permissions (${rawPermissions.size})",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            rawPermissions.forEach { perm ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Lock,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = perm,
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(
-                            onClick = onRequestRemove,
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
-                            ),
-                            modifier = Modifier.testTag("extension_remove_btn_${extension.id}")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Remove Extension")
-                        }
-                    }
-                }
-            }
-        }
-    }
+    ExtensionsDialogsHost(
+        context = context,
+        extensionToRemove = extensionToRemove,
+        userscriptToRemove = userscriptToRemove,
+        editorTargetScript = editorTargetScript,
+        editorInitialCode = editorInitialCode,
+        onDismissExtensionRemove = { extensionToRemove = null },
+        onDismissUserscriptRemove = { userscriptToRemove = null },
+        onDismissEditor = {
+            editorTargetScript = null
+            editorInitialCode = null
+        },
+        onShowSnackbar = onShowSnackbar
+    )
 }

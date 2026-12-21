@@ -11,8 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -25,9 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -37,9 +33,7 @@ import com.bansify.browser.R
 import com.bansify.browser.browser.*
 import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BrowserOverlay
-import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.DeviceFormFactor
-import com.bansify.browser.data.ReadingModeContent
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.components.ToolbarDownloadChipState
 import com.bansify.browser.ui.onboarding.OnboardingFlow
@@ -239,314 +233,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         }
     }
 
-    DisposableEffect(viewModel) {
-        val geckoCallbacks = object : com.bansify.browser.browser.gecko.GeckoSessionRegistry.SessionCallbacks {
-            override fun onPageStarted(tabId: String, url: String) {
-                viewModel.onWebPageStarted(tabId, url)
-            }
-
-            override fun onPageFinished(
-                tabId: String,
-                url: String,
-                title: String,
-                canGoBack: Boolean,
-                canGoForward: Boolean,
-                isSecure: Boolean
-            ) {
-                viewModel.onWebPageFinished(tabId, url, title, canGoBack, canGoForward, isSecure)
-            }
-
-            override fun onLocationChanged(
-                tabId: String,
-                url: String,
-                canGoBack: Boolean,
-                canGoForward: Boolean,
-                isSecure: Boolean
-            ) {
-                viewModel.onGeckoLocationChanged(tabId, url, canGoBack, canGoForward, isSecure)
-            }
-
-            override fun onTitleChanged(tabId: String, title: String) {
-                viewModel.onWebTitleReceived(tabId, title)
-            }
-
-            override fun onProgressChanged(tabId: String, progress: Int) {
-                viewModel.onWebProgressChanged(tabId, progress)
-            }
-
-            override fun onSecurityChanged(tabId: String, isSecure: Boolean) {
-                viewModel.onGeckoSecurityChanged(tabId, isSecure)
-            }
-
-            override fun onFaviconReceived(tabId: String, icon: android.graphics.Bitmap?) {
-                viewModel.onWebFaviconReceived(tabId, icon)
-            }
-
-            override fun onOpenNewTabRequest(url: String, isIncognito: Boolean) {
-                viewModel.createNewTab(
-                    url = url,
-                    isIncognito = isIncognito,
-                    openerTabId = viewModel.activeTab.value.id
-                )
-            }
-
-            override fun onPopupTabCreated(
-                tabId: String,
-                url: String,
-                isIncognito: Boolean,
-                openerTabId: String
-            ) {
-                viewModel.adoptPopupTab(
-                    tabId = tabId,
-                    isIncognito = isIncognito,
-                    initialUrl = url,
-                    openerTabId = openerTabId
-                )
-            }
-
-            override fun onCloseTabRequest(tabId: String) {
-                viewModel.closePopupTab(tabId)
-            }
-
-            override fun onPageError(tabId: String, url: String, message: String, isSslError: Boolean) {
-                viewModel.onPageError(tabId, url, message, isSslError)
-            }
-
-            override fun onExternalUrlError(message: String) {
-                viewModel.showSnackbar(message)
-            }
-
-            override fun onExternalAppRequest(
-                request: com.bansify.browser.browser.gecko.GeckoSessionRegistry.PendingExternalAppRequest
-            ) {
-                viewModel.requestExternalAppHandoff(request)
-            }
-
-            override fun onFindResults(activeMatchOrdinal: Int, numberOfMatches: Int) {
-                viewModel.updateFindResults(activeMatchOrdinal, numberOfMatches)
-            }
-
-            override fun onRequestSessionRecoveryLoad(tabId: String, url: String) {
-                if (url.isNotBlank()) {
-                    viewModel.emitLoadUrl(tabId, url)
-                }
-            }
-
-            override fun onSessionStatePersisted(tabId: String, serializedState: String) {
-                viewModel.onSessionStatePersisted(tabId, serializedState)
-            }
-
-            override fun onDevError(
-                tabId: String,
-                isSslError: Boolean,
-                isCrash: Boolean,
-                url: String,
-                code: String,
-                description: String,
-                isMainFrame: Boolean
-            ) {
-                val errorType = when {
-                    isCrash -> com.bansify.browser.browser.DeveloperModeTools.DevErrorType.CRASH
-                    isSslError -> com.bansify.browser.browser.DeveloperModeTools.DevErrorType.SSL
-                    else -> com.bansify.browser.browser.DeveloperModeTools.DevErrorType.NETWORK
-                }
-                viewModel.onDevErrorLogged(
-                    tabId = tabId,
-                    type = errorType,
-                    url = url,
-                    code = code,
-                    description = description,
-                    isMainFrame = isMainFrame
-                )
-            }
-
-            override fun onDownloadStarted(
-                fileName: String,
-                url: String,
-                mimeType: String,
-                sizeBytes: Long,
-                localPath: String,
-                managerId: Long,
-                isIncognito: Boolean
-            ) {
-                viewModel.onDownloadRecorded(fileName, url, mimeType, sizeBytes, localPath, managerId, isIncognito)
-            }
-
-            override fun onDownloadFailed(
-                fileName: String,
-                url: String,
-                mimeType: String,
-                sizeBytes: Long,
-                isIncognito: Boolean
-            ) {
-                viewModel.onDownloadFailed(fileName, url, mimeType, sizeBytes, isIncognito)
-            }
-
-            override suspend fun onStreamDownloadStarted(
-                fileName: String,
-                url: String,
-                mimeType: String,
-                totalBytes: Long,
-                isIncognito: Boolean
-            ): Long {
-                return viewModel.onStreamDownloadStarted(fileName, url, mimeType, totalBytes, isIncognito)
-            }
-
-            override fun onStreamDownloadProgress(downloadId: Long, progress: Float) {
-                viewModel.onStreamDownloadProgress(downloadId, progress)
-            }
-
-            override fun onStreamDownloadFinished(
-                downloadId: Long,
-                fileName: String,
-                success: Boolean,
-                cancelled: Boolean,
-                sizeBytes: Long,
-                localPath: String,
-                isIncognito: Boolean
-            ) {
-                viewModel.onStreamDownloadFinished(
-                    downloadId = downloadId,
-                    fileName = fileName,
-                    success = success,
-                    cancelled = cancelled,
-                    sizeBytes = sizeBytes,
-                    localPath = localPath,
-                    isIncognito = isIncognito
-                )
-            }
-
-            override fun onRequestDownloadConfirmation(
-                request: com.bansify.browser.browser.gecko.PendingGeckoDownload
-            ) {
-                viewModel.requestDownloadConfirmation(
-                    PendingDownloadConfirmRequest(
-                        suggestedFileName = request.suggestedFileName,
-                        url = request.url,
-                        mimeType = request.mimeType,
-                        sizeBytes = request.sizeBytes,
-                        onConfirm = request.onConfirm,
-                        onCancel = request.onCancel
-                    )
-                )
-            }
-
-            override fun onSitePermissionRequest(
-                tabId: String,
-                origin: String,
-                permission: com.bansify.browser.data.SitePermission,
-                onResult: (Boolean) -> Unit
-            ) {
-                viewModel.onSitePermissionRequest(tabId, origin, permission, onResult)
-            }
-
-            override fun onPasswordFieldDetected(
-                tabId: String,
-                origin: String,
-                hasPasswordField: Boolean
-            ) {
-                if (viewModel.settings.value.saveFormDataEnabled) {
-                    viewModel.onPasswordFieldDetected(tabId, origin, hasPasswordField)
-                }
-            }
-
-            override fun onPasswordCaptureSubmitted(
-                tabId: String,
-                origin: String,
-                username: String,
-                plainPassword: String,
-                tabUrl: String,
-                isNewPasswordField: Boolean
-            ) {
-                if (viewModel.settings.value.saveFormDataEnabled) {
-                    viewModel.onPasswordCaptureSubmitted(
-                        tabId = tabId,
-                        origin = origin,
-                        username = username,
-                        plainPassword = plainPassword,
-                        submittedUrl = tabUrl,
-                        isNewPasswordField = isNewPasswordField
-                    )
-                }
-            }
-
-            override fun onPasswordOutcome(
-                tabId: String,
-                origin: String,
-                tabUrl: String,
-                hasPasswordField: Boolean,
-                hasErrorMarker: Boolean
-            ) {
-                if (viewModel.settings.value.saveFormDataEnabled) {
-                    viewModel.onPasswordOutcome(
-                        tabId = tabId,
-                        currentOrigin = origin,
-                        currentUrl = tabUrl,
-                        hasPasswordField = hasPasswordField,
-                        hasErrorMarker = hasErrorMarker
-                    )
-                }
-            }
-        }
-        com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks = geckoCallbacks
-        val extensionTabBridge = object : com.bansify.browser.browser.gecko.ExtensionActionController.TabBridge {
-            override fun onOpenExtensionTab(
-                url: String,
-                title: String?,
-                selectTab: Boolean,
-                isIncognito: Boolean,
-                openerTabId: String?
-            ): org.mozilla.geckoview.GeckoSession? {
-                val created = com.bansify.browser.browser.gecko.GeckoSessionRegistry.createSessionForExtensionTab(
-                    context = context,
-                    initialUrl = url,
-                    isIncognito = isIncognito,
-                    settings = viewModel.settings.value
-                ) ?: return null
-                val (newTabId, newSession) = created
-                viewModel.adoptPopupTab(
-                    tabId = newTabId,
-                    isIncognito = isIncognito,
-                    initialUrl = url,
-                    openerTabId = openerTabId,
-                    initialTitle = title,
-                    selectTab = selectTab
-                )
-                return newSession
-            }
-
-            override fun onOpenOptionsPage(url: String, title: String?, isIncognito: Boolean) {
-                viewModel.createNewTab(
-                    url = url,
-                    isIncognito = isIncognito,
-                    initialTitle = title,
-                    openerTabId = viewModel.activeTab.value.id
-                )
-            }
-
-            override fun onSelectTab(tabId: String) {
-                viewModel.selectTab(tabId)
-            }
-
-            override fun onCloseTab(tabId: String) {
-                viewModel.closePopupTab(tabId)
-            }
-
-            override fun isActiveTabIncognito(): Boolean = viewModel.activeTab.value.isIncognito
-
-            override fun activeTabId(): String = viewModel.activeTab.value.id
-        }
-        com.bansify.browser.browser.gecko.ExtensionActionController.tabBridge = extensionTabBridge
-        onDispose {
-            if (com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks === geckoCallbacks) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.callbacks = null
-            }
-            if (com.bansify.browser.browser.gecko.ExtensionActionController.tabBridge === extensionTabBridge) {
-                com.bansify.browser.browser.gecko.ExtensionActionController.tabBridge = null
-                com.bansify.browser.browser.gecko.ExtensionActionController.dismissPopup()
-            }
-        }
-    }
+    BindBrowserAppEngineCallbacks(viewModel = viewModel, context = context)
 
     LaunchedEffect(settings) {
         com.bansify.browser.browser.WebNotificationManager.updateSettings(settings)
@@ -629,46 +316,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         }
     }
 
-    fun pinCurrentPageToHomeScreen() {
-        if (activeTab.isNewTab) return
-        com.bansify.browser.browser.gecko.GeckoPageHelper.inspectWebAppManifest(activeTab, settings) { manifestInfo ->
-            viewModel.showAddToHomeScreenSheet(manifestInfo)
-        }
-    }
-
-    fun addCurrentPageToReadingList() {
-        if (activeTab.isNewTab) return
-        com.bansify.browser.browser.gecko.GeckoPageHelper.extractReadableArticle(activeTab, settings) { extractedTitle, paragraphs ->
-            viewModel.addActiveTabToReadingList(extractedTitle, paragraphs)
-        }
-    }
-
-    fun navigateBackInCurrentTab() {
-        val wentBack = com.bansify.browser.browser.gecko.GeckoSessionRegistry.goBack(activeTab.id)
-        if (!wentBack) {
-            val openerId = activeTab.openerTabId
-            val hasLivingOpener = openerId != null && tabs.any { it.id == openerId }
-            if (hasLivingOpener || UrlUtils.isExtensionUrl(activeTab.url)) {
-                viewModel.closeTab(activeTab.id, allowUndo = false)
-            } else {
-                viewModel.openUrlInActiveTab(BrowserTab.NEW_TAB_URL)
-            }
-        }
-    }
-
-    fun openReadingModeForCurrentTab() {
-        if (activeTab.isNewTab) return
-        com.bansify.browser.browser.gecko.GeckoPageHelper.extractReadableArticle(activeTab, settings) { title, paragraphs ->
-            viewModel.showReadingMode(
-                ReadingModeContent(
-                    title = title.ifBlank { activeTab.title },
-                    domain = UrlUtils.extractDisplayHost(activeTab.url),
-                    url = activeTab.url,
-                    paragraphs = paragraphs
-                )
-            )
-        }
-    }
+    fun pinCurrentPage() = pinCurrentPageToHomeScreen(activeTab, settings, viewModel)
+    fun addCurrentPageToList() = addCurrentPageToReadingList(activeTab, settings, viewModel)
+    fun navigateBack() = navigateBackInCurrentTab(activeTab, tabs, viewModel)
+    fun openReadingMode() = openReadingModeForCurrentTab(activeTab, settings, viewModel)
 
     BackHandler(enabled = readingMode == null && findInPage.isActive && overlay == BrowserOverlay.None) {
         com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearFindMatches(activeTab.id)
@@ -676,7 +327,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     BackHandler(enabled = readingMode == null && !findInPage.isActive && overlay == BrowserOverlay.None && !activeTab.isNewTab) {
-        navigateBackInCurrentTab()
+        navigateBack()
     }
 
     BackHandler(
@@ -686,21 +337,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             overlay == BrowserOverlay.None &&
             activeTab.isNewTab
     ) {
-        val hostActivity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
-            .filterIsInstance<android.app.Activity>()
-            .firstOrNull()
-        com.bansify.browser.browser.ExitDataCleaner.performExitCleanupAndThen(
-            context = context.applicationContext,
-            onInMemoryClear = { clearHistory, clearTabs ->
-                viewModel.onExitDataCleared(clearHistory = clearHistory, clearTabs = clearTabs)
-            },
-            onComplete = {
-                if (hostActivity != null && !hostActivity.isFinishing && !hostActivity.isDestroyed) {
-                    runCatching { hostActivity.finishAndRemoveTask() }
-                        .onFailure { hostActivity.finish() }
-                }
-            }
-        )
+        performBrowserExitCleanup(context, viewModel)
     }
 
     val isTvMode = resolvedFormFactor == DeviceFormFactor.ANDROID_TV
@@ -726,7 +363,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         viewModel = viewModel,
         overflowMenuExpanded = overflowMenuExpanded,
         onOverflowMenuChange = { overflowMenuExpanded = it },
-        onNavigateBackInCurrentTab = { navigateBackInCurrentTab() }
+        onNavigateBackInCurrentTab = { navigateBack() }
     )
 
     BansifyBrowserTheme(
@@ -776,7 +413,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 readingList = readingList,
                 pageError = pageError,
                 onLaunchVoiceSearch = { launchVoiceSearch() },
-                onOpenReadingMode = { openReadingModeForCurrentTab() }
+                onOpenReadingMode = { openReadingMode() }
             )
 
             BrowserAppOverflowMenuHost(
@@ -787,10 +424,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 isBottomAddressBar = isBottomAddressBar,
                 settings = settings,
                 viewModel = viewModel,
-                onNavigateBackInCurrentTab = { navigateBackInCurrentTab() },
-                onOpenReadingModeForCurrentTab = { openReadingModeForCurrentTab() },
-                onAddCurrentPageToReadingList = { addCurrentPageToReadingList() },
-                onPinCurrentPageToHomeScreen = { pinCurrentPageToHomeScreen() }
+                onNavigateBackInCurrentTab = { navigateBack() },
+                onOpenReadingModeForCurrentTab = { openReadingMode() },
+                onAddCurrentPageToReadingList = { addCurrentPageToList() },
+                onPinCurrentPageToHomeScreen = { pinCurrentPage() }
             )
 
             BrowserAppOverlaysHost(
@@ -818,7 +455,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 consoleEntries = consoleEntries,
                 devErrorEntries = devErrorEntries,
                 onLaunchVoiceSearch = { launchVoiceSearch() },
-                onAddCurrentPageToReadingList = { addCurrentPageToReadingList() }
+                onAddCurrentPageToReadingList = { addCurrentPageToList() }
             )
 
             BrowserAppDialogsAndSheetsHost(
@@ -847,25 +484,11 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 pendingHomeScreenShortcut = pendingHomeScreenShortcut
             )
 
-            androidx.compose.material3.SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(bottom = if (isBottomAddressBar && overlay == BrowserOverlay.None) 72.dp else 12.dp)
-            ) { data ->
-                androidx.compose.material3.Snackbar(
-                    snackbarData = data,
-                    containerColor = if (isDarkNow) {
-                        Color(0xFF2A2D31)
-                    } else {
-                        Color(0xFF1F2226)
-                    },
-                    contentColor = Color.White,
-                    actionColor = Color(0xFF8AB4F8)
-                )
-            }
+            BrowserAppSnackbarHost(
+                snackbarHostState = snackbarHostState,
+                isDarkNow = isDarkNow,
+                bottomPaddingDp = if (isBottomAddressBar && overlay == BrowserOverlay.None) 72 else 12
+            )
 
             TvRemoteAndPointerHost(
                 isTvMode = isTvMode,
@@ -873,7 +496,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 viewModel = viewModel,
                 overflowMenuExpanded = overflowMenuExpanded,
                 onOverflowMenuChange = { overflowMenuExpanded = it },
-                onNavigateBackInCurrentTab = { navigateBackInCurrentTab() }
+                onNavigateBackInCurrentTab = { navigateBack() }
             )
 
             val viewingIncognitoContent = (overlay == BrowserOverlay.None && activeTab.isIncognito) ||
