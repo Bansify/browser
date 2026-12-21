@@ -1,0 +1,89 @@
+name: Bug report
+description: Something is broken or behaves differently than expected.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. The more precise the report, the faster it gets fixed.
+
+        **Before you start:** search the existing issues first. If yours is already there, add a 👍 and a comment with your device details instead of opening a duplicate.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the bug in plain words. What did you expect, and what happened instead?
+      placeholder: "I opened X, tapped Y, and the page stayed blank instead of loading."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps. If it does not happen every time, say how often.
+      placeholder: |
+        1. Open the app
+        2. Go to ...
+        3. Tap ...
+        4. See the problem
+    validations:
+      required: true
+
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: Settings → About, or the release tag you installed (for example v1.0.432).
+    validations:
+      required: true
+
+  - type: dropdown
+    id: abi
+    attributes:
+      label: Which APK did you install
+      options:
+        - arm64-v8a (64-bit phone, tablet or TV)
+        - armeabi-v7a (32-bit phone or TV box)
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: "OPPO Reno7 Z 5G (CPH2343), ColorOS 13 / Android 13"
+    validations:
+      required: true
+
+  - type: textarea
+    id: extensions
+    attributes:
+      label: Extensions installed
+      description: List them, or say "none". Also mention if turning them all off changes anything.
+      placeholder: "uBlock Origin, Dark Reader. Turning them off makes no difference."
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (optional but very helpful)
+      description: |
+        If the app crashes or closes by itself, capture a log from a computer:
+        `adb logcat -c` then `adb logcat -v time > crash.log`, reproduce, then stop it.
+        Paste the last 100 lines, or attach the file.
+      render: shell
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Please confirm
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I am on the latest release (or I have said which version I am on).
+          required: true
+        - label: This report contains no passwords, tokens, personal data or full browsing history.
+          required: true

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Bansify/browser/security/policy
+    about: Please report security issues privately, never in a public issue.
+  - name: Question or general help
+    url: https://github.com/Bansify/browser/discussions
+    about: Ask setup, usage or "is this normal?" questions here instead of opening an issue.
+  - name: Telegram community
+    url: https://t.me/BansifyGroup
+    about: Quick chat with the team and other users.
