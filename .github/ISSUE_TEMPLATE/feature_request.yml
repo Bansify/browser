@@ -1,0 +1,51 @@
+name: Feature request
+description: Suggest something the browser should do.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve
+      description: Describe the situation you are in, not the solution you have in mind.
+      placeholder: "Every time I open a news site I have to dismiss the same cookie banner."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like to happen
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which area
+      options:
+        - Browsing and tabs
+        - Privacy and blocking
+        - Extensions
+        - Passwords and passkeys
+        - Sync
+        - Downloads
+        - Desktop mode / TV mode
+        - Appearance and themes
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything you have tried or seen elsewhere
+      description: If another browser does this, name it and describe how it works there.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Please confirm
+      options:
+        - label: I searched existing issues and this is not already requested.
+          required: true
