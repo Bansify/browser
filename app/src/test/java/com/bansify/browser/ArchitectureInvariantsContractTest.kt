@@ -139,6 +139,7 @@ class ArchitectureInvariantsContractTest {
             appFile("src/main/java/com/bansify/browser/browser/gecko/GeckoSessionRegistry.kt"),
             appFile("src/main/java/com/bansify/browser/browser/gecko/GeckoRuntimeProvider.kt"),
             appFile("src/main/java/com/bansify/browser/browser/gecko/GeckoDownloadHelper.kt"),
+            appFile("src/main/java/com/bansify/browser/browser/gecko/GeckoDownloadStreamWriter.kt"),
             appFile("src/main/java/com/bansify/browser/browser/gecko/UserscriptManager.kt"),
             appFile("src/main/java/com/bansify/browser/browser/gecko/ExtensionManager.kt"),
             appFile("src/main/java/com/bansify/browser/sync/SyncEngine.kt"),
