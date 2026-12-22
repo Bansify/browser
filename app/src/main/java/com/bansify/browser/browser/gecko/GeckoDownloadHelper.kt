@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Environment
 import android.util.Log
 import android.webkit.URLUtil
+import com.bansify.browser.browser.DownloadFileHelper
 import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.browser.StreamDownloadForegroundService
 import com.bansify.browser.browser.UrlUtils
@@ -60,7 +61,8 @@ object GeckoDownloadHelper {
         val headers = response.headers
         val contentDisposition = headerIgnoreCase(headers, "content-disposition") ?: ""
         val rawMime = headerIgnoreCase(headers, "content-type") ?: ""
-        val mimeType = rawMime.substringBefore(';').trim().ifBlank { "application/octet-stream" }
+        val rawCleanMime = rawMime.substringBefore(';').trim()
+        val initialMime = rawCleanMime.ifBlank { "application/octet-stream" }
         val contentLength = headerIgnoreCase(headers, "content-length")
             ?.trim()
             ?.toLongOrNull()
@@ -72,13 +74,15 @@ object GeckoDownloadHelper {
             URLUtil.guessFileName(
                 url.ifBlank { "download.bin" },
                 contentDisposition,
-                mimeType
+                initialMime
             )
         )
+        val mimeType = DownloadFileHelper.resolveStorageMimeType(suggestedName, rawCleanMime)
 
         val bodyStream = response.body
         val executeDownload: (String) -> Unit = { chosenFileName ->
             val safeName = UrlUtils.sanitizeDownloadFileName(chosenFileName)
+            val chosenMime = DownloadFileHelper.resolveStorageMimeType(safeName, rawCleanMime)
             when {
                 bodyStream != null -> {
                     GeckoDownloadStreamWriter.streamBodyToDownloads(
@@ -86,7 +90,7 @@ object GeckoDownloadHelper {
                         inputStream = bodyStream,
                         fileName = safeName,
                         url = url,
-                        mimeType = mimeType,
+                        mimeType = chosenMime,
                         contentLength = contentLength,
                         notificationsEnabled = notificationsEnabled,
                         onDownloadRecorded = onDownloadRecorded,
@@ -101,7 +105,7 @@ object GeckoDownloadHelper {
                         context = context.applicationContext,
                         url = url,
                         fileName = safeName,
-                        mimeType = mimeType,
+                        mimeType = chosenMime,
                         contentLength = contentLength,
                         isDesktopSite = isDesktopSite,
                         userAgentOverride = userAgentOverride,
@@ -121,7 +125,7 @@ object GeckoDownloadHelper {
                         context = context.applicationContext,
                         url = url,
                         fileName = safeName,
-                        mimeType = mimeType,
+                        mimeType = chosenMime,
                         contentLength = contentLength,
                         isDesktopSite = isDesktopSite,
                         userAgentOverride = userAgentOverride,
@@ -184,11 +188,12 @@ object GeckoDownloadHelper {
         onStreamProgress: ((Long, Float) -> Unit)? = null,
         onStreamFinished: ((Long, String, Boolean, Boolean, Long, String) -> Unit)? = null
     ) {
+        val safeName = UrlUtils.sanitizeDownloadFileName(fileName)
         GeckoDownloadStreamWriter.streamIncognitoUrlToDownloads(
             context = context.applicationContext,
             url = url,
-            fileName = UrlUtils.sanitizeDownloadFileName(fileName),
-            mimeType = mimeType.ifBlank { "application/octet-stream" },
+            fileName = safeName,
+            mimeType = DownloadFileHelper.resolveStorageMimeType(safeName, mimeType),
             contentLength = 0L,
             isDesktopSite = isDesktopSite,
             userAgentOverride = userAgentOverride,
@@ -221,11 +226,12 @@ object GeckoDownloadHelper {
         onStreamProgress: ((Long, Float) -> Unit)? = null,
         onStreamFinished: ((Long, String, Boolean, Boolean, Long, String) -> Unit)? = null
     ) {
+        val safeName = UrlUtils.sanitizeDownloadFileName(fileName)
         GeckoDownloadStreamWriter.streamIncognitoUrlToDownloads(
             context = context.applicationContext,
             url = url,
-            fileName = UrlUtils.sanitizeDownloadFileName(fileName),
-            mimeType = mimeType.ifBlank { "application/octet-stream" },
+            fileName = safeName,
+            mimeType = DownloadFileHelper.resolveStorageMimeType(safeName, mimeType),
             contentLength = 0L,
             isDesktopSite = isDesktopSite,
             userAgentOverride = userAgentOverride,
@@ -267,12 +273,13 @@ object GeckoDownloadHelper {
             return
         }
         val uniqueName = resolveUniquePublicDownloadName(fileName)
+        val storageMime = DownloadFileHelper.resolveStorageMimeType(uniqueName, mimeType)
         var managerId = -1L
         runCatching {
             val ua = userAgentOverride?.takeIf { it.isNotBlank() }
                 ?: GeckoEngineController.buildGeckoUserAgent(isDesktop = isDesktopSite)
             val request = DownloadManager.Request(Uri.parse(url)).apply {
-                setMimeType(mimeType)
+                setMimeType(storageMime)
                 addRequestHeader("User-Agent", ua)
                 if (!referer.isNullOrBlank()) addRequestHeader("Referer", referer)
                 if (!cookie.isNullOrBlank()) addRequestHeader("Cookie", cookie)
@@ -293,13 +300,13 @@ object GeckoDownloadHelper {
             Log.w(TAG, "Failed to enqueue GeckoView download for $url", t)
         }
         if (managerId >= 0L) {
-            onDownloadRecorded(uniqueName, url, mimeType, contentLength, "", managerId)
+            onDownloadRecorded(uniqueName, url, storageMime, contentLength, "", managerId)
         } else {
             GeckoDownloadStreamWriter.streamIncognitoUrlToDownloads(
                 context = context,
                 url = url,
                 fileName = uniqueName,
-                mimeType = mimeType,
+                mimeType = storageMime,
                 contentLength = contentLength,
                 isDesktopSite = isDesktopSite,
                 userAgentOverride = userAgentOverride,

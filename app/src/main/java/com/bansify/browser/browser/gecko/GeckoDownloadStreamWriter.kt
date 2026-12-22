@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import com.bansify.browser.browser.DownloadFileHelper
 import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.browser.StreamDownloadForegroundService
 import java.io.File
@@ -150,7 +151,10 @@ internal object GeckoDownloadStreamWriter {
                 }
                 connection = conn
                 val resolvedLength = conn.contentLengthLong.takeIf { it > 0L } ?: contentLength
-                val resolvedMime = conn.contentType?.substringBefore(';')?.trim()?.takeIf { it.isNotBlank() } ?: mimeType
+                val resolvedMime = DownloadFileHelper.resolveStorageMimeType(
+                    fileName = finalFileName,
+                    rawMime = conn.contentType?.substringBefore(';')?.trim()?.takeIf { it.isNotBlank() } ?: mimeType
+                )
                 val stream = conn.inputStream
                 activeStreamForCancel = stream
 
@@ -405,9 +409,10 @@ internal object GeckoDownloadStreamWriter {
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val storageMime = DownloadFileHelper.resolveStorageMimeType(initialFileName, mimeType)
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, initialFileName)
-                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                    put(MediaStore.Downloads.MIME_TYPE, storageMime)
                     put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }
