@@ -77,6 +77,11 @@ internal fun TvRemoteAndPointerHost(
     isTvMode: Boolean,
     settings: BrowserSettings,
     viewModel: BrowserViewModel,
+    isWebPage: Boolean = false,
+    overlayIsNone: Boolean = true,
+    headerBottomWindowY: Float = 0f,
+    getActiveWebScrollY: () -> Int = { 0 },
+    onReturnFocusToHeader: () -> Unit = {},
     overflowMenuExpanded: Boolean,
     onOverflowMenuChange: (Boolean) -> Unit,
     onNavigateBackInCurrentTab: () -> Unit
@@ -85,6 +90,10 @@ internal fun TvRemoteAndPointerHost(
         isTvMode = isTvMode,
         settings = settings,
         viewModel = viewModel,
+        isWebPage = isWebPage,
+        overlayIsNone = overlayIsNone,
+        getActiveWebScrollY = getActiveWebScrollY,
+        onReturnFocusToHeader = onReturnFocusToHeader,
         overflowMenuExpanded = overflowMenuExpanded,
         onOverflowMenuChange = onOverflowMenuChange,
         onNavigateBackInCurrentTab = onNavigateBackInCurrentTab
@@ -92,22 +101,42 @@ internal fun TvRemoteAndPointerHost(
 
     if (!isTvMode) return
 
-    // Reactive IME visibility sync so the virtual pointer returns immediately when the TV keyboard hides.
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val density = LocalDensity.current
+    val scrollJumpPx = with(density) { 280.dp.toPx() } * settings.tvEdgeScrollSpeed
+    val spawnOffsetPx = with(density) { 44.dp.toPx() }
+
+    LaunchedEffect(headerBottomWindowY, controller.windowOffsetY) {
+        controller.webTopBoundPx = if (headerBottomWindowY > 0f) {
+            (headerBottomWindowY - controller.windowOffsetY).coerceAtLeast(0f)
+        } else {
+            0f
+        }
+    }
+
+    // Reactive IME visibility sync so the virtual pointer pauses immediately when the TV keyboard opens.
     val imeVisible = WindowInsets.isImeVisible
     LaunchedEffect(imeVisible, settings.tvAutoPausePointerOnKeyboard, settings.tvPointerEnabled) {
         val paused = imeVisible && settings.tvAutoPausePointerOnKeyboard && settings.tvPointerEnabled
         controller.isImePaused = paused
         if (paused) {
-            controller.clearHeldDirections()
-        } else if (settings.tvPointerEnabled) {
-            controller.wakeCursor()
+            controller.exitHybridWebPointer()
         }
     }
 
-    val context = LocalContext.current
-    val activity = remember(context) { context.findActivity() }
-    val density = LocalDensity.current
-    val scrollJumpPx = with(density) { 280.dp.toPx() } * settings.tvEdgeScrollSpeed
+    LaunchedEffect(isTvMode, settings.tvPointerEnabled, isWebPage, overlayIsNone, controller.isImePaused) {
+        if (shouldDeactivateHybridPointer(
+                isTvMode = isTvMode,
+                pointerEnabled = settings.tvPointerEnabled,
+                isNewTab = !isWebPage,
+                overlayIsNone = overlayIsNone,
+                isImePaused = controller.isImePaused
+            )
+        ) {
+            controller.exitHybridWebPointer()
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -128,8 +157,12 @@ internal fun TvRemoteAndPointerHost(
                 isImePaused = controller.isImePaused,
                 onTogglePointer = {
                     val next = !settings.tvPointerEnabled
-                    controller.clearHeldDirections()
                     BansifyFeedback.selection()
+                    if (!next) {
+                        controller.exitHybridWebPointer()
+                    } else if (isWebPage && overlayIsNone) {
+                        controller.enterHybridWebPointer(activity, spawnOffsetPx)
+                    }
                     viewModel.updateSettings { it.copy(tvPointerEnabled = next) }
                 },
                 onScrollUp = {
@@ -152,7 +185,15 @@ internal fun TvRemoteAndPointerHost(
         }
 
         // Virtual Pointer Canvas Overlay — strictly non-clickable so all injected touches hit UI below!
-        if (settings.tvPointerEnabled && !controller.isImePaused) {
+        if (shouldShowTvPointerOverlay(
+                isTvMode = isTvMode,
+                pointerEnabled = settings.tvPointerEnabled,
+                isNewTab = !isWebPage,
+                overlayIsNone = overlayIsNone,
+                isHybridPointerActive = controller.isHybridPointerActive,
+                isImePaused = controller.isImePaused
+            )
+        ) {
             TvVirtualPointerCanvas(
                 controller = controller,
                 style = settings.tvPointerStyle,

@@ -45,6 +45,62 @@ fun shouldDefaultToDesktopSite(
 ): Boolean = settings.defaultDesktopSite || (isTvMode && settings.tvForceDesktopSite)
 
 /**
+ * Pure policy controlling whether the Android TV virtual pointer overlay should be rendered.
+ * In hybrid navigation mode, the pointer stays hidden on Home, overlays, and IME input,
+ * and appears only on an active webpage after the user enters webpage navigation (`DPAD_DOWN`).
+ */
+fun shouldShowTvPointerOverlay(
+    isTvMode: Boolean,
+    pointerEnabled: Boolean,
+    isNewTab: Boolean,
+    overlayIsNone: Boolean,
+    isHybridPointerActive: Boolean,
+    isImePaused: Boolean
+): Boolean = isTvMode &&
+    pointerEnabled &&
+    !isImePaused &&
+    !isNewTab &&
+    overlayIsNone &&
+    isHybridPointerActive
+
+/**
+ * Pure policy indicating when hybrid pointer mode must automatically deactivate and hand
+ * D-pad control back to native Compose focus rings.
+ */
+fun shouldDeactivateHybridPointer(
+    isTvMode: Boolean,
+    pointerEnabled: Boolean,
+    isNewTab: Boolean,
+    overlayIsNone: Boolean,
+    isImePaused: Boolean
+): Boolean = !isTvMode || !pointerEnabled || isNewTab || !overlayIsNone || isImePaused
+
+/**
+ * Returns true only when the pointer is at the top boundary of the webpage AND the webpage
+ * has finished scrolling all the way back to the top (`scrollY <= 0`).
+ */
+fun shouldExitHybridPointerOnTopEdge(
+    cursorY: Float,
+    topEdgeThresholdY: Float,
+    webScrollY: Int
+): Boolean = cursorY <= topEdgeThresholdY && webScrollY <= 0
+
+/**
+ * Computes the safe initial Y position when entering a webpage from the header via `DPAD_DOWN`,
+ * placing the pointer clearly below the toolbar inside the webpage viewport.
+ */
+fun computeHybridPointerSpawnY(
+    headerHeightPx: Float,
+    viewportHeightPx: Float,
+    spawnOffsetPx: Float
+): Float {
+    if (viewportHeightPx <= 0f) return 0f
+    val maxY = (viewportHeightPx - 1f).coerceAtLeast(0f)
+    val minY = headerHeightPx.coerceIn(0f, maxY)
+    return (minY + spawnOffsetPx.coerceAtLeast(0f)).coerceIn(minY, maxY)
+}
+
+/**
  * Accumulates sub-pixel / fractional wheel deltas across 60fps frames before dispatching a
  * mouse-wheel `ACTION_SCROLL` event.
  *

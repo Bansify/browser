@@ -20,10 +20,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -356,10 +358,12 @@ fun BrowserApp(viewModel: BrowserViewModel) {
         settings.addressBarPosition == AddressBarPosition.BOTTOM
     }
     val isTabletLayout = when (resolvedFormFactor) {
-        DeviceFormFactor.TABLET, DeviceFormFactor.DESKTOP, DeviceFormFactor.ANDROID_TV -> true
-        DeviceFormFactor.PHONE -> false
+        DeviceFormFactor.TABLET, DeviceFormFactor.DESKTOP -> true
+        DeviceFormFactor.PHONE, DeviceFormFactor.ANDROID_TV -> false
         DeviceFormFactor.AUTO -> currentConfig.screenWidthDp >= 600
     }
+    val headerFocusRequester = remember { FocusRequester() }
+    var webHeaderBottomWindowY by remember { mutableFloatStateOf(0f) }
 
     val etpBlockedCount by GeckoEngineController.etpBlockedCount.collectAsStateWithLifecycle()
 
@@ -407,6 +411,9 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 isBottomAddressBar = isBottomAddressBar,
                 isTabletLayout = isTabletLayout,
                 isDesktopMode = isDesktopMode,
+                isTvMode = isTvMode,
+                headerFocusRequester = headerFocusRequester,
+                onWebHeaderBottomWindowY = { webHeaderBottomWindowY = it },
                 overflowMenuExpanded = overflowMenuExpanded,
                 onOverflowMenuChange = { overflowMenuExpanded = it },
                 downloadChipState = downloadChipState,
@@ -500,6 +507,15 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 isTvMode = isTvMode,
                 settings = settings,
                 viewModel = viewModel,
+                isWebPage = !activeTab.isNewTab,
+                overlayIsNone = overlay == BrowserOverlay.None,
+                headerBottomWindowY = webHeaderBottomWindowY,
+                getActiveWebScrollY = {
+                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.getManaged(activeTab.id)?.scrollY ?: 0
+                },
+                onReturnFocusToHeader = {
+                    runCatching { headerFocusRequester.requestFocus() }
+                },
                 overflowMenuExpanded = overflowMenuExpanded,
                 onOverflowMenuChange = { overflowMenuExpanded = it },
                 onNavigateBackInCurrentTab = { navigateBack() }

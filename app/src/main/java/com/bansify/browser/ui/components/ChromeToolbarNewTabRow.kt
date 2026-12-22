@@ -11,16 +11,26 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -28,12 +38,15 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserProfile
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.ui.tv.tvFocusRing
 
 /**
  * Home / New Tab header row extracted from [ChromeToolbar] to keep each toolbar mode focused
@@ -51,6 +64,10 @@ internal fun ChromeToolbarNewTabRow(
     activeTranslationX: Float,
     isBottomPlacement: Boolean,
     isTabletTabStripVisible: Boolean,
+    isTvMode: Boolean = false,
+    headerFocusRequester: FocusRequester? = null,
+    onOmniboxClick: () -> Unit = {},
+    onVoiceSearchClick: () -> Unit = {},
     desktopPlan: DesktopToolbarPlan,
     hasUnreadBrowserAlerts: Boolean,
     tabQuickMenuExpanded: Boolean,
@@ -109,7 +126,55 @@ internal fun ChromeToolbarNewTabRow(
             }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
+        if (isTvMode) {
+            val pillShape = RoundedCornerShape(24.dp)
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .then(if (headerFocusRequester != null) Modifier.focusRequester(headerFocusRequester) else Modifier)
+                    .tvFocusRing(shape = pillShape)
+                    .clip(pillShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), pillShape)
+                    .clickable(onClick = onOmniboxClick)
+                    .testTag("tv_header_search_pill")
+                    .padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(
+                        if (activeTab.isIncognito) R.string.home_search_incognito
+                        else R.string.search_or_type_url
+                    ),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onVoiceSearchClick,
+                    modifier = Modifier.testTag("tv_header_voice_search_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Mic,
+                        contentDescription = stringResource(R.string.cd_voice_search),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+        }
 
         if (!activeTab.isIncognito) {
             HomeFlowerToolbarButton(

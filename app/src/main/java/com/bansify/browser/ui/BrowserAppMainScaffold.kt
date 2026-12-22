@@ -41,8 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -102,7 +105,10 @@ internal fun BrowserAppMainScaffold(
     pageError: PageError?,
     onLaunchVoiceSearch: () -> Unit,
     onOpenReadingMode: () -> Unit = {},
-    isDesktopMode: Boolean = false
+    isDesktopMode: Boolean = false,
+    isTvMode: Boolean = false,
+    headerFocusRequester: FocusRequester? = null,
+    onWebHeaderBottomWindowY: (Float) -> Unit = {}
 ) {
     val context = LocalContext.current
     var dismissedFillKey by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -196,6 +202,8 @@ internal fun BrowserAppMainScaffold(
             findInPage = findInPage,
             isBottomPlacement = isBottomAddressBar,
             isTabletTabStripVisible = isTabletLayout,
+            isTvMode = isTvMode,
+            headerFocusRequester = headerFocusRequester,
             overflowMenuExpanded = overflowMenuExpanded,
             onOverflowMenuChange = onOverflowMenuChange,
             onHomeClick = {
@@ -415,7 +423,15 @@ internal fun BrowserAppMainScaffold(
                     tabletStripComposable()
                 }
                 if (!hideChromeForWebApp && !isBottomAddressBar && !activeTab.isNewTab) {
-                    toolbarComposable(false)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                onWebHeaderBottomWindowY(coords.positionInWindow().y + coords.size.height.toFloat())
+                            }
+                    ) {
+                        toolbarComposable(false)
+                    }
                 } else if (!isTabletLayout && !activeTab.isNewTab && (isBottomAddressBar || hideChromeForWebApp)) {
                     // Dedicated status-bar + display-cutout shield for webpages (Home extends edge-to-edge behind status bar)
                     Box(
@@ -569,6 +585,7 @@ internal fun BrowserAppMainScaffold(
                         shortcuts = shortcuts,
                         bookmarks = bookmarks,
                         topSystemBarPadding = if (!isTabletLayout) topSystemBarInsetHeight else 0.dp,
+                        hideInlineSearchBar = isTvMode,
                         topHeaderBar = if (!isBottomAddressBar) {
                             { toolbarComposable(true) }
                         } else {
