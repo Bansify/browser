@@ -40,6 +40,7 @@ enum class TvRemoteAction {
     TOGGLE_OVERFLOW_MENU,
     OPEN_TAB_SWITCHER,
     OPEN_TV_SETTINGS,
+    ENTER_HYBRID_POINTER,
     POINTER_UP,
     POINTER_DOWN,
     POINTER_LEFT,
@@ -52,6 +53,30 @@ fun classifyTvRemoteKey(
     hasSystemModifier: Boolean,
     pointerEnabled: Boolean,
     isImePaused: Boolean
+): TvRemoteAction = classifyTvHybridRemoteKey(
+    keyCode = keyCode,
+    hasSystemModifier = hasSystemModifier,
+    pointerEnabled = pointerEnabled,
+    isImePaused = isImePaused,
+    isWebPage = true,
+    isHybridPointerActive = true
+)
+
+/**
+ * Hybrid Android TV key classifier:
+ * - On Home, overlays, and while IME is open: D-pad & OK stay native focus controls (`NONE`).
+ * - On a webpage before entering pointer mode: `DPAD_DOWN` activates hybrid pointer mode;
+ *   all other D-pad keys navigate the top header normally.
+ * - On a webpage while hybrid pointer mode is active: D-pad & OK drive the virtual pointer
+ *   (and `DPAD_UP` hands back to the header only once `scrollY <= 0`).
+ */
+fun classifyTvHybridRemoteKey(
+    keyCode: Int,
+    hasSystemModifier: Boolean,
+    pointerEnabled: Boolean,
+    isImePaused: Boolean,
+    isWebPage: Boolean,
+    isHybridPointerActive: Boolean
 ): TvRemoteAction {
     if (hasSystemModifier) return TvRemoteAction.NONE
 
@@ -83,7 +108,15 @@ fun classifyTvRemoteKey(
         KeyEvent.KEYCODE_PROG_YELLOW -> return TvRemoteAction.OPEN_TV_SETTINGS
     }
 
-    if (!pointerEnabled || isImePaused) return TvRemoteAction.NONE
+    if (!pointerEnabled || isImePaused || !isWebPage) return TvRemoteAction.NONE
+
+    if (!isHybridPointerActive) {
+        return if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            TvRemoteAction.ENTER_HYBRID_POINTER
+        } else {
+            TvRemoteAction.NONE
+        }
+    }
 
     return when (keyCode) {
         KeyEvent.KEYCODE_DPAD_UP -> TvRemoteAction.POINTER_UP
@@ -105,10 +138,16 @@ internal fun handleTvRemoteKeyEvent(
     activity: Activity?,
     settings: BrowserSettings,
     viewModel: BrowserViewModel,
+    isWebPage: Boolean,
+    overlayIsNone: Boolean,
+    getActiveWebScrollY: () -> Int,
+    onReturnFocusToHeader: () -> Unit,
     overflowMenuExpanded: Boolean,
     onOverflowMenuChange: (Boolean) -> Unit,
     onNavigateBackInCurrentTab: () -> Unit,
     nudgeStepPx: Float,
+    edgeZonePx: Float,
+    spawnOffsetPx: Float,
     channelScrollPx: Float
 ): Boolean {
     val hasModifier = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
@@ -121,15 +160,22 @@ internal fun handleTvRemoteKeyEvent(
     if (controller.isImePaused != shouldPauseForIme) {
         controller.isImePaused = shouldPauseForIme
         if (shouldPauseForIme) {
-            controller.clearHeldDirections()
+            controller.exitHybridWebPointer()
         }
     }
 
-    val action = classifyTvRemoteKey(
+    val activeWebSurface = isWebPage && overlayIsNone
+    if (!activeWebSurface && controller.isHybridPointerActive) {
+        controller.exitHybridWebPointer()
+    }
+
+    val action = classifyTvHybridRemoteKey(
         keyCode = event.keyCode,
         hasSystemModifier = hasModifier,
         pointerEnabled = settings.tvPointerEnabled,
-        isImePaused = controller.isImePaused
+        isImePaused = controller.isImePaused,
+        isWebPage = activeWebSurface,
+        isHybridPointerActive = controller.isHybridPointerActive
     )
 
     // Always allow an already-started center press to conclude cleanly if IME popped mid-press,
@@ -144,16 +190,29 @@ internal fun handleTvRemoteKeyEvent(
         return true
     }
 
+    if (action == TvRemoteAction.ENTER_HYBRID_POINTER) {
+        if (isDown && event.repeatCount == 0) {
+            BansifyFeedback.dialTick()
+            controller.enterHybridWebPointer(activity, spawnOffsetPx)
+            return true
+        }
+        return true
+    }
+
     if (isDown && event.repeatCount == 0) {
         when (action) {
             TvRemoteAction.TOGGLE_POINTER_MODE -> {
                 val nextPointer = !settings.tvPointerEnabled
-                controller.clearHeldDirections()
+                if (!nextPointer) {
+                    controller.exitHybridWebPointer()
+                } else if (activeWebSurface) {
+                    controller.enterHybridWebPointer(activity, spawnOffsetPx)
+                }
                 BansifyFeedback.selection()
                 viewModel.updateSettings { it.copy(tvPointerEnabled = nextPointer) }
                 viewModel.showSnackbar(
-                    if (nextPointer) "TV Virtual Pointer ON (Press Menu for D-Pad)"
-                    else "TV D-Pad Focus Mode ON (Press Menu for Pointer)"
+                    if (nextPointer) "TV Hybrid Pointer ON (Down enters webpage)"
+                    else "TV D-Pad Focus Mode ON (Press Menu for Hybrid)"
                 )
                 return true
             }
@@ -208,6 +267,17 @@ internal fun handleTvRemoteKeyEvent(
 
     return when (action) {
         TvRemoteAction.POINTER_UP -> {
+            if (isDown && shouldExitHybridPointerOnTopEdge(
+                    cursorY = controller.cursorY,
+                    topEdgeThresholdY = controller.webTopBoundPx + edgeZonePx,
+                    webScrollY = getActiveWebScrollY()
+                )
+            ) {
+                BansifyFeedback.dialTick()
+                controller.exitHybridWebPointer()
+                onReturnFocusToHeader()
+                return true
+            }
             controller.handleDirectionKey(isDown, isUp, 0f, -nudgeStepPx, activity) { controller.holdUp = it }
             true
         }

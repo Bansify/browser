@@ -115,6 +115,8 @@ fun ChromeToolbar(
     onShowSnackbar: (String) -> Unit = {},
     onOpenBrowserAlerts: () -> Unit = {},
     hasUnreadBrowserAlerts: Boolean = false,
+    isTvMode: Boolean = false,
+    headerFocusRequester: androidx.compose.ui.focus.FocusRequester? = null,
     overflowMenuContent: @Composable () -> Unit
 ) {
     var tabQuickMenuExpanded by remember { mutableStateOf(false) }
@@ -278,6 +280,10 @@ fun ChromeToolbar(
                             activeTranslationX = activeTranslationX,
                             isBottomPlacement = isBottomPlacement,
                             isTabletTabStripVisible = isTabletTabStripVisible,
+                            isTvMode = isTvMode,
+                            headerFocusRequester = headerFocusRequester,
+                            onOmniboxClick = onOmniboxClick,
+                            onVoiceSearchClick = onVoiceSearchClick,
                             desktopPlan = desktopPlan,
                             hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
                             tabQuickMenuExpanded = tabQuickMenuExpanded,
@@ -314,6 +320,7 @@ fun ChromeToolbar(
                             activeTranslationX = activeTranslationX,
                             isBottomPlacement = isBottomPlacement,
                             isTabletTabStripVisible = isTabletTabStripVisible,
+                            headerFocusRequester = headerFocusRequester,
                             desktopPlan = desktopPlan,
                             addressBarMenuExpanded = addressBarMenuExpanded,
                             onAddressBarMenuExpandedChange = { addressBarMenuExpanded = it },

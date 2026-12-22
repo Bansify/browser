@@ -8,9 +8,14 @@ import com.bansify.browser.ui.tv.TvEdgeScrollDirection
 import com.bansify.browser.ui.tv.TvPointerController
 import com.bansify.browser.ui.tv.TvRemoteAction
 import com.bansify.browser.ui.tv.TvScrollAccumulator
+import com.bansify.browser.ui.tv.classifyTvHybridRemoteKey
 import com.bansify.browser.ui.tv.classifyTvRemoteKey
+import com.bansify.browser.ui.tv.computeHybridPointerSpawnY
 import com.bansify.browser.ui.tv.findActivity
+import com.bansify.browser.ui.tv.shouldDeactivateHybridPointer
 import com.bansify.browser.ui.tv.shouldDefaultToDesktopSite
+import com.bansify.browser.ui.tv.shouldExitHybridPointerOnTopEdge
+import com.bansify.browser.ui.tv.shouldShowTvPointerOverlay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -170,5 +175,100 @@ class TvModeHelpersTest {
         val appContext = ApplicationProvider.getApplicationContext<android.content.Context>()
         val wrapped = ContextWrapper(ContextWrapper(appContext))
         assertNull(wrapped.findActivity())
+    }
+
+    @Test
+    fun hybridRemoteKey_keepsDpadFocusOnHomeAndHeaderAndEntersOnDown() {
+        // Home / non-webpage: D-pad stays native focus rings
+        assertEquals(
+            TvRemoteAction.NONE,
+            classifyTvHybridRemoteKey(KeyEvent.KEYCODE_DPAD_DOWN, false, true, false, isWebPage = false, isHybridPointerActive = false)
+        )
+        assertEquals(
+            TvRemoteAction.NONE,
+            classifyTvHybridRemoteKey(KeyEvent.KEYCODE_DPAD_RIGHT, false, true, false, isWebPage = false, isHybridPointerActive = true)
+        )
+
+        // Webpage header state: only DPAD_DOWN enters hybrid pointer mode
+        assertEquals(
+            TvRemoteAction.ENTER_HYBRID_POINTER,
+            classifyTvHybridRemoteKey(KeyEvent.KEYCODE_DPAD_DOWN, false, true, false, isWebPage = true, isHybridPointerActive = false)
+        )
+        assertEquals(
+            TvRemoteAction.NONE,
+            classifyTvHybridRemoteKey(KeyEvent.KEYCODE_DPAD_LEFT, false, true, false, isWebPage = true, isHybridPointerActive = false)
+        )
+        assertEquals(
+            TvRemoteAction.NONE,
+            classifyTvHybridRemoteKey(KeyEvent.KEYCODE_DPAD_RIGHT, false, true, false, isWebPage = true, isHybridPointerActive = false)
+        )
+        assertEquals(
+            TvRemoteAction.NONE,
+            classifyTvHybridRemoteKey(KeyEvent.KEYCODE_DPAD_CENTER, false, true, false, isWebPage = true, isHybridPointerActive = false)
+        )
+
+        // Webpage hybrid pointer active: all D-pad & OK drive pointer
+        assertEquals(
+            TvRemoteAction.POINTER_UP,
+            classifyTvHybridRemoteKey(KeyEvent.KEYCODE_DPAD_UP, false, true, false, isWebPage = true, isHybridPointerActive = true)
+        )
+        assertEquals(
+            TvRemoteAction.POINTER_CLICK,
+            classifyTvHybridRemoteKey(KeyEvent.KEYCODE_DPAD_CENTER, false, true, false, isWebPage = true, isHybridPointerActive = true)
+        )
+
+        // Pure D-pad mode (pointerEnabled = false): DPAD_DOWN never activates pointer
+        assertEquals(
+            TvRemoteAction.NONE,
+            classifyTvHybridRemoteKey(KeyEvent.KEYCODE_DPAD_DOWN, false, false, false, isWebPage = true, isHybridPointerActive = false)
+        )
+    }
+
+    @Test
+    fun hybridPointerPolicy_blocksHeaderExitUntilScrolledToTopAndClampsSpawn() {
+        assertFalse(shouldExitHybridPointerOnTopEdge(cursorY = 120f, topEdgeThresholdY = 150f, webScrollY = 240))
+        assertFalse(shouldExitHybridPointerOnTopEdge(cursorY = 220f, topEdgeThresholdY = 150f, webScrollY = 0))
+        assertTrue(shouldExitHybridPointerOnTopEdge(cursorY = 120f, topEdgeThresholdY = 150f, webScrollY = 0))
+
+        assertEquals(160f, computeHybridPointerSpawnY(headerHeightPx = 112f, viewportHeightPx = 1080f, spawnOffsetPx = 48f), 0.001f)
+        assertEquals(719f, computeHybridPointerSpawnY(headerHeightPx = 800f, viewportHeightPx = 720f, spawnOffsetPx = 48f), 0.001f)
+
+        assertFalse(shouldShowTvPointerOverlay(true, true, isNewTab = true, overlayIsNone = true, isHybridPointerActive = true, isImePaused = false))
+        assertFalse(shouldShowTvPointerOverlay(true, true, isNewTab = false, overlayIsNone = false, isHybridPointerActive = true, isImePaused = false))
+        assertFalse(shouldShowTvPointerOverlay(true, true, isNewTab = false, overlayIsNone = true, isHybridPointerActive = false, isImePaused = false))
+        assertTrue(shouldShowTvPointerOverlay(true, true, isNewTab = false, overlayIsNone = true, isHybridPointerActive = true, isImePaused = false))
+
+        assertTrue(shouldDeactivateHybridPointer(true, true, isNewTab = true, overlayIsNone = true, isImePaused = false))
+        assertTrue(shouldDeactivateHybridPointer(true, true, isNewTab = false, overlayIsNone = false, isImePaused = false))
+        assertTrue(shouldDeactivateHybridPointer(true, true, isNewTab = false, overlayIsNone = true, isImePaused = true))
+        assertFalse(shouldDeactivateHybridPointer(true, true, isNewTab = false, overlayIsNone = true, isImePaused = false))
+    }
+
+    @Test
+    fun hybridPointerController_enterAndExitClampsBelowHeader() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val controller = TvPointerController(scope)
+            controller.updateViewport(width = 1280f, height = 720f, offsetX = 0f, offsetY = 0f)
+            controller.webTopBoundPx = 100f
+            assertFalse(controller.isHybridPointerActive)
+            assertFalse(controller.isCursorVisible)
+
+            controller.enterHybridWebPointer(activity = null, spawnOffsetPx = 40f)
+            assertTrue(controller.isHybridPointerActive)
+            assertTrue(controller.isCursorVisible)
+            assertEquals(640f, controller.cursorX, 0.001f)
+            assertEquals(140f, controller.cursorY, 0.001f)
+
+            // Cannot drift over header while hybrid mode is active
+            controller.nudge(0f, -500f)
+            assertEquals(100f, controller.cursorY, 0.001f)
+
+            controller.exitHybridWebPointer()
+            assertFalse(controller.isHybridPointerActive)
+            assertFalse(controller.isCursorVisible)
+        } finally {
+            scope.cancel()
+        }
     }
 }

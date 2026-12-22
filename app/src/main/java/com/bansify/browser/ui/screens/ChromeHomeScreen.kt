@@ -102,6 +102,7 @@ fun ChromeHomeScreen(
     shortcuts: List<ShortcutEntity>,
     bookmarks: List<BookmarkEntity> = emptyList(),
     topSystemBarPadding: Dp = 0.dp,
+    hideInlineSearchBar: Boolean = false,
     topHeaderBar: (@Composable () -> Unit)? = null,
     onSearchClick: () -> Unit,
     onVoiceSearchClick: () -> Unit,
@@ -136,7 +137,7 @@ fun ChromeHomeScreen(
     }
     val ambientPrimaryContainer = MaterialTheme.colorScheme.primaryContainer
     val ambientTertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
-    val searchAtTop = settings.searchBarPosition == SearchBarPosition.TOP
+    val searchAtTop = !hideInlineSearchBar && settings.searchBarPosition == SearchBarPosition.TOP
     val showDiscoverSection = !isIncognito && settings.showNtpDiscover
     val hasTopDockSection = settings.showNtpShortcuts || settings.showNtpBookmarks || settings.showNtpBansifyServices
 
@@ -620,7 +621,7 @@ fun ChromeHomeScreen(
         }
 
         // Bottom-sticky Search Bar when user selects Bottom position in Homepage settings
-        if (!searchAtTop) {
+        if (!hideInlineSearchBar && !searchAtTop) {
             val dockWithBottomToolbar = topHeaderBar == null
             Column(
                 modifier = Modifier

@@ -33,6 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -75,6 +77,7 @@ internal fun ChromeToolbarWebPageRow(
     activeTranslationX: Float,
     isBottomPlacement: Boolean,
     isTabletTabStripVisible: Boolean,
+    headerFocusRequester: FocusRequester? = null,
     desktopPlan: DesktopToolbarPlan,
     addressBarMenuExpanded: Boolean,
     onAddressBarMenuExpandedChange: (Boolean) -> Unit,
@@ -202,6 +205,7 @@ internal fun ChromeToolbarWebPageRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 42.dp)
+                    .then(if (headerFocusRequester != null) Modifier.focusRequester(headerFocusRequester) else Modifier)
                     .clip(RoundedCornerShape(22.dp))
                     .background(urlPillBg)
                     .border(1.1.dp, urlPillBorderBrush, RoundedCornerShape(22.dp))

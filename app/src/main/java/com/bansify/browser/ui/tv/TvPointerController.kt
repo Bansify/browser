@@ -46,7 +46,9 @@ class TvPointerController(
     var windowOffsetX by mutableFloatStateOf(0f)
     var windowOffsetY by mutableFloatStateOf(0f)
 
-    var isCursorVisible by mutableStateOf(true)
+    var isCursorVisible by mutableStateOf(false)
+    var isHybridPointerActive by mutableStateOf(false)
+    var webTopBoundPx by mutableFloatStateOf(0f)
     var isPressed by mutableStateOf(false)
     var clickRippleToken by mutableIntStateOf(0)
     var edgeScrollDir by mutableStateOf(TvEdgeScrollDirection.NONE)
@@ -107,12 +109,34 @@ class TvPointerController(
         isCursorVisible = true
     }
 
+    fun enterHybridWebPointer(activity: Activity? = null, spawnOffsetPx: Float = 0f) {
+        isHybridPointerActive = true
+        if (viewportWidth > 0f && viewportHeight > 0f) {
+            cursorX = viewportWidth * 0.5f
+            cursorY = computeHybridPointerSpawnY(
+                headerHeightPx = webTopBoundPx,
+                viewportHeightPx = viewportHeight,
+                spawnOffsetPx = spawnOffsetPx
+            )
+            initializedPosition = true
+        }
+        wakeCursor()
+        dispatchHoverMove(activity)
+    }
+
+    fun exitHybridWebPointer() {
+        isHybridPointerActive = false
+        isCursorVisible = false
+        clearHeldDirections()
+    }
+
     fun hasActiveDirection(): Boolean = holdUp || holdDown || holdLeft || holdRight
 
     fun nudge(dx: Float, dy: Float, activity: Activity? = null) {
         if (viewportWidth <= 0f || viewportHeight <= 0f) return
+        val minY = if (isHybridPointerActive) webTopBoundPx.coerceIn(0f, viewportHeight) else 0f
         val nextX = (cursorX + dx).coerceIn(0f, viewportWidth)
-        val nextY = (cursorY + dy).coerceIn(0f, viewportHeight)
+        val nextY = (cursorY + dy).coerceIn(minY, viewportHeight)
         if (nextX != cursorX || nextY != cursorY) {
             cursorX = nextX
             cursorY = nextY
@@ -309,6 +333,10 @@ internal fun rememberTvPointerController(
     isTvMode: Boolean,
     settings: BrowserSettings,
     viewModel: BrowserViewModel,
+    isWebPage: Boolean,
+    overlayIsNone: Boolean,
+    getActiveWebScrollY: () -> Int,
+    onReturnFocusToHeader: () -> Unit,
     overflowMenuExpanded: Boolean,
     onOverflowMenuChange: (Boolean) -> Unit,
     onNavigateBackInCurrentTab: () -> Unit
@@ -327,9 +355,10 @@ internal fun rememberTvPointerController(
         settings.tvPointerSpeed,
         settings.tvPointerAcceleration,
         settings.tvEdgeScrollSpeed,
+        controller.isHybridPointerActive,
         moving
     ) {
-        if (!isTvMode || !settings.tvPointerEnabled || !moving) {
+        if (!isTvMode || !settings.tvPointerEnabled || !controller.isHybridPointerActive || !moving) {
             controller.edgeScrollDir = TvEdgeScrollDirection.NONE
             return@LaunchedEffect
         }
@@ -363,13 +392,25 @@ internal fun rememberTvPointerController(
                 val w = controller.viewportWidth
                 val h = controller.viewportHeight
                 if (w > 0f && h > 0f) {
+                    val topThresholdY = controller.webTopBoundPx.coerceIn(0f, h) + edgeZonePx
+                    if (dirY < 0f && shouldExitHybridPointerOnTopEdge(
+                            cursorY = controller.cursorY,
+                            topEdgeThresholdY = topThresholdY,
+                            webScrollY = getActiveWebScrollY()
+                        )
+                    ) {
+                        BansifyFeedback.dialTick()
+                        controller.exitHybridWebPointer()
+                        onReturnFocusToHeader()
+                        return@withFrameNanos
+                    }
                     val edgeDx = when {
                         dirX < 0f && controller.cursorX <= edgeZonePx -> -scrollPxPerSec * dt
                         dirX > 0f && controller.cursorX >= w - edgeZonePx -> scrollPxPerSec * dt
                         else -> 0f
                     }
                     val edgeDy = when {
-                        dirY < 0f && controller.cursorY <= edgeZonePx -> -scrollPxPerSec * dt
+                        dirY < 0f && controller.cursorY <= topThresholdY -> -scrollPxPerSec * dt
                         dirY > 0f && controller.cursorY >= h - edgeZonePx -> scrollPxPerSec * dt
                         else -> 0f
                     }
@@ -393,11 +434,12 @@ internal fun rememberTvPointerController(
         isTvMode,
         settings.tvPointerEnabled,
         settings.tvPointerAutoHideSec,
+        controller.isHybridPointerActive,
         controller.isCursorVisible,
         controller.lastActivityMs,
         moving
     ) {
-        if (!isTvMode || !settings.tvPointerEnabled) {
+        if (!isTvMode || !settings.tvPointerEnabled || !controller.isHybridPointerActive) {
             controller.clearHeldDirections()
             return@LaunchedEffect
         }
@@ -422,10 +464,16 @@ internal fun rememberTvPointerController(
                     activity = activity,
                     settings = settings,
                     viewModel = viewModel,
+                    isWebPage = isWebPage,
+                    overlayIsNone = overlayIsNone,
+                    getActiveWebScrollY = getActiveWebScrollY,
+                    onReturnFocusToHeader = onReturnFocusToHeader,
                     overflowMenuExpanded = overflowMenuExpanded,
                     onOverflowMenuChange = onOverflowMenuChange,
                     onNavigateBackInCurrentTab = onNavigateBackInCurrentTab,
                     nudgeStepPx = with(density) { 10.dp.toPx() } * settings.tvPointerSpeed,
+                    edgeZonePx = with(density) { 42.dp.toPx() },
+                    spawnOffsetPx = with(density) { 44.dp.toPx() },
                     channelScrollPx = with(density) { 320.dp.toPx() } * settings.tvEdgeScrollSpeed
                 )
             }
