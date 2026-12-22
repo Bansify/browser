@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bansify.browser.browser.DownloadFileHelper
 import com.bansify.browser.browser.gecko.EngineCookieSyncBridge
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.feedback.BansifyFeedback
@@ -79,9 +80,11 @@ fun NativeVideoPlayerOverlay(
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
-    val useDirectVideoView = !directVideoUrl.isNullOrBlank() &&
+    val isRemoteStream = !directVideoUrl.isNullOrBlank() &&
         (directVideoUrl.startsWith("http://", ignoreCase = true) ||
             directVideoUrl.startsWith("https://", ignoreCase = true))
+    val isLocalVideoUri = DownloadFileHelper.isLocalMediaUri(directVideoUrl)
+    val useDirectVideoView = isRemoteStream || isLocalVideoUri
 
     var controlsVisible by remember { mutableStateOf(true) }
     var lastInteractionTick by remember { mutableIntStateOf(0) }
@@ -146,8 +149,8 @@ fun NativeVideoPlayerOverlay(
         }
     }
 
-    DisposableEffect(useDirectVideoView, activeTabId) {
-        if (useDirectVideoView) {
+    DisposableEffect(useDirectVideoView, isRemoteStream, activeTabId) {
+        if (isRemoteStream && activeTabId.isNotBlank()) {
             if (EngineCookieSyncBridge.isPortConnected) {
                 bridgeScope.launch {
                     EngineCookieSyncBridge.controlDomVideo(
@@ -382,12 +385,16 @@ fun NativeVideoPlayerOverlay(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 Gravity.CENTER
                             )
-                            val headers = mutableMapOf<String, String>()
-                            if (userAgent.isNotBlank()) headers["User-Agent"] = userAgent
-                            runCatching {
-                                setVideoURI(Uri.parse(directVideoUrl), headers)
-                            }.onFailure {
+                            if (isLocalVideoUri) {
                                 runCatching { setVideoURI(Uri.parse(directVideoUrl)) }
+                            } else {
+                                val headers = mutableMapOf<String, String>()
+                                if (userAgent.isNotBlank()) headers["User-Agent"] = userAgent
+                                runCatching {
+                                    setVideoURI(Uri.parse(directVideoUrl), headers)
+                                }.onFailure {
+                                    runCatching { setVideoURI(Uri.parse(directVideoUrl)) }
+                                }
                             }
                             setOnPreparedListener { mp ->
                                 mediaPlayerRef = mp

@@ -36,7 +36,7 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
             return@launch
         }
 
-        if (row.localPath.isBlank() && resolved.localPath.isNotBlank()) {
+        if (resolved.localPath.isNotBlank() && resolved.localPath != row.localPath) {
             withContext(Dispatchers.IO) {
                 repository.updateDownloadStatus(
                     id = row.id,
@@ -103,7 +103,18 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
             effectiveMime = effectiveMime
         )
         if (!opened) {
-            showSnackbar(getString(R.string.snackbar_no_app_for_file))
+            if (effectiveMime.startsWith("video/")) {
+                closeOverlay()
+                openNativeVideoPlayer(
+                    com.bansify.browser.ui.components.DetectedWebVideo(
+                        tabId = "",
+                        videoUrl = resolved.uri.toString(),
+                        title = row.fileName
+                    )
+                )
+            } else {
+                showSnackbar(getString(R.string.snackbar_no_app_for_file))
+            }
         }
     }
 }

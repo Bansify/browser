@@ -89,6 +89,24 @@ internal object DownloadFileHelper {
         return "*/*"
     }
 
+    /**
+     * Resolves a concrete MIME type suitable for persisting in DownloadManager / MediaStore
+     * (never returns a wildcard MIME or leaves known media extensions as application/octet-stream).
+     */
+    fun resolveStorageMimeType(fileName: String, rawMime: String?): String {
+        val resolved = resolveEffectiveMimeType(fileName = fileName, rawMime = rawMime)
+        return if (resolved == "*/*" || resolved.isBlank()) "application/octet-stream" else resolved
+    }
+
+    fun isLocalMediaUri(uriString: String?): Boolean =
+        !uriString.isNullOrBlank() &&
+            (uriString.startsWith("content://", ignoreCase = true) ||
+                uriString.startsWith("file://", ignoreCase = true))
+
+    fun canOpenReadableUri(context: Context, uri: Uri): Boolean = runCatching {
+        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } == true
+    }.getOrDefault(false)
+
     fun resolveLocalDownloadFile(localPath: String): File {
         val cleanPath = if (localPath.startsWith("file://", ignoreCase = true)) {
             Uri.parse(localPath).path ?: localPath.removePrefix("file://")
@@ -101,11 +119,12 @@ internal object DownloadFileHelper {
     fun resolveReadableDownload(
         context: Context,
         downloadManager: DownloadManager?,
-        row: DownloadEntity
+        row: DownloadEntity,
+        isUriReadable: (Context, Uri) -> Boolean = ::canOpenReadableUri
     ): ResolvedDownloadInfo? {
         if (row.localPath.startsWith("content://", ignoreCase = true)) {
             val uri = runCatching { Uri.parse(row.localPath) }.getOrNull()
-            if (uri != null) {
+            if (uri != null && isUriReadable(context, uri)) {
                 return ResolvedDownloadInfo(
                     uri = uri,
                     localPath = row.localPath,
@@ -115,7 +134,7 @@ internal object DownloadFileHelper {
             }
         }
 
-        if (row.localPath.isNotBlank()) {
+        if (row.localPath.isNotBlank() && !row.localPath.startsWith("content://", ignoreCase = true)) {
             val localFile = resolveLocalDownloadFile(row.localPath)
             if (localFile.exists() && localFile.isFile) {
                 val uri = runCatching {
@@ -133,7 +152,7 @@ internal object DownloadFileHelper {
         }
 
         if (row.managerId >= 0L && downloadManager != null) {
-            queryDownloadManagerInfo(downloadManager, row)?.let { return it }
+            queryDownloadManagerInfo(context, downloadManager, row, isUriReadable)?.let { return it }
         }
 
         if (row.fileName.isNotBlank()) {
@@ -162,8 +181,10 @@ internal object DownloadFileHelper {
     }
 
     private fun queryDownloadManagerInfo(
+        context: Context,
         dm: DownloadManager,
-        row: DownloadEntity
+        row: DownloadEntity,
+        isUriReadable: (Context, Uri) -> Boolean
     ): ResolvedDownloadInfo? = runCatching {
         dm.query(DownloadManager.Query().setFilterById(row.managerId)).use { cursor ->
             if (cursor == null || !cursor.moveToFirst()) return@use null
@@ -182,18 +203,40 @@ internal object DownloadFileHelper {
             val dmMediaType = if (mediaIdx >= 0) cursor.getString(mediaIdx).orEmpty() else ""
             val dmLocalUri = if (localUriIdx >= 0) cursor.getString(localUriIdx).orEmpty() else ""
 
-            val resolvedUri = runCatching { dm.getUriForDownloadedFile(row.managerId) }.getOrNull()
-                ?: dmLocalUri.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
-                ?: return@use null
+            val candidates = buildList {
+                runCatching { dm.getUriForDownloadedFile(row.managerId) }.getOrNull()?.let { add(it) }
+                dmLocalUri.takeIf { it.isNotBlank() }?.let { raw ->
+                    runCatching { Uri.parse(raw) }.getOrNull()?.let { add(it) }
+                }
+            }
+            val resolvedUri = candidates.firstOrNull { candidate ->
+                if (candidate.scheme.equals("content", ignoreCase = true)) {
+                    isUriReadable(context, candidate)
+                } else {
+                    resolveLocalDownloadFile(candidate.toString()).let { it.exists() && it.isFile }
+                }
+            } ?: return@use null
 
             val resolvedSize = when {
                 total > 0L -> total
                 done > 0L -> done
                 else -> row.sizeBytes
             }
+            val effectiveUri = if (resolvedUri.scheme.equals("file", ignoreCase = true)) {
+                val localFile = resolveLocalDownloadFile(resolvedUri.toString())
+                runCatching {
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", localFile)
+                }.getOrNull() ?: return@use null
+            } else {
+                resolvedUri
+            }
             ResolvedDownloadInfo(
-                uri = resolvedUri,
-                localPath = resolvedUri.toString(),
+                uri = effectiveUri,
+                localPath = if (resolvedUri.scheme.equals("file", ignoreCase = true)) {
+                    resolveLocalDownloadFile(resolvedUri.toString()).absolutePath
+                } else {
+                    effectiveUri.toString()
+                },
                 sizeBytes = resolvedSize,
                 mediaType = dmMediaType.ifBlank { row.mimeType }
             )
