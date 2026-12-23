@@ -72,6 +72,7 @@ import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.theme.LocalExpressivePastelCards
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 /**
  * Bansify Expressive Single-Panel Full-Height 3-Dot Overflow Menu:
@@ -132,7 +133,7 @@ fun ChromeOverflowMenu(
 
     val isWebPage = !activeTab.isNewTab
     val isDark = LocalIsDarkBrowserTheme.current
-    val isSimple = com.bansify.browser.ui.theme.LocalIsSimpleTheme.current
+    val isSimple = LocalIsSimpleTheme.current
     val expressivePastel = LocalExpressivePastelCards.current
 
     val cardContainer = if (isSimple) {

@@ -32,8 +32,9 @@ import androidx.core.graphics.drawable.IconCompat
 import com.bansify.browser.MainActivity
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserTab
-import com.bansify.browser.viewmodel.PageError
+import com.bansify.browser.ui.components.HomeScreenPinMode
 import com.bansify.browser.viewmodel.BrowserViewModel
+import com.bansify.browser.viewmodel.PageError
 import com.bansify.browser.viewmodel.addShortcut
 import com.bansify.browser.viewmodel.showSnackbar
 
@@ -102,14 +103,14 @@ internal fun createBrowserLauncherShortcut(
     activeTab: BrowserTab,
     label: String,
     startUrl: String,
-    mode: com.bansify.browser.ui.components.HomeScreenPinMode = com.bansify.browser.ui.components.HomeScreenPinMode.CREATE_SHORTCUT
+    mode: HomeScreenPinMode = HomeScreenPinMode.CREATE_SHORTCUT
 ) {
     val cleanUrl = startUrl.trim()
     if (cleanUrl.isBlank()) {
         viewModel.showSnackbar(context.getString(R.string.snackbar_nothing_to_share))
         return
     }
-    val isWebApp = mode == com.bansify.browser.ui.components.HomeScreenPinMode.INSTALL_WEB_APP &&
+    val isWebApp = mode == HomeScreenPinMode.INSTALL_WEB_APP &&
         (cleanUrl.startsWith("https://", ignoreCase = true) || cleanUrl.startsWith("http://", ignoreCase = true))
     // Also add to Bansify Quick Access on the Home screen so it's immediately accessible in-app
     viewModel.addShortcut(label, cleanUrl)

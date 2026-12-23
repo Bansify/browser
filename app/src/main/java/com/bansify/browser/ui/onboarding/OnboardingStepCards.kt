@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.GeckoEtpLevel
 import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.data.ThemeMode
 import com.bansify.browser.feedback.BansifyFeedback
@@ -369,15 +370,15 @@ private fun OnboardingPrivacyStep(
             icon = Icons.Outlined.Shield,
             title = "Enhanced Tracking Protection",
             subtitle = "Blocks cross-site trackers, fingerprinters & cryptominers via GeckoView",
-            checked = settings.geckoEtpLevel != com.bansify.browser.data.GeckoEtpLevel.OFF,
+            checked = settings.geckoEtpLevel != GeckoEtpLevel.OFF,
             testTag = "onboarding_switch_etp",
             onCheckedChange = { enabled ->
                 onUpdateSettings {
                     it.copy(
                         geckoEtpLevel = if (enabled) {
-                            com.bansify.browser.data.GeckoEtpLevel.STANDARD
+                            GeckoEtpLevel.STANDARD
                         } else {
-                            com.bansify.browser.data.GeckoEtpLevel.OFF
+                            GeckoEtpLevel.OFF
                         }
                     )
                 }

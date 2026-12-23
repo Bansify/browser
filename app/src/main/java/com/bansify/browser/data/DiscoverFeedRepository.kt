@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.LruCache
 import android.util.Xml
 import androidx.core.text.HtmlCompat
+import com.bansify.browser.util.suspendRunCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -118,7 +119,7 @@ class DiscoverFeedRepository(private val context: Context) {
             val seenUrls = HashSet<String>()
 
             for (feedSpec in rotatedFeeds) {
-                val items = runCatching {
+                val items = suspendRunCatching {
                     fetchAndParseFeed(feedSpec.url, feedSpec.fallbackSource, category)
                 }.getOrDefault(emptyList())
 

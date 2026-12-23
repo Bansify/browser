@@ -361,6 +361,31 @@ def check_ua_and_etp_invariants() -> tuple[list[str], str]:
     return failures, summary
 
 
+def collect_health_metrics(kt_files: list[pathlib.Path]) -> str:
+    total_lines = 0
+    over_700 = 0
+    fq_in_body = 0
+    run_catching = 0
+    str_re = re.compile(r'"(?:\\.|[^"\\])*"')
+    fq_re = re.compile(r"\bcom\.bansify\.browser\.")
+    rc_re = re.compile(r"\brunCatching\b")
+    for path in kt_files:
+        raw = path.read_text(encoding="utf-8")
+        cleaned = strip_kotlin_comments(raw)
+        lines = cleaned.splitlines()
+        total_lines += len(raw.splitlines())
+        if len(raw.splitlines()) > 700:
+            over_700 += 1
+        body = "\n".join(line for line in lines if not line.startswith(("package ", "import ")))
+        fq_in_body += len(fq_re.findall(str_re.sub("", body)))
+        run_catching += len(rc_re.findall(body))
+    avg_lines = total_lines / max(1, len(kt_files))
+    return (
+        f"avg_lines={avg_lines:.0f}, over_700={over_700}, "
+        f"inline_fqn={fq_in_body}, runCatching={run_catching}"
+    )
+
+
 def main() -> int:
     start = time.perf_counter()
     if not JAVA_ROOT.exists():
@@ -385,6 +410,8 @@ def main() -> int:
             all_failed = True
             for line in failures:
                 print(line)
+
+    print(f"[INFO] 7. Code health metrics: {collect_health_metrics(kt_files)}")
 
     elapsed = time.perf_counter() - start
     verdict = "FAIL" if all_failed else "PASS"

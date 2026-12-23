@@ -3,6 +3,7 @@ package com.bansify.browser.sync.engine
 import android.util.Log
 import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BrowserRepository
+import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.GeckoEtpLevel
 import com.bansify.browser.data.SearchBarPosition
 import com.bansify.browser.data.SearchEngine
@@ -155,7 +156,7 @@ internal class SyncSettingsBackupCoordinator(
         }
     }
 
-    private fun encodeSettingsJson(current: com.bansify.browser.data.BrowserSettings): JSONObject =
+    private fun encodeSettingsJson(current: BrowserSettings): JSONObject =
         JSONObject().apply {
             put("searchEngine", current.searchEngine.name)
             put("themeMode", current.themeMode.name)

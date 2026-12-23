@@ -1,6 +1,7 @@
 package com.bansify.browser.data
 
 import android.content.Context
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -240,7 +241,7 @@ class BrowserProfileStore(context: Context) {
         if (!outgoingProfileId.isNullOrBlank()) {
             saveCookiesForProfile(outgoingProfileId, knownUrls)
         }
-        com.bansify.browser.browser.gecko.GeckoSessionRegistry.activeProfileId =
+        GeckoSessionRegistry.activeProfileId =
             targetProfileId.trim().ifBlank { DEFAULT_PROFILE_ID }
         restoreCookiesForProfile(targetProfileId)
     }

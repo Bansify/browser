@@ -3,6 +3,8 @@ package com.bansify.browser.browser
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.GeckoEtpLevel
 import java.util.concurrent.ConcurrentHashMap
@@ -377,10 +379,10 @@ object GeckoEngineController {
     ): String {
         val stats = _etpStats.value
         val nativePresent = isNativeGeckoArtifactPresent
-        val runtimeStatus = com.bansify.browser.browser.gecko.GeckoRuntimeProvider.status.value.name
-        val runtimeReady = com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized
+        val runtimeStatus = GeckoRuntimeProvider.status.value.name
+        val runtimeReady = GeckoRuntimeProvider.isInitialized
         val telemetry = runCatching {
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.getTelemetrySnapshot()
+            GeckoSessionRegistry.getTelemetrySnapshot()
         }.getOrNull()
         val livePoolText = if (telemetry != null) {
             "${telemetry.liveSessionsCount} / ${telemetry.liveSessionCapacity} live (${telemetry.hibernatedStatesCount} hibernated)"

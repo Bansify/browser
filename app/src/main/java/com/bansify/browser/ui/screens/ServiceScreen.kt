@@ -52,6 +52,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.ServiceId
+import com.bansify.browser.data.SitePermission
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
 import com.bansify.browser.ui.components.BansifyPastelPair
@@ -120,7 +121,7 @@ fun ServiceScreen(
     settings: BrowserSettings,
     onClose: () -> Unit,
     onOpenInRealTab: (String) -> Unit,
-    onSitePermissionRequest: (tabId: String, origin: String, permission: com.bansify.browser.data.SitePermission, onResult: (Boolean) -> Unit) -> Unit = { _, _, _, cb -> cb(false) }
+    onSitePermissionRequest: (tabId: String, origin: String, permission: SitePermission, onResult: (Boolean) -> Unit) -> Unit = { _, _, _, cb -> cb(false) }
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current

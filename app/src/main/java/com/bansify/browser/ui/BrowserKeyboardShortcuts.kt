@@ -7,10 +7,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalContext
 import com.bansify.browser.R
+import com.bansify.browser.browser.gecko.GeckoPageHelper
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.ui.screens.ServiceBackDispatcher
 import com.bansify.browser.viewmodel.*
 
 /**
@@ -79,7 +82,7 @@ private fun handleBrowserKeyEvent(
         val clamped = targetPercent.coerceIn(50, 200)
         BansifyFeedback.dialTick()
         viewModel.updateSettings { it.copy(textZoomPercent = clamped) }
-        com.bansify.browser.browser.gecko.GeckoSessionRegistry.setPageZoomPercent(
+        GeckoSessionRegistry.setPageZoomPercent(
             zoomPercent = clamped,
             settings = settings.copy(textZoomPercent = clamped)
         )
@@ -109,7 +112,7 @@ private fun handleBrowserKeyEvent(
 
     fun triggerPrint() {
         if (!activeTab.isNewTab) {
-            com.bansify.browser.browser.gecko.GeckoPageHelper.printPage(context, activeTab) { msg ->
+            GeckoPageHelper.printPage(context, activeTab) { msg ->
                 viewModel.showSnackbar(msg)
             }
         } else {
@@ -130,12 +133,12 @@ private fun handleBrowserKeyEvent(
                     return true
                 }
                 findInPage.isActive -> {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearFindMatches(activeTab.id)
+                    GeckoSessionRegistry.clearFindMatches(activeTab.id)
                     viewModel.setFindInPageActive(false)
                     return true
                 }
                 overlay is BrowserOverlay.Service -> {
-                    if (com.bansify.browser.ui.screens.ServiceBackDispatcher.activeBackHandler?.invoke() == true) {
+                    if (ServiceBackDispatcher.activeBackHandler?.invoke() == true) {
                         return true
                     }
                     viewModel.closeOverlay()
@@ -146,14 +149,14 @@ private fun handleBrowserKeyEvent(
                     return true
                 }
                 keyCode == KeyEvent.KEYCODE_ESCAPE && activeTab.isLoading -> {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.stopLoading(activeTab.id)
+                    GeckoSessionRegistry.stopLoading(activeTab.id)
                     return true
                 }
             }
         }
         KeyEvent.KEYCODE_F5 -> {
             if (!activeTab.isNewTab) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                GeckoSessionRegistry.reload(
                     activeTab.id,
                     fallbackUrl = activeTab.url
                 )
@@ -184,7 +187,7 @@ private fun handleBrowserKeyEvent(
                 return true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.goForward(activeTab.id)
+                GeckoSessionRegistry.goForward(activeTab.id)
                 return true
             }
             KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_HOME -> {
@@ -275,7 +278,7 @@ private fun handleBrowserKeyEvent(
         }
         KeyEvent.KEYCODE_R -> {
             if (!activeTab.isNewTab) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                GeckoSessionRegistry.reload(
                     activeTab.id,
                     fallbackUrl = activeTab.url,
                     bypassCache = isShift
@@ -303,7 +306,7 @@ private fun handleBrowserKeyEvent(
         }
         KeyEvent.KEYCODE_G -> {
             if (findInPage.isActive) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.findNext(activeTab.id, forward = !isShift)
+                GeckoSessionRegistry.findNext(activeTab.id, forward = !isShift)
             } else if (!activeTab.isNewTab) {
                 viewModel.setFindInPageActive(true)
             }

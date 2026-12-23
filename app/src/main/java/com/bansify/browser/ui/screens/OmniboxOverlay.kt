@@ -55,7 +55,9 @@ import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.HistoryEntity
+import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.data.ShortcutEntity
+import com.bansify.browser.ui.components.QuickSearchEngineBadgePicker
 import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.theme.ChromeLinkBlueDark
@@ -114,7 +116,7 @@ fun OmniboxOverlay(
     onSwitchToTab: (String) -> Unit,
     onShareCurrentUrl: () -> Unit,
     onCopyCurrentUrl: () -> Unit,
-    onSelectSearchEngine: (com.bansify.browser.data.SearchEngine) -> Unit = {}
+    onSelectSearchEngine: (SearchEngine) -> Unit = {}
 ) {
     BackHandler { onDismiss() }
 
@@ -181,7 +183,7 @@ fun OmniboxOverlay(
                             )
                         }
                     } else {
-                        com.bansify.browser.ui.components.QuickSearchEngineBadgePicker(
+                        QuickSearchEngineBadgePicker(
                             currentEngine = settings.searchEngine,
                             onSelectEngine = onSelectSearchEngine,
                             isIncognito = activeTab.isIncognito,

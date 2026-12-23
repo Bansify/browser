@@ -28,6 +28,7 @@ import androidx.credentials.provider.PublicKeyCredentialEntry
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserDatabase
 import com.bansify.browser.data.BrowserProfileStore
+import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.PasskeyWebAuthnProtocol
 import com.bansify.browser.data.RoomPasskeyStore
 import java.time.Instant
@@ -204,7 +205,7 @@ class BansifyCredentialProviderService : CredentialProviderService() {
                         if (score > 0) cred to score else null
                     }
                     .sortedWith(
-                        compareByDescending<Pair<com.bansify.browser.data.CredentialEntity, Int>> { it.second }
+                        compareByDescending<Pair<CredentialEntity, Int>> { it.second }
                             .thenByDescending { it.first.createdAt }
                     )
                     .map { it.first }

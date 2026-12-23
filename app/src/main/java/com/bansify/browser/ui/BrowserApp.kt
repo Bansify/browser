@@ -33,10 +33,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bansify.browser.R
 import com.bansify.browser.browser.*
+import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
+import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
 import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.DeviceFormFactor
 import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.ui.components.IncognitoLockOverlay
 import com.bansify.browser.ui.components.ToolbarDownloadChipState
 import com.bansify.browser.ui.onboarding.OnboardingFlow
 import com.bansify.browser.ui.theme.BansifyBrowserTheme
@@ -71,7 +75,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
 
     LaunchedEffect(viewModel) {
         viewModel.destroyedTabIds.collect { tabId ->
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroy(tabId)
+            GeckoSessionRegistry.destroy(tabId)
         }
     }
     LaunchedEffect(viewModel) {
@@ -79,29 +83,29 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             val tab = viewModel.tabs.value.firstOrNull { it.id == tabId }
             if (tab != null) {
                 val currentSettings = viewModel.settings.value
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.getOrCreate(
+                GeckoSessionRegistry.getOrCreate(
                     context = context,
                     tab = tab,
                     settings = currentSettings,
                     autoLoadInitialUrl = false,
                     profileId = viewModel.activeProfile.value.id
                 )
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.loadUrl(tabId, url, currentSettings)
+                GeckoSessionRegistry.loadUrl(tabId, url, currentSettings)
             }
         }
     }
 
     val systemDarkTheme = androidx.compose.foundation.isSystemInDarkTheme()
-    val websiteDarkModeActive = com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
+    val websiteDarkModeActive = GeckoSessionSettingsMapper
         .isWebsiteDarkModeActive(settings, systemDarkTheme)
     LaunchedEffect(isSettingsLoaded, websiteDarkModeActive, settings.forceDarkWebsites, settings.javascriptEnabled, systemDarkTheme) {
         if (isSettingsLoaded) {
-            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.syncDarkMode(
+            GeckoRuntimeProvider.syncDarkMode(
                 context = context,
                 settings = settings,
                 isSystemDark = systemDarkTheme
             )
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.setDarkModeState(
+            GeckoSessionRegistry.setDarkModeState(
                 isDark = websiteDarkModeActive,
                 forceDark = settings.forceDarkWebsites,
                 settings = settings
@@ -238,16 +242,16 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     BindBrowserAppEngineCallbacks(viewModel = viewModel, context = context)
 
     LaunchedEffect(settings) {
-        com.bansify.browser.browser.WebNotificationManager.updateSettings(settings)
-        com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(tabs, settings)
-        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.syncDarkMode(
+        WebNotificationManager.updateSettings(settings)
+        GeckoSessionRegistry.updateSettingsForAll(tabs, settings)
+        GeckoRuntimeProvider.syncDarkMode(
             context = context,
             settings = settings,
             isSystemDark = systemDarkTheme
         )
     }
     LaunchedEffect(activeTab.id, activeTab.isIncognito, settings.cookiesEnabled, settings.thirdPartyCookiePolicy, settings.geckoTotalCookieProtection) {
-        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(
+        GeckoRuntimeProvider.syncCookieBehaviorForActiveTab(
             settings = settings,
             isIncognitoTab = activeTab.isIncognito
         )
@@ -268,7 +272,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             viewModel.unlockIncognitoTabs()
         }
         if (hadIncognitoTab && !hasIncognitoTab) {
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroyIncognitoSessions()
+            GeckoSessionRegistry.destroyIncognitoSessions()
         }
         hadIncognitoTab = hasIncognitoTab
     }
@@ -324,7 +328,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     fun openReadingMode() = openReadingModeForCurrentTab(activeTab, settings, viewModel)
 
     BackHandler(enabled = readingMode == null && findInPage.isActive && overlay == BrowserOverlay.None) {
-        com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearFindMatches(activeTab.id)
+        GeckoSessionRegistry.clearFindMatches(activeTab.id)
         viewModel.setFindInPageActive(false)
     }
 
@@ -511,7 +515,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 overlayIsNone = overlay == BrowserOverlay.None,
                 headerBottomWindowY = webHeaderBottomWindowY,
                 getActiveWebScrollY = {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.getManaged(activeTab.id)?.scrollY ?: 0
+                    GeckoSessionRegistry.getManaged(activeTab.id)?.scrollY ?: 0
                 },
                 onReturnFocusToHeader = {
                     runCatching { headerFocusRequester.requestFocus() }
@@ -525,7 +529,7 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                 (overlay is BrowserOverlay.Omnibox && activeTab.isIncognito) ||
                 (overlay is BrowserOverlay.TabSwitcher && (overlay as BrowserOverlay.TabSwitcher).showIncognito)
             if (isIncognitoLocked && hasIncognitoTab && viewingIncognitoContent) {
-                com.bansify.browser.ui.components.IncognitoLockOverlay(
+                IncognitoLockOverlay(
                     incognitoTabCount = tabs.count { it.isIncognito },
                     onUnlocked = { viewModel.unlockIncognitoTabs() },
                     onSwitchToNormalTabs = { viewModel.switchToNormalTabFromIncognitoLock() }

@@ -7,9 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -23,11 +21,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -52,16 +48,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
@@ -70,7 +62,6 @@ import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.EdgeSwipeTabZones
-import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.abs
@@ -82,7 +73,6 @@ import com.bansify.browser.ui.theme.IncognitoPrimary
 import com.bansify.browser.ui.theme.IncognitoSurfaceContainer
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 internal val DEFAULT_GROUP_COLORS = listOf(
@@ -598,81 +588,14 @@ fun TabSwitcherScreen(
             // Floating lifted miniature card while dragging a tab to group
             val activeDraggedTab = draggedTab
             if (activeDraggedTab != null) {
-                val localPos = dragPointerInRoot - containerOriginInRoot
-                val thumb = remember(activeDraggedTab.thumbnail) { activeDraggedTab.thumbnail?.asImageBitmap() }
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = cardBgColor,
-                    shadowElevation = 14.dp,
-                    tonalElevation = 6.dp,
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                x = (localPos.x - 86.dp.toPx()).roundToInt().coerceAtLeast(8),
-                                y = (localPos.y - 54.dp.toPx()).roundToInt().coerceAtLeast(8)
-                            )
-                        }
-                        .width(172.dp)
-                        .graphicsLayer {
-                            scaleX = 1.04f
-                            scaleY = 1.04f
-                        }
-                        .border(2.dp, activeBorderColor, RoundedCornerShape(20.dp))
-                ) {
-                    Column(modifier = Modifier.padding(8.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            SiteAvatar(
-                                title = activeDraggedTab.title,
-                                url = activeDraggedTab.url,
-                                favicon = activeDraggedTab.favicon,
-                                size = 20.dp
-                            )
-                            Text(
-                                text = activeDraggedTab.title.ifBlank { stringResource(R.string.new_tab) },
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = textColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        if (thumb != null && !activeDraggedTab.isNewTab) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Image(
-                                bitmap = thumb,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                alignment = Alignment.TopCenter,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(74.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = when (val drop = activeDropTarget) {
-                                is TabDropTarget.CreateGroupWithTab ->
-                                    stringResource(R.string.tab_group_new_group)
-                                is TabDropTarget.AddToExistingGroup ->
-                                    drop.groupName
-                                TabDropTarget.RemoveFromGroup ->
-                                    stringResource(R.string.tab_group_action_remove_from_group)
-                                null ->
-                                    stringResource(R.string.tab_group_drag_hint)
-                            },
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = activeBorderColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                FloatingTabDragPreviewCard(
+                    tab = activeDraggedTab,
+                    localPos = dragPointerInRoot - containerOriginInRoot,
+                    activeDropTarget = activeDropTarget,
+                    cardBgColor = cardBgColor,
+                    textColor = textColor,
+                    activeBorderColor = activeBorderColor
+                )
             }
 
             // Non-conflicting edge swipe zones to return to the last active tab (never steals card swipe-to-close)

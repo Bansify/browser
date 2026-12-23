@@ -20,16 +20,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
@@ -43,7 +46,9 @@ import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.CredentialEntity
+import com.bansify.browser.data.SavedAddress
 import com.bansify.browser.data.SettingsSubScreen
+import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
@@ -52,13 +57,10 @@ import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.LocalExpressiveSurfacePastel
 import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
+import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.screens.settings.SoundVibrationSettingsSection
 import com.bansify.browser.ui.screens.settings.TvSettingsSection
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.draw.clip
-import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import com.bansify.browser.ui.theme.resolveDeviceFormFactor
@@ -76,7 +78,7 @@ fun SettingsSubScreenContent(
     etpBlockedCount: Long = 0,
     sitePermissionDecisions: List<SitePermissionDecision> = emptyList(),
     onResetEtpBlockedCount: () -> Unit = {},
-    onForgetSitePermission: (String, com.bansify.browser.data.SitePermission) -> Unit = { _, _ -> },
+    onForgetSitePermission: (String, SitePermission) -> Unit = { _, _ -> },
     onForgetAllSitePermissions: () -> Unit = {},
     onToggleSiteNotification: (String, Boolean) -> Unit = { _, _ -> },
     onRequestOsNotificationPermission: ((Boolean) -> Unit) -> Unit = { it(false) },
@@ -97,8 +99,8 @@ fun SettingsSubScreenContent(
     onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit = { _, _, _, _ -> },
     onDeleteCredential: (Long) -> Unit = {},
     onDeleteAllCredentials: () -> Unit = {},
-    savedAddresses: List<com.bansify.browser.data.SavedAddress>? = null,
-    onSaveAddress: ((com.bansify.browser.data.SavedAddress) -> Unit)? = null,
+    savedAddresses: List<SavedAddress>? = null,
+    onSaveAddress: ((SavedAddress) -> Unit)? = null,
     onDeleteAddress: ((String) -> Unit)? = null,
     onApplicationVersionClick: () -> Unit = {},
     onOpenGeckoDiagnostics: () -> Unit = {},

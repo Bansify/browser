@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
 import com.bansify.browser.sync.SyncApi
+import com.bansify.browser.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -326,7 +327,7 @@ object CommunityReportApi {
         accessToken: String? = null
     ): Boolean = withContext(Dispatchers.IO) {
         if (followTokens.isEmpty() && accessToken.isNullOrBlank()) return@withContext true
-        runCatching {
+        suspendRunCatching {
             val connection = openJsonConnection(
                 url = "$NOTIFICATIONS_ENDPOINT/read",
                 method = "POST",

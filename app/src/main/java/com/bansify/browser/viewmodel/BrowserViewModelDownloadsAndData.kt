@@ -8,6 +8,8 @@ import android.os.Environment
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.browser.gecko.GeckoDownloadHelper
+import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.feedback.BansifyFeedback
@@ -197,7 +199,7 @@ internal val BrowserViewModel.downloadManager: DownloadManager?
 
 fun BrowserViewModel.cancelDownload(id: Long) {
     viewModelScope.launch {
-        com.bansify.browser.browser.gecko.GeckoDownloadHelper.cancelStreamDownload(id)
+        GeckoDownloadHelper.cancelStreamDownload(id)
         val row = repository.getDownloadById(id) ?: return@launch
         if (row.managerId >= 0) runCatching { downloadManager?.remove(row.managerId) }
         repository.deleteDownload(id)
@@ -217,7 +219,7 @@ fun BrowserViewModel.retryDownload(id: Long) {
             showSnackbar(getString(R.string.snackbar_download_restart_failed))
             return@launch
         }
-        val uniqueFileName = com.bansify.browser.browser.gecko.GeckoDownloadHelper
+        val uniqueFileName = GeckoDownloadHelper
             .resolveUniquePublicDownloadName(row.fileName)
         val notifyVisibility = if (currentSettings.downloadNotificationsEnabled) {
             DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
@@ -225,7 +227,7 @@ fun BrowserViewModel.retryDownload(id: Long) {
             DownloadManager.Request.VISIBILITY_HIDDEN
         }
         val tab = activeTab.value
-        val userAgent = com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper.resolveEffectiveUserAgent(tab)
+        val userAgent = GeckoSessionSettingsMapper.resolveEffectiveUserAgent(tab)
         val newId = runCatching {
             downloadManager?.enqueue(
                 DownloadManager.Request(Uri.parse(row.url)).apply {
@@ -243,7 +245,7 @@ fun BrowserViewModel.retryDownload(id: Long) {
             _downloadProgress.update { it + (id to 0.02f) }
             showSnackbar(getString(R.string.snackbar_retrying_fmt, uniqueFileName))
         } else {
-            com.bansify.browser.browser.gecko.GeckoDownloadHelper.enqueueDirectStreamDownload(
+            GeckoDownloadHelper.enqueueDirectStreamDownload(
                 context = getApplication(),
                 url = row.url,
                 fileName = uniqueFileName,
@@ -296,11 +298,11 @@ fun BrowserViewModel.enqueueDirectDownload(
         return
     }
     val tab = activeTab.value
-    val effectiveUa = com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper.resolveEffectiveUserAgent(tab)
+    val effectiveUa = GeckoSessionSettingsMapper.resolveEffectiveUserAgent(tab)
     val startDownload: (String) -> Unit = { chosenName ->
         val safeFileName = UrlUtils.sanitizeDownloadFileName(chosenName)
         if (isIncognito) {
-            com.bansify.browser.browser.gecko.GeckoDownloadHelper.enqueueIncognitoDirectDownload(
+            GeckoDownloadHelper.enqueueIncognitoDirectDownload(
                 context = getApplication(),
                 url = url,
                 fileName = safeFileName,
@@ -334,7 +336,7 @@ fun BrowserViewModel.enqueueDirectDownload(
                 }
             )
         } else {
-            val uniqueFileName = com.bansify.browser.browser.gecko.GeckoDownloadHelper
+            val uniqueFileName = GeckoDownloadHelper
                 .resolveUniquePublicDownloadName(safeFileName)
             val dm = downloadManager
             val notifyVisibility = if (currentSettings.downloadNotificationsEnabled) {
@@ -355,7 +357,7 @@ fun BrowserViewModel.enqueueDirectDownload(
                 ) ?: -1L
             }.getOrDefault(-1L)
             if (managerId < 0L) {
-                com.bansify.browser.browser.gecko.GeckoDownloadHelper.enqueueDirectStreamDownload(
+                GeckoDownloadHelper.enqueueDirectStreamDownload(
                     context = getApplication(),
                     url = url,
                     fileName = uniqueFileName,

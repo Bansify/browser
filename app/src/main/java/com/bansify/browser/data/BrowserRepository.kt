@@ -1,5 +1,6 @@
 package com.bansify.browser.data
 
+import com.bansify.browser.browser.UrlUtils
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,11 +91,11 @@ class BrowserRepository(
     // Bookmarks
     suspend fun getBookmarkByUrl(url: String): BookmarkEntity? {
         val pid = activeProfileId()
-        val normalized = com.bansify.browser.browser.UrlUtils.normalizeBookmarkUrl(url)
+        val normalized = UrlUtils.normalizeBookmarkUrl(url)
         dao.getBookmarkByUrl(normalized, pid)?.let { return it }
         dao.getBookmarkByUrl(url, pid)?.let { return it }
         return bookmarks.first().firstOrNull {
-            com.bansify.browser.browser.UrlUtils.normalizeBookmarkUrl(it.url) == normalized
+            UrlUtils.normalizeBookmarkUrl(it.url) == normalized
         }
     }
 
@@ -109,7 +110,7 @@ class BrowserRepository(
         createdAt: Long = System.currentTimeMillis()
     ): Long {
         val pid = profileId.trim().ifBlank { activeProfileId() }
-        val normalized = com.bansify.browser.browser.UrlUtils.normalizeBookmarkUrl(url).ifBlank { url.trim() }
+        val normalized = UrlUtils.normalizeBookmarkUrl(url).ifBlank { url.trim() }
         return dao.insertBookmark(
             BookmarkEntity(
                 title = title.ifBlank { normalized },
@@ -123,7 +124,7 @@ class BrowserRepository(
 
     suspend fun updateBookmark(bookmark: BookmarkEntity) = dao.updateBookmark(
         bookmark.copy(
-            url = com.bansify.browser.browser.UrlUtils.normalizeBookmarkUrl(bookmark.url).ifBlank { bookmark.url.trim() },
+            url = UrlUtils.normalizeBookmarkUrl(bookmark.url).ifBlank { bookmark.url.trim() },
             profileId = bookmark.profileId.ifBlank { activeProfileId() }
         )
     )
@@ -132,7 +133,7 @@ class BrowserRepository(
 
     suspend fun deleteBookmarkByUrl(url: String) {
         val pid = activeProfileId()
-        val normalized = com.bansify.browser.browser.UrlUtils.normalizeBookmarkUrl(url)
+        val normalized = UrlUtils.normalizeBookmarkUrl(url)
         dao.deleteBookmarkByUrl(url, pid)
         if (normalized != url) {
             dao.deleteBookmarkByUrl(normalized, pid)

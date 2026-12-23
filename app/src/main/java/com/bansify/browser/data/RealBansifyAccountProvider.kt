@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.bansify.browser.util.suspendRunCatching
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -214,7 +215,7 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
      */
     suspend fun clearProfileAccount(profileId: String, clearPendingFlow: Boolean = false) {
         val keys = ScopedKeys(profileId)
-        val prefsSnapshot = runCatching { context.bansifyAccountDataStore.data.first() }.getOrNull()
+        val prefsSnapshot = suspendRunCatching { context.bansifyAccountDataStore.data.first() }.getOrNull()
         val refreshToRevoke = prefsSnapshot?.let { p ->
             val c = p[keys.REFRESH_CIPHER]
             val iv = p[keys.REFRESH_IV]
@@ -358,7 +359,7 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
     }
 
     /** Handles the redirect from accounts.bansify.com and stores encrypted tokens for the profile that started sign-in. */
-    suspend fun completeSignInWithProfile(callback: Uri): Result<SignedInProfileResult> = runCatching {
+    suspend fun completeSignInWithProfile(callback: Uri): Result<SignedInProfileResult> = suspendRunCatching {
         val error = callback.getQueryParameter("error")
         if (!error.isNullOrBlank()) error("Sign-in was cancelled ($error)")
 

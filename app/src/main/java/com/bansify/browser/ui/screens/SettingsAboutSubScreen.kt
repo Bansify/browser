@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
+import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.screens.settings.BansifyTokens
@@ -60,7 +61,7 @@ internal fun LazyListScope.settingsAboutItems(
     onSetShowUpdatePopup: (Boolean) -> Unit,
     onSetIncludeBetaUpdates: (Boolean) -> Unit = {},
     onApplicationVersionClick: () -> Unit,
-    onNavigateSubScreen: (com.bansify.browser.data.SettingsSubScreen) -> Unit = {},
+    onNavigateSubScreen: (SettingsSubScreen) -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
     onCancelUpdateDownload: () -> Unit = {},
     onOpenUpdateSheet: () -> Unit = {}
@@ -222,10 +223,10 @@ internal fun LazyListScope.settingsAboutItems(
 
         Spacer(modifier = Modifier.height(10.dp))
         val supportItems = listOf(
-            Triple("Creator & Community", "BansifyOfficial & Pawan Kumar Meena", com.bansify.browser.data.SettingsSubScreen.COMMUNITY_CREDITS),
-            Triple("Help & support", "Guides, troubleshooting FAQs & diagnostics", com.bansify.browser.data.SettingsSubScreen.HELP_SUPPORT),
-            Triple("Rate & send feedback", "Give 1–5 ★ rating & share suggestions", com.bansify.browser.data.SettingsSubScreen.FEEDBACK),
-            Triple("Report bug & contribute", "Report broken sites, adblock misses or issues", com.bansify.browser.data.SettingsSubScreen.BUG_REPORT)
+            Triple("Creator & Community", "BansifyOfficial & Pawan Kumar Meena", SettingsSubScreen.COMMUNITY_CREDITS),
+            Triple("Help & support", "Guides, troubleshooting FAQs & diagnostics", SettingsSubScreen.HELP_SUPPORT),
+            Triple("Rate & send feedback", "Give 1–5 ★ rating & share suggestions", SettingsSubScreen.FEEDBACK),
+            Triple("Report bug & contribute", "Report broken sites, adblock misses or issues", SettingsSubScreen.BUG_REPORT)
         )
         supportItems.forEachIndexed { idx, (title, sub, target) ->
             ExpressiveGroupedCard(

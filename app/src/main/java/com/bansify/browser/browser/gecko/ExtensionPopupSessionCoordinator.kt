@@ -3,6 +3,7 @@ package com.bansify.browser.browser.gecko
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.bansify.browser.browser.handleExternalBrowserScheme
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
@@ -204,7 +205,7 @@ internal object ExtensionPopupSessionCoordinator {
                     if (ctx != null) {
                         dismissPopup()
                         runOnMain {
-                            com.bansify.browser.browser.handleExternalBrowserScheme(
+                            handleExternalBrowserScheme(
                                 context = ctx,
                                 uri = parsed,
                                 onFallbackUrl = { fallback ->

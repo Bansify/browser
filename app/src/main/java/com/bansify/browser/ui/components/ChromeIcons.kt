@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bansify.browser.browser.FaviconCache
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
@@ -263,9 +264,9 @@ fun SiteAvatar(
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    val cacheRevision by com.bansify.browser.browser.FaviconCache.revision.collectAsState()
+    val cacheRevision by FaviconCache.revision.collectAsState()
     var cachedFavicon by remember(url, favicon, cacheRevision, isIncognito) {
-        val diskOrMem = if (isIncognito) null else com.bansify.browser.browser.FaviconCache.get(url)
+        val diskOrMem = if (isIncognito) null else FaviconCache.get(url)
         val initial = when {
             diskOrMem != null && favicon != null -> if (diskOrMem.width >= favicon.width) diskOrMem else favicon
             else -> favicon ?: diskOrMem
@@ -277,10 +278,10 @@ fun SiteAvatar(
             cachedFavicon = favicon
             return@LaunchedEffect
         }
-        val existing = com.bansify.browser.browser.FaviconCache.get(url)
+        val existing = FaviconCache.get(url)
         if (favicon != null) {
             if (existing == null || favicon.width >= existing.width) {
-                com.bansify.browser.browser.FaviconCache.put(url, favicon)
+                FaviconCache.put(url, favicon)
                 cachedFavicon = favicon
             } else {
                 cachedFavicon = existing
@@ -288,7 +289,7 @@ fun SiteAvatar(
         } else if (existing != null) {
             cachedFavicon = existing
         } else if (url.isNotBlank() && !url.startsWith("bansify://") && !url.startsWith("about:")) {
-            val fetched = com.bansify.browser.browser.FaviconCache.loadOrFetch(
+            val fetched = FaviconCache.loadOrFetch(
                 url = url,
                 context = appContext
             )

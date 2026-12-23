@@ -3,8 +3,10 @@ package com.bansify.browser.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.bansify.browser.BuildConfig
 import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.browser.ThumbnailStore
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.data.BansifyAccountProvider
 import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BookmarkEntity
@@ -18,19 +20,31 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.ClosedTab
 import com.bansify.browser.data.CredentialEntity
+import com.bansify.browser.data.DiscoverFeedRepository
+import com.bansify.browser.data.DiscoverFeedState
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.HistoryEntity
+import com.bansify.browser.data.InAppDocumentItem
+import com.bansify.browser.data.LoginCaptureStateMachine
+import com.bansify.browser.data.PasskeyEntity
 import com.bansify.browser.data.PendingPasswordCapture
 import com.bansify.browser.data.ReadingListEntity
 import com.bansify.browser.data.ReadingModeContent
 import com.bansify.browser.data.RealBansifyAccountProvider
+import com.bansify.browser.data.RecoveryKeyDeviceStore
+import com.bansify.browser.data.SavedAddress
+import com.bansify.browser.data.SavedAddressStore
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.SitePermissionStore
 import com.bansify.browser.data.SnackbarEvent
+import com.bansify.browser.data.VaultSnapshot
 import com.bansify.browser.data.WebAppManifestInfo
 import com.bansify.browser.sync.SyncEngine
+import com.bansify.browser.sync.SyncedRemoteTab
+import com.bansify.browser.ui.components.DetectedWebVideo
+import com.bansify.browser.updater.ReleaseAnnouncement
 import com.bansify.browser.updater.UpdatePreferences
 import com.bansify.browser.updater.UpdateState
 import java.util.concurrent.atomic.AtomicLong
@@ -90,8 +104,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             .catch { emit(false) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    internal val _browserAnnouncements = MutableStateFlow<List<com.bansify.browser.updater.ReleaseAnnouncement>>(emptyList())
-    val browserAnnouncements: StateFlow<List<com.bansify.browser.updater.ReleaseAnnouncement>> =
+    internal val _browserAnnouncements = MutableStateFlow<List<ReleaseAnnouncement>>(emptyList())
+    val browserAnnouncements: StateFlow<List<ReleaseAnnouncement>> =
         _browserAnnouncements.asStateFlow()
 
     internal val _isLoadingAnnouncements = MutableStateFlow(false)
@@ -129,7 +143,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     ?.cleanTag
                     .orEmpty()
                 topTag.isNotBlank() &&
-                    !topTag.equals(com.bansify.browser.BuildConfig.VERSION_NAME.removePrefix("v"), ignoreCase = true) &&
+                    !topTag.equals(BuildConfig.VERSION_NAME.removePrefix("v"), ignoreCase = true) &&
                     !topTag.equals(seenTag, ignoreCase = true)
             }
         }
@@ -139,10 +153,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val thumbnails by lazy { ThumbnailStore(getApplication()) }
 
     internal val discoverRepository by lazy {
-        com.bansify.browser.data.DiscoverFeedRepository(getApplication())
+        DiscoverFeedRepository(getApplication())
     }
-    internal val _discoverState = MutableStateFlow(com.bansify.browser.data.DiscoverFeedState())
-    val discoverState: StateFlow<com.bansify.browser.data.DiscoverFeedState> = _discoverState.asStateFlow()
+    internal val _discoverState = MutableStateFlow(DiscoverFeedState())
+    val discoverState: StateFlow<DiscoverFeedState> = _discoverState.asStateFlow()
     internal var discoverJob: Job? = null
 
     internal val _signInError = MutableStateFlow<String?>(null)
@@ -171,7 +185,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal var isTvFormFactorActive: Boolean = false
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val remoteTabs: StateFlow<List<com.bansify.browser.sync.SyncedRemoteTab>> =
+    val remoteTabs: StateFlow<List<SyncedRemoteTab>> =
         repository.activeProfileIdFlow
             .flatMapLatest { pid -> syncEngine.remoteTabsForProfile(pid) }
             .catch { emit(emptyList()) }
@@ -279,8 +293,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             .catch { emit(emptyMap()) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    internal val addressStore = com.bansify.browser.data.SavedAddressStore(application)
-    val savedAddresses: StateFlow<List<com.bansify.browser.data.SavedAddress>> = addressStore.addresses
+    internal val addressStore = SavedAddressStore(application)
+    val savedAddresses: StateFlow<List<SavedAddress>> = addressStore.addresses
 
     internal val _pendingDownloadConfirm = MutableStateFlow<PendingDownloadConfirmRequest?>(null)
     val pendingDownloadConfirm: StateFlow<PendingDownloadConfirmRequest?> = _pendingDownloadConfirm.asStateFlow()
@@ -291,8 +305,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _showExtensionsToolbarSheet = MutableStateFlow(false)
     val showExtensionsToolbarSheet: StateFlow<Boolean> = _showExtensionsToolbarSheet.asStateFlow()
 
-    internal val _activeInAppDocument = MutableStateFlow<com.bansify.browser.data.InAppDocumentItem?>(null)
-    val activeInAppDocument: StateFlow<com.bansify.browser.data.InAppDocumentItem?> = _activeInAppDocument.asStateFlow()
+    internal val _activeInAppDocument = MutableStateFlow<InAppDocumentItem?>(null)
+    val activeInAppDocument: StateFlow<InAppDocumentItem?> = _activeInAppDocument.asStateFlow()
 
     internal val _isStandaloneWebAppMode = MutableStateFlow(false)
     val isStandaloneWebAppMode: StateFlow<Boolean> = _isStandaloneWebAppMode.asStateFlow()
@@ -300,13 +314,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _readingModeContent = MutableStateFlow<ReadingModeContent?>(null)
     val readingModeContent: StateFlow<ReadingModeContent?> = _readingModeContent.asStateFlow()
 
-    internal val _detectedVideos = MutableStateFlow<Map<String, com.bansify.browser.ui.components.DetectedWebVideo>>(emptyMap())
-    val activeTabDetectedVideo: StateFlow<com.bansify.browser.ui.components.DetectedWebVideo?> =
+    internal val _detectedVideos = MutableStateFlow<Map<String, DetectedWebVideo>>(emptyMap())
+    val activeTabDetectedVideo: StateFlow<DetectedWebVideo?> =
         combine(_detectedVideos, _activeTabId) { map, tabId -> map[tabId] }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    internal val _activeNativeVideoPlayer = MutableStateFlow<com.bansify.browser.ui.components.DetectedWebVideo?>(null)
-    val activeNativeVideoPlayer: StateFlow<com.bansify.browser.ui.components.DetectedWebVideo?> =
+    internal val _activeNativeVideoPlayer = MutableStateFlow<DetectedWebVideo?>(null)
+    val activeNativeVideoPlayer: StateFlow<DetectedWebVideo?> =
         _activeNativeVideoPlayer.asStateFlow()
 
     internal val _editingBookmark = MutableStateFlow<BookmarkEntity?>(null)
@@ -315,16 +329,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _pendingPasswordCapture = MutableStateFlow<PendingPasswordCapture?>(null)
     val pendingPasswordCapture: StateFlow<PendingPasswordCapture?> = _pendingPasswordCapture.asStateFlow()
 
-    internal val loginCaptureStateMachine = com.bansify.browser.data.LoginCaptureStateMachine()
+    internal val loginCaptureStateMachine = LoginCaptureStateMachine()
     /** Ephemeral in-memory draft awaiting login-success outcome before prompting/auto-saving. */
     internal val awaitingPasswordDrafts = mutableMapOf<String, PendingPasswordCapture>()
 
     internal val _vaultSnapshot = MutableStateFlow(
-        com.bansify.browser.data.RecoveryKeyDeviceStore.loadSnapshot(getApplication())
+        RecoveryKeyDeviceStore.loadSnapshot(getApplication())
     )
-    val vaultSnapshot: StateFlow<com.bansify.browser.data.VaultSnapshot> = _vaultSnapshot.asStateFlow()
+    val vaultSnapshot: StateFlow<VaultSnapshot> = _vaultSnapshot.asStateFlow()
 
-    val passkeys: StateFlow<List<com.bansify.browser.data.PasskeyEntity>> = repository.passkeys
+    val passkeys: StateFlow<List<PasskeyEntity>> = repository.passkeys
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -396,10 +410,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val pendingPermission: StateFlow<PendingSitePermission?> = _pendingPermission.asStateFlow()
 
     internal val pendingExternalAppQueue =
-        ArrayDeque<com.bansify.browser.browser.gecko.GeckoSessionRegistry.PendingExternalAppRequest>()
+        ArrayDeque<GeckoSessionRegistry.PendingExternalAppRequest>()
     internal val _pendingExternalAppPrompt =
-        MutableStateFlow<com.bansify.browser.browser.gecko.GeckoSessionRegistry.PendingExternalAppRequest?>(null)
-    val pendingExternalAppPrompt: StateFlow<com.bansify.browser.browser.gecko.GeckoSessionRegistry.PendingExternalAppRequest?> =
+        MutableStateFlow<GeckoSessionRegistry.PendingExternalAppRequest?>(null)
+    val pendingExternalAppPrompt: StateFlow<GeckoSessionRegistry.PendingExternalAppRequest?> =
         _pendingExternalAppPrompt.asStateFlow()
 
     internal var groupCounter = 1

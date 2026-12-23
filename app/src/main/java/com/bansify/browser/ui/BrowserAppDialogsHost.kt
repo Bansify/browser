@@ -12,6 +12,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
+import com.bansify.browser.browser.GeckoEngineController
+import com.bansify.browser.browser.gecko.ExtensionActionController
+import com.bansify.browser.browser.gecko.ExtensionManager
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
+import com.bansify.browser.browser.gecko.PasskeyVaultBridge
+import com.bansify.browser.browser.gecko.UserscriptManager
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserSettings
@@ -23,10 +29,23 @@ import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.WebAppManifestInfo
 import com.bansify.browser.ui.components.AddToHomeScreenDialog
 import com.bansify.browser.ui.components.BookmarkEditDialog
+import com.bansify.browser.ui.components.DownloadConfirmDialog
+import com.bansify.browser.ui.components.ExtensionInstallDialog
+import com.bansify.browser.ui.components.ExtensionPopupSheet
+import com.bansify.browser.ui.components.ExtensionToolbarBottomSheet
+import com.bansify.browser.ui.components.ExternalAppHandoffDialog
+import com.bansify.browser.ui.components.GeckoOverlayHosts
+import com.bansify.browser.ui.components.GeckoPromptDialogHost
+import com.bansify.browser.ui.components.InAppDocumentViewerOverlay
+import com.bansify.browser.ui.components.NativeVideoPlayerOverlay
 import com.bansify.browser.ui.components.PageInfoBottomSheet
+import com.bansify.browser.ui.components.PasskeyPromptSheet
+import com.bansify.browser.ui.components.ProfileSwitcherBottomSheet
 import com.bansify.browser.ui.components.ReadingModeOverlay
 import com.bansify.browser.ui.components.SavePasswordBottomSheet
 import com.bansify.browser.ui.components.SitePermissionDialog
+import com.bansify.browser.ui.components.UpdateAvailableSheet
+import com.bansify.browser.ui.components.UserscriptInstallDialog
 import com.bansify.browser.viewmodel.*
 
 @Composable
@@ -79,7 +98,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
 
     val pendingExternalApp = viewModel.pendingExternalAppPrompt.collectAsState().value
     pendingExternalApp?.let { request ->
-        com.bansify.browser.ui.components.ExternalAppHandoffDialog(
+        ExternalAppHandoffDialog(
             pending = request,
             onAnswer = { openApp, alwaysOpen, openInBrowserInstead ->
                 viewModel.answerPendingExternalAppPrompt(
@@ -116,11 +135,11 @@ internal fun BrowserAppDialogsAndSheetsHost(
 
     val activeNativeVideo = viewModel.activeNativeVideoPlayer.collectAsState().value
     if (activeNativeVideo != null) {
-        com.bansify.browser.ui.components.NativeVideoPlayerOverlay(
+        NativeVideoPlayerOverlay(
             title = activeNativeVideo.title.ifBlank { activeTab.title },
             directVideoUrl = activeNativeVideo.videoUrl,
             activeTabId = activeNativeVideo.tabId.ifBlank { activeTab.id },
-            userAgent = com.bansify.browser.browser.GeckoEngineController.buildGeckoUserAgent(isDesktop = activeTab.isDesktopSite),
+            userAgent = GeckoEngineController.buildGeckoUserAgent(isDesktop = activeTab.isDesktopSite),
             onClose = {
                 viewModel.closeNativeVideoPlayer()
             }
@@ -132,8 +151,8 @@ internal fun BrowserAppDialogsAndSheetsHost(
             tab = activeTab,
             cookiesAllowed = settings.cookiesEnabled,
             onToggleSiteGeckoEtp = { enabled ->
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.updateSettingsForAll(viewModel.tabs.value, settings)
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                GeckoSessionRegistry.updateSettingsForAll(viewModel.tabs.value, settings)
+                GeckoSessionRegistry.reload(
                     activeTab.id,
                     fallbackUrl = activeTab.url,
                     bypassCache = true
@@ -145,7 +164,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
             onDismiss = { viewModel.setPageInfoVisible(false) },
             onClearSiteData = {
                 viewModel.clearSiteDataForActiveSite {
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                    GeckoSessionRegistry.reload(
                         activeTab.id,
                         fallbackUrl = activeTab.url,
                         bypassCache = true
@@ -161,17 +180,17 @@ internal fun BrowserAppDialogsAndSheetsHost(
 
     val showExtensionsSheet = viewModel.showExtensionsToolbarSheet.collectAsState().value
     if (showExtensionsSheet) {
-        com.bansify.browser.ui.components.ExtensionToolbarBottomSheet(
+        ExtensionToolbarBottomSheet(
             activeTab = activeTab,
             onDismiss = { viewModel.setExtensionsToolbarSheetVisible(false) },
             onReloadActiveTab = {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                GeckoSessionRegistry.reload(
                     activeTab.id,
                     fallbackUrl = activeTab.url
                 )
             },
             onOpenExtensionPopup = { ext ->
-                val opened = com.bansify.browser.browser.gecko.ExtensionActionController.openExtensionPopupOrOptions(
+                val opened = ExtensionActionController.openExtensionPopupOrOptions(
                     context = context,
                     extension = ext,
                     activeTabId = activeTab.id
@@ -182,7 +201,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
             },
             onOpenExtensionOptions = { extUrl, extTitle ->
                 val allowPrivate = activeTab.isIncognito &&
-                    com.bansify.browser.browser.gecko.ExtensionManager.extensions.value.any { ext ->
+                    ExtensionManager.extensions.value.any { ext ->
                         val base = ext.metaData.baseUrl
                         !base.isNullOrBlank() &&
                             extUrl.startsWith(base, ignoreCase = true) &&
@@ -200,7 +219,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
             },
             onBrowseAmoStore = {
                 viewModel.createNewTab(
-                    url = com.bansify.browser.browser.gecko.ExtensionManager.AMO_ANDROID_STORE_URL,
+                    url = ExtensionManager.AMO_ANDROID_STORE_URL,
                     isIncognito = activeTab.isIncognito,
                     openerTabId = activeTab.id
                 )
@@ -209,21 +228,21 @@ internal fun BrowserAppDialogsAndSheetsHost(
         )
     }
 
-    val activeExtPopup = com.bansify.browser.browser.gecko.ExtensionActionController
+    val activeExtPopup = ExtensionActionController
         .activePopup
         .collectAsState()
         .value
-    val extIcons = com.bansify.browser.browser.gecko.ExtensionActionController
+    val extIcons = ExtensionActionController
         .extensionIcons
         .collectAsState()
         .value
     activeExtPopup?.let { popup ->
-        com.bansify.browser.ui.components.ExtensionPopupSheet(
+        ExtensionPopupSheet(
             popup = popup,
             iconBitmap = extIcons[popup.extensionId],
             onOpenOptionsPage = { url, title ->
                 val allowPrivate = activeTab.isIncognito &&
-                    com.bansify.browser.browser.gecko.ExtensionManager.extensions.value
+                    ExtensionManager.extensions.value
                         .firstOrNull { it.id == popup.extensionId }
                         ?.metaData?.allowedInPrivateBrowsing == true
                 viewModel.createNewTab(
@@ -234,14 +253,14 @@ internal fun BrowserAppDialogsAndSheetsHost(
                 )
             },
             onDismiss = {
-                com.bansify.browser.browser.gecko.ExtensionActionController.dismissPopup()
+                ExtensionActionController.dismissPopup()
             }
         )
     }
 
     val activeInAppDoc = viewModel.activeInAppDocument.collectAsState().value
     if (activeInAppDoc != null) {
-        com.bansify.browser.ui.components.InAppDocumentViewerOverlay(
+        InAppDocumentViewerOverlay(
             document = activeInAppDoc,
             onClose = { viewModel.closeInAppDocument() }
         )
@@ -269,18 +288,18 @@ internal fun BrowserAppDialogsAndSheetsHost(
         )
     }
 
-    val pendingPasskeyPrompt = com.bansify.browser.browser.gecko.PasskeyVaultBridge
+    val pendingPasskeyPrompt = PasskeyVaultBridge
         .pendingPrompt
         .collectAsState()
         .value
     pendingPasskeyPrompt?.let { prompt ->
-        com.bansify.browser.ui.components.PasskeyPromptSheet(
+        PasskeyPromptSheet(
             prompt = prompt,
             onDismissCancel = {
-                com.bansify.browser.browser.gecko.PasskeyVaultBridge.cancel(prompt.requestId)
+                PasskeyVaultBridge.cancel(prompt.requestId)
             },
             onUseOtherProvider = {
-                com.bansify.browser.browser.gecko.PasskeyVaultBridge.fallbackToOtherProvider(prompt.requestId)
+                PasskeyVaultBridge.fallbackToOtherProvider(prompt.requestId)
             }
         )
     }
@@ -301,7 +320,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
         val profiles = viewModel.profiles.collectAsState().value
         val activeProfile = viewModel.activeProfile.collectAsState().value
         val profileAccounts = viewModel.profileAccounts.collectAsState().value
-        com.bansify.browser.ui.components.ProfileSwitcherBottomSheet(
+        ProfileSwitcherBottomSheet(
             profiles = profiles,
             activeProfile = activeProfile,
             profileAccounts = profileAccounts,
@@ -332,7 +351,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
     val currentUpdateState = viewModel.updateState.collectAsState().value
     val activeRelease = viewModel.activeUpdateRelease()
     if (showUpdateSheet && activeRelease != null) {
-        com.bansify.browser.ui.components.UpdateAvailableSheet(
+        UpdateAvailableSheet(
             updateState = currentUpdateState,
             release = activeRelease,
             currentVersionName = BuildConfig.VERSION_NAME,
@@ -345,32 +364,32 @@ internal fun BrowserAppDialogsAndSheetsHost(
         )
     }
 
-    val pendingExtensionInstall = com.bansify.browser.browser.gecko.ExtensionManager
+    val pendingExtensionInstall = ExtensionManager
         .pendingInstallPrompt
         .collectAsState()
         .value
     pendingExtensionInstall?.let { prompt ->
-        com.bansify.browser.ui.components.ExtensionInstallDialog(prompt = prompt)
+        ExtensionInstallDialog(prompt = prompt)
     }
 
-    val pendingUserscriptInstall = com.bansify.browser.browser.gecko.UserscriptManager
+    val pendingUserscriptInstall = UserscriptManager
         .pendingInstallPrompt
         .collectAsState()
         .value
     pendingUserscriptInstall?.let { prompt ->
-        com.bansify.browser.ui.components.UserscriptInstallDialog(prompt = prompt)
+        UserscriptInstallDialog(prompt = prompt)
     }
 
     val pendingDownloadConfirm = viewModel.pendingDownloadConfirm.collectAsState().value
     pendingDownloadConfirm?.let { req ->
-        com.bansify.browser.ui.components.DownloadConfirmDialog(
+        DownloadConfirmDialog(
             request = req,
             onConfirm = { finalName -> viewModel.confirmPendingDownload(finalName) },
             onCancel = { viewModel.cancelPendingDownload() }
         )
     }
 
-    com.bansify.browser.ui.components.GeckoOverlayHosts(
+    GeckoOverlayHosts(
         onOpenInNewTab = { url, incog ->
             viewModel.createNewTab(
                 url = url,
@@ -389,5 +408,5 @@ internal fun BrowserAppDialogsAndSheetsHost(
         }
     )
 
-    com.bansify.browser.ui.components.GeckoPromptDialogHost()
+    GeckoPromptDialogHost()
 }

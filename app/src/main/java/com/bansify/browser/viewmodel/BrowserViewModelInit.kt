@@ -4,6 +4,10 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import androidx.lifecycle.viewModelScope
+import com.bansify.browser.browser.BansifyCrashGuardian
+import com.bansify.browser.browser.ExitDataCleaner
+import com.bansify.browser.browser.WebNotificationManager
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.BrowserTab
@@ -15,17 +19,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 internal fun BrowserViewModel.initializeBrowserViewModel(application: Application) {
-    runCatching { com.bansify.browser.browser.BansifyCrashGuardian.install(application) }
+    runCatching { BansifyCrashGuardian.install(application) }
     runCatching { BansifyFeedback.init(application) }
     runCatching {
-        com.bansify.browser.browser.WebNotificationManager.init(application, settings.value)
+        WebNotificationManager.init(application, settings.value)
     }
     repository.setActiveProfile(activeProfile.value.id)
-    com.bansify.browser.browser.gecko.GeckoSessionRegistry.activeProfileId = activeProfile.value.id
+    GeckoSessionRegistry.activeProfileId = activeProfile.value.id
     (accountProvider as? RealBansifyAccountProvider)?.setActiveProfile(activeProfile.value.id)
     viewModelScope.launch {
         settings.collect { currentSettings ->
-            com.bansify.browser.browser.WebNotificationManager.updateSettings(currentSettings)
+            WebNotificationManager.updateSettings(currentSettings)
         }
     }
     viewModelScope.launch {
@@ -34,7 +38,7 @@ internal fun BrowserViewModel.initializeBrowserViewModel(application: Applicatio
                 .filter { it.permission == SitePermission.NOTIFICATIONS && !it.granted }
                 .map { it.origin }
                 .toSet()
-            com.bansify.browser.browser.WebNotificationManager.updateBlockedHosts(blocked)
+            WebNotificationManager.updateBlockedHosts(blocked)
         }
     }
     viewModelScope.launch {
@@ -47,16 +51,16 @@ internal fun BrowserViewModel.initializeBrowserViewModel(application: Applicatio
         }
     }
     watchDownloads()
-    viewModelScope.launch(com.bansify.browser.browser.BansifyCrashGuardian.coroutineExceptionHandler("VM_INIT")) {
+    viewModelScope.launch(BansifyCrashGuardian.coroutineExceptionHandler("VM_INIT")) {
         runCatching { repository.ensureDefaultShortcuts(activeProfile.value.id) }
-            .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("SEED_SHORTCUTS", it, application) }
+            .onFailure { BansifyCrashGuardian.recordNonFatal("SEED_SHORTCUTS", it, application) }
 
-        val safeBootActive = com.bansify.browser.browser.BansifyCrashGuardian.consumeSafeRecoveryBootFlag()
-        val wipeSavedTabsAfterCrash = com.bansify.browser.browser.BansifyCrashGuardian.consumeSafeModeWipeTabsFlag(application)
+        val safeBootActive = BansifyCrashGuardian.consumeSafeRecoveryBootFlag()
+        val wipeSavedTabsAfterCrash = BansifyCrashGuardian.consumeSafeModeWipeTabsFlag(application)
         if (safeBootActive || wipeSavedTabsAfterCrash) {
             BrowserProfileStore.clearAllSavedTabsSync(application)
             runCatching { database.browserDao().clearAllSavedTabsEveryProfile() }
-                .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("SAFE_MODE_WIPE_TABS", it, application) }
+                .onFailure { BansifyCrashGuardian.recordNonFatal("SAFE_MODE_WIPE_TABS", it, application) }
         }
         if (safeBootActive) {
             isInitialTabsRestored = true
@@ -66,11 +70,11 @@ internal fun BrowserViewModel.initializeBrowserViewModel(application: Applicatio
 
         // Ensure any pending Clear Data on Exit cleanup finishes before restoring saved tabs.
         runCatching {
-            com.bansify.browser.browser.ExitDataCleaner.runStartupRecoveryCleanupIfNeeded(application)
+            ExitDataCleaner.runStartupRecoveryCleanupIfNeeded(application)
         }
 
         val saved = runCatching { repository.loadSavedTabs(activeProfile.value.id) }
-            .onFailure { com.bansify.browser.browser.BansifyCrashGuardian.recordNonFatal("LOAD_SAVED_TABS", it, application) }
+            .onFailure { BansifyCrashGuardian.recordNonFatal("LOAD_SAVED_TABS", it, application) }
             .getOrDefault(emptyList())
 
         val restoredStateMap = saved.mapNotNull { entity ->
@@ -78,7 +82,7 @@ internal fun BrowserViewModel.initializeBrowserViewModel(application: Applicatio
         }.toMap()
         if (restoredStateMap.isNotEmpty()) {
             tabSerializedStates.putAll(restoredStateMap)
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.restoreSerializedStates(restoredStateMap)
+            GeckoSessionRegistry.restoreSerializedStates(restoredStateMap)
         }
 
         val restoredFromRoom = saved.map {
@@ -176,15 +180,15 @@ internal fun BrowserViewModel.onSessionStatePersisted(tabId: String, serializedS
 }
 
 internal fun BrowserViewModel.persistNormalTabs() {
-    if (!isInitialTabsRestored || com.bansify.browser.browser.ExitDataCleaner.isExiting) return
+    if (!isInitialTabsRestored || ExitDataCleaner.isExiting) return
     persistTabsJob?.cancel()
     persistTabsJob = viewModelScope.launch(Dispatchers.IO) {
-        if (com.bansify.browser.browser.ExitDataCleaner.isExiting) return@launch
+        if (ExitDataCleaner.isExiting) return@launch
         val current = _tabs.value
         val profileId = activeProfile.value.id
         val validIds = current.filter { !it.isIncognito }.map { it.id }.toSet()
         tabSerializedStates.keys.retainAll(validIds)
-        val liveExported = com.bansify.browser.browser.gecko.GeckoSessionRegistry
+        val liveExported = GeckoSessionRegistry
             .exportSerializedSessionStates(validIds)
         val combinedStates = HashMap<String, String>(tabSerializedStates.size + liveExported.size).apply {
             putAll(tabSerializedStates)

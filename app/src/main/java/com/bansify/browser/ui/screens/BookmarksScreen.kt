@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CreateNewFolder
-import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.StarOutline
@@ -54,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -62,7 +59,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
@@ -71,44 +67,12 @@ import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.components.BansifyPastelPalette
+import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressivePillSearchBar
 import com.bansify.browser.ui.components.ExpressiveTopHeader
-import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.screens.settings.BansifyTokens
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-
-internal fun resolveBookmarkDropTarget(
-    draggedBookmarkId: Long,
-    draggedCurrentFolder: String,
-    pointerInRoot: Offset,
-    rootDropBounds: Rect?,
-    folderBounds: Map<String, Rect>,
-    bookmarkBounds: Map<Long, Rect>
-): BookmarkDropTarget? {
-    if (draggedCurrentFolder != "Mobile bookmarks" &&
-        rootDropBounds != null &&
-        rootDropBounds.contains(pointerInRoot)
-    ) {
-        return BookmarkDropTarget.MoveToRoot
-    }
-    for ((folderKey, rect) in folderBounds) {
-        if (folderKey != "All" &&
-            folderKey != "Reading list" &&
-            folderKey != draggedCurrentFolder &&
-            rect.contains(pointerInRoot)
-        ) {
-            return BookmarkDropTarget.ExistingFolder(folderKey)
-        }
-    }
-    for ((bookmarkId, rect) in bookmarkBounds) {
-        if (bookmarkId != draggedBookmarkId && rect.contains(pointerInRoot)) {
-            return BookmarkDropTarget.OntoBookmark(bookmarkId)
-        }
-    }
-    return null
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -297,7 +261,7 @@ fun BookmarksScreen(
                 title = stringResource(R.string.bookmarks),
                 onBack = onClose,
                 actions = {
-                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                    ExpressiveHeaderScallopAction(
                         icon = Icons.Outlined.CreateNewFolder,
                         contentDescription = stringResource(R.string.bookmark_add_title),
                         onClick = onAddBookmark,
@@ -517,85 +481,15 @@ fun BookmarksScreen(
                     val showMoveToRootBanner =
                         draggedBookmark != null &&
                             draggedBookmark?.folder?.ifBlank { "Mobile bookmarks" } != "Mobile bookmarks"
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                            .onGloballyPositioned { coords ->
-                                if (coords.isAttached) {
-                                    rootDropBounds = coords.boundsInRoot()
-                                }
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .then(
-                                    if (showMoveToRootBanner) {
-                                        Modifier
-                                            .background(
-                                                if (isRootDropHighlighted) {
-                                                    MaterialTheme.colorScheme.primaryContainer
-                                                } else {
-                                                    BansifyTokens.surfaceContainer()
-                                                }
-                                            )
-                                            .border(
-                                                width = if (isRootDropHighlighted) 2.dp else 1.dp,
-                                                color = if (isRootDropHighlighted) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.outlineVariant
-                                                },
-                                                shape = RoundedCornerShape(14.dp)
-                                            )
-                                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                                    } else {
-                                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                    }
-                                )
-                                .testTag("bookmark_header_root_drop_zone"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (showMoveToRootBanner) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.DriveFileMove,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Text(
-                                    text = when {
-                                        showMoveToRootBanner -> stringResource(R.string.bookmark_drop_move_to_root)
-                                        selectedFolder == "All" -> "Saved pages"
-                                        else -> "$selectedFolder (${filtered.size})"
-                                    },
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            if (!showMoveToRootBanner && selectedFolder in customFolders) {
-                                Text(
-                                    text = stringResource(R.string.edit),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable { pendingFolderRename = selectedFolder }
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
+                    BookmarksRootDropHeader(
+                        selectedFolder = selectedFolder,
+                        filteredCount = filtered.size,
+                        showMoveToRootBanner = showMoveToRootBanner,
+                        isRootDropHighlighted = isRootDropHighlighted,
+                        canRenameSelectedFolder = selectedFolder in customFolders,
+                        onRootDropBoundsChanged = { rect -> rootDropBounds = rect },
+                        onRenameClick = { pendingFolderRename = selectedFolder }
+                    )
                 }
 
                 if (filtered.isEmpty()) {
@@ -641,68 +535,11 @@ fun BookmarksScreen(
             // Floating lifted card preview while dragging a bookmark
             val activeDragged = draggedBookmark
             if (activeDragged != null) {
-                val localOffset = dragPointerInRoot - containerOriginInRoot
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    shadowElevation = 10.dp,
-                    tonalElevation = 6.dp,
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                x = (localOffset.x - 120.dp.toPx()).roundToInt().coerceAtLeast(12),
-                                y = (localOffset.y - 32.dp.toPx()).roundToInt().coerceAtLeast(8)
-                            )
-                        }
-                        .width(260.dp)
-                        .graphicsLayer {
-                            scaleX = 1.04f
-                            scaleY = 1.04f
-                        }
-                        .border(
-                            1.5.dp,
-                            MaterialTheme.colorScheme.primary,
-                            RoundedCornerShape(18.dp)
-                        )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        SiteAvatar(
-                            title = activeDragged.title,
-                            url = activeDragged.url,
-                            size = 28.dp
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = activeDragged.title.ifBlank { activeDragged.url },
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = when (val drop = activeDropTarget) {
-                                    is BookmarkDropTarget.OntoBookmark ->
-                                        stringResource(R.string.bookmark_new_folder_default)
-                                    is BookmarkDropTarget.ExistingFolder ->
-                                        drop.folderName
-                                    BookmarkDropTarget.MoveToRoot ->
-                                        stringResource(R.string.bookmark_folder_mobile_bookmarks)
-                                    null ->
-                                        UrlUtils.extractShortDomain(activeDragged.url)
-                                },
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
+                FloatingBookmarkDragPreviewCard(
+                    bookmark = activeDragged,
+                    localOffset = dragPointerInRoot - containerOriginInRoot,
+                    activeDropTarget = activeDropTarget
+                )
             }
         }
     }

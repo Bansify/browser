@@ -3,10 +3,15 @@ package com.bansify.browser.viewmodel
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.R
+import com.bansify.browser.browser.ExitDataCleaner
 import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.browser.gecko.GeckoDownloadHelper
+import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.ShortcutEntity
@@ -15,6 +20,7 @@ import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.TimeRange
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
+import com.bansify.browser.ui.tv.shouldDefaultToDesktopSite
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -25,7 +31,7 @@ fun BrowserViewModel.openOverlay(overlay: BrowserOverlay) {
         val currentId = _activeTabId.value
         val currentTab = _tabs.value.firstOrNull { it.id == currentId }
         if (currentTab != null && !currentTab.isNewTab) {
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(currentId) { bmp ->
+            GeckoSessionRegistry.captureThumbnailAsync(currentId) { bmp ->
                 onThumbnailCaptured(currentId, bmp)
             }
         }
@@ -238,7 +244,7 @@ fun BrowserViewModel.deleteHistoryItem(id: Long) {
 
 fun BrowserViewModel.deleteDownload(id: Long) {
     viewModelScope.launch {
-        com.bansify.browser.browser.gecko.GeckoDownloadHelper.cancelStreamDownload(id)
+        GeckoDownloadHelper.cancelStreamDownload(id)
         val row = repository.getDownloadById(id)
         if (row != null && row.status == "Downloading" && row.managerId >= 0) {
             runCatching { downloadManager?.remove(row.managerId) }
@@ -314,7 +320,7 @@ fun BrowserViewModel.updateSettings(transform: (BrowserSettings) -> BrowserSetti
         preview.clearOnExitCache != previous.clearOnExitCache ||
         preview.clearOnExitTabs != previous.clearOnExitTabs
     ) {
-        com.bansify.browser.browser.ExitDataCleaner.syncWithSettings(getApplication(), preview)
+        ExitDataCleaner.syncWithSettings(getApplication(), preview)
     }
     val nextDesktopDefault = effectiveDefaultDesktopSite(preview)
     val prevDesktopDefault = effectiveDefaultDesktopSite(previous)
@@ -335,8 +341,8 @@ fun BrowserViewModel.onExitDataCleared(clearHistory: Boolean, clearTabs: Boolean
     }
     if (clearTabs) {
         tabSerializedStates.clear()
-        com.bansify.browser.browser.gecko.GeckoSessionRegistry.clearAllSerializedStates()
-        val freshTab = com.bansify.browser.data.BrowserTab(
+        GeckoSessionRegistry.clearAllSerializedStates()
+        val freshTab = BrowserTab(
             isDesktopSite = effectiveDefaultDesktopSite()
         )
         _tabs.value = listOf(freshTab)
@@ -347,7 +353,7 @@ fun BrowserViewModel.onExitDataCleared(clearHistory: Boolean, clearTabs: Boolean
 
 internal fun BrowserViewModel.effectiveDefaultDesktopSite(
     s: BrowserSettings = settings.value
-): Boolean = com.bansify.browser.ui.tv.shouldDefaultToDesktopSite(s, isTvFormFactorActive)
+): Boolean = shouldDefaultToDesktopSite(s, isTvFormFactorActive)
 
 fun BrowserViewModel.completeOnboarding() {
     _onboardingOverride.value = true
@@ -412,7 +418,7 @@ fun BrowserViewModel.clearBrowsingData(
 
         if (isAllTime) {
             if (clearCookies || clearCache || clearSiteData) {
-                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+                GeckoRuntimeProvider.clearBrowsingData(
                     clearCookies = clearCookies,
                     clearCache = clearCache,
                     clearSiteData = clearSiteData
@@ -425,11 +431,11 @@ fun BrowserViewModel.clearBrowsingData(
 
             if ((clearCookies || clearSiteData) && hosts.isNotEmpty()) {
                 hosts.forEach { host ->
-                    com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
+                    GeckoRuntimeProvider.clearSiteDataForHost(host)
                 }
             }
             if (clearCache) {
-                com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+                GeckoRuntimeProvider.clearBrowsingData(
                     clearCookies = false,
                     clearCache = true,
                     clearSiteData = false
@@ -454,7 +460,7 @@ fun BrowserViewModel.clearSiteDataForActiveSite(onAfterClear: () -> Unit) {
 
     viewModelScope.launch {
         if (host.isNotBlank()) {
-            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearSiteDataForHost(host)
+            GeckoRuntimeProvider.clearSiteDataForHost(host)
         }
         onAfterClear()
         showSnackbar(getString(R.string.snackbar_cookies_site_data_cleared))

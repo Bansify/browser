@@ -60,6 +60,7 @@ import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.components.IncognitoIcon
 import com.bansify.browser.ui.components.SiteAvatar
+import com.bansify.browser.ui.components.bansifyPastelPairForKey
 import com.bansify.browser.ui.components.buildPolarFlowerPath
 import com.bansify.browser.ui.components.buildWaveRibbonPath
 import com.bansify.browser.ui.screens.settings.BansifyTokens
@@ -432,7 +433,7 @@ private fun FolderMiniTabTile(
         else -> Color.White
     }
     val pastel = remember(tab.id, tab.url) {
-        com.bansify.browser.ui.components.bansifyPastelPairForKey(tab.url.ifBlank { tab.id })
+        bansifyPastelPairForKey(tab.url.ifBlank { tab.id })
     }
 
     Box(

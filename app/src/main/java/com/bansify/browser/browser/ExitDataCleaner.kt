@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.data.BrowserDatabase
 import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.BrowserSettings
@@ -407,7 +409,7 @@ object ExitDataCleaner {
                     runCatching { liveClear?.invoke(doHistory, doTabs) }
                     if (doTabs || doGeckoCookies || doGeckoCache) {
                         runCatching {
-                            com.bansify.browser.browser.gecko.GeckoSessionRegistry.destroyAll()
+                            GeckoSessionRegistry.destroyAll()
                         }
                     }
                 }
@@ -433,7 +435,7 @@ object ExitDataCleaner {
 
             val geckoInitialized = if (doGeckoCookies || doGeckoCache) {
                 runCatching {
-                    com.bansify.browser.browser.gecko.GeckoRuntimeProvider.isInitialized
+                    GeckoRuntimeProvider.isInitialized
                 }.getOrDefault(false)
             } else {
                 false
@@ -453,7 +455,7 @@ object ExitDataCleaner {
                 }
                 if (geckoInitialized) {
                     runCatching {
-                        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+                        GeckoRuntimeProvider.clearBrowsingData(
                             clearCookies = doGeckoCookies,
                             clearCache = doGeckoCache,
                             clearSiteData = doGeckoCookies,
@@ -472,7 +474,7 @@ object ExitDataCleaner {
                     // register a deferred clear on GeckoRuntimeProvider that clears the durable
                     // flags ONLY once GeckoRuntime.create() actually completes storageController.clearData().
                     runCatching {
-                        com.bansify.browser.browser.gecko.GeckoRuntimeProvider.clearBrowsingData(
+                        GeckoRuntimeProvider.clearBrowsingData(
                             clearCookies = doGeckoCookies,
                             clearCache = doGeckoCache,
                             clearSiteData = doGeckoCookies,

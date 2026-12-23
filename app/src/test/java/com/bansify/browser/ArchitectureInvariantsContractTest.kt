@@ -110,7 +110,8 @@ class ArchitectureInvariantsContractTest {
         assertTrue("Expected extracted sync/engine/*.kt collaborators", syncEngineFiles.isNotEmpty())
         val syncFiles = listOf(
             appFile("src/main/java/com/bansify/browser/sync/SyncEngine.kt"),
-            appFile("src/main/java/com/bansify/browser/sync/SyncApi.kt")
+            appFile("src/main/java/com/bansify/browser/sync/SyncApi.kt"),
+            appFile("src/main/java/com/bansify/browser/sync/SyncApiJsonCodec.kt")
         ) + syncEngineFiles
         val forbiddenRefs = listOf("historyDao", "getHistory", "observeHistory", "HistoryEntity", "\"history\"")
         for (file in syncFiles) {
@@ -141,6 +142,8 @@ class ArchitectureInvariantsContractTest {
             appFile("src/main/java/com/bansify/browser/browser/gecko/GeckoDownloadHelper.kt"),
             appFile("src/main/java/com/bansify/browser/browser/gecko/GeckoDownloadStreamWriter.kt"),
             appFile("src/main/java/com/bansify/browser/browser/gecko/UserscriptManager.kt"),
+            appFile("src/main/java/com/bansify/browser/browser/gecko/UserscriptStoreAndParser.kt"),
+            appFile("src/main/java/com/bansify/browser/browser/gecko/FilePickerStagingAndMeta.kt"),
             appFile("src/main/java/com/bansify/browser/browser/gecko/ExtensionManager.kt"),
             appFile("src/main/java/com/bansify/browser/sync/SyncEngine.kt"),
             appFile("src/main/java/com/bansify/browser/viewmodel/BrowserViewModelAccountAndVault.kt"),

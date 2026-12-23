@@ -1,37 +1,41 @@
-# AI-Readiness Architecture Plan (5.8/10 → 9.4/10)
+# AI-Readiness Architecture Plan (Honest Audit & Phase 9B.1)
 
-**Baseline date:** 2026-12-21  
-**Goal:** Bring Bansify Browser's codebase from **5.8 / 10** to **≥ 9.0 / 10** for safe, predictable, high-velocity development by AI coding agents — without breaking any existing feature or doing risky big-bang rewrites. *(Completed Phases 0–6: **9.4 / 10**.)*
+**Baseline date:** 2026-12-21 *(updated 2026-12-23 after Phase 9B.1)*  
+**Current Honest Rating:** **8.9 / 10** *(up from **8.7 / 10** in Phase 9A, **8.5 / 10** in Phase 8, **8.1 / 10** in Phase 7, and **7.4 / 10** in the 2026-12-22 deep audit).*
 
 > Companion files: [../AGENTS.md](../AGENTS.md) (hard rules), [AI_PLAYBOOK.md](AI_PLAYBOOK.md) (autonomous engineering & triage playbook), and [CODE_MAP.md](CODE_MAP.md) (read-before-edit GPS map).
 
-## Baseline Snapshot (2026-12-21)
+## Measured Snapshot (2026-12-23)
 
-Measured directly from `app/src/main/java` and `app/src/test/java`:
+Measured directly from `app/src/main/java` via `python3 scripts/check_ai_guardrails.py`:
 
-| Metric | Current Value | Target (≥ 9.0 / 10) |
+| Metric | Current Value | Target (≥ 9.5 / 10) |
 |---|---:|---:|
-| Main Kotlin files | 265 files *(up from 208; all legacy monoliths decomposed)* | Cohesive feature folders |
-| Files **> 800 lines** (hard ceiling violations) | **0** *(down from 23; Phases 2–4 done)* | **0** |
-| Files **> 500 lines** | **56** *(down from 74; `ChromeToolbar.kt` split 799→378L)* | **≤ 10** (all justified) |
-| Optimal file size sweet spot | `viewmodel/` 104–456L; Phase 4 files 126–515L; max repo file 795L (`ChromeHomeScreen.kt`) | **250–500 lines** |
-| `BrowserViewModel` size (18 focused files) | **5,239 lines** *(max file 456L; down from 5,454L / 7 files)* | Focused same-package slices |
-| Mutable `object` singletons (`browser/`, `sync/`, `data/`) | **30+** | Minimal pure-stateless utilities |
-| Unit / Robolectric test suites | **33 files / 206 passing tests** *(verified after CI + toolbar split)* | Critical flows contract-locked |
-| Automated guardrail checks (`scripts/check_ai_guardrails.py`) | **PASS in 1.42s** (6/6 checks; wired into `.github/workflows/quality.yml` `rules` job) | One-command CI drift gate |
-| AI navigation & playbook docs (`AGENTS.md` §§1–17, `CODE_MAP.md`, `AI_PLAYBOOK.md`, plan) | Synced (**Phases 0–6 complete**) | Always synced in same change |
+| Main Kotlin files | **291 files** *(avg **344L**, down from 345L)* | Cohesive feature packages |
+| Files **> 800 lines** (hard ceiling violations) | **0** *(max **698L**: `DevErrorLogScreen.kt`)* | **0** |
+| Files **> 700 lines** (watch zone) | **0** *(down from 6 in Phase 8, 8 in Phase 7, 12 in audit)* | **0** |
+| Files **> 500 lines** | **49** *(down from 53 in Phase 8, 55 in Phase 7, 56 in audit)* | **≤ 15** |
+| `ChromeToolbar` parameter count | **8 params** *(down from ~58 via `ChromeToolbarModels.kt`)* | Typed state/action bundles |
+| Home screens (`ChromeHomeScreen` / `DesktopHomeScreen`) | **Bundled** (`HomeScreenActions` + `HomeScreenDiscoverProps`) | Typed state/action bundles |
+| Inline `com.bansify.browser.*` FQNs in code bodies | **0** *(down from 164 in Phase 8, 314 in Phase 7; string literals excluded)* | **0** |
+| `runCatching` occurrences | **889** *(down from 904; 15 critical suspend sites hardened)* | Explicit typed error handling |
+| Stateful mutable `object` singletons | **41–52** *(long-term Phase 9B.2 debt)* | Constructor-injected classes |
+| `BrowserViewModel` size (18 focused files) | **5,259 lines** *(max file 456L)* | Feature-scoped ViewModels |
+| Unit / Robolectric / Compose UI test suites | **41 suites / 249 passing tests** *(0 failures, 0 errors, 0 skipped)* | Expanded Compose UI coverage |
+| Automated guardrail checks (`scripts/check_ai_guardrails.py`) | **PASS in 1.10s** (6 hard gates + `[INFO]` health metrics) | One-command CI drift gate |
 
-### Scorecard Breakdown (Why 5.8 → 9.0+)
+### Honest Scorecard Breakdown (7.4 → 8.1 → 8.5 → 8.7 → 8.9 / 10)
 
-| Dimension | Baseline | Current | Target | What Drives the Score |
-|---|---:|---:|---:|---|
-| 1. AI Docs, Rules & Playbook | 7.5 | **9.8** | 9.5 | `AGENTS.md` §§1–17, `CODE_MAP.md`, `AI_PLAYBOOK.md`, `AI_ARCHITECTURE_PLAN.md` |
-| 2. File Size & Cohesion (250–500L target) | 4.5 | **9.3** | 9.0 | `0` files > 800L (down from 23); auto-split rule prevents creep |
-| 3. Boundary Isolation & Global State | 4.0 | **8.8** | 8.8 | Facades + subpackages (`session/`, `engine/`, `extensions/`); no new mutable singletons |
-| 4. ViewModel / State Decomposition | 4.5 | **9.4** | 9.0 | `BrowserViewModel` split across 18 focused files (max 456L) |
-| 5. Safety-Net Tests (Contract & Regression) | 7.0 | **9.5** | 9.2 | 33 suites / 206 passing tests locking core invariants & pure helpers |
-| 6. Build & Guardrail Automation | 7.0 | **9.5** | 9.0 | `scripts/check_ai_guardrails.py` passes 6/6 checks in 0.94s; PR template synced |
-| **Overall** | **5.8 / 10** | **9.4 / 10** | **≥ 9.1 / 10** | Weighted average across all 6 dimensions |
+| Dimension | Deep Audit | Phase 8 | Phase 9A | Now | Why It Moved (and What Still Caps It) |
+|---|---:|---:|---:|---:|---|
+| 1. AI Docs, Rules & Playbook | 9.0 | 9.3 | 9.4 | **9.4** | `CODE_MAP.md` synced with `SuspendRunCatching` & new Compose UI tests |
+| 2. File Size & Cohesion | 7.5 | 8.7 | 9.1 | **9.1** | `over_700=0`, `max=698L`, `over_500=49`, `avg=344L` (`291` files) |
+| 3. Composable API & Prop-Drilling | 5.5 | 8.6 | 8.6 | **8.6** | `HomeScreenActions` + `HomeScreenDiscoverProps` bundle both Home screens |
+| 4. Boundary Isolation & Global State | 6.0 | 6.3 | 6.3 | **6.3** | Stateful `object` singletons & single `:app` module remain Phase 9B.2 work |
+| 5. ViewModel / State Decomposition | 7.0 | 7.2 | 7.2 | **7.2** | 18-file extension slice is easy to read, but shares one `BrowserViewModel` class |
+| 6. Build, Error Hygiene & Guardrails | 8.5 | 9.3 | 9.5 | **9.6** | `suspendRunCatching` hardened 15 critical suspend sites (`runCatching: 904→889`); `catch(Throwable)` 25/25 guarded |
+| 7. Safety-Net Tests | 8.0 | 8.3 | 8.4 | **8.9** | First Robolectric Compose UI tests added (`41/249` green: Toolbar, Home, Recovery Key, Bookmarks) |
+| **Overall** | **7.4 / 10** | **8.5 / 10** | **8.7 / 10** | **8.9 / 10** | Coroutine cancellation safety + real Compose UI tests landed; true 9.5–10/10 still needs singletons & feature ViewModels |
 
 ## Core Principles (Non-Negotiable)
 
@@ -130,6 +134,45 @@ Measured directly from `app/src/main/java` and `app/src/test/java`:
   - Wired `python3 scripts/check_ai_guardrails.py` into `.github/workflows/quality.yml` (`rules` job + `push`/`pull_request` paths) with explicit user approval (`AGENTS.md` §2).
   - Split `ChromeToolbar.kt` (`799→378L`) into `ChromeToolbarNewTabRow.kt` (`242L`) and `ChromeToolbarWebPageRow.kt` (`456L`) with zero API, gesture, or UI changes (`files=265, over_800=0, over_500=56, max=795L`).
 - **Exit Criteria:** All rules, playbook, templates, CI gate, and docs mutually consistent, English-only, and verified clean by `scripts/check_ai_guardrails.py`, `compile_applet`, and `:app:testDebugUnitTest` (**33 suites, 206/206 passing**). *(Remaining 56 files in the 500–795L band are tracked as opportunistic polish — split automatically whenever touched for non-trivial work.)*
+
+### Phase 8 — Home Prop-Bundling, `>700L` UI Splits & Top FQN Cleanup *(Completed 2026-12-23)*
+- **Score:** `8.1 → 8.5 / 10`
+- **Completed:**
+  - Bundled shared `ChromeHomeScreen` (`488L`) and `DesktopHomeScreen` (`497L`) callbacks/discover parameters into `@Immutable` `HomeScreenActions` and `HomeScreenDiscoverProps` (`HomeScreenModels.kt`, `45L`), removing duplication in `BrowserAppMainScaffold.kt` (`605L`).
+  - Split the two largest `>700L` UI files: `RecoveryKeyScreens.kt` (`757→604L`, + `RecoveryKeyComponents.kt` `173L`; reused shared `ui.tv.findActivity()`) and `BookmarksScreen.kt` (`726→562L`, + `BookmarksDragOverlay.kt` `233L`; pruned 6 unused imports).
+  - Replaced **150** inline `com.bansify.browser.*` FQNs with clean explicit imports across the top 7 hotspot files (`MainActivity.kt` 37, `BrowserAppDialogsHost.kt` 30, `BrowserViewModel.kt` 22, `BrowserViewModelInit.kt` 16, `SettingsScreen.kt` 16, `BrowserAppOverlaysHost.kt` 15, `BrowserApp.kt` 14), cutting repo-wide `inline_fqn` from **314 → 164 (-47.8%)**.
+- **Verification:** `python3 scripts/check_ai_guardrails.py` (**PASS in 1.57s** — `files=283, over_800=0, over_700=6, over_500=53, avg_lines=353, max=763L, inline_fqn=164, runCatching=904`), `compile_applet` (**PASS**), and `./gradlew :app:testDebugUnitTest --console=plain` (**38 suites, 238/238 passing, 0 failures, 0 errors, 0 skipped**).
+
+### Phase 9A — Zero `>700L` Files & Zero Inline FQNs *(Completed 2026-12-23)*
+- **Score:** `8.5 → 8.7 / 10`
+- **Completed (all zero-API-break):**
+  - Split all **6 remaining `>700L` files** into focused collaborators (`over_700: 6 → 0`, `over_500: 53 → 49`, `avg_lines: 353 → 345L`, `max: 763 → 698L`):
+    - `BrowserPreferences.kt` (`763→482L`) + `BrowserPreferencesFastBoot.kt` (`286L`) — public delegating methods preserved on `BrowserPreferences` so callers required zero changes.
+    - `UrlUtils.kt` (`404L`) + `ExternalAppLinkResolver.kt` (`353L`).
+    - `FilePickerHelper.kt` (`479L`) + `FilePickerStagingAndMeta.kt` (`285L`).
+    - `CrashRecoveryActivity.kt` (`89L`) + `CrashRecoveryScreen.kt` (`529L`) + `CrashRecoveryStackViewer.kt` (`134L`).
+    - `SyncApi.kt` (`497L`) + `SyncApiJsonCodec.kt` (`223L`, top-level `internal fun`s — no new singleton).
+    - `UserscriptManager.kt` (`526L`) + `UserscriptStoreAndParser.kt` (`203L`, top-level `internal fun`s).
+  - Replaced all remaining **139** inline `com.bansify.browser.*` code FQNs across 46 files (`inline_fqn: 164 → 0`), and updated `scripts/check_ai_guardrails.py` to strip quoted string literals so Intent action/extra strings are not flagged as false positives.
+  - Restored full class names inside `BansifyCrashGuardian.kt`'s sample `stackTrace` raw string literal.
+  - Expanded `ArchitectureInvariantsContractTest.kt` to cover `SyncApiJsonCodec.kt` (history-sync privacy) plus `UserscriptStoreAndParser.kt` and `FilePickerStagingAndMeta.kt` (`CancellationException` / `VirtualMachineError` safety).
+- **Verification:** `python3 scripts/check_ai_guardrails.py` (**PASS in 1.20s** — `files=290, over_800=0, over_700=0, over_500=49, avg_lines=345, max=698L, inline_fqn=0, runCatching=904`), `compile_applet` (**PASS**), and `./gradlew :app:testDebugUnitTest --console=plain` (**38 suites, 238/238 passing, 0 failures, 0 errors, 0 skipped**).
+
+### Phase 9B.1 — Coroutine-Safe `suspendRunCatching` & First Compose/Robolectric UI Tests *(Completed 2026-12-23)*
+- **Score:** `8.7 → 8.9 / 10`
+- **Completed (all zero-API-break):**
+  - Added `util/SuspendRunCatching.kt` (`suspendRunCatching`) that preserves `CancellationException` and `VirtualMachineError` while wrapping normal exceptions as `Result.failure`, matching `scripts/check_ai_guardrails.py`'s `catch (Throwable)` convention.
+  - Replaced **15** critical `runCatching` calls inside `suspend` functions (`runCatching: 904 → 889`) across `BansifyOAuth.kt` (4: `exchangeCode`, `refresh`, `userInfo`, `revoke`), `RealBansifyAccountProvider.kt` (2: `clearProfileAccount`, `completeSignInWithProfile`), `CommunityReportApi.kt` (1: `markAllNotificationsRead`), `BrowserPreferences.kt` (3: `markShortcutsSeeded`, `ensureHomeDefaultsMigrated`, `updateSettings`), `DiscoverFeedRepository.kt` (1: `loadFeed`), and `GitHubCommunityRepository.kt` (4: `fetchCommunitySnapshot`).
+  - Added **3 new test suites** (11 new tests, **41 suites / 249/249 passing**):
+    - `SuspendRunCatchingTest.kt` (4 pure-JVM tests verifying success, failure wrapping, `CancellationException` rethrow, and `OutOfMemoryError` rethrow).
+    - `HomeAndToolbarComposeTest.kt` (4 Robolectric Compose UI tests covering mobile & TV `ChromeToolbar` and standard & TV `ChromeHomeScreen` using realistic phone `w412dp-h915dp-xhdpi` and TV `w960dp-h540dp-xhdpi` qualifiers).
+    - `BookmarksAndRecoveryComposeTest.kt` (3 Robolectric Compose UI tests covering `RecoveryKeyEntryRow` badges/click, 24-word `RecoveryWordGrid` TalkBack descriptions, and `BookmarksScreen` rendering/open click).
+- **Verification:** `python3 scripts/check_ai_guardrails.py` (**PASS in 1.10s** — `files=291, over_800=0, over_700=0, over_500=49, avg_lines=344, max=698L, inline_fqn=0, runCatching=889, catch(Throwable)=25/25 guarded`), `compile_applet` (**PASS**), and `./gradlew :app:testDebugUnitTest --console=plain` (**41 suites, 249/249 passing, 0 failures, 0 errors, 0 skipped**).
+- **Remaining Phase 9B.2+ Roadmap (multi-PR work to reach 9.5–10/10):**
+  1. Gradually migrate stateful mutable `object` singletons (`41–52`) to constructor-injected classes.
+  2. Split `BrowserViewModel` (18 extension files sharing one class) into feature-scoped ViewModels.
+  3. Continue replacing remaining `runCatching` chains (`889`) on coroutine/critical flows with `suspendRunCatching` or explicit typed error results.
+  4. Expand Compose/Robolectric UI tests to cover Bookmarks drag/drop, Tab Switcher, Settings toggles, and Recovery Key creation flow steps.
 
 ---
 

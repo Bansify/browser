@@ -69,6 +69,7 @@ import com.bansify.browser.ui.components.ExpressivePastelIconBadge
 import com.bansify.browser.ui.components.bansifyPastelPair
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
+import com.bansify.browser.ui.dev.GeckoSmokeTestActivity
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 
@@ -453,7 +454,7 @@ private fun DeveloperOptionsMainScreen(
                                 runCatching {
                                     val intent = android.content.Intent(
                                         context,
-                                        com.bansify.browser.ui.dev.GeckoSmokeTestActivity::class.java
+                                        GeckoSmokeTestActivity::class.java
                                     ).apply {
                                         if (context !is android.app.Activity) {
                                             addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -4,13 +4,14 @@ import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import org.json.JSONObject
+import com.bansify.browser.browser.UrlUtils
 import java.security.KeyStore
 import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import org.json.JSONObject
 
 data class EncryptedPassword(
     val cipherBase64: String,
@@ -107,7 +108,7 @@ object PasswordCrypto {
      * Returns empty string for non-http(s) URLs.
      */
     fun extractOrigin(url: String): String {
-        val trimmed = com.bansify.browser.browser.UrlUtils.normalizeAuthoritySeparators(url)
+        val trimmed = UrlUtils.normalizeAuthoritySeparators(url)
         if (trimmed.isBlank()) return ""
         return runCatching {
             val uri = Uri.parse(trimmed)

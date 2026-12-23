@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.ClosedTab
+import com.bansify.browser.sync.SyncedRemoteTab
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.ExpressiveTopHeader
@@ -49,7 +50,7 @@ import com.bansify.browser.ui.components.expressiveCanvasColor
 @Composable
 fun RecentTabsScreen(
     recentlyClosedTabs: List<ClosedTab>,
-    remoteTabs: List<com.bansify.browser.sync.SyncedRemoteTab> = emptyList(),
+    remoteTabs: List<SyncedRemoteTab> = emptyList(),
     onClose: () -> Unit,
     onReopenTab: (String) -> Unit,
     onOpenFullHistory: () -> Unit

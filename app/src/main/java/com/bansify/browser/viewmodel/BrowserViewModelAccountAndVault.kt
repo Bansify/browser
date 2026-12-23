@@ -12,6 +12,7 @@ import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
 import com.bansify.browser.sync.SyncApi
 import com.bansify.browser.sync.SyncEngine
+import com.bansify.browser.sync.SyncErrorInfo
 import com.bansify.browser.sync.SyncErrorKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -313,7 +314,7 @@ private suspend fun BrowserViewModel.performSyncInternal(isManual: Boolean) {
     }
 }
 
-private fun BrowserViewModel.handleSyncErrorSnackbar(info: com.bansify.browser.sync.SyncErrorInfo, isManual: Boolean) {
+private fun BrowserViewModel.handleSyncErrorSnackbar(info: SyncErrorInfo, isManual: Boolean) {
     when (info.kind) {
         SyncErrorKind.AUTH_EXPIRED -> maybeNotifySyncAuthExpired(isManual)
         SyncErrorKind.NO_CATEGORIES -> if (isManual) showSnackbar(getString(R.string.snackbar_sync_no_categories))

@@ -12,6 +12,7 @@ import android.provider.Settings
 import androidx.annotation.RequiresApi
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.BuildConfig
+import com.bansify.browser.browser.WebNotificationManager
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
@@ -183,7 +184,7 @@ fun BrowserViewModel.checkForUpdates(silent: Boolean = false) {
                         fromPlay = UpdateInstaller.isInstalledFromPlay(getApplication())
                     )
                     runCatching {
-                        com.bansify.browser.browser.WebNotificationManager.postUpdateAvailableNotification(
+                        WebNotificationManager.postUpdateAvailableNotification(
                             context = getApplication(),
                             release = release,
                             settings = settings.value

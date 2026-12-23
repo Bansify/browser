@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bansify.browser.R
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.screens.settings.BansifyTokens
@@ -196,7 +197,7 @@ internal fun CustomDpiControlCard(
                             }
                         }
                     },
-                    label = { Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.dpi_input_label_fmt, MIN_CUSTOM_DPI, MAX_CUSTOM_DPI)) },
+                    label = { Text(androidx.compose.ui.res.stringResource(R.string.dpi_input_label_fmt, MIN_CUSTOM_DPI, MAX_CUSTOM_DPI)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
@@ -214,7 +215,7 @@ internal fun CustomDpiControlCard(
                         .height(52.dp)
                         .testTag("apply_custom_dpi_button")
                 ) {
-                    Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.dpi_apply_button))
+                    Text(androidx.compose.ui.res.stringResource(R.string.dpi_apply_button))
                 }
             }
 
@@ -232,7 +233,7 @@ internal fun CustomDpiControlCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.dpi_reset_to_device_fmt, currentDeviceDpi))
+                Text(androidx.compose.ui.res.stringResource(R.string.dpi_reset_to_device_fmt, currentDeviceDpi))
             }
         }
     }
@@ -297,7 +298,7 @@ internal fun DpiSafetyWarningAndDialog(
                     tint = MaterialTheme.colorScheme.error
                 )
             },
-            title = { Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.dpi_extreme_confirm_title_fmt, pendingRiskyDpi)) },
+            title = { Text(androidx.compose.ui.res.stringResource(R.string.dpi_extreme_confirm_title_fmt, pendingRiskyDpi)) },
             text = {
                 Text(
                     "Setting $pendingRiskyDpi DPI is outside the recommended safe range ($SAFE_LOW_DPI_THRESHOLD–$SAFE_HIGH_DPI_THRESHOLD DPI). " +
@@ -313,12 +314,12 @@ internal fun DpiSafetyWarningAndDialog(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.dpi_extreme_apply_anyway))
+                    Text(androidx.compose.ui.res.stringResource(R.string.dpi_extreme_apply_anyway))
                 }
             },
             dismissButton = {
                 TextButton(onClick = onDismissRiskyDialog) {
-                    Text(androidx.compose.ui.res.stringResource(com.bansify.browser.R.string.cancel))
+                    Text(androidx.compose.ui.res.stringResource(R.string.cancel))
                 }
             }
         )

@@ -47,6 +47,7 @@ import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 fun searchEnginePastel(engine: SearchEngine): BansifyPastelPair = when (engine) {
     SearchEngine.GOOGLE -> BansifyPastelPalette.Blue
@@ -324,7 +325,7 @@ fun FlowerSearchEnginePickerButton(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val isDark = LocalIsDarkBrowserTheme.current
-    val isSimple = com.bansify.browser.ui.theme.LocalIsSimpleTheme.current
+    val isSimple = LocalIsSimpleTheme.current
     val pastel = searchEnginePastel(currentEngine)
     val useCircleStyle = !useFlowerShape || isSimple
 

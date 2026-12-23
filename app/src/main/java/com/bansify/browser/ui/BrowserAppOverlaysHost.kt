@@ -6,6 +6,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.bansify.browser.R
 import com.bansify.browser.browser.*
+import com.bansify.browser.browser.gecko.ExtensionActionController
+import com.bansify.browser.browser.gecko.ExtensionManager
+import com.bansify.browser.browser.gecko.GeckoPageHelper
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
+import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
 import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserOverlay
@@ -20,9 +25,12 @@ import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SitePermissionDecision
+import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.ui.components.ChromeOverflowMenu
 import com.bansify.browser.ui.screens.BookmarksScreen
+import com.bansify.browser.ui.screens.BrowserAlertsScreen
 import com.bansify.browser.ui.screens.DeleteBrowsingDataScreen
+import com.bansify.browser.ui.screens.DesktopOmniboxPopup
 import com.bansify.browser.ui.screens.DownloadsScreen
 import com.bansify.browser.ui.screens.HistoryScreen
 import com.bansify.browser.ui.screens.OmniboxOverlay
@@ -61,7 +69,7 @@ internal fun BrowserAppOverflowMenuHost(
         onDismiss = onDismissOverflow,
         onBack = onNavigateBackInCurrentTab,
         onForward = {
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.goForward(activeTab.id)
+            GeckoSessionRegistry.goForward(activeTab.id)
         },
         onToggleBookmark = { viewModel.toggleBookmarkForActiveTab() },
         onDownloadPage = {
@@ -69,9 +77,9 @@ internal fun BrowserAppOverflowMenuHost(
         },
         onReloadOrStop = {
             if (activeTab.isLoading) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.stopLoading(activeTab.id)
+                GeckoSessionRegistry.stopLoading(activeTab.id)
             } else {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.reload(
+                GeckoSessionRegistry.reload(
                     activeTab.id,
                     fallbackUrl = activeTab.url
                 )
@@ -97,7 +105,7 @@ internal fun BrowserAppOverflowMenuHost(
         onFindInPage = { viewModel.setFindInPageActive(true) },
         onPrint = {
             if (!activeTab.isNewTab) {
-                com.bansify.browser.browser.gecko.GeckoPageHelper.printPage(context, activeTab) { msg ->
+                GeckoPageHelper.printPage(context, activeTab) { msg ->
                     viewModel.showSnackbar(msg)
                 }
             } else {
@@ -111,14 +119,14 @@ internal fun BrowserAppOverflowMenuHost(
         onZoomChange = { newZoom ->
             val clamped = newZoom.coerceIn(50, 200)
             viewModel.updateSettings { it.copy(textZoomPercent = clamped) }
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.setPageZoomPercent(
+            GeckoSessionRegistry.setPageZoomPercent(
                 zoomPercent = clamped,
                 settings = settings.copy(textZoomPercent = clamped)
             )
         },
         onToggleDesktopSite = {
             val enabled = viewModel.toggleDesktopSiteForActiveTab()
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.setDesktopSite(activeTab.id, enabled)
+            GeckoSessionRegistry.setDesktopSite(activeTab.id, enabled)
             viewModel.showSnackbar(
                 if (enabled) desktopSiteEnabledMsg else mobileSiteEnabledMsg
             )
@@ -179,7 +187,7 @@ internal fun BrowserAppOverlaysHost(
 
         is BrowserOverlay.Omnibox -> {
             if (isDesktopMode) {
-                com.bansify.browser.ui.screens.DesktopOmniboxPopup(
+                DesktopOmniboxPopup(
                     activeTab = activeTab,
                     openTabs = tabs,
                     bookmarks = bookmarks,
@@ -428,7 +436,7 @@ internal fun BrowserAppOverlaysHost(
                 onDeleteAddress = { id -> viewModel.deleteAddress(id) },
                 activeTab = activeTab,
                 deviceDefaultUserAgent = GeckoEngineController.buildGeckoUserAgent(isDesktop = activeTab.isDesktopSite),
-                effectiveUserAgent = com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper.resolveEffectiveUserAgent(activeTab),
+                effectiveUserAgent = GeckoSessionSettingsMapper.resolveEffectiveUserAgent(activeTab),
                 consoleEntries = consoleEntries,
                 devErrorEntries = devErrorEntries,
                 onApplicationVersionClick = { viewModel.onApplicationVersionTapped() },
@@ -441,10 +449,10 @@ internal fun BrowserAppOverlaysHost(
                 onResetDeveloperSettings = {
                     viewModel.resetDeveloperSettings()
                     val resetTab = activeTab.copy(
-                        userAgentPreset = com.bansify.browser.data.UserAgentPreset.DEFAULT,
+                        userAgentPreset = UserAgentPreset.DEFAULT,
                         customUserAgent = ""
                     )
-                    com.bansify.browser.browser.gecko.GeckoSessionRegistry.applyUserAgentForTab(
+                    GeckoSessionRegistry.applyUserAgentForTab(
                         tab = resetTab,
                         settings = settings,
                         reloadIfOpen = false
@@ -457,7 +465,7 @@ internal fun BrowserAppOverlaysHost(
                 onClearDevErrors = { viewModel.clearDevErrors() },
                 onApplyUserAgent = { preset, customUa ->
                     viewModel.applyUserAgentToActiveTab(preset, customUa) { updatedTab ->
-                        com.bansify.browser.browser.gecko.GeckoSessionRegistry.applyUserAgentForTab(
+                        GeckoSessionRegistry.applyUserAgentForTab(
                             tab = updatedTab,
                             settings = settings,
                             reloadIfOpen = true
@@ -478,7 +486,7 @@ internal fun BrowserAppOverlaysHost(
                 },
                 onOpenExtensionPage = { extUrl, extTitle ->
                     val allowPrivateExt = activeTab.isIncognito &&
-                        com.bansify.browser.browser.gecko.ExtensionManager.extensions.value.any { ext ->
+                        ExtensionManager.extensions.value.any { ext ->
                             val base = ext.metaData.baseUrl
                             !base.isNullOrBlank() &&
                                 extUrl.startsWith(base, ignoreCase = true) &&
@@ -492,11 +500,11 @@ internal fun BrowserAppOverlaysHost(
                     )
                 },
                 onOpenExtensionPopupById = { extId ->
-                    val ext = com.bansify.browser.browser.gecko.ExtensionManager.extensions.value
+                    val ext = ExtensionManager.extensions.value
                         .firstOrNull { it.id == extId }
                     if (ext != null) {
                         viewModel.closeOverlay()
-                        val opened = com.bansify.browser.browser.gecko.ExtensionActionController.openExtensionPopupOrOptions(
+                        val opened = ExtensionActionController.openExtensionPopupOrOptions(
                             context = context,
                             extension = ext,
                             activeTabId = activeTab.id
@@ -536,7 +544,7 @@ internal fun BrowserAppOverlaysHost(
             val hasMoreAnnouncements = viewModel.hasMoreAnnouncements.collectAsState().value
             val announcementsError = viewModel.announcementsError.collectAsState().value
             val recentWebNotifications = WebNotificationManager.recentNotifications.collectAsState().value
-            com.bansify.browser.ui.screens.BrowserAlertsScreen(
+            BrowserAlertsScreen(
                 updateState = updateState,
                 announcements = announcements,
                 isLoadingAnnouncements = isLoadingAnnouncements,

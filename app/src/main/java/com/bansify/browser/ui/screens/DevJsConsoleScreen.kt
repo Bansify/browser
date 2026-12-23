@@ -52,6 +52,8 @@ import com.bansify.browser.R
 import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.ui.components.BansifyPastelPalette
+import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.expressiveCanvasColor
 
@@ -109,14 +111,14 @@ internal fun DevJsConsoleScreen(
                 title = "JS console",
                 onBack = onBack,
                 actions = {
-                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                    ExpressiveHeaderScallopAction(
                         icon = Icons.Outlined.ContentCopy,
                         contentDescription = stringResource(R.string.dev_action_copy_all),
                         onClick = { copyAll() },
                         enabled = filteredEntries.isNotEmpty(),
                         modifier = Modifier.testTag("dev_console_copy_all")
                     )
-                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                    ExpressiveHeaderScallopAction(
                         icon = Icons.Outlined.DeleteOutline,
                         contentDescription = stringResource(R.string.dev_action_clear),
                         onClick = {
@@ -125,7 +127,7 @@ internal fun DevJsConsoleScreen(
                         },
                         enabled = consoleEntries.isNotEmpty(),
                         modifier = Modifier.testTag("dev_console_clear"),
-                        pastel = com.bansify.browser.ui.components.BansifyPastelPalette.Rose
+                        pastel = BansifyPastelPalette.Rose
                     )
                 }
             )
