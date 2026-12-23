@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,13 +50,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.DeviceFormFactor
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.BansifyPastelPalette
-import androidx.compose.material3.MaterialTheme
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
@@ -121,7 +122,7 @@ fun BansifySettingsHome(
         }
     }
 
-    val addressBarSub = if (settings.addressBarPosition == com.bansify.browser.data.AddressBarPosition.BOTTOM) "Bottom" else "Top"
+    val addressBarSub = if (settings.addressBarPosition == AddressBarPosition.BOTTOM) "Bottom" else "Top"
     val soundVibrationSub = buildString {
         if (settings.soundEnabled) {
             append("Sounds ${(settings.soundVolume * 100).toInt()}%")

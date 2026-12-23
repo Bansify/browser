@@ -36,9 +36,6 @@ import androidx.compose.ui.unit.dp
 import com.bansify.browser.R
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
-import com.bansify.browser.data.DiscoverFeedState
-import com.bansify.browser.data.SearchEngine
-import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.ui.components.BansifyPastelPalette
@@ -70,29 +67,10 @@ fun DesktopHomeScreen(
     bookmarks: List<BookmarkEntity> = emptyList(),
     topSystemBarPadding: Dp = 0.dp,
     topHeaderBar: (@Composable () -> Unit)? = null,
-    onSearchClick: () -> Unit,
-    onVoiceSearchClick: () -> Unit,
-    onOpenUrl: (String) -> Unit,
-    onAddShortcut: (title: String, url: String) -> Unit,
-    onUpdateShortcut: (ShortcutEntity) -> Unit,
-    onDeleteShortcut: (Long) -> Unit,
-    onReorderShortcuts: (List<ShortcutEntity>) -> Unit = {},
-    onToggleIncognitoBlockThirdParty: (Boolean) -> Unit,
-    onOpenDownloads: () -> Unit = {},
-    onOpenBookmarks: () -> Unit = {},
-    onOpenService: (ServiceId) -> Unit = {},
-    onSelectSearchEngine: (SearchEngine) -> Unit = {},
-    onCustomizeHomeClick: () -> Unit = {},
-    onOpenBugReport: () -> Unit = {},
-    onOpenFeatureFeedback: () -> Unit = {},
-    onOpenCommunity: () -> Unit = {},
-    discoverState: DiscoverFeedState = DiscoverFeedState(),
-    onHydrateDiscoverCache: () -> Unit = {},
-    onDiscoverVisible: () -> Unit = {},
-    onRefreshDiscoverMore: (Boolean) -> Unit = {},
-    onOpenHelpSupport: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    actions: HomeScreenActions,
+    discover: HomeScreenDiscoverProps = HomeScreenDiscoverProps()
 ) {
+    val discoverState = discover.state
     val dark = LocalIsDarkBrowserTheme.current
     val background = if (isIncognito) IncognitoBackground else expressiveCanvasColor()
     val ambientPrimaryContainer = MaterialTheme.colorScheme.primaryContainer
@@ -114,10 +92,10 @@ fun DesktopHomeScreen(
     }
 
     LaunchedEffect(showDiscoverSection) {
-        if (showDiscoverSection) onHydrateDiscoverCache()
+        if (showDiscoverSection) discover.onHydrateCache()
     }
     LaunchedEffect(isDiscoverVisible) {
-        if (isDiscoverVisible) onDiscoverVisible()
+        if (isDiscoverVisible) discover.onVisible()
     }
 
     BoxWithConstraints(
@@ -186,8 +164,8 @@ fun DesktopHomeScreen(
                     Wordmark(
                         isIncognito = isIncognito,
                         currentSearchEngine = settings.searchEngine,
-                        onSelectSearchEngine = onSelectSearchEngine,
-                        onVoiceSearchClick = onVoiceSearchClick
+                        onSelectSearchEngine = actions.onSelectSearchEngine,
+                        onVoiceSearchClick = actions.onVoiceSearchClick
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Box(
@@ -199,9 +177,9 @@ fun DesktopHomeScreen(
                         SearchPill(
                             isIncognito = isIncognito,
                             currentSearchEngine = settings.searchEngine,
-                            onSelectSearchEngine = onSelectSearchEngine,
-                            onSearchClick = onSearchClick,
-                            onVoiceSearchClick = onVoiceSearchClick
+                            onSelectSearchEngine = actions.onSelectSearchEngine,
+                            onSearchClick = actions.onSearchClick,
+                            onVoiceSearchClick = actions.onVoiceSearchClick
                         )
                     }
                 }
@@ -222,7 +200,7 @@ fun DesktopHomeScreen(
                         ) {
                             IncognitoCard(
                                 blockThirdParty = settings.thirdPartyCookiePolicy != ThirdPartyCookiePolicy.ALLOW,
-                                onToggle = onToggleIncognitoBlockThirdParty
+                                onToggle = actions.onToggleIncognitoBlockThirdParty
                             )
                         }
                     }
@@ -258,12 +236,12 @@ fun DesktopHomeScreen(
                                     )
                                     HomeShortcutsDockCard(
                                         shortcuts = shortcuts,
-                                        onOpenUrl = onOpenUrl,
-                                        onOpenService = onOpenService,
+                                        onOpenUrl = actions.onOpenUrl,
+                                        onOpenService = actions.onOpenService,
                                         onAddClick = { showAddShortcutDialog = true },
                                         onEditShortcut = { editingShortcut = it },
-                                        onDeleteShortcut = onDeleteShortcut,
-                                        onReorderShortcuts = onReorderShortcuts
+                                        onDeleteShortcut = actions.onDeleteShortcut,
+                                        onReorderShortcuts = actions.onReorderShortcuts
                                     )
                                 }
                             }
@@ -272,13 +250,13 @@ fun DesktopHomeScreen(
                                     HomeCardSectionHeader(
                                         title = stringResource(R.string.home_bookmarks_section),
                                         actionLabel = stringResource(R.string.see_all),
-                                        onActionClick = onOpenBookmarks,
+                                        onActionClick = actions.onOpenBookmarks,
                                         headerTestTag = "ntp_bookmarks_section_header",
                                         actionTestTag = "ntp_bookmarks_see_all"
                                     )
                                     HomeBookmarksDockCard(
                                         bookmarks = bookmarks,
-                                        onOpenUrl = onOpenUrl
+                                        onOpenUrl = actions.onOpenUrl
                                     )
                                 }
                             }
@@ -295,13 +273,13 @@ fun DesktopHomeScreen(
                                     HomeCardSectionHeader(
                                         title = stringResource(R.string.home_bansify_services_section),
                                         actionLabel = stringResource(R.string.home_learn_more_action),
-                                        onActionClick = { onOpenUrl("https://bansify.com") },
+                                        onActionClick = { actions.onOpenUrl("https://bansify.com") },
                                         headerTestTag = "ntp_bansify_services_section_header",
                                         actionTestTag = "ntp_bansify_services_learn_more"
                                     )
                                     BansifyWorkspaceSuiteSection(
-                                        onOpenService = onOpenService,
-                                        onOpenFiles = onOpenDownloads
+                                        onOpenService = actions.onOpenService,
+                                        onOpenFiles = actions.onOpenDownloads
                                     )
                                 }
                             }
@@ -309,17 +287,17 @@ fun DesktopHomeScreen(
                                 HomeCardSectionHeader(
                                     title = stringResource(R.string.home_quick_access_section),
                                     actionLabel = stringResource(R.string.home_settings_action),
-                                    onActionClick = onCustomizeHomeClick,
+                                    onActionClick = actions.onCustomizeHomeClick,
                                     headerTestTag = "ntp_quick_access_section_header",
                                     actionTestTag = "ntp_quick_access_home_settings"
                                 )
                                 HomeReportFeedbackCard(
-                                    onOpenBugReport = onOpenBugReport,
-                                    onOpenFeatureFeedback = onOpenFeatureFeedback,
-                                    onOpenPublicReports = onOpenUrl,
-                                    onOpenCommunity = onOpenCommunity,
-                                    onOpenHelpSupport = onOpenHelpSupport,
-                                    onOpenSettings = onOpenSettings
+                                    onOpenBugReport = actions.onOpenBugReport,
+                                    onOpenFeatureFeedback = actions.onOpenFeatureFeedback,
+                                    onOpenPublicReports = actions.onOpenUrl,
+                                    onOpenCommunity = actions.onOpenCommunity,
+                                    onOpenHelpSupport = actions.onOpenHelpSupport,
+                                    onOpenSettings = actions.onOpenSettings
                                 )
                             }
                         }
@@ -361,7 +339,7 @@ fun DesktopHomeScreen(
                         ) {
                             DiscoverSectionHeader(
                                 isRefreshing = discoverState.isRefreshingMore,
-                                onRefreshClick = { onRefreshDiscoverMore(false) }
+                                onRefreshClick = { discover.onRefreshMore(false) }
                             )
                         }
                     }
@@ -409,7 +387,7 @@ fun DesktopHomeScreen(
                                 ) {
                                     DiscoverEmptyErrorCard(
                                         message = discoverState.errorMessage,
-                                        onRetry = { onRefreshDiscoverMore(false) }
+                                        onRetry = { discover.onRefreshMore(false) }
                                     )
                                 }
                             }
@@ -425,7 +403,7 @@ fun DesktopHomeScreen(
                             ) { article ->
                                 DiscoverArticleCard(
                                     article = article,
-                                    onClick = { onOpenUrl(article.url) }
+                                    onClick = { actions.onOpenUrl(article.url) }
                                 )
                             }
                         } else {
@@ -450,7 +428,7 @@ fun DesktopHomeScreen(
                                         row.forEach { article ->
                                             DiscoverArticleCard(
                                                 article = article,
-                                                onClick = { onOpenUrl(article.url) },
+                                                onClick = { actions.onOpenUrl(article.url) },
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .fillMaxHeight(),
@@ -476,7 +454,7 @@ fun DesktopHomeScreen(
                                 DiscoverPullMoreFooterCard(
                                     pullProgress = 0f,
                                     isRefreshing = discoverState.isRefreshingMore,
-                                    onTriggerRefresh = { onRefreshDiscoverMore(true) }
+                                    onTriggerRefresh = { discover.onRefreshMore(true) }
                                 )
                             }
                         }
@@ -493,7 +471,7 @@ fun DesktopHomeScreen(
             isEditing = false,
             onDismiss = { showAddShortcutDialog = false },
             onSave = { title, url ->
-                onAddShortcut(title, url)
+                actions.onAddShortcut(title, url)
                 showAddShortcutDialog = false
             },
             onDelete = null
@@ -507,11 +485,11 @@ fun DesktopHomeScreen(
             isEditing = true,
             onDismiss = { editingShortcut = null },
             onSave = { title, url ->
-                onUpdateShortcut(target.copy(title = title, url = url))
+                actions.onUpdateShortcut(target.copy(title = title, url = url))
                 editingShortcut = null
             },
             onDelete = {
-                onDeleteShortcut(target.id)
+                actions.onDeleteShortcut(target.id)
                 editingShortcut = null
             }
         )

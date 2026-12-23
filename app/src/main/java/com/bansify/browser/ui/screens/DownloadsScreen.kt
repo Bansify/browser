@@ -58,6 +58,7 @@ import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
+import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressivePillSearchBar
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.expressiveCanvasColor
@@ -107,7 +108,7 @@ fun DownloadsScreen(
                 title = stringResource(R.string.downloads),
                 onBack = onClose,
                 actions = {
-                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                    ExpressiveHeaderScallopAction(
                         icon = Icons.Outlined.Settings,
                         contentDescription = stringResource(R.string.cd_download_settings),
                         onClick = onOpenDownloadsSettings

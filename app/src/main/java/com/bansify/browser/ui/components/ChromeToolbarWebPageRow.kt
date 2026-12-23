@@ -33,9 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,7 +51,6 @@ import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.browser.gecko.ExtensionActionController
 import com.bansify.browser.data.BrowserSettings
-import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.ToolbarShortcut
 
 /**
@@ -65,53 +62,22 @@ import com.bansify.browser.data.ToolbarShortcut
  */
 @Composable
 internal fun ChromeToolbarWebPageRow(
-    activeTab: BrowserTab,
-    tabCount: Int,
+    state: ChromeToolbarState,
     settings: BrowserSettings,
-    isBookmarked: Boolean,
+    chrome: ChromeToolbarRowChrome,
+    actions: ChromeToolbarActions,
     isDark: Boolean,
     urlPillBg: Color,
     urlPillBorderBrush: Brush,
-    barHeight: Dp,
-    barPadding: Dp,
-    activeTranslationX: Float,
-    isBottomPlacement: Boolean,
-    isTabletTabStripVisible: Boolean,
-    headerFocusRequester: FocusRequester? = null,
-    desktopPlan: DesktopToolbarPlan,
     addressBarMenuExpanded: Boolean,
     onAddressBarMenuExpandedChange: (Boolean) -> Unit,
-    tabQuickMenuExpanded: Boolean,
-    onTabQuickMenuExpandedChange: (Boolean) -> Unit,
-    tabButtonScreenOrigin: Offset,
-    onTabButtonScreenOriginChange: (Offset) -> Unit,
-    overflowButtonRootOrigin: Offset,
-    onOverflowButtonRootOriginChange: (Offset) -> Unit,
-    onHomeClick: () -> Unit,
-    onBackClick: () -> Unit,
-    onReloadOrStopClick: () -> Unit,
-    onForwardClick: () -> Unit,
-    onOmniboxClick: () -> Unit,
-    onPageInfoClick: () -> Unit,
-    onCopyUrl: (String) -> Unit,
-    onPasteAndGo: (String) -> Unit,
-    onToggleAddressBarPosition: () -> Unit,
-    onEditUrlClick: () -> Unit,
-    onShareClick: () -> Unit,
-    onToggleBookmarkClick: () -> Unit,
-    onReaderModeClick: () -> Unit,
-    onToggleDesktopSiteClick: () -> Unit,
-    onOpenExtensionsManager: () -> Unit,
-    onShowSnackbar: (String) -> Unit,
-    onTabSwitcherClick: () -> Unit,
-    onCloseActiveTabClick: () -> Unit,
-    onNewTabClick: () -> Unit,
-    onNewIncognitoTabClick: () -> Unit,
-    onAddTabToNewGroupClick: () -> Unit,
-    onOverflowMenuChange: (Boolean) -> Unit,
     overflowMenuContent: @Composable () -> Unit
 ) {
     val hostView = LocalView.current
+    val activeTab = state.activeTab
+    val isTabletTabStripVisible = state.isTabletTabStripVisible
+    val desktopPlan = chrome.desktopPlan
+    val headerFocusRequester = state.headerFocusRequester
     val navBtnSize = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 34.dp else 38.dp
     val navIconSize = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 16.dp else 18.dp
     val rowSpacing = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 4.dp else 6.dp
@@ -119,16 +85,16 @@ internal fun ChromeToolbarWebPageRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = barHeight)
-            .graphicsLayer { translationX = activeTranslationX }
-            .padding(horizontal = barPadding, vertical = if (isTabletTabStripVisible) 5.dp else 0.dp),
+            .heightIn(min = chrome.barHeight)
+            .graphicsLayer { translationX = chrome.activeTranslationX }
+            .padding(horizontal = chrome.barPadding, vertical = if (isTabletTabStripVisible) 5.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(rowSpacing)
     ) {
         if (settings.homepageEnabled) {
             HomeFlowerToolbarButton(
                 pastel = BansifyPastelPalette.Purple,
-                onClick = onHomeClick,
+                onClick = actions.onHomeClick,
                 testTag = "toolbar_home_button",
                 size = navBtnSize
             ) { tint ->
@@ -144,7 +110,7 @@ internal fun ChromeToolbarWebPageRow(
         if (isTabletTabStripVisible && desktopPlan.showLeftNavControls) {
             HomeFlowerToolbarButton(
                 pastel = BansifyPastelPalette.Blue,
-                onClick = onBackClick,
+                onClick = actions.onBackClick,
                 enabled = activeTab.canGoBack,
                 testTag = "desktop_toolbar_back_button",
                 size = navBtnSize
@@ -158,7 +124,7 @@ internal fun ChromeToolbarWebPageRow(
             }
             HomeFlowerToolbarButton(
                 pastel = if (activeTab.isLoading) BansifyPastelPalette.Rose else BansifyPastelPalette.Mint,
-                onClick = onReloadOrStopClick,
+                onClick = actions.onReloadOrStopClick,
                 testTag = if (activeTab.isLoading) "desktop_toolbar_stop_button" else "desktop_toolbar_reload_button",
                 size = navBtnSize
             ) { tint ->
@@ -171,7 +137,7 @@ internal fun ChromeToolbarWebPageRow(
             }
             HomeFlowerToolbarButton(
                 pastel = BansifyPastelPalette.Cyan,
-                onClick = onForwardClick,
+                onClick = actions.onForwardClick,
                 enabled = activeTab.canGoForward,
                 testTag = "desktop_toolbar_forward_button",
                 size = navBtnSize
@@ -214,10 +180,10 @@ internal fun ChromeToolbarWebPageRow(
                         onAddressBarMenuExpandedChange(true)
                     }
                     .chromeAddressBarGestures(
-                        key = activeTab.id to isBottomPlacement,
-                        onTap = onOmniboxClick,
+                        key = activeTab.id to state.isBottomPlacement,
+                        onTap = actions.onOmniboxClick,
                         onLongPress = { onAddressBarMenuExpandedChange(true) },
-                        onSwipeOpenAllTabs = onTabSwitcherClick
+                        onSwipeOpenAllTabs = actions.onTabSwitcherClick
                     )
                     .testTag("omnibox_bar")
                     .padding(start = 7.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
@@ -227,7 +193,7 @@ internal fun ChromeToolbarWebPageRow(
                     isIncognito = activeTab.isIncognito,
                     isSecure = activeTab.isSecure,
                     isDark = isDark,
-                    onClick = onPageInfoClick
+                    onClick = actions.onPageInfoClick
                 )
 
                 Spacer(modifier = Modifier.width(8.dp))
@@ -249,101 +215,101 @@ internal fun ChromeToolbarWebPageRow(
             AddressBarContextMenu(
                 expanded = addressBarMenuExpanded,
                 currentUrl = activeTab.url,
-                isBottomPlacement = isBottomPlacement,
+                isBottomPlacement = state.isBottomPlacement,
                 onDismiss = { onAddressBarMenuExpandedChange(false) },
-                onCopyUrl = onCopyUrl,
-                onPasteAndGo = onPasteAndGo,
-                onToggleAddressBarPosition = onToggleAddressBarPosition,
-                onEditUrl = onEditUrlClick,
-                onShareUrl = onShareClick,
-                onPageInfoClick = onPageInfoClick
+                onCopyUrl = actions.onCopyUrl,
+                onPasteAndGo = actions.onPasteAndGo,
+                onToggleAddressBarPosition = actions.onToggleAddressBarPosition,
+                onEditUrl = actions.onEditUrlClick,
+                onShareUrl = actions.onShareClick,
+                onPageInfoClick = actions.onPageInfoClick
             )
         }
 
         if (isTabletTabStripVisible) {
             DesktopToolbarActionsRow(
                 visibleActions = desktopPlan.visibleActions,
-                isBookmarked = isBookmarked,
+                isBookmarked = state.isBookmarked,
                 isDesktopSite = activeTab.isDesktopSite,
                 navBtnSize = navBtnSize,
                 navIconSize = navIconSize,
-                onToggleBookmarkClick = onToggleBookmarkClick,
-                onReaderModeClick = onReaderModeClick,
-                onShareClick = onShareClick,
-                onToggleDesktopSiteClick = onToggleDesktopSiteClick,
-                onPageInfoClick = onPageInfoClick
+                onToggleBookmarkClick = actions.onToggleBookmarkClick,
+                onReaderModeClick = actions.onReaderModeClick,
+                onShareClick = actions.onShareClick,
+                onToggleDesktopSiteClick = actions.onToggleDesktopSiteClick,
+                onPageInfoClick = actions.onPageInfoClick
             )
 
             DesktopInlineExtensionsRow(
                 activeTabId = activeTab.id,
                 maxInlineActions = desktopPlan.maxInlineExtensions,
                 buttonSize = navBtnSize,
-                onOpenExtensionsManager = onOpenExtensionsManager,
-                onShowSnackbar = onShowSnackbar
+                onOpenExtensionsManager = actions.onOpenExtensionsManager,
+                onShowSnackbar = actions.onShowSnackbar
             )
         } else if (settings.toolbarShortcut != ToolbarShortcut.NONE) {
             ToolbarShortcutButton(
                 shortcut = settings.toolbarShortcut,
-                isBookmarked = isBookmarked,
+                isBookmarked = state.isBookmarked,
                 isIncognito = activeTab.isIncognito,
-                onNewTabClick = onNewTabClick,
-                onShareClick = onShareClick,
-                onToggleBookmarkClick = onToggleBookmarkClick
+                onNewTabClick = actions.onNewTabClick,
+                onShareClick = actions.onShareClick,
+                onToggleBookmarkClick = actions.onToggleBookmarkClick
             )
         }
 
         if (!isTabletTabStripVisible) {
             Box(
                 modifier = Modifier.onGloballyPositioned { coords ->
-                    onTabButtonScreenOriginChange(coords.originOnScreen(hostView))
+                    chrome.onTabButtonScreenOriginChange(coords.originOnScreen(hostView))
                 }
             ) {
                 HomeFlowerToolbarButton(
                     pastel = if (activeTab.isIncognito) BansifyPastelPalette.Blue else BansifyPastelPalette.Cyan,
-                    onClick = onTabSwitcherClick,
+                    onClick = actions.onTabSwitcherClick,
                     gestureModifier = Modifier.chromeHoldOrDragMenuTrigger(
-                        key = "web_tab_trigger_${activeTab.id}_$isBottomPlacement",
+                        key = "web_tab_trigger_${activeTab.id}_${state.isBottomPlacement}",
                         openMenuOnImmediateDrag = false,
-                        anchorOriginProvider = { tabButtonScreenOrigin },
-                        onTap = onTabSwitcherClick,
-                        onImmediateVerticalSlide = onTabSwitcherClick,
-                        onOpenMenu = { onTabQuickMenuExpandedChange(true) },
+                        anchorOriginProvider = { chrome.tabButtonScreenOrigin },
+                        onTap = actions.onTabSwitcherClick,
+                        onImmediateVerticalSlide = actions.onTabSwitcherClick,
+                        onOpenMenu = { chrome.onTabQuickMenuExpandedChange(true) },
                         resolveHitKey = { TabQuickMenuDragCoordinator.resolveHitKey(it) },
                         onHighlightKeyChange = { TabQuickMenuDragCoordinator.highlightedRowKey = it },
                         onSelectKey = { key -> TabQuickMenuDragCoordinator.triggerKey(key) }
                     ),
                     testTag = "tab_switcher_button",
                     size = 38.dp
-                ) { tint -> ChromeTabCountBadge(count = tabCount, color = tint) }
+                ) { tint -> ChromeTabCountBadge(count = state.tabCount, color = tint) }
 
                 ChromeTabQuickMenuPopup(
-                    expanded = tabQuickMenuExpanded,
+                    expanded = chrome.tabQuickMenuExpanded,
                     onDismiss = {
-                        onTabQuickMenuExpandedChange(false)
+                        chrome.onTabQuickMenuExpandedChange(false)
                         TabQuickMenuDragCoordinator.clear()
                     },
-                    onCloseActiveTabClick = onCloseActiveTabClick,
-                    onNewTabClick = onNewTabClick,
-                    onNewIncognitoTabClick = onNewIncognitoTabClick,
-                    onAddTabToNewGroupClick = onAddTabToNewGroupClick
+                    onCloseActiveTabClick = actions.onCloseActiveTabClick,
+                    onNewTabClick = actions.onNewTabClick,
+                    onNewIncognitoTabClick = actions.onNewIncognitoTabClick,
+                    onAddTabToNewGroupClick = actions.onAddTabToNewGroupClick
                 )
             }
         }
 
         Box(
             modifier = Modifier.onGloballyPositioned { coords ->
-                onOverflowButtonRootOriginChange(coords.positionInRoot())
+                chrome.onOverflowButtonRootOriginChange(coords.positionInRoot())
             }
         ) {
             HomeFlowerToolbarButton(
                 pastel = if (activeTab.isIncognito) BansifyPastelPalette.Purple else BansifyPastelPalette.Peach,
-                onClick = { onOverflowMenuChange(true) },
+                onClick = { chrome.onOverflowMenuChange(true) },
                 gestureModifier = Modifier.chromeHoldOrDragMenuTrigger(
-                    key = "web_overflow_trigger_${activeTab.id}_$isBottomPlacement",
+                    key = "web_overflow_trigger_${activeTab.id}_${state.isBottomPlacement}",
                     openMenuOnImmediateDrag = true,
-                    anchorOriginProvider = { overflowButtonRootOrigin },
-                    onTap = { onOverflowMenuChange(true) },
-                    onOpenMenu = { onOverflowMenuChange(true) },
+                    anchorOriginProvider = { chrome.overflowButtonRootOrigin },
+                    onTap = { chrome.onOverflowMenuChange(true) },
+                    onOpenMenu = { chrome.onOverflowMenuChange(true) },
                     resolveHitKey = { OverflowMenuDragCoordinator.resolveHitKey(it) },
                     onHighlightKeyChange = { OverflowMenuDragCoordinator.highlightedRowKey = it },
                     onSelectKey = { key -> OverflowMenuDragCoordinator.triggerKey(key) }

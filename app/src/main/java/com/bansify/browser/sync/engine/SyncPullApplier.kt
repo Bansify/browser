@@ -1,11 +1,13 @@
 package com.bansify.browser.sync.engine
 
+import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.BrowserRepository
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.SavedAddress
 import com.bansify.browser.data.SavedAddressStore
+import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SyncCrypto
 import com.bansify.browser.sync.SyncApi
 import com.bansify.browser.sync.SyncEngine.SyncOptions
@@ -102,7 +104,7 @@ internal class SyncPullApplier(
     private suspend fun applyBookmarks(
         options: SyncOptions,
         profileId: String,
-        local: List<com.bansify.browser.data.BookmarkEntity>,
+        local: List<BookmarkEntity>,
         pulled: List<SyncApi.RemoteBookmark>,
         deleted: Set<String>
     ): Pair<Int, Set<String>> {
@@ -142,7 +144,7 @@ internal class SyncPullApplier(
         options: SyncOptions,
         profileId: String,
         alreadyMigrated: Boolean,
-        local: List<com.bansify.browser.data.ShortcutEntity>,
+        local: List<ShortcutEntity>,
         pulled: List<SyncApi.RemoteShortcut>,
         deleted: Set<String>
     ): Triple<Int, Set<String>, Boolean> {

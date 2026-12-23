@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.Process
 import androidx.core.content.edit
 import com.bansify.browser.BuildConfig
+import com.bansify.browser.MainActivity
+import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.ui.crash.CrashRecoveryActivity
 import java.io.File
 import java.io.PrintWriter
@@ -288,7 +290,7 @@ object BansifyCrashGuardian {
                     runCatching { file.delete() }
                 }
             }
-            com.bansify.browser.data.BrowserProfileStore.clearAllSavedTabsSync(appCtx)
+            BrowserProfileStore.clearAllSavedTabsSync(appCtx)
             // Clear temporary cache directories
             appCtx.cacheDir.listFiles()?.forEach { file ->
                 if (file.name == "gecko_print" || file.name.startsWith("temp_")) {

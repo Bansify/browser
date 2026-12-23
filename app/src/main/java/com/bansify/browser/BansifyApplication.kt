@@ -3,6 +3,9 @@ package com.bansify.browser
 import android.app.Application
 import android.content.res.Configuration
 import com.bansify.browser.browser.BansifyCrashGuardian
+import com.bansify.browser.browser.ExitDataCleaner
+import com.bansify.browser.browser.FaviconCache
+import com.bansify.browser.browser.ReportReplyCheckJobService
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 
@@ -12,12 +15,12 @@ class BansifyApplication : Application() {
         if (!BansifyCrashGuardian.isCrashRecoveryProcess(this)) {
             BansifyCrashGuardian.install(this)
             BansifyCrashGuardian.onAppBootStart(this)
-            runCatching { com.bansify.browser.browser.FaviconCache.init(this) }
-            runCatching { com.bansify.browser.browser.ExitDataCleaner.runColdStartCleanupIfNeeded(this) }
+            runCatching { FaviconCache.init(this) }
+            runCatching { ExitDataCleaner.runColdStartCleanupIfNeeded(this) }
             runCatching {
                 val bgChecksEnabled = getSharedPreferences("bansify_boot_cache", MODE_PRIVATE)
                     .getBoolean("background_report_checks_enabled", false)
-                com.bansify.browser.browser.ReportReplyCheckJobService.syncSchedule(this, bgChecksEnabled)
+                ReportReplyCheckJobService.syncSchedule(this, bgChecksEnabled)
             }
         }
     }

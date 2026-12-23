@@ -59,6 +59,7 @@ import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
+import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
@@ -104,7 +105,7 @@ internal fun DevDeviceInfoScreen(
     val engineRows = listOf(
         DiagnosticRowItem(
             "Rendering Engine",
-            "Mozilla GeckoView (${com.bansify.browser.browser.GeckoEngineController.GECKO_RELEASE_VERSION})"
+            "Mozilla GeckoView (${GeckoEngineController.GECKO_RELEASE_VERSION})"
         ),
         DiagnosticRowItem(
             "GeckoView Runtime",
@@ -202,7 +203,7 @@ internal fun DevDeviceInfoScreen(
                 title = "Device info",
                 onBack = onBack,
                 actions = {
-                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                    ExpressiveHeaderScallopAction(
                         icon = Icons.Outlined.ContentCopy,
                         contentDescription = stringResource(R.string.dev_info_copy_all_action),
                         onClick = { copyAllAsText() },

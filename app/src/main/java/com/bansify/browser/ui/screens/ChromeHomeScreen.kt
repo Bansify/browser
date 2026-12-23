@@ -1,37 +1,20 @@
 package com.bansify.browser.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -44,42 +27,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
-import com.bansify.browser.data.DiscoverFeedState
 import com.bansify.browser.data.SearchBarPosition
-import com.bansify.browser.data.SearchEngine
-import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
-import com.bansify.browser.ui.components.DiscoverArticleCard
-import com.bansify.browser.ui.components.DiscoverEmptyErrorCard
-import com.bansify.browser.ui.components.DiscoverLoadingPlaceholderCard
-import com.bansify.browser.ui.components.DiscoverPullMoreFooterCard
-import com.bansify.browser.ui.components.DiscoverSectionHeader
 import com.bansify.browser.ui.components.HomeReportFeedbackCard
 import com.bansify.browser.ui.components.desktopMouseDragAndWheelScroll
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
+import com.bansify.browser.ui.components.expressiveCanvasColor
+import com.bansify.browser.ui.theme.IncognitoBackground
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import kotlinx.coroutines.yield
 
 /**
  * Bansify Home / New Tab Page:
@@ -92,9 +63,10 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
  *    - Part 2: Bookmarks Dock Card (6 per row)
  * 5. Bansify Apps / Services Dock Card (controlled by `settings.showNtpBansifyServices`)
  * 6. Quick Access Dock Card (`HomeReportFeedbackCard`)
- * 7. Daily Discover News Section (`DiscoverSectionHeader` + cached news + "Pull More to refresh")
+ * 7. Daily Discover News Section (delegated to [chromeHomeDiscoverSection])
+ *
+ * Dialogs and Incognito summary live in [ChromeHomeDialogs.kt].
  */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun ChromeHomeScreen(
     isIncognito: Boolean,
@@ -104,37 +76,13 @@ fun ChromeHomeScreen(
     topSystemBarPadding: Dp = 0.dp,
     hideInlineSearchBar: Boolean = false,
     topHeaderBar: (@Composable () -> Unit)? = null,
-    onSearchClick: () -> Unit,
-    onVoiceSearchClick: () -> Unit,
-    onOpenUrl: (String) -> Unit,
-    onAddShortcut: (title: String, url: String) -> Unit,
-    onUpdateShortcut: (ShortcutEntity) -> Unit,
-    onDeleteShortcut: (Long) -> Unit,
-    onReorderShortcuts: (List<ShortcutEntity>) -> Unit = {},
-    onToggleIncognitoBlockThirdParty: (Boolean) -> Unit,
-    onOpenDownloads: () -> Unit = {},
-    onOpenBookmarks: () -> Unit = {},
-    onOpenService: (ServiceId) -> Unit = {},
-    onSelectSearchEngine: (SearchEngine) -> Unit = {},
-    onCustomizeHomeClick: () -> Unit = {},
-    onOpenBugReport: () -> Unit = {},
-    onOpenFeatureFeedback: () -> Unit = {},
-    onOpenBrowserAlerts: () -> Unit = {},
-    hasUnreadBrowserAlerts: Boolean = false,
-    onOpenCommunity: () -> Unit = {},
-    discoverState: DiscoverFeedState = DiscoverFeedState(),
-    onHydrateDiscoverCache: () -> Unit = {},
-    onDiscoverVisible: () -> Unit = {},
-    onRefreshDiscoverMore: (Boolean) -> Unit = {},
-    onOpenHelpSupport: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    actions: HomeScreenActions,
+    discover: HomeScreenDiscoverProps = HomeScreenDiscoverProps(),
+    @Suppress("UNUSED_PARAMETER") hasUnreadBrowserAlerts: Boolean = false
 ) {
+    val discoverState = discover.state
     val dark = LocalIsDarkBrowserTheme.current
-    val background = if (isIncognito) {
-        com.bansify.browser.ui.theme.IncognitoBackground
-    } else {
-        com.bansify.browser.ui.components.expressiveCanvasColor()
-    }
+    val background = if (isIncognito) IncognitoBackground else expressiveCanvasColor()
     val ambientPrimaryContainer = MaterialTheme.colorScheme.primaryContainer
     val ambientTertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
     val searchAtTop = !hideInlineSearchBar && settings.searchBarPosition == SearchBarPosition.TOP
@@ -149,16 +97,12 @@ fun ChromeHomeScreen(
         derivedStateOf { listState.canScrollForward }
     }
 
-    // Exact index where the Discover section starts so "Pull More to refresh" scrolls
-    // back cleanly to the Discover header instead of jumping to the very top of Home.
     val discoverStartIndex = remember(topHeaderBar != null, searchAtTop, isIncognito, hasTopDockSection) {
-        var idx = 0
-        idx += 1 // ntp_top_bar or ntp_top_spacer
-        idx += 1 // ntp_wordmark
-        if (searchAtTop) idx += 1 // ntp_top_search_bar
+        var idx = 2 // top_bar/spacer + wordmark
+        if (searchAtTop) idx += 1
         if (!isIncognito) {
-            if (hasTopDockSection) idx += 1 // ntp_quick_actions_and_rows
-            idx += 1 // ntp_community_report_box
+            if (hasTopDockSection) idx += 1
+            idx += 1
         }
         idx
     }
@@ -175,8 +119,6 @@ fun ChromeHomeScreen(
     var quickAccessHeightPx by remember { mutableIntStateOf(0) }
     var pinnedSearchHeightPx by remember { mutableIntStateOf(0) }
 
-    // Visibility-gated lazy trigger: Discover only loads over the network once today
-    // if the user actually scrolls down to view it.
     val isDiscoverVisible by remember(showDiscoverSection) {
         derivedStateOf {
             if (!showDiscoverSection) return@derivedStateOf false
@@ -189,25 +131,22 @@ fun ChromeHomeScreen(
 
     LaunchedEffect(showDiscoverSection) {
         if (showDiscoverSection) {
-            onHydrateDiscoverCache()
+            discover.onHydrateCache()
         }
     }
 
     LaunchedEffect(isDiscoverVisible) {
         if (isDiscoverVisible) {
-            onDiscoverVisible()
+            discover.onVisible()
         }
     }
 
-    // If the user scrolled past the loading placeholder while waiting for initial articles,
-    // keep them cleanly anchored at the Discover header when the articles arrive so LazyColumn
-    // never jumps unpredictably when the loading item key is replaced.
     var prevArticleCount by remember { mutableIntStateOf(discoverState.articles.size) }
     LaunchedEffect(discoverState.articles.size) {
         val hadZeroNowLoaded = prevArticleCount == 0 && discoverState.articles.isNotEmpty()
         prevArticleCount = discoverState.articles.size
         if (hadZeroNowLoaded && showDiscoverSection && listState.firstVisibleItemIndex > discoverStartIndex) {
-            kotlinx.coroutines.yield()
+            yield()
             val quickAccessIdx = (discoverStartIndex - 1).coerceAtLeast(0)
             if (searchAtTop && quickAccessHeightPx > pinnedSearchHeightPx && pinnedSearchHeightPx > 0) {
                 listState.scrollToItem(
@@ -225,7 +164,7 @@ fun ChromeHomeScreen(
         if (discoverState.refreshScrollNonce > lastHandledScrollNonce) {
             lastHandledScrollNonce = discoverState.refreshScrollNonce
             if (showDiscoverSection) {
-                kotlinx.coroutines.yield()
+                yield()
                 val quickAccessIdx = (discoverStartIndex - 1).coerceAtLeast(0)
                 if (searchAtTop && quickAccessHeightPx > pinnedSearchHeightPx && pinnedSearchHeightPx > 0) {
                     listState.animateScrollToItem(
@@ -246,64 +185,16 @@ fun ChromeHomeScreen(
         derivedStateOf { (pullMoreOffsetPx / pullMoreThresholdPx).coerceIn(0f, 1f) }
     }
 
-    val discoverNestedScroll = remember(showDiscoverSection, discoverState.isRefreshingMore, pullMoreThresholdPx) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!showDiscoverSection) return Offset.Zero
-                if (source != NestedScrollSource.UserInput) {
-                    if (pullMoreOffsetPx != 0f) pullMoreOffsetPx = 0f
-                    return Offset.Zero
-                }
-                if (pullMoreOffsetPx > 0f && available.y > 0f) {
-                    val consumed = minOf(pullMoreOffsetPx, available.y)
-                    pullMoreOffsetPx -= consumed
-                    return Offset(0f, consumed)
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                if (!showDiscoverSection || discoverState.isRefreshingMore || source != NestedScrollSource.UserInput) {
-                    return Offset.Zero
-                }
-                // Only engage Pull-More when the list is ALREADY resting at the bottom (consumed.y == 0f),
-                // never on the same downward swipe that just scrolled into the bottom.
-                if (!listState.canScrollForward &&
-                    consumed.y == 0f &&
-                    available.y < -1f &&
-                    isDiscoverVisible
-                ) {
-                    val delta = (-available.y) * 0.45f
-                    pullMoreOffsetPx = (pullMoreOffsetPx + delta).coerceIn(0f, pullMoreThresholdPx * 1.2f)
-                    return Offset(0f, available.y)
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (showDiscoverSection &&
-                    pullMoreOffsetPx >= pullMoreThresholdPx &&
-                    available.y <= 100f &&
-                    !discoverState.isRefreshingMore
-                ) {
-                    pullMoreOffsetPx = 0f
-                    onRefreshDiscoverMore(true)
-                } else {
-                    pullMoreOffsetPx = 0f
-                }
-                return Velocity.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                pullMoreOffsetPx = 0f
-                return Velocity.Zero
-            }
-        }
-    }
+    val discoverNestedScroll = rememberDiscoverPullMoreConnection(
+        showDiscoverSection = showDiscoverSection,
+        isRefreshingMore = discoverState.isRefreshingMore,
+        isDiscoverVisible = isDiscoverVisible,
+        listState = listState,
+        pullMoreThresholdPx = pullMoreThresholdPx,
+        getOffsetPx = { pullMoreOffsetPx },
+        setOffsetPx = { pullMoreOffsetPx = it },
+        onRefreshDiscoverMore = discover.onRefreshMore
+    )
 
     Column(
         modifier = Modifier
@@ -366,8 +257,8 @@ fun ChromeHomeScreen(
                     Wordmark(
                         isIncognito = isIncognito,
                         currentSearchEngine = settings.searchEngine,
-                        onSelectSearchEngine = onSelectSearchEngine,
-                        onVoiceSearchClick = onVoiceSearchClick
+                        onSelectSearchEngine = actions.onSelectSearchEngine,
+                        onVoiceSearchClick = actions.onVoiceSearchClick
                     )
                 }
 
@@ -383,210 +274,122 @@ fun ChromeHomeScreen(
                             SearchPill(
                                 isIncognito = isIncognito,
                                 currentSearchEngine = settings.searchEngine,
-                                onSelectSearchEngine = onSelectSearchEngine,
-                                onSearchClick = onSearchClick,
-                                onVoiceSearchClick = onVoiceSearchClick,
+                                onSelectSearchEngine = actions.onSelectSearchEngine,
+                                onSearchClick = actions.onSearchClick,
+                                onVoiceSearchClick = actions.onVoiceSearchClick,
                             )
                         }
                     }
                 }
 
-            if (isIncognito) {
-                item(key = "ntp_incognito_card") {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Spacer(Modifier.height(6.dp))
-                        IncognitoCard(
-                            blockThirdParty = settings.thirdPartyCookiePolicy != ThirdPartyCookiePolicy.ALLOW,
-                            onToggle = onToggleIncognitoBlockThirdParty,
-                        )
+                if (isIncognito) {
+                    item(key = "ntp_incognito_card") {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Spacer(Modifier.height(6.dp))
+                            IncognitoCard(
+                                blockThirdParty = settings.thirdPartyCookiePolicy != ThirdPartyCookiePolicy.ALLOW,
+                                onToggle = actions.onToggleIncognitoBlockThirdParty,
+                            )
+                        }
+                    }
+                    return@LazyColumn
+                }
+
+                if (hasTopDockSection) {
+                    item(key = "ntp_quick_actions_and_rows") {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Spacer(Modifier.height(4.dp))
+
+                            if (settings.showNtpShortcuts) {
+                                HomeCardSectionHeader(
+                                    title = stringResource(R.string.home_shortcuts_section),
+                                    actionLabel = stringResource(R.string.home_add_shortcut_action),
+                                    onActionClick = { showAddShortcutDialog = true },
+                                    headerTestTag = "ntp_shortcuts_section_header",
+                                    actionTestTag = "ntp_shortcuts_add_action"
+                                )
+                                HomeShortcutsDockCard(
+                                    shortcuts = shortcuts,
+                                    onOpenUrl = actions.onOpenUrl,
+                                    onOpenService = actions.onOpenService,
+                                    onAddClick = { showAddShortcutDialog = true },
+                                    onEditShortcut = { editingShortcut = it },
+                                    onDeleteShortcut = actions.onDeleteShortcut,
+                                    onReorderShortcuts = actions.onReorderShortcuts
+                                )
+                                Spacer(Modifier.height(14.dp))
+                            }
+
+                            if (settings.showNtpBookmarks) {
+                                HomeCardSectionHeader(
+                                    title = stringResource(R.string.home_bookmarks_section),
+                                    actionLabel = stringResource(R.string.see_all),
+                                    onActionClick = actions.onOpenBookmarks,
+                                    headerTestTag = "ntp_bookmarks_section_header",
+                                    actionTestTag = "ntp_bookmarks_see_all"
+                                )
+                                HomeBookmarksDockCard(
+                                    bookmarks = bookmarks,
+                                    onOpenUrl = actions.onOpenUrl
+                                )
+                                Spacer(Modifier.height(14.dp))
+                            }
+
+                            if (settings.showNtpBansifyServices) {
+                                HomeCardSectionHeader(
+                                    title = stringResource(R.string.home_bansify_services_section),
+                                    actionLabel = stringResource(R.string.home_learn_more_action),
+                                    onActionClick = { actions.onOpenUrl("https://bansify.com") },
+                                    headerTestTag = "ntp_bansify_services_section_header",
+                                    actionTestTag = "ntp_bansify_services_learn_more"
+                                )
+                                BansifyWorkspaceSuiteSection(
+                                    onOpenService = actions.onOpenService,
+                                    onOpenFiles = actions.onOpenDownloads
+                                )
+                                Spacer(Modifier.height(14.dp))
+                            }
+                        }
                     }
                 }
-                return@LazyColumn
-            }
 
-            if (hasTopDockSection) {
-                item(key = "ntp_quick_actions_and_rows") {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Spacer(Modifier.height(4.dp))
-
-                        if (settings.showNtpShortcuts) {
+                if (!isIncognito) {
+                    item(key = "ntp_community_report_box") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { quickAccessHeightPx = it.height }
+                        ) {
                             HomeCardSectionHeader(
-                                title = stringResource(R.string.home_shortcuts_section),
-                                actionLabel = stringResource(R.string.home_add_shortcut_action),
-                                onActionClick = { showAddShortcutDialog = true },
-                                headerTestTag = "ntp_shortcuts_section_header",
-                                actionTestTag = "ntp_shortcuts_add_action"
+                                title = stringResource(R.string.home_quick_access_section),
+                                actionLabel = stringResource(R.string.home_settings_action),
+                                onActionClick = actions.onCustomizeHomeClick,
+                                headerTestTag = "ntp_quick_access_section_header",
+                                actionTestTag = "ntp_quick_access_home_settings"
                             )
-                            HomeShortcutsDockCard(
-                                shortcuts = shortcuts,
-                                onOpenUrl = onOpenUrl,
-                                onOpenService = onOpenService,
-                                onAddClick = { showAddShortcutDialog = true },
-                                onEditShortcut = { editingShortcut = it },
-                                onDeleteShortcut = onDeleteShortcut,
-                                onReorderShortcuts = onReorderShortcuts
+                            HomeReportFeedbackCard(
+                                onOpenBugReport = actions.onOpenBugReport,
+                                onOpenFeatureFeedback = actions.onOpenFeatureFeedback,
+                                onOpenPublicReports = actions.onOpenUrl,
+                                onOpenCommunity = actions.onOpenCommunity,
+                                onOpenHelpSupport = actions.onOpenHelpSupport,
+                                onOpenSettings = actions.onOpenSettings
                             )
-                            Spacer(Modifier.height(14.dp))
-                        }
-
-                        if (settings.showNtpBookmarks) {
-                            HomeCardSectionHeader(
-                                title = stringResource(R.string.home_bookmarks_section),
-                                actionLabel = stringResource(R.string.see_all),
-                                onActionClick = onOpenBookmarks,
-                                headerTestTag = "ntp_bookmarks_section_header",
-                                actionTestTag = "ntp_bookmarks_see_all"
-                            )
-                            HomeBookmarksDockCard(
-                                bookmarks = bookmarks,
-                                onOpenUrl = onOpenUrl
-                            )
-                            Spacer(Modifier.height(14.dp))
-                        }
-
-                        // Bansify Apps / Services Dock Card (Mail, Drive, Accounts, Notes, Pay, Files)
-                        if (settings.showNtpBansifyServices) {
-                            HomeCardSectionHeader(
-                                title = stringResource(R.string.home_bansify_services_section),
-                                actionLabel = stringResource(R.string.home_learn_more_action),
-                                onActionClick = { onOpenUrl("https://bansify.com") },
-                                headerTestTag = "ntp_bansify_services_section_header",
-                                actionTestTag = "ntp_bansify_services_learn_more"
-                            )
-                            BansifyWorkspaceSuiteSection(
-                                onOpenService = onOpenService,
-                                onOpenFiles = onOpenDownloads
-                            )
-                            Spacer(Modifier.height(14.dp))
+                            Spacer(Modifier.height(if (showDiscoverSection) 16.dp else 10.dp))
                         }
                     }
                 }
-            }
 
-            if (!isIncognito) {
-                item(key = "ntp_community_report_box") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onSizeChanged { quickAccessHeightPx = it.height }
-                    ) {
-                        HomeCardSectionHeader(
-                            title = stringResource(R.string.home_quick_access_section),
-                            actionLabel = stringResource(R.string.home_settings_action),
-                            onActionClick = onCustomizeHomeClick,
-                            headerTestTag = "ntp_quick_access_section_header",
-                            actionTestTag = "ntp_quick_access_home_settings"
-                        )
-                        HomeReportFeedbackCard(
-                            onOpenBugReport = onOpenBugReport,
-                            onOpenFeatureFeedback = onOpenFeatureFeedback,
-                            onOpenPublicReports = onOpenUrl,
-                            onOpenCommunity = onOpenCommunity,
-                            onOpenHelpSupport = onOpenHelpSupport,
-                            onOpenSettings = onOpenSettings
-                        )
-                        Spacer(Modifier.height(if (showDiscoverSection) 16.dp else 10.dp))
-                    }
-                }
-            }
-
-            if (showDiscoverSection) {
-                item(key = "ntp_discover_header", contentType = "discover_header") {
-                    DiscoverSectionHeader(
-                        isRefreshing = discoverState.isRefreshingMore,
-                        onRefreshClick = { onRefreshDiscoverMore(false) }
+                if (showDiscoverSection) {
+                    chromeHomeDiscoverSection(
+                        discoverState = discoverState,
+                        discoverColumns = discoverColumns,
+                        discoverRows = discoverRows,
+                        pullMoreProgress = pullMoreProgress,
+                        onOpenUrl = actions.onOpenUrl,
+                        onRefreshDiscoverMore = discover.onRefreshMore
                     )
                 }
-
-                when {
-                    discoverState.isLoading && discoverState.articles.isEmpty() -> {
-                        item(key = "ntp_discover_loading", contentType = "discover_skeleton") {
-                            if (discoverColumns == 1) {
-                                DiscoverLoadingPlaceholderCard()
-                            } else {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    repeat(discoverColumns) {
-                                        DiscoverLoadingPlaceholderCard(
-                                            modifier = Modifier.weight(1f),
-                                            applyOuterPadding = false,
-                                            compactDesktop = true
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    discoverState.articles.isEmpty() && discoverState.errorMessage != null -> {
-                        item(key = "ntp_discover_error", contentType = "discover_error") {
-                            DiscoverEmptyErrorCard(
-                                message = discoverState.errorMessage,
-                                onRetry = { onRefreshDiscoverMore(false) }
-                            )
-                        }
-                    }
-
-                    discoverState.articles.isNotEmpty() -> {
-                        if (discoverColumns == 1) {
-                            items(
-                                items = discoverState.articles,
-                                key = { article -> "ntp_discover_article_${article.id}" },
-                                contentType = { "discover_article" }
-                            ) { article ->
-                                DiscoverArticleCard(
-                                    article = article,
-                                    onClick = { onOpenUrl(article.url) }
-                                )
-                            }
-                        } else {
-                            items(
-                                items = discoverRows,
-                                key = { row -> "ntp_discover_row_${row.first().id}" },
-                                contentType = { "discover_article_row" }
-                            ) { row ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(IntrinsicSize.Max)
-                                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    row.forEach { article ->
-                                        DiscoverArticleCard(
-                                            article = article,
-                                            onClick = { onOpenUrl(article.url) },
-                                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                                            applyOuterPadding = false,
-                                            compactDesktop = true
-                                        )
-                                    }
-                                    repeat(discoverColumns - row.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        }
-
-                        item(key = "ntp_discover_footer", contentType = "discover_footer") {
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                DiscoverPullMoreFooterCard(
-                                    pullProgress = pullMoreProgress,
-                                    isRefreshing = discoverState.isRefreshingMore,
-                                    onTriggerRefresh = { onRefreshDiscoverMore(true) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
             }
 
             if (isSearchPinned) {
@@ -607,9 +410,9 @@ fun ChromeHomeScreen(
                         SearchPill(
                             isIncognito = isIncognito,
                             currentSearchEngine = settings.searchEngine,
-                            onSelectSearchEngine = onSelectSearchEngine,
-                            onSearchClick = onSearchClick,
-                            onVoiceSearchClick = onVoiceSearchClick,
+                            onSelectSearchEngine = actions.onSelectSearchEngine,
+                            onSearchClick = actions.onSearchClick,
+                            onVoiceSearchClick = actions.onVoiceSearchClick,
                         )
                     }
                     HorizontalDivider(
@@ -620,7 +423,6 @@ fun ChromeHomeScreen(
             }
         }
 
-        // Bottom-sticky Search Bar when user selects Bottom position in Homepage settings
         if (!hideInlineSearchBar && !searchAtTop) {
             val dockWithBottomToolbar = topHeaderBar == null
             Column(
@@ -644,9 +446,9 @@ fun ChromeHomeScreen(
                     SearchPill(
                         isIncognito = isIncognito,
                         currentSearchEngine = settings.searchEngine,
-                        onSelectSearchEngine = onSelectSearchEngine,
-                        onSearchClick = onSearchClick,
-                        onVoiceSearchClick = onVoiceSearchClick,
+                        onSelectSearchEngine = actions.onSelectSearchEngine,
+                        onSearchClick = actions.onSearchClick,
+                        onVoiceSearchClick = actions.onVoiceSearchClick,
                     )
                 }
             }
@@ -660,7 +462,7 @@ fun ChromeHomeScreen(
             isEditing = false,
             onDismiss = { showAddShortcutDialog = false },
             onSave = { title, url ->
-                onAddShortcut(title, url)
+                actions.onAddShortcut(title, url)
                 showAddShortcutDialog = false
             },
             onDelete = null
@@ -674,123 +476,13 @@ fun ChromeHomeScreen(
             isEditing = true,
             onDismiss = { editingShortcut = null },
             onSave = { title, url ->
-                onUpdateShortcut(target.copy(title = title, url = url))
+                actions.onUpdateShortcut(target.copy(title = title, url = url))
                 editingShortcut = null
             },
             onDelete = {
-                onDeleteShortcut(target.id)
+                actions.onDeleteShortcut(target.id)
                 editingShortcut = null
             }
         )
     }
-}
-
-@Composable
-internal fun IncognitoCard(
-    blockThirdParty: Boolean,
-    onToggle: (Boolean) -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(18.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.home_incognito_card_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.home_incognito_card_body),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.incognito_block_third_party_cookies_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text = stringResource(R.string.home_incognito_block_cookies_subtitle),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(checked = blockThirdParty, onCheckedChange = onToggle)
-        }
-    }
-}
-
-@Composable
-internal fun AddOrEditShortcutDialog(
-    initialTitle: String,
-    initialUrl: String,
-    isEditing: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (title: String, url: String) -> Unit,
-    onDelete: (() -> Unit)?
-) {
-    var title by remember(initialTitle) { mutableStateOf(initialTitle) }
-    var url by remember(initialUrl) { mutableStateOf(initialUrl) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (isEditing) R.string.shortcut_edit_title else R.string.shortcut_add_title
-                )
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.field_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.homepage_url_label)) },
-                    placeholder = { Text(stringResource(R.string.placeholder_example_https_url)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (isEditing && onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(text = stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val cleanUrl = url.trim().let {
-                        if (it.isNotEmpty() && !it.startsWith("http://") && !it.startsWith("https://")) "https://$it" else it
-                    }
-                    val cleanTitle = title.trim().ifBlank { cleanUrl.hostLabel() }
-                    if (cleanUrl.isNotBlank()) onSave(cleanTitle, cleanUrl)
-                },
-                enabled = url.isNotBlank()
-            ) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
-    )
 }

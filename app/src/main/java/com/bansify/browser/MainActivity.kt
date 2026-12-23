@@ -13,13 +13,24 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.bansify.browser.browser.BansifyCrashGuardian
+import com.bansify.browser.browser.ExitCleanupService
+import com.bansify.browser.browser.ExitDataCleaner
+import com.bansify.browser.browser.WebNotificationManager
+import com.bansify.browser.browser.gecko.ExtensionManager
 import com.bansify.browser.browser.gecko.GeckoActivityDelegateBridge
+import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
+import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.browser.gecko.PasskeyErrorKind
+import com.bansify.browser.browser.gecko.PasskeyVaultBridge
 import com.bansify.browser.data.BansifyOAuth
+import com.bansify.browser.data.BrowserOverlay
+import com.bansify.browser.data.SettingsSubScreen
+import com.bansify.browser.data.ThemeMode
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.BansifySounds
 import com.bansify.browser.ui.BrowserApp
 import com.bansify.browser.ui.BrowserShortcutDispatcher
+import com.bansify.browser.ui.isAuthorizedStandaloneWebAppIntent
 import com.bansify.browser.ui.tv.TvRemoteInputDispatcher
 import com.bansify.browser.viewmodel.*
 import java.util.ArrayDeque
@@ -97,14 +108,14 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
         runCatching {
             val bootCache = applicationContext.getSharedPreferences("bansify_boot_cache", MODE_PRIVATE)
             val cachedTheme = runCatching { bootCache.getString("theme_mode", null) }.getOrNull()
-                ?.let { runCatching { com.bansify.browser.data.ThemeMode.valueOf(it) }.getOrNull() }
-                ?: com.bansify.browser.data.ThemeMode.SYSTEM
+                ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+                ?: ThemeMode.SYSTEM
             val sysNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
             val useDarkBoot = when (cachedTheme) {
-                com.bansify.browser.data.ThemeMode.DARK -> true
-                com.bansify.browser.data.ThemeMode.LIGHT -> false
-                com.bansify.browser.data.ThemeMode.SYSTEM -> sysNight
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+                ThemeMode.SYSTEM -> sysNight
             }
             window.setBackgroundDrawable(
                 android.graphics.drawable.ColorDrawable(
@@ -114,21 +125,21 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
         }
         runCatching { BansifyFeedback.init(applicationContext) }
         runCatching {
-            com.bansify.browser.browser.gecko.ExtensionManager.initCachedCount(applicationContext)
+            ExtensionManager.initCachedCount(applicationContext)
         }
         val exitRecovery = runCatching {
-            com.bansify.browser.browser.ExitDataCleaner.runActivityLaunchCleanupIfNeeded(
+            ExitDataCleaner.runActivityLaunchCleanupIfNeeded(
                 context = applicationContext,
                 isFreshLaunch = savedInstanceState == null
             )
-        }.getOrDefault(com.bansify.browser.browser.ExitDataCleaner.ExitCleanupResult())
+        }.getOrDefault(ExitDataCleaner.ExitCleanupResult())
 
         // Hand the saved GeckoView states before the first tab is composed, so a
         // rotation or a process restore keeps scroll position, form input and history.
         // Skip restoring stale page state if Clear Data on Exit wiped tabs during startup recovery.
         runCatching {
             if (!BansifyCrashGuardian.isSafeRecoveryBoot && !exitRecovery.clearedTabs) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.restorePendingStatesFrom(
+                GeckoSessionRegistry.restorePendingStatesFrom(
                     savedInstanceState?.getBundle("gecko_session_state")
                 )
             }
@@ -143,14 +154,14 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
             ) {
                 runCatching {
                     val fastSettings = viewModel.preferences.readFastBootSettings()
-                    com.bansify.browser.browser.gecko.GeckoRuntimeProvider
+                    GeckoRuntimeProvider
                         .prewarmIfNeeded(applicationContext, fastSettings)
                 }
             }
             delay(1_150L)
             if (!BansifyCrashGuardian.isSafeRecoveryBoot) {
                 runCatching {
-                    com.bansify.browser.browser.gecko.ExtensionManager
+                    ExtensionManager
                         .scheduleDefaultExtensionsWarmup(applicationContext)
                 }
             }
@@ -167,11 +178,11 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
         super.onStart()
         runCatching {
             GeckoActivityDelegateBridge.attach(this)
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.bindActivity(this)
-            com.bansify.browser.browser.ExitDataCleaner.registerLiveInMemoryClear { clearHistory, clearTabs ->
+            GeckoSessionRegistry.bindActivity(this)
+            ExitDataCleaner.registerLiveInMemoryClear { clearHistory, clearTabs ->
                 viewModel.onExitDataCleared(clearHistory = clearHistory, clearTabs = clearTabs)
             }
-            com.bansify.browser.browser.ExitDataCleaner.markSessionActive(applicationContext)
+            ExitDataCleaner.markSessionActive(applicationContext)
         }
     }
 
@@ -181,9 +192,9 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
         val activeId = viewModel.activeTabId.value
         runCatching {
             GeckoActivityDelegateBridge.attach(this)
-            com.bansify.browser.browser.gecko.PasskeyVaultBridge.pushStateToBridge()
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.bindActivity(this)
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.onActivityResumed(activeId)
+            PasskeyVaultBridge.pushStateToBridge()
+            GeckoSessionRegistry.bindActivity(this)
+            GeckoSessionRegistry.onActivityResumed(activeId)
         }
         runCatching { viewModel.onActivityResumed() }
     }
@@ -211,15 +222,15 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
         // Keep the last visible page as the tab's preview, so the switcher still has a real
         // card after the process is killed in the background.
         runCatching {
-            if (!currentTab.isNewTab && !com.bansify.browser.browser.ExitDataCleaner.isExiting) {
-                com.bansify.browser.browser.gecko.GeckoSessionRegistry.captureThumbnailAsync(currentTab.id) { bmp ->
+            if (!currentTab.isNewTab && !ExitDataCleaner.isExiting) {
+                GeckoSessionRegistry.captureThumbnailAsync(currentTab.id) { bmp ->
                     viewModel.onThumbnailCaptured(currentTab.id, bmp)
                 }
             }
         }
         val allowBgMedia = currentSettings.backgroundMediaPlaybackEnabled
         runCatching {
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.onActivityPaused(currentTab.id, allowBgMedia)
+            GeckoSessionRegistry.onActivityPaused(currentTab.id, allowBgMedia)
         }
         super.onPause()
     }
@@ -227,26 +238,26 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
-            runCatching { com.bansify.browser.browser.gecko.GeckoSessionRegistry.onActivityStopped() }
-            runCatching { com.bansify.browser.browser.ExitDataCleaner.markSessionBackgrounded() }
+            runCatching { GeckoSessionRegistry.onActivityStopped() }
+            runCatching { ExitDataCleaner.markSessionBackgrounded() }
             runCatching { viewModel.lockIncognitoTabsIfEnabled() }
         }
     }
 
     override fun onDestroy() {
         runCatching { GeckoActivityDelegateBridge.detach(this) }
-        runCatching { com.bansify.browser.browser.gecko.GeckoSessionRegistry.unbindActivity(this) }
+        runCatching { GeckoSessionRegistry.unbindActivity(this) }
         if (isFinishing && !isChangingConfigurations) {
             runCatching {
-                if (com.bansify.browser.browser.ExitDataCleaner.isClearOnExitEnabled(applicationContext)) {
-                    com.bansify.browser.browser.ExitDataCleaner.performExitCleanupBlocking(
+                if (ExitDataCleaner.isClearOnExitEnabled(applicationContext)) {
+                    ExitDataCleaner.performExitCleanupBlocking(
                         context = applicationContext,
                         onInMemoryClear = { clearHistory, clearTabs ->
                             viewModel.onExitDataCleared(clearHistory = clearHistory, clearTabs = clearTabs)
                         }
                     )
                     applicationContext.stopService(
-                        Intent(applicationContext, com.bansify.browser.browser.ExitCleanupService::class.java)
+                        Intent(applicationContext, ExitCleanupService::class.java)
                     )
                 }
             }
@@ -257,7 +268,7 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
     override fun onSaveInstanceState(outState: Bundle) {
         runCatching {
             val geckoState = Bundle()
-            com.bansify.browser.browser.gecko.GeckoSessionRegistry.saveStateTo(
+            GeckoSessionRegistry.saveStateTo(
                 outState = geckoState,
                 activeTabId = viewModel.activeTabId.value
             )
@@ -276,7 +287,7 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
             }
         }
         runCatching {
-            com.bansify.browser.browser.gecko.GeckoRuntimeProvider.onConfigurationChanged(newConfig)
+            GeckoRuntimeProvider.onConfigurationChanged(newConfig)
         }
     }
 
@@ -296,26 +307,26 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
                 return
             }
             when (intent?.action) {
-                com.bansify.browser.browser.WebNotificationManager.ACTION_OPEN_WEB_NOTIFICATION -> {
+                WebNotificationManager.ACTION_OPEN_WEB_NOTIFICATION -> {
                     val key = intent.getStringExtra(
-                        com.bansify.browser.browser.WebNotificationManager.EXTRA_NOTIF_KEY
+                        WebNotificationManager.EXTRA_NOTIF_KEY
                     )
                     val sourceUrl = intent.getStringExtra(
-                        com.bansify.browser.browser.WebNotificationManager.EXTRA_SOURCE_URL
+                        WebNotificationManager.EXTRA_SOURCE_URL
                     )
-                    com.bansify.browser.browser.WebNotificationManager.handleNotificationClicked(key)
+                    WebNotificationManager.handleNotificationClicked(key)
                     viewModel.focusOrOpenUrlFromNotification(sourceUrl)
                     return
                 }
-                com.bansify.browser.browser.WebNotificationManager.ACTION_OPEN_NOTIFICATION_SETTINGS -> {
+                WebNotificationManager.ACTION_OPEN_NOTIFICATION_SETTINGS -> {
                     viewModel.openOverlay(
-                        com.bansify.browser.data.BrowserOverlay.Settings(
-                            com.bansify.browser.data.SettingsSubScreen.NOTIFICATIONS
+                        BrowserOverlay.Settings(
+                            SettingsSubScreen.NOTIFICATIONS
                         )
                     )
                     return
                 }
-                com.bansify.browser.browser.WebNotificationManager.ACTION_OPEN_UPDATE_SHEET -> {
+                WebNotificationManager.ACTION_OPEN_UPDATE_SHEET -> {
                     viewModel.openUpdateSheet()
                     return
                 }
@@ -331,7 +342,7 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
                     return
                 }
                 val isStandaloneApp = runCatching {
-                    com.bansify.browser.ui.isAuthorizedStandaloneWebAppIntent(
+                    isAuthorizedStandaloneWebAppIntent(
                         context = applicationContext,
                         intent = intent,
                         url = rawUrl

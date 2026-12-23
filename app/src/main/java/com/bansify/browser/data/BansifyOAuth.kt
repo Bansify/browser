@@ -1,6 +1,7 @@
 package com.bansify.browser.data
 
 import android.net.Uri
+import com.bansify.browser.util.suspendRunCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -110,7 +111,7 @@ object BansifyOAuth {
         code: String,
         verifier: String,
         redirectUri: String = REDIRECT_URI
-    ): Result<Tokens> = runCatching {
+    ): Result<Tokens> = suspendRunCatching {
         val body = listOf(
             "grant_type" to "authorization_code",
             "code" to code,
@@ -129,7 +130,7 @@ object BansifyOAuth {
         )
     }
 
-    suspend fun refresh(refreshToken: String): Result<Tokens> = runCatching {
+    suspend fun refresh(refreshToken: String): Result<Tokens> = suspendRunCatching {
         val body = listOf(
             "grant_type" to "refresh_token",
             "refresh_token" to refreshToken,
@@ -146,7 +147,7 @@ object BansifyOAuth {
         )
     }
 
-    suspend fun userInfo(accessToken: String): Result<Profile> = runCatching {
+    suspend fun userInfo(accessToken: String): Result<Profile> = suspendRunCatching {
         val json = getJson(USERINFO_URL, accessToken)
         Profile(
             userId = json.optString("sub").ifBlank { json.optString("id") },
@@ -164,7 +165,7 @@ object BansifyOAuth {
     suspend fun revoke(token: String, tokenTypeHint: String? = null): Boolean =
         withContext(Dispatchers.IO) {
             if (token.isBlank()) return@withContext false
-            runCatching {
+            suspendRunCatching {
                 val params = buildList {
                     add("token" to token)
                     add("client_id" to CLIENT_ID)

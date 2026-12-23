@@ -41,6 +41,7 @@ import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.SiteAvatar
+import com.bansify.browser.ui.components.expressiveCardColor
 
 @Composable
 internal fun OmniboxCurrentPageQuickCard(
@@ -133,7 +134,7 @@ internal fun OmniboxSuggestionItemCard(
     val containerColor = if (isHighlighted) {
         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
     } else {
-        com.bansify.browser.ui.components.expressiveCardColor()
+        expressiveCardColor()
     }
     ExpressiveGroupedCard(
         index = index,

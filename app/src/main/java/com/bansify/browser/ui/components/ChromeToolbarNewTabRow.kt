@@ -2,6 +2,7 @@ package com.bansify.browser.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -10,9 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -29,23 +29,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
-import com.bansify.browser.data.BrowserProfile
 import com.bansify.browser.data.BrowserSettings
-import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.ui.tv.tvFocusRing
 
 /**
@@ -54,57 +50,29 @@ import com.bansify.browser.ui.tv.tvFocusRing
  */
 @Composable
 internal fun ChromeToolbarNewTabRow(
-    activeTab: BrowserTab,
-    tabCount: Int,
+    state: ChromeToolbarState,
     settings: BrowserSettings,
-    activeProfile: BrowserProfile?,
-    toolbarBg: Color,
-    barHeight: Dp,
-    barPadding: Dp,
-    activeTranslationX: Float,
-    isBottomPlacement: Boolean,
-    isTabletTabStripVisible: Boolean,
-    isTvMode: Boolean = false,
-    headerFocusRequester: FocusRequester? = null,
-    onOmniboxClick: () -> Unit = {},
-    onVoiceSearchClick: () -> Unit = {},
-    desktopPlan: DesktopToolbarPlan,
-    hasUnreadBrowserAlerts: Boolean,
-    tabQuickMenuExpanded: Boolean,
-    onTabQuickMenuExpandedChange: (Boolean) -> Unit,
-    tabButtonScreenOrigin: Offset,
-    onTabButtonScreenOriginChange: (Offset) -> Unit,
-    overflowButtonRootOrigin: Offset,
-    onOverflowButtonRootOriginChange: (Offset) -> Unit,
-    onHomeClick: () -> Unit,
-    onProfileSwitcherClick: () -> Unit,
-    onProfileLongClick: () -> Unit,
-    onOpenBrowserAlerts: () -> Unit,
-    onOpenExtensionsManager: () -> Unit,
-    onShowSnackbar: (String) -> Unit,
-    onTabSwitcherClick: () -> Unit,
-    onCloseActiveTabClick: () -> Unit,
-    onNewTabClick: () -> Unit,
-    onNewIncognitoTabClick: () -> Unit,
-    onAddTabToNewGroupClick: () -> Unit,
-    onOverflowMenuChange: (Boolean) -> Unit,
+    chrome: ChromeToolbarRowChrome,
+    actions: ChromeToolbarActions,
     overflowMenuContent: @Composable () -> Unit
 ) {
-    val hostView = androidx.compose.ui.platform.LocalView.current
+    val hostView = LocalView.current
+    val activeTab = state.activeTab
+    val headerFocusRequester = state.headerFocusRequester
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = barHeight)
-            .graphicsLayer { translationX = activeTranslationX }
-            .padding(horizontal = barPadding, vertical = 4.dp),
+            .heightIn(min = chrome.barHeight)
+            .graphicsLayer { translationX = chrome.activeTranslationX }
+            .padding(horizontal = chrome.barPadding, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (settings.homepageEnabled) {
             HomeFlowerToolbarButton(
                 pastel = BansifyPastelPalette.Purple,
-                onClick = onHomeClick,
+                onClick = actions.onHomeClick,
                 testTag = "toolbar_home_button",
                 size = 44.dp
             ) { tint ->
@@ -126,7 +94,7 @@ internal fun ChromeToolbarNewTabRow(
             }
         }
 
-        if (isTvMode) {
+        if (state.isTvMode) {
             val pillShape = RoundedCornerShape(24.dp)
             Row(
                 modifier = Modifier
@@ -137,7 +105,7 @@ internal fun ChromeToolbarNewTabRow(
                     .clip(pillShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), pillShape)
-                    .clickable(onClick = onOmniboxClick)
+                    .clickable(onClick = actions.onOmniboxClick)
                     .testTag("tv_header_search_pill")
                     .padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -161,7 +129,7 @@ internal fun ChromeToolbarNewTabRow(
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(
-                    onClick = onVoiceSearchClick,
+                    onClick = actions.onVoiceSearchClick,
                     modifier = Modifier.testTag("tv_header_voice_search_button")
                 ) {
                     Icon(
@@ -179,14 +147,14 @@ internal fun ChromeToolbarNewTabRow(
         if (!activeTab.isIncognito) {
             HomeFlowerToolbarButton(
                 pastel = BansifyPastelPalette.Peach,
-                onClick = onProfileSwitcherClick,
-                onLongClick = onProfileLongClick,
+                onClick = actions.onProfileSwitcherClick,
+                onLongClick = actions.onProfileLongClick,
                 testTag = "toolbar_profile_switcher_button",
                 size = 44.dp
             ) { tint ->
                 Icon(
                     imageVector = Icons.Outlined.ManageAccounts,
-                    contentDescription = activeProfile?.name ?: "Browser profile",
+                    contentDescription = state.activeProfile?.name ?: "Browser profile",
                     tint = tint,
                     modifier = Modifier.size(20.dp)
                 )
@@ -195,7 +163,7 @@ internal fun ChromeToolbarNewTabRow(
             Box {
                 HomeFlowerToolbarButton(
                     pastel = BansifyPastelPalette.Mint,
-                    onClick = onOpenBrowserAlerts,
+                    onClick = actions.onOpenBrowserAlerts,
                     testTag = "toolbar_browser_notifications_button",
                     size = 44.dp
                 ) { tint ->
@@ -206,7 +174,7 @@ internal fun ChromeToolbarNewTabRow(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                if (hasUnreadBrowserAlerts) {
+                if (state.hasUnreadBrowserAlerts) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -216,7 +184,7 @@ internal fun ChromeToolbarNewTabRow(
                             .background(Color(0xFFEF4444))
                             .border(
                                 1.5.dp,
-                                toolbarBg.takeIf { it != Color.Transparent } ?: expressiveCanvasColor(),
+                                chrome.toolbarBg.takeIf { it != Color.Transparent } ?: expressiveCanvasColor(),
                                 CircleShape
                             )
                             .testTag("toolbar_browser_notifications_red_dot")
@@ -225,68 +193,68 @@ internal fun ChromeToolbarNewTabRow(
             }
         }
 
-        if (isTabletTabStripVisible) {
+        if (state.isTabletTabStripVisible) {
             DesktopInlineExtensionsRow(
                 activeTabId = activeTab.id,
-                maxInlineActions = desktopPlan.maxInlineExtensions,
+                maxInlineActions = chrome.desktopPlan.maxInlineExtensions,
                 buttonSize = 40.dp,
-                onOpenExtensionsManager = onOpenExtensionsManager,
-                onShowSnackbar = onShowSnackbar
+                onOpenExtensionsManager = actions.onOpenExtensionsManager,
+                onShowSnackbar = actions.onShowSnackbar
             )
         }
 
-        if (!isTabletTabStripVisible) {
+        if (!state.isTabletTabStripVisible) {
             Box(
                 modifier = Modifier.onGloballyPositioned { coords ->
-                    onTabButtonScreenOriginChange(coords.originOnScreen(hostView))
+                    chrome.onTabButtonScreenOriginChange(coords.originOnScreen(hostView))
                 }
             ) {
                 HomeFlowerToolbarButton(
                     pastel = BansifyPastelPalette.Cyan,
-                    onClick = onTabSwitcherClick,
+                    onClick = actions.onTabSwitcherClick,
                     gestureModifier = Modifier.chromeHoldOrDragMenuTrigger(
-                        key = "ntp_tab_trigger_$isBottomPlacement",
+                        key = "ntp_tab_trigger_${state.isBottomPlacement}",
                         openMenuOnImmediateDrag = false,
-                        anchorOriginProvider = { tabButtonScreenOrigin },
-                        onTap = onTabSwitcherClick,
-                        onImmediateVerticalSlide = onTabSwitcherClick,
-                        onOpenMenu = { onTabQuickMenuExpandedChange(true) },
+                        anchorOriginProvider = { chrome.tabButtonScreenOrigin },
+                        onTap = actions.onTabSwitcherClick,
+                        onImmediateVerticalSlide = actions.onTabSwitcherClick,
+                        onOpenMenu = { chrome.onTabQuickMenuExpandedChange(true) },
                         resolveHitKey = { TabQuickMenuDragCoordinator.resolveHitKey(it) },
                         onHighlightKeyChange = { TabQuickMenuDragCoordinator.highlightedRowKey = it },
                         onSelectKey = { key -> TabQuickMenuDragCoordinator.triggerKey(key) }
                     ),
                     testTag = "tab_switcher_button",
                     size = 44.dp
-                ) { tint -> ChromeTabCountBadge(count = tabCount, color = tint, size = 20.dp) }
+                ) { tint -> ChromeTabCountBadge(count = state.tabCount, color = tint, size = 20.dp) }
 
                 ChromeTabQuickMenuPopup(
-                    expanded = tabQuickMenuExpanded,
+                    expanded = chrome.tabQuickMenuExpanded,
                     onDismiss = {
-                        onTabQuickMenuExpandedChange(false)
+                        chrome.onTabQuickMenuExpandedChange(false)
                         TabQuickMenuDragCoordinator.clear()
                     },
-                    onCloseActiveTabClick = onCloseActiveTabClick,
-                    onNewTabClick = onNewTabClick,
-                    onNewIncognitoTabClick = onNewIncognitoTabClick,
-                    onAddTabToNewGroupClick = onAddTabToNewGroupClick
+                    onCloseActiveTabClick = actions.onCloseActiveTabClick,
+                    onNewTabClick = actions.onNewTabClick,
+                    onNewIncognitoTabClick = actions.onNewIncognitoTabClick,
+                    onAddTabToNewGroupClick = actions.onAddTabToNewGroupClick
                 )
             }
         }
 
         Box(
             modifier = Modifier.onGloballyPositioned { coords ->
-                onOverflowButtonRootOriginChange(coords.positionInRoot())
+                chrome.onOverflowButtonRootOriginChange(coords.positionInRoot())
             }
         ) {
             HomeFlowerToolbarButton(
                 pastel = BansifyPastelPalette.Peach,
-                onClick = { onOverflowMenuChange(true) },
+                onClick = { chrome.onOverflowMenuChange(true) },
                 gestureModifier = Modifier.chromeHoldOrDragMenuTrigger(
-                    key = "ntp_overflow_trigger_$isBottomPlacement",
+                    key = "ntp_overflow_trigger_${state.isBottomPlacement}",
                     openMenuOnImmediateDrag = true,
-                    anchorOriginProvider = { overflowButtonRootOrigin },
-                    onTap = { onOverflowMenuChange(true) },
-                    onOpenMenu = { onOverflowMenuChange(true) },
+                    anchorOriginProvider = { chrome.overflowButtonRootOrigin },
+                    onTap = { chrome.onOverflowMenuChange(true) },
+                    onOpenMenu = { chrome.onOverflowMenuChange(true) },
                     resolveHitKey = { OverflowMenuDragCoordinator.resolveHitKey(it) },
                     onHighlightKeyChange = { OverflowMenuDragCoordinator.highlightedRowKey = it },
                     onSelectKey = { key -> OverflowMenuDragCoordinator.triggerKey(key) }

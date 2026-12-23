@@ -61,6 +61,7 @@ import com.bansify.browser.R
 import com.bansify.browser.data.ReadingListEntity
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
+import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.expressiveCanvasColor
@@ -99,7 +100,7 @@ fun ReadingListScreen(
                 backTestTag = "reading_list_close_button",
                 actions = if (canSaveCurrentPage) {
                     {
-                        com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                        ExpressiveHeaderScallopAction(
                             icon = Icons.Default.Add,
                             contentDescription = stringResource(R.string.menu_add_to_reading_list),
                             onClick = onSaveCurrentPage,

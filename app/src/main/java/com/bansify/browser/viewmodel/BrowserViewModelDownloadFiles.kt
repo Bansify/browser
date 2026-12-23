@@ -6,15 +6,20 @@ import android.net.Uri
 import android.os.Environment
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.R
+import com.bansify.browser.browser.DownloadFileHelper
 import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.browser.gecko.EngineCookieSyncBridge
+import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
 import com.bansify.browser.data.DownloadEntity
+import com.bansify.browser.data.InAppDocumentItem
+import com.bansify.browser.ui.components.DetectedWebVideo
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private fun BrowserViewModel.resolveDownloadedFileUri(row: DownloadEntity): Uri? =
-    com.bansify.browser.browser.DownloadFileHelper.resolveReadableDownload(
+    DownloadFileHelper.resolveReadableDownload(
         context = getApplication(),
         downloadManager = downloadManager,
         row = row
@@ -25,7 +30,7 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
         val row = repository.getDownloadById(id) ?: return@launch
         val app = getApplication<Application>()
         val resolved = withContext(Dispatchers.IO) {
-            com.bansify.browser.browser.DownloadFileHelper.resolveReadableDownload(
+            DownloadFileHelper.resolveReadableDownload(
                 context = app,
                 downloadManager = downloadManager,
                 row = row
@@ -47,7 +52,7 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
             }
         }
 
-        val effectiveMime = com.bansify.browser.browser.DownloadFileHelper.resolveEffectiveMimeType(
+        val effectiveMime = DownloadFileHelper.resolveEffectiveMimeType(
             fileName = row.fileName,
             rawMime = resolved.mediaType.ifBlank { row.mimeType }
         )
@@ -63,7 +68,7 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
         if (isPdfFile || isOfflineWebArchive) {
             closeOverlay()
             openInAppDocument(
-                com.bansify.browser.data.InAppDocumentItem(
+                InAppDocumentItem(
                     title = row.fileName,
                     localPath = resolved.localPath,
                     mimeType = if (effectiveMime == "*/*") {
@@ -80,13 +85,13 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
         val looksLikeMedia = effectiveMime.startsWith("video/") || effectiveMime.startsWith("audio/")
         if (looksLikeMedia) {
             val isHtmlWrapper = withContext(Dispatchers.IO) {
-                com.bansify.browser.browser.DownloadFileHelper.isHtmlWrapperContent(app, resolved.uri)
+                DownloadFileHelper.isHtmlWrapperContent(app, resolved.uri)
             }
             if (isHtmlWrapper) {
                 showSnackbar(getString(R.string.snackbar_download_html_wrapper))
                 closeOverlay()
                 openInAppDocument(
-                    com.bansify.browser.data.InAppDocumentItem(
+                    InAppDocumentItem(
                         title = row.fileName,
                         localPath = resolved.localPath,
                         mimeType = "text/html",
@@ -97,7 +102,7 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
             }
         }
 
-        val opened = com.bansify.browser.browser.DownloadFileHelper.openUriWithFallback(
+        val opened = DownloadFileHelper.openUriWithFallback(
             context = app,
             uri = resolved.uri,
             effectiveMime = effectiveMime
@@ -106,7 +111,7 @@ fun BrowserViewModel.openDownloadedFile(id: Long) {
             if (effectiveMime.startsWith("video/")) {
                 closeOverlay()
                 openNativeVideoPlayer(
-                    com.bansify.browser.ui.components.DetectedWebVideo(
+                    DetectedWebVideo(
                         tabId = "",
                         videoUrl = resolved.uri.toString(),
                         title = row.fileName
@@ -150,7 +155,7 @@ fun BrowserViewModel.saveOfflinePageForActiveTab() {
             }
             val maxBytes = 10 * 1024 * 1024 // 10 MB ceiling to prevent OOM
             val domHtml = runCatching {
-                com.bansify.browser.browser.gecko.EngineCookieSyncBridge.captureDomSnapshot(
+                EngineCookieSyncBridge.captureDomSnapshot(
                     tabId = tab.id,
                     targetUrl = targetUrl,
                     isIncognito = tab.isIncognito
@@ -171,7 +176,7 @@ fun BrowserViewModel.saveOfflinePageForActiveTab() {
                 if (httpsOnly && targetUrl.startsWith("http://", ignoreCase = true)) {
                     error("Blocked cleartext HTTP offline save in HTTPS-Only mode")
                 }
-                val ua = com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper.resolveEffectiveUserAgent(tab)
+                val ua = GeckoSessionSettingsMapper.resolveEffectiveUserAgent(tab)
                 var currentUrl = targetUrl
                 var hops = 0
                 var conn: java.net.HttpURLConnection
@@ -257,7 +262,7 @@ fun BrowserViewModel.shareDownloadedFile(id: Long) {
     viewModelScope.launch {
         val row = repository.getDownloadById(id) ?: return@launch
         val app = getApplication<Application>()
-        val effectiveMime = com.bansify.browser.browser.DownloadFileHelper.resolveEffectiveMimeType(
+        val effectiveMime = DownloadFileHelper.resolveEffectiveMimeType(
             fileName = row.fileName,
             rawMime = row.mimeType
         )

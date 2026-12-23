@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.bansify.browser.BuildConfig
+import com.bansify.browser.util.suspendRunCatching
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -149,10 +150,10 @@ object GitHubCommunityRepository {
         }
 
         val sp = prefs(context)
-        val creatorResult = runCatching { httpGetJson(CREATOR_API_URL) }
-        val managerResult = runCatching { httpGetJson(MANAGER_API_URL) }
-        val contributorsResult = runCatching { httpGetJson(CONTRIBUTORS_API_URL) }
-        val issuesResult = runCatching { httpGetJson(ISSUES_API_URL) }
+        val creatorResult = suspendRunCatching { httpGetJson(CREATOR_API_URL) }
+        val managerResult = suspendRunCatching { httpGetJson(MANAGER_API_URL) }
+        val contributorsResult = suspendRunCatching { httpGetJson(CONTRIBUTORS_API_URL) }
+        val issuesResult = suspendRunCatching { httpGetJson(ISSUES_API_URL) }
 
         val anyFreshSuccess = creatorResult.isSuccess ||
             managerResult.isSuccess ||

@@ -3,6 +3,8 @@ package com.bansify.browser.browser.gecko
 import android.content.Context
 import android.content.res.Configuration
 import android.util.Log
+import com.bansify.browser.browser.WebNotificationManager
+import com.bansify.browser.data.BrowserPreferences
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.GeckoEtpLevel
 import com.bansify.browser.data.ThirdPartyCookiePolicy
@@ -137,7 +139,7 @@ object GeckoRuntimeProvider {
                 val appContext = context.applicationContext
                 val effectiveSettings = settings
                     ?: lastAppliedSettings
-                    ?: com.bansify.browser.data.BrowserPreferences(appContext).readFastBootSettings()
+                    ?: BrowserPreferences(appContext).readFastBootSettings()
                 lastAppliedSettings = effectiveSettings
                 val initialZoomFactor = if (!effectiveSettings.javascriptEnabled) {
                     effectiveSettings.textZoomPercent.coerceIn(50, 200) / 100f
@@ -213,9 +215,9 @@ object GeckoRuntimeProvider {
                     isSystemDark = systemDark
                 )
                 runCatching {
-                    com.bansify.browser.browser.WebNotificationManager.init(appContext, effectiveSettings)
+                    WebNotificationManager.init(appContext, effectiveSettings)
                     runtime.setWebNotificationDelegate(
-                        com.bansify.browser.browser.WebNotificationManager.delegate
+                        WebNotificationManager.delegate
                     )
                 }.onFailure { t ->
                     Log.w(TAG, "Failed to bind WebNotificationDelegate", t)

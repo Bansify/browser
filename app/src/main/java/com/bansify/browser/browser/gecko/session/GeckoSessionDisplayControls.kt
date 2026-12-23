@@ -11,6 +11,8 @@ import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry.ManagedGeckoSession
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry.SessionCallbacks
 import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
+import com.bansify.browser.browser.gecko.computeThumbnailCropPlan
+import com.bansify.browser.browser.gecko.pickDominantBottomEdgeColor
 import com.bansify.browser.browser.rewriteMobileHostToDesktop
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
@@ -414,7 +416,7 @@ internal class GeckoSessionDisplayControls(
                     if (managed.isDestroyed || managedSessions[tabId] !== managed) return@accept
                     if (rawBitmap == null || rawBitmap.isRecycled || rawBitmap.width <= 0 || rawBitmap.height <= 0) return@accept
                     runCatching {
-                        val plan = com.bansify.browser.browser.gecko.computeThumbnailCropPlan(
+                        val plan = computeThumbnailCropPlan(
                             rawWidth = rawBitmap.width,
                             rawHeight = rawBitmap.height,
                             targetMaxWidth = 440,
@@ -471,7 +473,7 @@ internal class GeckoSessionDisplayControls(
                             val x = ((w - 1) * (i + 1) / (count + 1)).coerceIn(0, w - 1)
                             rawBitmap.getPixel(x, sampleY)
                         }
-                        com.bansify.browser.browser.gecko.pickDominantBottomEdgeColor(samples)
+                        pickDominantBottomEdgeColor(samples)
                     }.getOrNull()
                     if (!rawBitmap.isRecycled) rawBitmap.recycle()
                     if (color != null && !managed.isDestroyed && managedSessions[tabId] === managed) {

@@ -1,6 +1,5 @@
 package com.bansify.browser.ui.components
 
-import androidx.core.net.toUri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,12 +57,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.heightIn
+import androidx.core.net.toUri
 import com.bansify.browser.R
+import com.bansify.browser.browser.ThumbnailStore
+import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.browser.gecko.ExtensionActionController
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.ToolbarShortcut
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.theme.IncognitoBackground
+import com.bansify.browser.ui.theme.IncognitoSurface
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
@@ -99,7 +104,7 @@ internal fun AdjacentHeaderPeekStrip(
     val resolvedPadding = if (tab.isNewTab) 16.dp else 10.dp
 
     val peekToolbarBg = when {
-        tab.isIncognito -> if (tab.isNewTab) com.bansify.browser.ui.theme.IncognitoBackground else com.bansify.browser.ui.theme.IncognitoSurface
+        tab.isIncognito -> if (tab.isNewTab) IncognitoBackground else IncognitoSurface
         tab.isNewTab -> expressiveCanvasColor()
         isSimple -> if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
         isBottomPlacement -> if (isDark) BansifyTokens.DarkSurfaceContainerLow else BansifyTokens.LightSurfaceContainerLow
@@ -286,8 +291,8 @@ internal fun AdjacentHeaderPeekStrip(
             val navIconSize = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 16.dp else 18.dp
             val rowSpacing = if (isTabletTabStripVisible && desktopPlan.compactNavButtons) 4.dp else 6.dp
             val displayUrl = remember(tab.url, tab.title) {
-                if (com.bansify.browser.browser.UrlUtils.isExtensionUrl(tab.url)) {
-                    com.bansify.browser.browser.gecko.ExtensionActionController.resolveDisplayNameForUrl(tab.url)
+                if (UrlUtils.isExtensionUrl(tab.url)) {
+                    ExtensionActionController.resolveDisplayNameForUrl(tab.url)
                         ?: tab.title.takeIf { it.isNotBlank() && it != "Extension" }
                         ?: "Extension"
                 } else {
@@ -533,13 +538,13 @@ internal fun AdjacentTabPeekCard(
     var fallbackBitmap by remember(tab.id, tab.url, tab.thumbnail) {
         androidx.compose.runtime.mutableStateOf(
             tab.thumbnail?.takeIf { !it.isRecycled }
-                ?: if (!tab.isIncognito && !tab.isNewTab) com.bansify.browser.browser.ThumbnailStore.peekMemory(tab.id) else null
+                ?: if (!tab.isIncognito && !tab.isNewTab) ThumbnailStore.peekMemory(tab.id) else null
         )
     }
     androidx.compose.runtime.LaunchedEffect(tab.id, tab.url, tab.thumbnail, tab.isIncognito, tab.isNewTab) {
         if (fallbackBitmap == null && !tab.isIncognito && !tab.isNewTab) {
             val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.bansify.browser.browser.ThumbnailStore.loadWithFallback(context, tab.id, tab.url)
+                ThumbnailStore.loadWithFallback(context, tab.id, tab.url)
             }
             if (loaded != null && !loaded.isRecycled) fallbackBitmap = loaded
         }
@@ -559,7 +564,7 @@ internal fun AdjacentTabPeekCard(
         }
     }
     val bgColor = if (tab.isIncognito) {
-        com.bansify.browser.ui.theme.IncognitoBackground
+        IncognitoBackground
     } else {
         expressiveCanvasColor()
     }

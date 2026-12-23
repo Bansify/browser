@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
+import com.bansify.browser.browser.FaviconCache
 import com.bansify.browser.browser.UrlUtils
 import java.net.HttpURLConnection
 import java.net.URL
@@ -72,7 +73,7 @@ object GeckoFaviconFetcher {
 
         if (!isIncognito) {
             val cached = cache.get(origin)?.takeIf { !it.isRecycled }
-                ?: com.bansify.browser.browser.FaviconCache.get(cleanUrl)?.takeIf { !it.isRecycled }
+                ?: FaviconCache.get(cleanUrl)?.takeIf { !it.isRecycled }
             if (cached != null && cached.width >= MIN_CRISP_ICON_PX) {
                 onResult(cached)
                 return
@@ -119,7 +120,7 @@ object GeckoFaviconFetcher {
 
                 if (finalBitmap == null && !isIncognito) {
                     val explicitNonSvg = extracted?.rasterUrls?.firstOrNull()
-                    finalBitmap = com.bansify.browser.browser.FaviconCache.loadOrFetch(
+                    finalBitmap = FaviconCache.loadOrFetch(
                         url = cleanUrl,
                         explicitIconUrl = explicitNonSvg
                     )
@@ -143,7 +144,7 @@ object GeckoFaviconFetcher {
                 if (finalBitmap != null && !finalBitmap.isRecycled) {
                     if (!isIncognito) {
                         cache.put(origin, finalBitmap)
-                        com.bansify.browser.browser.FaviconCache.put(cleanUrl, finalBitmap)
+                        FaviconCache.put(cleanUrl, finalBitmap)
                     }
                     withContext(Dispatchers.Main) {
                         onResult(finalBitmap)

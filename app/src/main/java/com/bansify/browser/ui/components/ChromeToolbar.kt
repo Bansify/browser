@@ -28,23 +28,13 @@ import androidx.compose.ui.unit.dp
 import com.bansify.browser.browser.gecko.ExtensionActionController
 import com.bansify.browser.browser.gecko.ExtensionManager
 import com.bansify.browser.data.BansifyAccountState
-import com.bansify.browser.data.BrowserProfile
 import com.bansify.browser.data.BrowserSettings
-import com.bansify.browser.data.BrowserTab
-import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.SearchBarPosition
-import com.bansify.browser.data.SearchEngine
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.theme.IncognitoBackground
 import com.bansify.browser.ui.theme.IncognitoSurface
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
-
-sealed interface ToolbarDownloadChipState {
-    data object Hidden : ToolbarDownloadChipState
-    data class Active(val progress: Float, val activeCount: Int) : ToolbarDownloadChipState
-    data object Saved : ToolbarDownloadChipState
-}
 
 /**
  * Bansify Expressive Browser Toolbar with full Chrome gestures:
@@ -56,69 +46,28 @@ sealed interface ToolbarDownloadChipState {
  *
  * Delegates row rendering to [ChromeToolbarNewTabRow] and [ChromeToolbarWebPageRow].
  */
-@Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChromeToolbar(
-    activeTab: BrowserTab,
-    tabCount: Int,
+    state: ChromeToolbarState,
     settings: BrowserSettings,
-    accountState: BansifyAccountState,
-    isBookmarked: Boolean,
-    findInPage: FindInPageState,
-    isBottomPlacement: Boolean,
+    @Suppress("UNUSED_PARAMETER") accountState: BansifyAccountState,
+    actions: ChromeToolbarActions,
+    swipeState: ChromeToolbarSwipeState = ChromeToolbarSwipeState(),
     overflowMenuExpanded: Boolean,
     onOverflowMenuChange: (Boolean) -> Unit,
-    onHomeClick: () -> Unit,
-    onAccountClick: () -> Unit,
-    onOmniboxClick: () -> Unit,
-    onVoiceSearchClick: () -> Unit = {},
-    onOpenMailClick: () -> Unit = {},
-    downloadChipState: ToolbarDownloadChipState = ToolbarDownloadChipState.Hidden,
-    onDownloadChipClick: () -> Unit = {},
-    onPageInfoClick: () -> Unit,
-    onTabSwitcherClick: () -> Unit,
-    onNewTabClick: () -> Unit,
-    onNewIncognitoTabClick: () -> Unit,
-    onCloseActiveTabClick: () -> Unit,
-    onShareClick: () -> Unit,
-    onToggleBookmarkClick: () -> Unit,
-    onFindQueryChange: (String) -> Unit,
-    onFindNext: (Boolean) -> Unit,
-    onCloseFindInPage: () -> Unit,
-    isTabletTabStripVisible: Boolean = false,
-    onShieldClick: () -> Unit = {},
-    inScrollableHome: Boolean = false,
-    activeProfile: BrowserProfile? = null,
-    onProfileSwitcherClick: () -> Unit = onAccountClick,
-    onProfileLongClick: () -> Unit = {},
-    onAddTabToNewGroupClick: () -> Unit = {},
-    onSwipeSwitchTab: (direction: Int) -> Unit = {},
-    headerDragOffsetX: Float = 0f,
-    translateHeaderContent: Boolean = true,
-    prevTabPreview: BrowserTab? = null,
-    nextTabPreview: BrowserTab? = null,
-    onHeaderHorizontalDragOffset: (Float) -> Unit = {},
-    onHeaderHorizontalDragEnd: (totalDx: Float, velocityX: Float) -> Unit = { _, _ -> },
-    onCopyUrl: (String) -> Unit = {},
-    onPasteAndGo: (String) -> Unit = {},
-    onToggleAddressBarPosition: () -> Unit = {},
-    onEditUrlClick: () -> Unit = onOmniboxClick,
-    onSelectSearchEngine: (SearchEngine) -> Unit = {},
-    onExtensionsClick: () -> Unit = {},
-    onOpenExtensionsManager: () -> Unit = onExtensionsClick,
-    onBackClick: () -> Unit = {},
-    onForwardClick: () -> Unit = {},
-    onReloadOrStopClick: () -> Unit = {},
-    onReaderModeClick: () -> Unit = {},
-    onToggleDesktopSiteClick: () -> Unit = {},
-    onShowSnackbar: (String) -> Unit = {},
-    onOpenBrowserAlerts: () -> Unit = {},
-    hasUnreadBrowserAlerts: Boolean = false,
-    isTvMode: Boolean = false,
-    headerFocusRequester: androidx.compose.ui.focus.FocusRequester? = null,
     overflowMenuContent: @Composable () -> Unit
 ) {
+    val activeTab = state.activeTab
+    val isBottomPlacement = state.isBottomPlacement
+    val inScrollableHome = state.inScrollableHome
+    val isTabletTabStripVisible = state.isTabletTabStripVisible
+    val findInPage = state.findInPage
+    val prevTabPreview = swipeState.prevTabPreview
+    val nextTabPreview = swipeState.nextTabPreview
+    val headerDragOffsetX = swipeState.headerDragOffsetX
+    val translateHeaderContent = swipeState.translateHeaderContent
+
     var tabQuickMenuExpanded by remember { mutableStateOf(false) }
     var addressBarMenuExpanded by remember { mutableStateOf(false) }
     var headerWidthPx by remember { mutableFloatStateOf(0f) }
@@ -226,9 +175,9 @@ fun ChromeToolbar(
             if (findInPage.isActive) {
                 FindInPageBar(
                     state = findInPage,
-                    onQueryChange = onFindQueryChange,
-                    onFindNext = onFindNext,
-                    onClose = onCloseFindInPage
+                    onQueryChange = actions.onFindQueryChange,
+                    onFindNext = actions.onFindNext,
+                    onClose = actions.onCloseFindInPage
                 )
             } else {
                 val barHeight = when {
@@ -247,8 +196,8 @@ fun ChromeToolbar(
                         .chromeHeaderHorizontalSwipe(
                             key = "header_swipe_${activeTab.id}_${isBottomPlacement}_${prevTabPreview?.id}_${nextTabPreview?.id}",
                             enabled = canSwipeTabs,
-                            onHorizontalDragOffset = onHeaderHorizontalDragOffset,
-                            onHorizontalDragEnd = onHeaderHorizontalDragEnd
+                            onHorizontalDragOffset = swipeState.onHeaderHorizontalDragOffset,
+                            onHorizontalDragEnd = swipeState.onHeaderHorizontalDragEnd
                         )
                 ) {
                     val availableWidthDp = maxWidth.value.toInt()
@@ -268,90 +217,40 @@ fun ChromeToolbar(
                         )
                     }
 
+                    val rowChrome = ChromeToolbarRowChrome(
+                        toolbarBg = toolbarBg,
+                        barHeight = barHeight,
+                        barPadding = barPadding,
+                        activeTranslationX = activeTranslationX,
+                        desktopPlan = desktopPlan,
+                        tabQuickMenuExpanded = tabQuickMenuExpanded,
+                        onTabQuickMenuExpandedChange = { tabQuickMenuExpanded = it },
+                        tabButtonScreenOrigin = tabButtonScreenOrigin,
+                        onTabButtonScreenOriginChange = { tabButtonScreenOrigin = it },
+                        overflowButtonRootOrigin = overflowButtonRootOrigin,
+                        onOverflowButtonRootOriginChange = { overflowButtonRootOrigin = it },
+                        onOverflowMenuChange = onOverflowMenuChange
+                    )
+
                     if (activeTab.isNewTab) {
                         ChromeToolbarNewTabRow(
-                            activeTab = activeTab,
-                            tabCount = tabCount,
+                            state = state,
                             settings = settings,
-                            activeProfile = activeProfile,
-                            toolbarBg = toolbarBg,
-                            barHeight = barHeight,
-                            barPadding = barPadding,
-                            activeTranslationX = activeTranslationX,
-                            isBottomPlacement = isBottomPlacement,
-                            isTabletTabStripVisible = isTabletTabStripVisible,
-                            isTvMode = isTvMode,
-                            headerFocusRequester = headerFocusRequester,
-                            onOmniboxClick = onOmniboxClick,
-                            onVoiceSearchClick = onVoiceSearchClick,
-                            desktopPlan = desktopPlan,
-                            hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
-                            tabQuickMenuExpanded = tabQuickMenuExpanded,
-                            onTabQuickMenuExpandedChange = { tabQuickMenuExpanded = it },
-                            tabButtonScreenOrigin = tabButtonScreenOrigin,
-                            onTabButtonScreenOriginChange = { tabButtonScreenOrigin = it },
-                            overflowButtonRootOrigin = overflowButtonRootOrigin,
-                            onOverflowButtonRootOriginChange = { overflowButtonRootOrigin = it },
-                            onHomeClick = onHomeClick,
-                            onProfileSwitcherClick = onProfileSwitcherClick,
-                            onProfileLongClick = onProfileLongClick,
-                            onOpenBrowserAlerts = onOpenBrowserAlerts,
-                            onOpenExtensionsManager = onOpenExtensionsManager,
-                            onShowSnackbar = onShowSnackbar,
-                            onTabSwitcherClick = onTabSwitcherClick,
-                            onCloseActiveTabClick = onCloseActiveTabClick,
-                            onNewTabClick = onNewTabClick,
-                            onNewIncognitoTabClick = onNewIncognitoTabClick,
-                            onAddTabToNewGroupClick = onAddTabToNewGroupClick,
-                            onOverflowMenuChange = onOverflowMenuChange,
+                            chrome = rowChrome,
+                            actions = actions,
                             overflowMenuContent = overflowMenuContent
                         )
                     } else {
                         ChromeToolbarWebPageRow(
-                            activeTab = activeTab,
-                            tabCount = tabCount,
+                            state = state,
                             settings = settings,
-                            isBookmarked = isBookmarked,
+                            chrome = rowChrome,
+                            actions = actions,
                             isDark = isDark,
                             urlPillBg = urlPillBg,
                             urlPillBorderBrush = urlPillBorderBrush,
-                            barHeight = barHeight,
-                            barPadding = barPadding,
-                            activeTranslationX = activeTranslationX,
-                            isBottomPlacement = isBottomPlacement,
-                            isTabletTabStripVisible = isTabletTabStripVisible,
-                            headerFocusRequester = headerFocusRequester,
-                            desktopPlan = desktopPlan,
                             addressBarMenuExpanded = addressBarMenuExpanded,
                             onAddressBarMenuExpandedChange = { addressBarMenuExpanded = it },
-                            tabQuickMenuExpanded = tabQuickMenuExpanded,
-                            onTabQuickMenuExpandedChange = { tabQuickMenuExpanded = it },
-                            tabButtonScreenOrigin = tabButtonScreenOrigin,
-                            onTabButtonScreenOriginChange = { tabButtonScreenOrigin = it },
-                            overflowButtonRootOrigin = overflowButtonRootOrigin,
-                            onOverflowButtonRootOriginChange = { overflowButtonRootOrigin = it },
-                            onHomeClick = onHomeClick,
-                            onBackClick = onBackClick,
-                            onReloadOrStopClick = onReloadOrStopClick,
-                            onForwardClick = onForwardClick,
-                            onOmniboxClick = onOmniboxClick,
-                            onPageInfoClick = onPageInfoClick,
-                            onCopyUrl = onCopyUrl,
-                            onPasteAndGo = onPasteAndGo,
-                            onToggleAddressBarPosition = onToggleAddressBarPosition,
-                            onEditUrlClick = onEditUrlClick,
-                            onShareClick = onShareClick,
-                            onToggleBookmarkClick = onToggleBookmarkClick,
-                            onReaderModeClick = onReaderModeClick,
-                            onToggleDesktopSiteClick = onToggleDesktopSiteClick,
-                            onOpenExtensionsManager = onOpenExtensionsManager,
-                            onShowSnackbar = onShowSnackbar,
-                            onTabSwitcherClick = onTabSwitcherClick,
-                            onCloseActiveTabClick = onCloseActiveTabClick,
-                            onNewTabClick = onNewTabClick,
-                            onNewIncognitoTabClick = onNewIncognitoTabClick,
-                            onAddTabToNewGroupClick = onAddTabToNewGroupClick,
-                            onOverflowMenuChange = onOverflowMenuChange,
                             overflowMenuContent = overflowMenuContent
                         )
                     }
@@ -367,12 +266,12 @@ fun ChromeToolbar(
                             height = barHeight,
                             horizontalPadding = barPadding,
                             settings = settings,
-                            tabCount = tabCount,
+                            tabCount = state.tabCount,
                             isBottomPlacement = isBottomPlacement,
                             isTabletTabStripVisible = isTabletTabStripVisible,
                             inlineExtensionCount = inlineExtCount,
                             availableWidthDp = availableWidthDp,
-                            hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
+                            hasUnreadBrowserAlerts = state.hasUnreadBrowserAlerts,
                             modifier = Modifier.graphicsLayer { translationX = peekTx }
                         )
                     }

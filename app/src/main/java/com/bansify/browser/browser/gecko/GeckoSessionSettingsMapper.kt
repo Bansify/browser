@@ -6,10 +6,12 @@ import android.content.res.Configuration
 import android.net.Uri
 import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.browser.UserAgentUtils
+import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.GeckoEtpLevel
 import com.bansify.browser.data.SafeBrowsingLevel
+import com.bansify.browser.data.ThemeMode
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.UserAgentPreset
 import org.mozilla.geckoview.ContentBlocking
@@ -250,9 +252,9 @@ object GeckoSessionSettingsMapper {
      */
     fun resolvePreferredColorScheme(settings: BrowserSettings): Int {
         return when (settings.themeMode) {
-            com.bansify.browser.data.ThemeMode.DARK -> org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_DARK
-            com.bansify.browser.data.ThemeMode.LIGHT -> org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
-            com.bansify.browser.data.ThemeMode.SYSTEM -> org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
+            ThemeMode.DARK -> org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_DARK
+            ThemeMode.LIGHT -> org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
+            ThemeMode.SYSTEM -> org.mozilla.geckoview.GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
         }
     }
 
@@ -278,9 +280,9 @@ object GeckoSessionSettingsMapper {
      */
     fun isWebsiteDarkModeActive(settings: BrowserSettings, isSystemDark: Boolean): Boolean {
         return when (settings.themeMode) {
-            com.bansify.browser.data.ThemeMode.DARK -> true
-            com.bansify.browser.data.ThemeMode.LIGHT -> false
-            com.bansify.browser.data.ThemeMode.SYSTEM -> isSystemDark
+            ThemeMode.DARK -> true
+            ThemeMode.LIGHT -> false
+            ThemeMode.SYSTEM -> isSystemDark
         }
     }
 
@@ -294,7 +296,7 @@ object GeckoSessionSettingsMapper {
     fun resolveSessionContextId(profileId: String?, isIncognito: Boolean): String? {
         if (isIncognito) return null
         val clean = profileId?.trim().orEmpty()
-        if (clean.isBlank() || clean == com.bansify.browser.data.BrowserProfileStore.DEFAULT_PROFILE_ID) {
+        if (clean.isBlank() || clean == BrowserProfileStore.DEFAULT_PROFILE_ID) {
             return null
         }
         return clean

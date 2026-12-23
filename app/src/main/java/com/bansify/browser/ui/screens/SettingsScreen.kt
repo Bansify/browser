@@ -25,21 +25,33 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bansify.browser.BuildConfig
 import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.data.CommunityReportApi
+import com.bansify.browser.data.CredentialEntity
+import com.bansify.browser.data.SavedAddress
 import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.SettingsSubScreen
+import com.bansify.browser.data.SitePermission
+import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.bansifyPastelPair
 import com.bansify.browser.ui.screens.settings.BansifySettingsHome
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.ui.screens.support.BugReportContributionScreen
+import com.bansify.browser.ui.screens.support.CommunityCreditsScreen
+import com.bansify.browser.ui.screens.support.FeedbackRatingScreen
+import com.bansify.browser.ui.screens.support.HelpSupportScreen
+import com.bansify.browser.ui.screens.support.MyReportsScreen
 import com.bansify.browser.ui.theme.LocalCompactDensity
 import com.bansify.browser.ui.theme.LocalExpressivePastelCards
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.updater.UpdateState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,13 +74,13 @@ fun SettingsScreen(
     onUpdateBansifySync: ((BansifyAccountState) -> BansifyAccountState) -> Unit,
     onSyncNow: () -> Unit,
     etpBlockedCount: Long = 0,
-    sitePermissionDecisions: List<com.bansify.browser.data.SitePermissionDecision> = emptyList(),
+    sitePermissionDecisions: List<SitePermissionDecision> = emptyList(),
     onResetEtpBlockedCount: () -> Unit = {},
-    onForgetSitePermission: (String, com.bansify.browser.data.SitePermission) -> Unit = { _, _ -> },
+    onForgetSitePermission: (String, SitePermission) -> Unit = { _, _ -> },
     onForgetAllSitePermissions: () -> Unit = {},
     onToggleSiteNotification: (String, Boolean) -> Unit = { _, _ -> },
     onRequestOsNotificationPermission: ((Boolean) -> Unit) -> Unit = { it(false) },
-    updateState: com.bansify.browser.updater.UpdateState = com.bansify.browser.updater.UpdateState.Idle,
+    updateState: UpdateState = UpdateState.Idle,
     autoCheckUpdates: Boolean = true,
     showUpdatePopup: Boolean = true,
     includeBetaUpdates: Boolean = false,
@@ -81,12 +93,12 @@ fun SettingsScreen(
     onSetIncludeBetaUpdates: (Boolean) -> Unit = {},
     onCancelUpdateDownload: () -> Unit = {},
     onOpenUpdateSheet: () -> Unit = {},
-    credentials: List<com.bansify.browser.data.CredentialEntity> = emptyList(),
+    credentials: List<CredentialEntity> = emptyList(),
     onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit = { _, _, _, _ -> },
     onDeleteCredential: (Long) -> Unit = {},
     onDeleteAllCredentials: () -> Unit = {},
-    savedAddresses: List<com.bansify.browser.data.SavedAddress>? = null,
-    onSaveAddress: ((com.bansify.browser.data.SavedAddress) -> Unit)? = null,
+    savedAddresses: List<SavedAddress>? = null,
+    onSaveAddress: ((SavedAddress) -> Unit)? = null,
     onDeleteAddress: ((String) -> Unit)? = null,
     activeTab: BrowserTab = BrowserTab(),
     deviceDefaultUserAgent: String = "",
@@ -155,51 +167,51 @@ fun SettingsScreen(
         }
 
         SettingsSubScreen.HELP_SUPPORT -> {
-            com.bansify.browser.ui.screens.support.HelpSupportScreen(
+            HelpSupportScreen(
                 settings = settings,
                 etpBlockedCount = etpBlockedCount,
                 onBack = onBack,
                 onNavigateSubScreen = onNavigateSubScreen,
                 onShowSnackbar = onShowSnackbar,
                 onOpenPublicReports = {
-                    onOpenUrl(com.bansify.browser.data.CommunityReportApi.PUBLIC_REPORTS_URL)
+                    onOpenUrl(CommunityReportApi.PUBLIC_REPORTS_URL)
                 }
             )
         }
 
         SettingsSubScreen.FEEDBACK -> {
-            com.bansify.browser.ui.screens.support.FeedbackRatingScreen(
+            FeedbackRatingScreen(
                 settings = settings,
                 onBack = onBack,
                 onShowSnackbar = onShowSnackbar,
                 onOpenPublicReports = {
-                    onOpenUrl(com.bansify.browser.data.CommunityReportApi.PUBLIC_REPORTS_URL)
+                    onOpenUrl(CommunityReportApi.PUBLIC_REPORTS_URL)
                 }
             )
         }
 
         SettingsSubScreen.BUG_REPORT -> {
-            com.bansify.browser.ui.screens.support.BugReportContributionScreen(
+            BugReportContributionScreen(
                 settings = settings,
                 activeTabUrl = activeTab.url,
                 etpBlockedCount = etpBlockedCount,
                 onBack = onBack,
                 onShowSnackbar = onShowSnackbar,
                 onOpenPublicReports = {
-                    onOpenUrl(com.bansify.browser.data.CommunityReportApi.PUBLIC_REPORTS_URL)
+                    onOpenUrl(CommunityReportApi.PUBLIC_REPORTS_URL)
                 }
             )
         }
 
         SettingsSubScreen.MY_REPORTS -> {
-            com.bansify.browser.ui.screens.support.MyReportsScreen(
+            MyReportsScreen(
                 onBack = onBack,
                 onShowSnackbar = onShowSnackbar
             )
         }
 
         SettingsSubScreen.COMMUNITY_CREDITS -> {
-            com.bansify.browser.ui.screens.support.CommunityCreditsScreen(
+            CommunityCreditsScreen(
                 onBack = onBack,
                 onOpenUrl = onOpenUrl
             )
@@ -241,7 +253,7 @@ fun SettingsScreen(
         SettingsSubScreen.MAIN -> {
             BansifySettingsHome(
                 settings = settings,
-                appVersion = com.bansify.browser.BuildConfig.VERSION_NAME,
+                appVersion = BuildConfig.VERSION_NAME,
                 preferenceCount = 21,
                 onBack = onBack,
                 onNavigate = onNavigateSubScreen,

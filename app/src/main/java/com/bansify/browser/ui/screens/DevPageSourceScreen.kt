@@ -52,6 +52,7 @@ import com.bansify.browser.R
 import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import java.net.HttpURLConnection
@@ -122,7 +123,7 @@ internal fun DevPageSourceScreen(
                 title = stringResource(R.string.dev_row_page_source_title),
                 onBack = onBack,
                 actions = {
-                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                    ExpressiveHeaderScallopAction(
                         icon = Icons.Outlined.ContentCopy,
                         contentDescription = stringResource(R.string.dev_action_copy_all),
                         onClick = {

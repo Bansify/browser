@@ -67,6 +67,7 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.BansifyPillSwitch
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
+import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
 import com.bansify.browser.ui.components.ExpressivePastelIconBadge
 import com.bansify.browser.ui.components.ExpressiveTopHeader
@@ -110,14 +111,14 @@ internal fun DevErrorLogScreen(
                 title = "Network log",
                 onBack = onBack,
                 actions = {
-                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                    ExpressiveHeaderScallopAction(
                         icon = Icons.Outlined.ContentCopy,
                         contentDescription = stringResource(R.string.dev_action_copy_all),
                         onClick = { copyAll() },
                         enabled = hasAnyLogs,
                         modifier = Modifier.testTag("dev_error_log_copy_all")
                     )
-                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                    ExpressiveHeaderScallopAction(
                         icon = Icons.Outlined.DeleteOutline,
                         contentDescription = stringResource(R.string.dev_action_clear),
                         onClick = {
@@ -274,21 +275,21 @@ internal fun AppCrashLogScreen(
                 title = "Crash logs",
                 onBack = onBack,
                 actions = {
-                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                    ExpressiveHeaderScallopAction(
                         icon = Icons.Outlined.Visibility,
                         contentDescription = "Preview Crash Recovery Screen",
                         onClick = { BansifyCrashGuardian.launchPreviewCrashScreen(context) },
                         enabled = true,
                         modifier = Modifier.testTag("dev_error_log_preview_crash_screen")
                     )
-                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                    ExpressiveHeaderScallopAction(
                         icon = Icons.Outlined.ContentCopy,
                         contentDescription = stringResource(R.string.dev_action_copy_all),
                         onClick = { copyAll() },
                         enabled = hasAnyLogs,
                         modifier = Modifier.testTag("app_crash_log_copy_all")
                     )
-                    com.bansify.browser.ui.components.ExpressiveHeaderScallopAction(
+                    ExpressiveHeaderScallopAction(
                         icon = Icons.Outlined.DeleteOutline,
                         contentDescription = stringResource(R.string.dev_action_clear),
                         onClick = {
