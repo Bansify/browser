@@ -113,6 +113,8 @@ object GeckoSessionRegistry {
         fun onPasswordFieldDetected(tabId: String, origin: String, hasPasswordField: Boolean) {}
         fun onPasswordCaptureSubmitted(tabId: String, origin: String, username: String, plainPassword: String, tabUrl: String = "", isNewPasswordField: Boolean = false) {}
         fun onPasswordOutcome(tabId: String, origin: String, tabUrl: String, hasPasswordField: Boolean, hasErrorMarker: Boolean) {}
+        fun onTranslationStateChange(tabId: String, state: TabTranslationState) {}
+        fun onOfferTranslate(tabId: String) {}
     }
 
     class ManagedGeckoSession(

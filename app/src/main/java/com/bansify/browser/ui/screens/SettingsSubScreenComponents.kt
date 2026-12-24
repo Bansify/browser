@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tab
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.ViewDay
@@ -206,6 +207,12 @@ internal fun resolveSubScreenHeroSpec(
             title = "Accessibility",
             subtitle = "Text scaling, pinch-to-zoom, and simplified reader view",
             icon = Icons.Outlined.Accessibility,
+            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint)
+        )
+        SettingsSubScreen.TRANSLATION_MODELS -> SubScreenHeroSpec(
+            title = stringResource(R.string.settings_translation_title),
+            subtitle = stringResource(R.string.settings_translation_subtitle),
+            icon = Icons.Outlined.Translate,
             pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint)
         )
         SettingsSubScreen.DOWNLOADS_SETTINGS -> SubScreenHeroSpec(

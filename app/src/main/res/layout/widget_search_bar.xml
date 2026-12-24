@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_widget_search_pill"
+    android:gravity="center_vertical"
+    android:minHeight="52dp"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="6dp">
+
+    <ImageView
+        android:id="@+id/widget_search_icon"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:contentDescription="@string/widget_search_cd"
+        android:src="@android:drawable/ic_menu_search"
+        android:tint="#4F3D8A" />
+
+    <TextView
+        android:id="@+id/widget_search_text"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="@string/widget_search_hint"
+        android:textColor="#3E3554"
+        android:textSize="15sp" />
+
+    <ImageButton
+        android:id="@+id/widget_voice_button"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="@drawable/bg_widget_icon_circle"
+        android:contentDescription="@string/widget_voice_cd"
+        android:padding="9dp"
+        android:scaleType="centerInside"
+        android:src="@android:drawable/ic_btn_speak_now"
+        android:tint="#4F3D8A" />
+
+    <ImageButton
+        android:id="@+id/widget_incognito_button"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/bg_widget_icon_circle"
+        android:contentDescription="@string/widget_incognito_cd"
+        android:padding="9dp"
+        android:scaleType="centerInside"
+        android:src="@android:drawable/ic_secure"
+        android:tint="#4F3D8A" />
+
+</LinearLayout>

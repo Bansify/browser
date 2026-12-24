@@ -157,7 +157,8 @@ class UrlUtilsTest {
         assertEquals("Images", UrlUtils.inferDownloadCategory("photo.png", "image/png"))
         assertEquals("Documents", UrlUtils.inferDownloadCategory("notes.txt", "text/plain"))
         assertEquals("Pages", UrlUtils.inferDownloadCategory("page.html", "text/html"))
-        assertEquals("Other", UrlUtils.inferDownloadCategory("archive.zip", "application/zip"))
+        assertEquals("Archives", UrlUtils.inferDownloadCategory("archive.zip", "application/zip"))
+        assertEquals("Other", UrlUtils.inferDownloadCategory("unknown.bin", "application/octet-stream"))
     }
 
     @Test

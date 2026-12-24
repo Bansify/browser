@@ -42,6 +42,7 @@ internal fun BrowserPreferences.writeFastBootCache(settings: BrowserSettings) {
             .putString("safe_browsing", settings.safeBrowsingLevel.name)
             .putBoolean("https_first", settings.httpsFirstEnabled)
             .putBoolean("do_not_track", settings.doNotTrackEnabled)
+            .putBoolean("strip_tracking_params", settings.stripTrackingParamsEnabled)
             .putString("third_party_cookies", settings.thirdPartyCookiePolicy.name)
             .putBoolean("lock_incognito_on_leave", settings.lockIncognitoOnLeave)
             .putBoolean("save_browsing_history", settings.saveBrowsingHistory)
@@ -146,6 +147,7 @@ internal fun BrowserPreferences.loadFastBootCache(): BrowserSettings = runCatchi
         ?: SafeBrowsingLevel.STANDARD
     val httpsFirstEnabled = runCatching { bootCache.getBoolean("https_first", true) }.getOrDefault(true)
     val doNotTrackEnabled = runCatching { bootCache.getBoolean("do_not_track", true) }.getOrDefault(true)
+    val stripTrackingParamsEnabled = runCatching { bootCache.getBoolean("strip_tracking_params", false) }.getOrDefault(false)
     val thirdPartyCookiePolicy = runCatching { bootCache.getString("third_party_cookies", null) }.getOrNull()
         ?.let { runCatching { ThirdPartyCookiePolicy.valueOf(it) }.getOrNull() }
         ?: ThirdPartyCookiePolicy.BLOCK_INCOGNITO
@@ -240,6 +242,7 @@ internal fun BrowserPreferences.loadFastBootCache(): BrowserSettings = runCatchi
         safeBrowsingLevel = safeBrowsingLevel,
         httpsFirstEnabled = httpsFirstEnabled,
         doNotTrackEnabled = doNotTrackEnabled,
+        stripTrackingParamsEnabled = stripTrackingParamsEnabled,
         thirdPartyCookiePolicy = thirdPartyCookiePolicy,
         lockIncognitoOnLeave = lockIncognitoOnLeave,
         showNtpShortcuts = showNtpShortcuts,

@@ -218,11 +218,56 @@ object UrlUtils {
         "gclid",
         "dclid",
         "msclkid",
+        "twclid",
+        "yclid",
+        "s_kwcid",
         "mc_cid",
         "mc_eid",
         "igshid",
-        "ref_src"
+        "oly_enc_id",
+        "oly_anon_id",
+        "_hsenc",
+        "_hsmi",
+        "vero_id",
+        "mkt_tok",
+        "ref_src",
+        "ref_url"
     )
+
+    /**
+     * Removes known analytics and cross-site click tracking query parameters (`utm_*`, `fbclid`,
+     * `gclid`, `twclid`, `msclkid`, etc.) while leaving OAuth/auth and functional parameters intact.
+     */
+    fun stripTrackingParameters(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return rawUrl
+        val schemeSep = trimmed.indexOf("://")
+        if (schemeSep <= 0) return rawUrl
+        val scheme = trimmed.substring(0, schemeSep).lowercase(Locale.US)
+        if (scheme != "http" && scheme != "https") return rawUrl
+
+        val fragmentIdx = trimmed.indexOf('#')
+        val fragment = if (fragmentIdx >= 0) trimmed.substring(fragmentIdx) else ""
+        val withoutFragment = if (fragmentIdx >= 0) trimmed.substring(0, fragmentIdx) else trimmed
+
+        val queryIdx = withoutFragment.indexOf('?')
+        if (queryIdx < 0) return rawUrl
+        val base = withoutFragment.substring(0, queryIdx)
+        val rawQuery = withoutFragment.substring(queryIdx + 1)
+        if (rawQuery.isBlank()) return base + fragment
+
+        val parts = rawQuery.split('&').map { it.trim() }.filter { it.isNotEmpty() }
+        val kept = parts.filter { part ->
+            val key = part.substringBefore('=').lowercase(Locale.US)
+            !key.startsWith("utm_") && key !in TRACKING_QUERY_PARAMS
+        }
+        if (kept.size == parts.size) return rawUrl
+        return if (kept.isEmpty()) {
+            base + fragment
+        } else {
+            "$base?${kept.joinToString("&")}$fragment"
+        }
+    }
 
     /**
      * Canonicalizes a bookmark URL so cosmetic variations (`https://www.example.com/page/?utm_source=x`
@@ -313,14 +358,38 @@ object UrlUtils {
             lowerMime.startsWith("image/") ||
                 lowerName.endsWith(".png") || lowerName.endsWith(".jpg") ||
                 lowerName.endsWith(".jpeg") || lowerName.endsWith(".webp") ||
-                lowerName.endsWith(".gif") -> "Images"
+                lowerName.endsWith(".gif") || lowerName.endsWith(".svg") ||
+                lowerName.endsWith(".avif") -> "Images"
+
+            lowerMime.startsWith("video/") ||
+                lowerName.endsWith(".mp4") || lowerName.endsWith(".mkv") ||
+                lowerName.endsWith(".webm") || lowerName.endsWith(".mov") ||
+                lowerName.endsWith(".avi") -> "Videos"
+
+            lowerMime.startsWith("audio/") ||
+                lowerName.endsWith(".mp3") || lowerName.endsWith(".m4a") ||
+                lowerName.endsWith(".wav") || lowerName.endsWith(".ogg") ||
+                lowerName.endsWith(".flac") || lowerName.endsWith(".opus") -> "Audio"
+
+            lowerMime.contains("android.package-archive") ||
+                lowerName.endsWith(".apk") || lowerName.endsWith(".apks") ||
+                lowerName.endsWith(".xapk") -> "APKs"
+
+            lowerMime.contains("zip") || lowerMime.contains("tar") ||
+                lowerMime.contains("rar") || lowerMime.contains("7z") ||
+                lowerMime.contains("gzip") || lowerName.endsWith(".zip") ||
+                lowerName.endsWith(".rar") || lowerName.endsWith(".7z") ||
+                lowerName.endsWith(".tar") || lowerName.endsWith(".gz") -> "Archives"
 
             lowerMime.contains("html") || lowerMime.contains("mht") ||
-                lowerName.endsWith(".mht") || lowerName.endsWith(".html") -> "Pages"
+                lowerName.endsWith(".mht") || lowerName.endsWith(".mhtml") ||
+                lowerName.endsWith(".html") || lowerName.endsWith(".htm") -> "Pages"
 
             lowerMime.contains("pdf") || lowerMime.contains("document") ||
                 lowerMime.contains("text/") || lowerName.endsWith(".pdf") ||
                 lowerName.endsWith(".doc") || lowerName.endsWith(".docx") ||
+                lowerName.endsWith(".ppt") || lowerName.endsWith(".pptx") ||
+                lowerName.endsWith(".xls") || lowerName.endsWith(".xlsx") ||
                 lowerName.endsWith(".txt") || lowerName.endsWith(".csv") -> "Documents"
 
             else -> "Other"

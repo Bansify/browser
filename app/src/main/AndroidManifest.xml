@@ -258,6 +258,19 @@
             android:name=".browser.WebNotificationActionReceiver"
             android:exported="false" />
 
+        <!-- Home Screen Search Bar AppWidget -->
+        <receiver
+            android:name=".widget.BansifySearchWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/bansify_search_widget_info" />
+        </receiver>
+
         <!-- Optional zero-Firebase JobScheduler check for community report replies -->
         <service
             android:name=".browser.ReportReplyCheckJobService"

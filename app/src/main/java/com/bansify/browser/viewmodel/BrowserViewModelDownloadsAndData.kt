@@ -199,12 +199,83 @@ internal val BrowserViewModel.downloadManager: DownloadManager?
 
 fun BrowserViewModel.cancelDownload(id: Long) {
     viewModelScope.launch {
+        val row = repository.getDownloadById(id)
         GeckoDownloadHelper.cancelStreamDownload(id)
-        val row = repository.getDownloadById(id) ?: return@launch
-        if (row.managerId >= 0) runCatching { downloadManager?.remove(row.managerId) }
+        if (row != null) {
+            if (row.localPath.endsWith(".part")) {
+                runCatching { java.io.File(row.localPath).delete() }
+            }
+            if (row.managerId >= 0) runCatching { downloadManager?.remove(row.managerId) }
+        }
         repository.deleteDownload(id)
         _downloadProgress.update { it - id }
         showSnackbar(getString(R.string.snackbar_download_cancelled))
+    }
+}
+
+fun BrowserViewModel.pauseDownload(id: Long) {
+    viewModelScope.launch {
+        val row = repository.getDownloadById(id) ?: return@launch
+        if (row.status != "Downloading") return@launch
+        val pausedResumable = GeckoDownloadHelper.pauseStreamDownload(id)
+        if (!pausedResumable) {
+            if (row.managerId >= 0L) {
+                runCatching { downloadManager?.remove(row.managerId) }
+            } else {
+                GeckoDownloadHelper.cancelStreamDownload(id)
+            }
+            repository.updateDownloadStatus(id, "Paused", row.sizeBytes, row.localPath)
+        }
+        showSnackbar(getString(R.string.snackbar_download_paused))
+    }
+}
+
+fun BrowserViewModel.resumeDownload(id: Long) {
+    viewModelScope.launch {
+        val row = repository.getDownloadById(id) ?: return@launch
+        val currentSettings = settings.value
+        if ((!row.url.startsWith("http://", ignoreCase = true) &&
+                !row.url.startsWith("https://", ignoreCase = true)) ||
+            (currentSettings.geckoHttpsOnlyMode && row.url.startsWith("http://", ignoreCase = true))
+        ) {
+            showSnackbar(getString(R.string.snackbar_download_restart_failed))
+            return@launch
+        }
+        val tab = activeTab.value
+        val userAgent = GeckoSessionSettingsMapper.resolveEffectiveUserAgent(tab)
+        repository.updateDownloadManagerId(row.id, -2L, "Downloading")
+        _downloadProgress.update { it + (row.id to (_downloadProgress.value[row.id] ?: 0.04f)) }
+        GeckoDownloadHelper.resumeDownload(
+            context = getApplication(),
+            downloadId = row.id,
+            url = row.url,
+            fileName = row.fileName,
+            mimeType = row.mimeType.ifBlank { "application/octet-stream" },
+            existingPartPath = row.localPath,
+            isDesktopSite = tab.isDesktopSite,
+            userAgentOverride = userAgent,
+            httpsOnly = currentSettings.geckoHttpsOnlyMode,
+            notificationsEnabled = currentSettings.downloadNotificationsEnabled,
+            onProgress = { dlId, progress, _ ->
+                onStreamDownloadProgress(dlId, progress)
+            },
+            onPaused = { dlId, bytes, partPath ->
+                viewModelScope.launch {
+                    repository.updateDownloadStatus(dlId, "Paused", bytes, partPath)
+                }
+            },
+            onCompleted = { dlId, finalName, bytes, savedPath ->
+                onStreamDownloadFinished(dlId, finalName, true, false, bytes, savedPath, isIncognito = false)
+            },
+            onFailed = { dlId, bytes, partPath ->
+                viewModelScope.launch {
+                    repository.updateDownloadStatus(dlId, "Failed", bytes, partPath)
+                }
+                _downloadProgress.update { it - dlId }
+                BansifyFeedback.event(SoundEvent.DOWNLOAD_FAIL)
+                showSnackbar(getString(R.string.snackbar_download_failed_fmt, row.fileName))
+            }
+        )
     }
 }
 

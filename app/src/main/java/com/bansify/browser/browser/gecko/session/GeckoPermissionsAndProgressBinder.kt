@@ -8,6 +8,7 @@ import com.bansify.browser.browser.gecko.GeckoJsBridge
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry.ManagedGeckoSession
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry.SessionCallbacks
 import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
+import com.bansify.browser.browser.gecko.GeckoTranslationController
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.SitePermission
@@ -15,6 +16,7 @@ import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.TranslationsController
 
 /**
  * Binds `contentBlockingDelegate`, `permissionDelegate`, and `progressDelegate`
@@ -255,6 +257,25 @@ internal class GeckoPermissionsAndProgressBinder(
                     isDesktop = isDesktopMode,
                     settings = latestSettingsProvider()
                 )
+            }
+        }
+
+        session.translationsSessionDelegate = object : TranslationsController.SessionTranslation.Delegate {
+            override fun onOfferTranslate(session: GeckoSession) {
+                callbacksProvider()?.onOfferTranslate(tabId)
+            }
+
+            override fun onTranslationStateChange(
+                session: GeckoSession,
+                translationState: TranslationsController.SessionTranslation.TranslationState?
+            ) {
+                val raw = translationState ?: return
+                val mapped = GeckoTranslationController.mapSessionState(
+                    tabId = tabId,
+                    pageUrl = managed._url.value,
+                    raw = raw
+                )
+                callbacksProvider()?.onTranslationStateChange(tabId, mapped)
             }
         }
     }

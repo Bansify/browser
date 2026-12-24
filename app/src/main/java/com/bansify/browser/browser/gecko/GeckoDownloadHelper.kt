@@ -26,8 +26,48 @@ object GeckoDownloadHelper {
         }
     }
 
-    fun cancelStreamDownload(downloadId: Long): Boolean =
-        GeckoDownloadStreamWriter.cancelStreamDownload(downloadId)
+    fun cancelStreamDownload(downloadId: Long): Boolean {
+        val resumable = GeckoResumableDownloadHelper.cancelDownload(downloadId)
+        val streamed = GeckoDownloadStreamWriter.cancelStreamDownload(downloadId)
+        return resumable || streamed
+    }
+
+    fun pauseStreamDownload(downloadId: Long): Boolean =
+        GeckoResumableDownloadHelper.pauseDownload(downloadId)
+
+    fun resumeDownload(
+        context: Context,
+        downloadId: Long,
+        url: String,
+        fileName: String,
+        mimeType: String,
+        existingPartPath: String,
+        isDesktopSite: Boolean,
+        userAgentOverride: String? = null,
+        httpsOnly: Boolean = false,
+        notificationsEnabled: Boolean = true,
+        onProgress: (Long, Float, Long) -> Unit,
+        onPaused: (Long, Long, String) -> Unit,
+        onCompleted: (Long, String, Long, String) -> Unit,
+        onFailed: (Long, Long, String) -> Unit
+    ) {
+        GeckoResumableDownloadHelper.startOrResume(
+            context = context,
+            downloadId = downloadId,
+            url = url,
+            fileName = fileName,
+            mimeType = mimeType,
+            existingPartPath = existingPartPath,
+            isDesktopSite = isDesktopSite,
+            userAgentOverride = userAgentOverride,
+            httpsOnly = httpsOnly,
+            notificationsEnabled = notificationsEnabled,
+            onProgress = onProgress,
+            onPaused = onPaused,
+            onCompleted = onCompleted,
+            onFailed = onFailed
+        )
+    }
 
     fun handleExternalResponse(
         context: Context,

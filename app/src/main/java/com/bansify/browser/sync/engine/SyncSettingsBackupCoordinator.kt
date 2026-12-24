@@ -135,6 +135,7 @@ internal class SyncSettingsBackupCoordinator(
                 useCustomHomepage = obj.optBoolean("useCustomHomepage", cur.useCustomHomepage),
                 customHomepageUrl = sanitizeSyncedHomepageUrl(obj.optString("customHomepageUrl", cur.customHomepageUrl), cur.customHomepageUrl),
                 doNotTrackEnabled = obj.optBoolean("doNotTrackEnabled", cur.doNotTrackEnabled),
+                stripTrackingParamsEnabled = obj.optBoolean("stripTrackingParamsEnabled", cur.stripTrackingParamsEnabled),
                 httpsFirstEnabled = obj.optBoolean("httpsFirstEnabled", cur.httpsFirstEnabled),
                 geckoHttpsOnlyMode = obj.optBoolean("geckoHttpsOnlyMode", cur.geckoHttpsOnlyMode),
                 geckoEtpLevel = runCatching { GeckoEtpLevel.valueOf(obj.optString("geckoEtpLevel", cur.geckoEtpLevel.name)) }.getOrDefault(cur.geckoEtpLevel),
@@ -167,6 +168,7 @@ internal class SyncSettingsBackupCoordinator(
             put("useCustomHomepage", current.useCustomHomepage)
             put("customHomepageUrl", current.customHomepageUrl)
             put("doNotTrackEnabled", current.doNotTrackEnabled)
+            put("stripTrackingParamsEnabled", current.stripTrackingParamsEnabled)
             put("httpsFirstEnabled", current.httpsFirstEnabled)
             put("geckoHttpsOnlyMode", current.geckoHttpsOnlyMode)
             put("geckoEtpLevel", current.geckoEtpLevel.name)

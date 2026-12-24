@@ -273,7 +273,7 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 2,
-            totalCount = 6,
+            totalCount = 7,
             title = stringResource(R.string.privacy_always_secure_connections),
             subtitle = stringResource(R.string.privacy_gecko_https_only_subtitle),
             checked = settings.geckoHttpsOnlyMode || settings.httpsFirstEnabled,
@@ -287,7 +287,7 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 3,
-            totalCount = 6,
+            totalCount = 7,
             title = stringResource(R.string.privacy_do_not_track_title),
             subtitle = stringResource(R.string.privacy_do_not_track_subtitle),
             checked = settings.doNotTrackEnabled,
@@ -296,9 +296,21 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
             onCheckedChange = { v -> onUpdateSettings { it.copy(doNotTrackEnabled = v) } }
         )
         Spacer(modifier = Modifier.height(2.dp))
-        ExpressiveSettingsCardRow(
+        ExpressiveSwitchCard(
             index = 4,
-            totalCount = 6,
+            totalCount = 7,
+            title = stringResource(R.string.privacy_strip_tracking_title),
+            subtitle = stringResource(R.string.privacy_strip_tracking_subtitle),
+            checked = settings.stripTrackingParamsEnabled,
+            icon = Icons.Outlined.Shield,
+            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
+            testTag = "settings_privacy_strip_tracking_switch",
+            onCheckedChange = { v -> onUpdateSettings { it.copy(stripTrackingParamsEnabled = v) } }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSettingsCardRow(
+            index = 5,
+            totalCount = 7,
             title = stringResource(R.string.third_party_cookies_title),
             subtitle = thirdPartyCookiePolicyLabel(settings.thirdPartyCookiePolicy),
             icon = Icons.Outlined.Cookie,
@@ -307,8 +319,8 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
-            index = 5,
-            totalCount = 6,
+            index = 6,
+            totalCount = 7,
             title = stringResource(R.string.privacy_lock_incognito_title),
             subtitle = stringResource(R.string.privacy_lock_incognito_subtitle),
             checked = settings.lockIncognitoOnLeave,

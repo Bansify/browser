@@ -6,7 +6,12 @@ import androidx.lifecycle.viewModelScope
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.browser.ThumbnailStore
+import com.bansify.browser.browser.gecko.EngineCookieSyncBridge
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
+import com.bansify.browser.browser.gecko.GeckoTranslationController
+import com.bansify.browser.browser.gecko.TabTranslationState
+import com.bansify.browser.browser.gecko.TranslationEngineState
+import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.data.BansifyAccountProvider
 import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BookmarkEntity
@@ -38,6 +43,8 @@ import com.bansify.browser.data.SavedAddressStore
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.SitePermissionStore
+import com.bansify.browser.data.SiteViewOverride
+import com.bansify.browser.data.SiteViewPreferencesStore
 import com.bansify.browser.data.SnackbarEvent
 import com.bansify.browser.data.VaultSnapshot
 import com.bansify.browser.data.WebAppManifestInfo
@@ -333,6 +340,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _readingModeContent = MutableStateFlow<ReadingModeContent?>(null)
     val readingModeContent: StateFlow<ReadingModeContent?> = _readingModeContent.asStateFlow()
 
+    internal val translationController = GeckoTranslationController()
+    internal val _translateSheetVisible = MutableStateFlow(false)
+    val translateSheetVisible: StateFlow<Boolean> = _translateSheetVisible.asStateFlow()
+    internal val _translationStates = MutableStateFlow<Map<String, TabTranslationState>>(emptyMap())
+    val translationStates: StateFlow<Map<String, TabTranslationState>> = _translationStates.asStateFlow()
+    val activeTranslationState: StateFlow<TabTranslationState?> =
+        combine(_translationStates, _activeTabId) { map, tabId -> map[tabId] }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    internal val _translationEngineState = MutableStateFlow(TranslationEngineState())
+    val translationEngineState: StateFlow<TranslationEngineState> = _translationEngineState.asStateFlow()
+    internal val _pendingPairDownloadSizeBytes = MutableStateFlow(0L)
+    val pendingPairDownloadSizeBytes: StateFlow<Long> = _pendingPairDownloadSizeBytes.asStateFlow()
+    internal val _activeModelOperationLangs = MutableStateFlow<Set<String>>(emptySet())
+    val activeModelOperationLangs: StateFlow<Set<String>> = _activeModelOperationLangs.asStateFlow()
+
     internal val _detectedVideos = MutableStateFlow<Map<String, DetectedWebVideo>>(emptyMap())
     val activeTabDetectedVideo: StateFlow<DetectedWebVideo?> =
         combine(_detectedVideos, _activeTabId) { map, tabId -> map[tabId] }
@@ -423,6 +445,46 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         sitePermissionStore.decisions
             .catch { emit(emptyList()) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    internal val siteViewPreferencesStore = SiteViewPreferencesStore(getApplication())
+    val siteViewOverrides: StateFlow<Map<String, SiteViewOverride>> =
+        siteViewPreferencesStore.overrides
+
+    internal val _showShareQrDialog = MutableStateFlow(false)
+    val showShareQrDialog: StateFlow<Boolean> = _showShareQrDialog.asStateFlow()
+
+    internal val _pendingWidgetVoiceSearch = MutableStateFlow(false)
+    val pendingWidgetVoiceSearch: StateFlow<Boolean> = _pendingWidgetVoiceSearch.asStateFlow()
+
+    fun setShareQrDialogVisible(visible: Boolean) {
+        _showShareQrDialog.value = visible
+    }
+
+    fun requestWidgetVoiceSearch() {
+        _pendingWidgetVoiceSearch.value = true
+    }
+
+    fun consumeWidgetVoiceSearch() {
+        _pendingWidgetVoiceSearch.value = false
+    }
+
+    fun setSiteDesktopOverride(hostOrUrl: String, overrideValue: Boolean?) {
+        siteViewPreferencesStore.setDesktopOverride(hostOrUrl, overrideValue)
+        val tab = activeTab.value
+        val host = SiteViewPreferencesStore.normalizeHostKey(hostOrUrl)
+        val tabHost = SiteViewPreferencesStore.normalizeHostKey(tab.url)
+        val targetDesktop = overrideValue ?: settings.value.defaultDesktopSite
+        if (host.isNotEmpty() && host == tabHost && tab.isDesktopSite != targetDesktop) {
+            updateTab(tab.id) { it.copy(isDesktopSite = targetDesktop, userAgentPreset = UserAgentPreset.DEFAULT) }
+            GeckoSessionRegistry.setDesktopSite(tab.id, targetDesktop)
+            persistNormalTabs()
+        }
+    }
+
+    fun setSiteForceDarkOverride(hostOrUrl: String, overrideValue: Boolean?) {
+        siteViewPreferencesStore.setForceDarkOverride(hostOrUrl, overrideValue)
+        EngineCookieSyncBridge.updateForceDarkOverrides(siteViewPreferencesStore.forceDarkOverridesMap())
+    }
 
     internal val pendingPermissionQueue = ArrayDeque<PendingSitePermission>()
     internal val _pendingPermission = MutableStateFlow<PendingSitePermission?>(null)

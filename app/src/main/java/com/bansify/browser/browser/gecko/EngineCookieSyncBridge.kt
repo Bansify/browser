@@ -74,6 +74,9 @@ object EngineCookieSyncBridge {
     private var forceDarkWebsites: Boolean = false
 
     @Volatile
+    private var forceDarkOverridesJson: JSONObject = JSONObject()
+
+    @Volatile
     private var passkeysBridgeEnabled: Boolean = true
 
     @Volatile
@@ -164,6 +167,18 @@ object EngineCookieSyncBridge {
         activePort?.let { pushDarkModeToPort(it) }
     }
 
+    fun updateForceDarkOverrides(overrides: Map<String, Boolean>) {
+        val json = JSONObject()
+        overrides.forEach { (host, enabled) ->
+            val clean = host.trim().lowercase().removePrefix("www.")
+            if (clean.isNotEmpty()) {
+                runCatching { json.put(clean, enabled) }
+            }
+        }
+        forceDarkOverridesJson = json
+        activePort?.let { pushDarkModeToPort(it) }
+    }
+
     fun updatePasskeyState(enabled: Boolean, deviceSecure: Boolean) {
         passkeysBridgeEnabled = enabled
         passkeysDeviceSecure = deviceSecure
@@ -244,6 +259,7 @@ object EngineCookieSyncBridge {
                     put("type", "update_dark_mode")
                     put("isDark", websiteDarkMode)
                     put("forceDark", forceDarkWebsites)
+                    put("forceDarkOverrides", forceDarkOverridesJson)
                 }
             )
         }

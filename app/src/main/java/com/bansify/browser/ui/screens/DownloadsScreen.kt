@@ -23,12 +23,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.VideoFile
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -76,7 +84,9 @@ fun DownloadsScreen(
     downloadProgress: Map<Long, Float> = emptyMap(),
     onOpenFile: (Long) -> Unit = {},
     onCancelDownload: (Long) -> Unit = {},
-    onRetryDownload: (Long) -> Unit = {}
+    onRetryDownload: (Long) -> Unit = {},
+    onPauseDownload: (Long) -> Unit = {},
+    onResumeDownload: (Long) -> Unit = {}
 ) {
     BackHandler { onClose() }
 
@@ -87,7 +97,11 @@ fun DownloadsScreen(
         "All" to R.string.downloads_cat_all,
         "Pages" to R.string.downloads_cat_pages,
         "Images" to R.string.downloads_cat_images,
+        "Videos" to R.string.downloads_cat_videos,
+        "Audio" to R.string.downloads_cat_audio,
         "Documents" to R.string.downloads_cat_documents,
+        "APKs" to R.string.downloads_cat_apks,
+        "Archives" to R.string.downloads_cat_archives,
         "Other" to R.string.downloads_cat_other
     )
 
@@ -148,8 +162,10 @@ fun DownloadsScreen(
                                 BansifyTokens.surfaceContainer()
                             },
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(50))
                                 .clickable { selectedCategory = categoryKey }
+                                .testTag("downloads_cat_${categoryKey.lowercase()}")
                         ) {
                             Text(
                                 text = stringResource(labelRes),
@@ -160,7 +176,7 @@ fun DownloadsScreen(
                                 } else {
                                     BansifyTokens.onSurfaceVariant()
                                 },
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                             )
                         }
                     }
@@ -220,12 +236,17 @@ fun DownloadsScreen(
                     val (icon, pastelPair) = when (item.category) {
                         "Pages" -> Icons.Outlined.Language to BansifyPastelPalette.Blue
                         "Images" -> Icons.Outlined.Image to BansifyPastelPalette.Purple
+                        "Videos" -> Icons.Outlined.VideoFile to BansifyPastelPalette.Rose
+                        "Audio" -> Icons.Outlined.AudioFile to BansifyPastelPalette.Cyan
+                        "APKs" -> Icons.Outlined.Android to BansifyPastelPalette.Mint
+                        "Archives" -> Icons.Outlined.FolderZip to BansifyPastelPalette.Peach
                         "Documents" -> Icons.Outlined.Description to BansifyPastelPalette.Mint
                         else -> Icons.Outlined.InsertDriveFile to BansifyPastelPalette.Peach
                     }
                     val pct = ((downloadProgress[item.id] ?: 0f) * 100).toInt()
                     val statusLabel = when (item.status) {
                         "Downloading" -> stringResource(R.string.downloads_status_downloading_pct, pct)
+                        "Paused" -> stringResource(R.string.downloads_status_paused)
                         "Failed" -> stringResource(R.string.downloads_status_failed)
                         else -> UrlUtils.formatShortDate(item.downloadedAt)
                     }
@@ -288,11 +309,34 @@ fun DownloadsScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (item.status == "Downloading") {
+                                    if (item.status == "Downloading" || item.status == "Paused") {
                                         Spacer(modifier = Modifier.height(6.dp))
                                         LinearProgressIndicator(
                                             progress = { downloadProgress[item.id] ?: 0f },
                                             modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                                if (item.status == "Downloading") {
+                                    IconButton(
+                                        onClick = { onPauseDownload(item.id) },
+                                        modifier = Modifier.testTag("download_pause_${item.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Pause,
+                                            contentDescription = stringResource(R.string.downloads_action_pause),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                } else if (item.status == "Paused") {
+                                    IconButton(
+                                        onClick = { onResumeDownload(item.id) },
+                                        modifier = Modifier.testTag("download_resume_${item.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.PlayArrow,
+                                            contentDescription = stringResource(R.string.downloads_action_resume),
+                                            tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
@@ -318,6 +362,34 @@ fun DownloadsScreen(
                                             )
                                         }
                                         if (item.status == "Downloading") {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.downloads_action_pause)) },
+                                                onClick = {
+                                                    itemMenu = false
+                                                    onPauseDownload(item.id)
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        stringResource(R.string.downloads_action_cancel),
+                                                        color = MaterialTheme.colorScheme.error
+                                                    )
+                                                },
+                                                onClick = {
+                                                    itemMenu = false
+                                                    onCancelDownload(item.id)
+                                                }
+                                            )
+                                        }
+                                        if (item.status == "Paused") {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.downloads_action_resume)) },
+                                                onClick = {
+                                                    itemMenu = false
+                                                    onResumeDownload(item.id)
+                                                }
+                                            )
                                             DropdownMenuItem(
                                                 text = {
                                                     Text(

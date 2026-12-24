@@ -37,6 +37,7 @@
 
   let isDarkMode = false;
   let forceDarkEnabled = false;
+  let forceDarkOverrides = Object.create(null);
   let topFrameMode = "unknown";
   let currentAppliedMode = "off";
   let settleTimer = null;
@@ -455,12 +456,23 @@
     '  filter: invert(0.88) hue-rotate(180deg) !important;' +
     '}';
 
+  function resolveEffectiveForceDark(globalForceActive) {
+    try {
+      const host = String(location.hostname || "").trim().toLowerCase().replace(/^www\./, "");
+      if (host && Object.prototype.hasOwnProperty.call(forceDarkOverrides, host)) {
+        return Boolean(forceDarkOverrides[host]);
+      }
+    } catch (_) {}
+    return Boolean(globalForceActive);
+  }
+
   function applyForceDarkState(darkActive, forceActive) {
     isDarkMode = Boolean(darkActive);
     forceDarkEnabled = Boolean(forceActive);
     removeLegacySchemeMeta();
 
-    if (!isDarkMode || !forceDarkEnabled) {
+    const effectiveForce = resolveEffectiveForceDark(forceDarkEnabled);
+    if (!isDarkMode || !effectiveForce) {
       clearForceDark();
       return;
     }
@@ -496,6 +508,9 @@
       if (msg.type === "apply_dark_mode") {
         isDarkMode = Boolean(msg.isDark);
         forceDarkEnabled = Boolean(msg.forceDark);
+        if (msg.forceDarkOverrides && typeof msg.forceDarkOverrides === "object") {
+          forceDarkOverrides = msg.forceDarkOverrides;
+        }
         applyForceDarkState(isDarkMode, forceDarkEnabled);
         scheduleReevaluate(140);
       } else if (msg.type === "top_frame_fd_mode" && !IS_TOP) {
@@ -511,6 +526,9 @@
       .then((res) => {
         if (res && typeof res === "object") {
           if (res.topMode) topFrameMode = String(res.topMode);
+          if (res.forceDarkOverrides && typeof res.forceDarkOverrides === "object") {
+            forceDarkOverrides = res.forceDarkOverrides;
+          }
           applyForceDarkState(Boolean(res.isDark), Boolean(res.forceDark));
         }
       })

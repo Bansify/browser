@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
 import com.bansify.browser.browser.GeckoEngineController
+import com.bansify.browser.browser.gecko.TranslationEngineState
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.CredentialEntity
@@ -60,6 +61,7 @@ import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.screens.settings.SoundVibrationSettingsSection
+import com.bansify.browser.ui.screens.settings.TranslationModelsSettingsSection
 import com.bansify.browser.ui.screens.settings.TvSettingsSection
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
@@ -113,7 +115,13 @@ fun SettingsSubScreenContent(
     onOpenGeckoDiagnostics: () -> Unit = {},
     activeTab: BrowserTab = BrowserTab(),
     onShowSnackbar: (String) -> Unit = {},
-    onOpenUrl: (String) -> Unit = {}
+    onOpenUrl: (String) -> Unit = {},
+    translationEngineState: TranslationEngineState = TranslationEngineState(),
+    activeModelOperationLangs: Set<String> = emptySet(),
+    onRefreshTranslationModels: () -> Unit = {},
+    onDownloadTranslationModel: (String) -> Unit = {},
+    onDeleteTranslationModel: (String) -> Unit = {},
+    onDeleteAllTranslationModels: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val tokens = BansifyTokens
@@ -364,6 +372,19 @@ fun SettingsSubScreenContent(
 
                     SettingsSubScreen.ACCESSIBILITY -> {
                         settingsAccessibilityItems(settings, onUpdateSettings)
+                    }
+
+                    SettingsSubScreen.TRANSLATION_MODELS -> {
+                        item(key = "translation_models_content") {
+                            TranslationModelsSettingsSection(
+                                engineState = translationEngineState,
+                                activeOperationLangs = activeModelOperationLangs,
+                                onRefresh = onRefreshTranslationModels,
+                                onDownloadModel = onDownloadTranslationModel,
+                                onDeleteModel = onDeleteTranslationModel,
+                                onDeleteAllModels = onDeleteAllTranslationModels
+                            )
+                        }
                     }
 
                     SettingsSubScreen.DOWNLOADS_SETTINGS -> {

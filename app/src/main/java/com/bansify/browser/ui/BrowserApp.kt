@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bansify.browser.R
 import com.bansify.browser.browser.*
+import com.bansify.browser.browser.gecko.EngineCookieSyncBridge
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.browser.gecko.GeckoSessionSettingsMapper
@@ -240,6 +241,23 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     BindBrowserAppEngineCallbacks(viewModel = viewModel, context = context)
+
+    val siteViewOverrides by viewModel.siteViewOverrides.collectAsStateWithLifecycle()
+    LaunchedEffect(siteViewOverrides) {
+        EngineCookieSyncBridge.updateForceDarkOverrides(
+            siteViewOverrides.mapNotNull { (host, pref) ->
+                pref.forceDarkOverride?.let { host to it }
+            }.toMap()
+        )
+    }
+
+    val pendingWidgetVoice by viewModel.pendingWidgetVoiceSearch.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingWidgetVoice) {
+        if (pendingWidgetVoice) {
+            viewModel.consumeWidgetVoiceSearch()
+            launchVoiceSearch()
+        }
+    }
 
     LaunchedEffect(settings) {
         WebNotificationManager.updateSettings(settings)

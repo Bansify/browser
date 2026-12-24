@@ -11,6 +11,7 @@
   let pageZoomPercent = 100;
   let websiteDarkMode = false;
   let forceDarkWebsites = false;
+  let forceDarkOverrides = Object.create(null);
   const topFrameModeByTab = Object.create(null);
   let registeredUserscripts = [];
   const executedScriptsByTab = Object.create(null);
@@ -369,9 +370,17 @@
     } catch (_) {}
   }
 
-  async function broadcastDarkMode(isDark, forceDark) {
+  async function broadcastDarkMode(isDark, forceDark, overrides) {
     websiteDarkMode = Boolean(isDark);
     forceDarkWebsites = Boolean(forceDark);
+    if (overrides && typeof overrides === "object") {
+      const next = Object.create(null);
+      for (const k of Object.keys(overrides)) {
+        const clean = String(k || "").trim().toLowerCase().replace(/^www\./, "");
+        if (clean) next[clean] = Boolean(overrides[k]);
+      }
+      forceDarkOverrides = next;
+    }
     syncNativeContentColorScheme(websiteDarkMode);
     try {
       const tabs = await browser.tabs.query({});
@@ -382,7 +391,8 @@
           await browser.tabs.sendMessage(tab.id, {
             type: "apply_dark_mode",
             isDark: websiteDarkMode,
-            forceDark: forceDarkWebsites
+            forceDark: forceDarkWebsites,
+            forceDarkOverrides: forceDarkOverrides
           });
         } catch (_) {}
       }
@@ -441,7 +451,7 @@
         } else if (msg.type === "update_zoom_percent") {
           broadcastPageZoom(msg.zoomPercent);
         } else if (msg.type === "update_dark_mode") {
-          broadcastDarkMode(msg.isDark, msg.forceDark);
+          broadcastDarkMode(msg.isDark, msg.forceDark, msg.forceDarkOverrides);
         } else if (msg.type === "update_passkey_state") {
           passkeyBridgeState = {
             enabled: Boolean(msg.enabled),
@@ -515,6 +525,7 @@
       return Promise.resolve({
         isDark: websiteDarkMode,
         forceDark: forceDarkWebsites,
+        forceDarkOverrides: forceDarkOverrides,
         topMode: topMode
       });
     }

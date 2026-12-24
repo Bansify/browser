@@ -98,6 +98,9 @@ internal fun resolveTabSecurityOnLocationChange(
 fun BrowserViewModel.onWebPageStarted(tabId: String, url: String) {
     val trimmedUrl = url.trim()
     _detectedVideos.update { it - tabId }
+    if (trimmedUrl.isNotBlank() && !trimmedUrl.equals("about:blank", ignoreCase = true)) {
+        _translationStates.update { it - tabId }
+    }
     if (_pageError.value?.tabId == tabId) {
         _pageError.value = null
     }
@@ -144,15 +147,27 @@ fun BrowserViewModel.onWebPageFinished(
             !isTransientBlank -> UrlUtils.extractDisplayHost(nextUrl)
             else -> current.title
         }
+        val explicitDesktop = if (!isTransientBlank && !UrlUtils.isInternalBrowserUrl(nextUrl)) {
+            siteViewPreferencesStore.getOverrideForHost(nextUrl).desktopOverride
+        } else {
+            null
+        }
         current.copy(
             url = nextUrl,
             title = nextTitle,
             isSecure = if (isTransientBlank) current.isSecure else isSecure,
+            isDesktopSite = explicitDesktop ?: current.isDesktopSite,
             isLoading = false,
             progress = 100,
             canGoBack = canGoBack,
             canGoForward = canGoForward
         )
+    }
+    if (!isTransientBlank && tab != null && !UrlUtils.isInternalBrowserUrl(trimmedUrl)) {
+        val explicitDesktop = siteViewPreferencesStore.getOverrideForHost(trimmedUrl).desktopOverride
+        if (explicitDesktop != null && explicitDesktop != tab.isDesktopSite) {
+            GeckoSessionRegistry.setDesktopSite(tabId, explicitDesktop)
+        }
     }
     if (!isTransientBlank && tab != null) {
         BansifyFeedback.event(SoundEvent.PAGE_LOADED, isIncognito = tab.isIncognito)
