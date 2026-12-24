@@ -56,8 +56,8 @@ import kotlinx.coroutines.yield
  * Bansify Home / New Tab Page:
  * 1. Top Header Bar (`HomeTopStatusBar`)
  * 2. Brand Header ("Bansify Browser" + "Made In India ❤️ Made For World")
- * 3. Unified Search Pill (`SearchPill`) either below the Brand Header (`SearchBarPosition.TOP`, default)
- *    or pinned at the bottom (`SearchBarPosition.BOTTOM`), configurable in Settings -> Homepage
+ * 3. Unified Search Pill (`SearchPill`) either pinned at the bottom (`SearchBarPosition.BOTTOM`, default)
+ *    or below the Brand Header (`SearchBarPosition.TOP`), configurable in Settings -> Homepage
  * 4. Two-part Quick Shortcuts:
  *    - Part 1: Website Shortcuts Dock Card (6 per row)
  *    - Part 2: Bookmarks Dock Card (6 per row)
@@ -254,12 +254,21 @@ fun ChromeHomeScreen(
                 }
 
                 item(key = "ntp_wordmark", contentType = "wordmark") {
-                    Wordmark(
-                        isIncognito = isIncognito,
-                        currentSearchEngine = settings.searchEngine,
-                        onSelectSearchEngine = actions.onSelectSearchEngine,
-                        onVoiceSearchClick = actions.onVoiceSearchClick
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (!hideInlineSearchBar && !searchAtTop) {
+                            Spacer(
+                                modifier = Modifier
+                                    .height(if (topHeaderBar != null) 28.dp else 18.dp)
+                                    .testTag("ntp_wordmark_top_gap")
+                            )
+                        }
+                        Wordmark(
+                            isIncognito = isIncognito,
+                            currentSearchEngine = settings.searchEngine,
+                            onSelectSearchEngine = actions.onSelectSearchEngine,
+                            onVoiceSearchClick = actions.onVoiceSearchClick
+                        )
+                    }
                 }
 
                 if (searchAtTop) {

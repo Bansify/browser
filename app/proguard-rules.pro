@@ -69,3 +69,14 @@
 -dontwarn org.mozilla.**
 -dontwarn org.yaml.snakeyaml.**
 -dontwarn java.beans.**
+
+# --- Shizuku (Optional user-selected APK update installer) ------------------
+-keep class rikka.shizuku.** { *; }
+-dontwarn rikka.shizuku.**
+-keep interface com.bansify.browser.updater.IShizukuApkInstaller** { *; }
+-keep class com.bansify.browser.updater.IShizukuApkInstaller** { *; }
+-keep class com.bansify.browser.updater.ShizukuInstallerUserService {
+    <init>(...);
+    public *;
+}
+

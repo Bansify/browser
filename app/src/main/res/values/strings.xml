@@ -808,6 +808,23 @@
     <string name="update_switch_popup_sub">Otherwise the update waits in this screen</string>
     <string name="update_switch_beta_title">Beta updates</string>
     <string name="update_switch_beta_sub">Include pre-release builds and get notified about beta updates</string>
+    <string name="update_install_method_title">Install method</string>
+    <string name="update_install_method_sub">Choose how downloaded updates are installed (handy on Android TV)</string>
+    <string name="update_install_method_auto">Auto</string>
+    <string name="update_install_method_system">System</string>
+    <string name="update_install_method_shizuku">Shizuku</string>
+    <string name="update_install_method_release_page">GitHub</string>
+    <string name="update_install_method_auto_desc">Prefers Shizuku when running on TV or restricted devices, otherwise uses the system installer.</string>
+    <string name="update_install_method_system_desc">Opens the standard Android package installer.</string>
+    <string name="update_install_method_shizuku_desc">Installs directly through Shizuku when unknown-app installs are disabled.</string>
+    <string name="update_install_method_release_page_desc">Opens the GitHub release page instead of installing in-app.</string>
+    <string name="update_shizuku_status_ready">Shizuku: Ready</string>
+    <string name="update_shizuku_status_permission">Shizuku: Permission needed</string>
+    <string name="update_shizuku_status_stopped">Shizuku: Not running</string>
+    <string name="update_shizuku_status_missing">Shizuku: Not installed</string>
+    <string name="update_shizuku_grant_action">Grant Shizuku permission</string>
+    <string name="update_action_installing_shizuku">Installing via Shizuku…</string>
+    <string name="update_sheet_install_with_shizuku">Install with Shizuku</string>
 
     <!-- Onboarding: defaults -->
     <string name="onboarding_welcome_headline">Fast, private, and completely yours.</string>

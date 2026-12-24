@@ -120,7 +120,7 @@ internal fun BrowserPreferences.loadFastBootCache(): BrowserSettings = runCatchi
         ?: AddressBarPosition.TOP
     val searchBarPos = runCatching { bootCache.getString("search_bar_position", null) }.getOrNull()
         ?.let { runCatching { SearchBarPosition.valueOf(it) }.getOrNull() }
-        ?: SearchBarPosition.TOP
+        ?: SearchBarPosition.BOTTOM
     val homepageEnabled = runCatching { bootCache.getBoolean("homepage_enabled", true) }.getOrDefault(true)
     val useCustomHomepage = runCatching { bootCache.getBoolean("use_custom_homepage", false) }.getOrDefault(false)
     val customHomepageUrl = runCatching { bootCache.getString("custom_homepage_url", null) }.getOrNull()

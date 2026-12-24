@@ -45,6 +45,9 @@ import com.bansify.browser.sync.SyncEngine
 import com.bansify.browser.sync.SyncedRemoteTab
 import com.bansify.browser.ui.components.DetectedWebVideo
 import com.bansify.browser.updater.ReleaseAnnouncement
+import com.bansify.browser.updater.ShizukuInstaller
+import com.bansify.browser.updater.ShizukuStatus
+import com.bansify.browser.updater.UpdateInstallMethod
 import com.bansify.browser.updater.UpdatePreferences
 import com.bansify.browser.updater.UpdateState
 import java.util.concurrent.atomic.AtomicLong
@@ -71,6 +74,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val accountProvider: BansifyAccountProvider = RealBansifyAccountProvider(application)
     internal val syncEngine: SyncEngine by lazy { SyncEngine(getApplication(), repository) }
     internal val updatePrefs by lazy { UpdatePreferences(getApplication()) }
+    internal val shizukuInstaller by lazy { ShizukuInstaller(getApplication()) }
 
     internal val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
@@ -78,13 +82,23 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val _showUpdateSheet = MutableStateFlow(false)
     val showUpdateSheet: StateFlow<Boolean> = _showUpdateSheet.asStateFlow()
 
+    internal val _shizukuStatus = MutableStateFlow(ShizukuStatus.NOT_INSTALLED)
+    val shizukuStatus: StateFlow<ShizukuStatus> = _shizukuStatus.asStateFlow()
+
+    internal val _isInstallingWithShizuku = MutableStateFlow(false)
+    val isInstallingWithShizuku: StateFlow<Boolean> = _isInstallingWithShizuku.asStateFlow()
+
     internal val updateCheckMutex = kotlinx.coroutines.sync.Mutex()
     internal var updateDownloadJob: Job? = null
+    internal var shizukuInstallJob: Job? = null
     internal var connectivityCallbackRegistered: Boolean = false
     internal var connectivityNetworkCallback: android.net.ConnectivityManager.NetworkCallback? = null
 
     @Volatile
     internal var pendingInstallAfterPermissionGrant: Boolean = false
+
+    @Volatile
+    internal var pendingShizukuInstallAfterPermission: Boolean = false
 
     @Volatile
     internal var lastForegroundUpdateCheckMs: Long = 0L
@@ -103,6 +117,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         updatePrefs.includeBetaUpdates
             .catch { emit(false) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val updateInstallMethod: StateFlow<UpdateInstallMethod> =
+        updatePrefs.installMethod
+            .catch { emit(UpdateInstallMethod.AUTO) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UpdateInstallMethod.AUTO)
 
     internal val _browserAnnouncements = MutableStateFlow<List<ReleaseAnnouncement>>(emptyList())
     val browserAnnouncements: StateFlow<List<ReleaseAnnouncement>> =

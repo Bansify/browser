@@ -30,6 +30,8 @@ import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.updater.ShizukuStatus
+import com.bansify.browser.updater.UpdateInstallMethod
 import com.bansify.browser.updater.UpdateState
 
 /**
@@ -46,6 +48,9 @@ fun BansifyUpdateCard(
     autoCheck: Boolean,
     showPopup: Boolean,
     includeBetaUpdates: Boolean = false,
+    installMethod: UpdateInstallMethod = UpdateInstallMethod.AUTO,
+    shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_INSTALLED,
+    isInstallingWithShizuku: Boolean = false,
     onCheck: () -> Unit,
     onDownload: () -> Unit,
     onInstall: () -> Unit,
@@ -53,6 +58,8 @@ fun BansifyUpdateCard(
     onSetAutoCheck: (Boolean) -> Unit,
     onSetShowPopup: (Boolean) -> Unit,
     onSetIncludeBetaUpdates: (Boolean) -> Unit = {},
+    onSelectInstallMethod: (UpdateInstallMethod) -> Unit = {},
+    onRequestShizukuPermission: () -> Unit = {},
     onCancelDownload: () -> Unit = {},
     onOpenUpdateSheet: () -> Unit = {}
 ) {
@@ -167,6 +174,7 @@ fun BansifyUpdateCard(
         Spacer(Modifier.height(12.dp))
 
         val actionLabel = when {
+            isInstallingWithShizuku -> stringResource(R.string.update_action_installing_shizuku)
             state is UpdateState.ReadyToInstall -> stringResource(R.string.update_action_install)
             fromPlay -> stringResource(R.string.update_action_open_play)
             !selfUpdateEnabled && state is UpdateState.Available -> stringResource(R.string.update_action_open_release_page)
@@ -185,7 +193,7 @@ fun BansifyUpdateCard(
                     .weight(1f)
                     .clip(BansifyTokens.PillShape)
                     .background(containerHigh)
-                    .clickable {
+                    .clickable(enabled = !isInstallingWithShizuku) {
                         when {
                             state is UpdateState.ReadyToInstall -> onInstall()
                             fromPlay -> onOpenPlay()
@@ -256,6 +264,17 @@ fun BansifyUpdateCard(
             onCheckedChange = onSetIncludeBetaUpdates,
             switchTestTag = "settings_update_beta_switch"
         )
+
+        if (selfUpdateEnabled) {
+            Spacer(Modifier.height(12.dp))
+            UpdateInstallMethodSelector(
+                selectedMethod = installMethod,
+                shizukuStatus = shizukuStatus,
+                onSelectMethod = onSelectInstallMethod,
+                onRequestShizukuPermission = onRequestShizukuPermission,
+                compact = false
+            )
+        }
     }
 }
 

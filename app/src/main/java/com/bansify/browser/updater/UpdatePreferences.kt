@@ -45,6 +45,7 @@ class UpdatePreferences(private val context: Context) {
         val PENDING_VER = stringPreferencesKey("pending_version")
         val PENDING_RELEASE_JSON = stringPreferencesKey("pending_release_json")
         val LAST_SEEN_RELEASE_TAG = stringPreferencesKey("last_seen_release_tag")
+        val INSTALL_METHOD = stringPreferencesKey("install_method")
     }
 
     data class PersistedUpdateMeta(
@@ -96,6 +97,10 @@ class UpdatePreferences(private val context: Context) {
         .catch { emit(emptyPreferences()) }
         .map { it[Keys.LAST_SEEN_RELEASE_TAG].orEmpty() }
 
+    val installMethod: Flow<UpdateInstallMethod> = context.updateDataStore.data
+        .catch { emit(emptyPreferences()) }
+        .map { UpdateInstallMethod.fromStorage(it[Keys.INSTALL_METHOD]) }
+
     suspend fun setAutoCheck(enabled: Boolean) {
         context.updateDataStore.edit { it[Keys.AUTO_CHECK] = enabled }
     }
@@ -106,6 +111,10 @@ class UpdatePreferences(private val context: Context) {
 
     suspend fun setIncludeBetaUpdates(enabled: Boolean) {
         context.updateDataStore.edit { it[Keys.INCLUDE_BETA_UPDATES] = enabled }
+    }
+
+    suspend fun setInstallMethod(method: UpdateInstallMethod) {
+        context.updateDataStore.edit { it[Keys.INSTALL_METHOD] = method.storageKey }
     }
 
     suspend fun markReleaseTagSeen(tag: String) {

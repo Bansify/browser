@@ -44,6 +44,8 @@ import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.screens.settings.BansifyUpdateCard
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.updater.ShizukuStatus
+import com.bansify.browser.updater.UpdateInstallMethod
 import com.bansify.browser.updater.UpdateState
 
 internal fun LazyListScope.settingsAboutItems(
@@ -53,6 +55,9 @@ internal fun LazyListScope.settingsAboutItems(
     autoCheckUpdates: Boolean,
     showUpdatePopup: Boolean,
     includeBetaUpdates: Boolean = false,
+    installMethod: UpdateInstallMethod = UpdateInstallMethod.AUTO,
+    shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_INSTALLED,
+    isInstallingWithShizuku: Boolean = false,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
@@ -60,6 +65,8 @@ internal fun LazyListScope.settingsAboutItems(
     onSetAutoCheckUpdates: (Boolean) -> Unit,
     onSetShowUpdatePopup: (Boolean) -> Unit,
     onSetIncludeBetaUpdates: (Boolean) -> Unit = {},
+    onSelectInstallMethod: (UpdateInstallMethod) -> Unit = {},
+    onRequestShizukuPermission: () -> Unit = {},
     onApplicationVersionClick: () -> Unit,
     onNavigateSubScreen: (SettingsSubScreen) -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
@@ -129,6 +136,9 @@ internal fun LazyListScope.settingsAboutItems(
             autoCheck = autoCheckUpdates,
             showPopup = showUpdatePopup,
             includeBetaUpdates = includeBetaUpdates,
+            installMethod = installMethod,
+            shizukuStatus = shizukuStatus,
+            isInstallingWithShizuku = isInstallingWithShizuku,
             onCheck = onCheckForUpdates,
             onDownload = onDownloadUpdate,
             onInstall = onInstallUpdate,
@@ -136,6 +146,8 @@ internal fun LazyListScope.settingsAboutItems(
             onSetAutoCheck = onSetAutoCheckUpdates,
             onSetShowPopup = onSetShowUpdatePopup,
             onSetIncludeBetaUpdates = onSetIncludeBetaUpdates,
+            onSelectInstallMethod = onSelectInstallMethod,
+            onRequestShizukuPermission = onRequestShizukuPermission,
             onCancelDownload = onCancelUpdateDownload,
             onOpenUpdateSheet = onOpenUpdateSheet
         )

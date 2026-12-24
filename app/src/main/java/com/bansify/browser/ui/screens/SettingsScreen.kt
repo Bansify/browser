@@ -51,6 +51,8 @@ import com.bansify.browser.ui.screens.support.MyReportsScreen
 import com.bansify.browser.ui.theme.LocalCompactDensity
 import com.bansify.browser.ui.theme.LocalExpressivePastelCards
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.updater.ShizukuStatus
+import com.bansify.browser.updater.UpdateInstallMethod
 import com.bansify.browser.updater.UpdateState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,6 +86,9 @@ fun SettingsScreen(
     autoCheckUpdates: Boolean = true,
     showUpdatePopup: Boolean = true,
     includeBetaUpdates: Boolean = false,
+    updateInstallMethod: UpdateInstallMethod = UpdateInstallMethod.AUTO,
+    shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_INSTALLED,
+    isInstallingWithShizuku: Boolean = false,
     onCheckForUpdates: () -> Unit = {},
     onDownloadUpdate: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
@@ -91,6 +96,8 @@ fun SettingsScreen(
     onSetAutoCheckUpdates: (Boolean) -> Unit = {},
     onSetShowUpdatePopup: (Boolean) -> Unit = {},
     onSetIncludeBetaUpdates: (Boolean) -> Unit = {},
+    onSelectUpdateInstallMethod: (UpdateInstallMethod) -> Unit = {},
+    onRequestShizukuPermission: () -> Unit = {},
     onCancelUpdateDownload: () -> Unit = {},
     onOpenUpdateSheet: () -> Unit = {},
     credentials: List<CredentialEntity> = emptyList(),
@@ -270,6 +277,9 @@ fun SettingsScreen(
                 autoCheckUpdates = autoCheckUpdates,
                 showUpdatePopup = showUpdatePopup,
                 includeBetaUpdates = includeBetaUpdates,
+                updateInstallMethod = updateInstallMethod,
+                shizukuStatus = shizukuStatus,
+                isInstallingWithShizuku = isInstallingWithShizuku,
                 onCheckForUpdates = onCheckForUpdates,
                 onDownloadUpdate = onDownloadUpdate,
                 onInstallUpdate = onInstallUpdate,
@@ -277,6 +287,8 @@ fun SettingsScreen(
                 onSetAutoCheckUpdates = onSetAutoCheckUpdates,
                 onSetShowUpdatePopup = onSetShowUpdatePopup,
                 onSetIncludeBetaUpdates = onSetIncludeBetaUpdates,
+                onSelectUpdateInstallMethod = onSelectUpdateInstallMethod,
+                onRequestShizukuPermission = onRequestShizukuPermission,
                 onCancelUpdateDownload = onCancelUpdateDownload,
                 onOpenUpdateSheet = onOpenUpdateSheet,
                 settings = settings,

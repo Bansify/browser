@@ -49,9 +49,12 @@ import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.ui.screens.settings.UpdateInstallMethodSelector
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import com.bansify.browser.updater.RemoteRelease
+import com.bansify.browser.updater.ShizukuStatus
+import com.bansify.browser.updater.UpdateInstallMethod
 import com.bansify.browser.updater.UpdateState
 
 /**
@@ -69,6 +72,11 @@ fun UpdateAvailableSheet(
     release: RemoteRelease,
     currentVersionName: String = BuildConfig.VERSION_NAME,
     currentVersionCode: Int = BuildConfig.VERSION_CODE,
+    installMethod: UpdateInstallMethod = UpdateInstallMethod.AUTO,
+    shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_INSTALLED,
+    isInstallingWithShizuku: Boolean = false,
+    onSelectInstallMethod: (UpdateInstallMethod) -> Unit = {},
+    onRequestShizukuPermission: () -> Unit = {},
     onDownloadAndInstall: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstallReady: () -> Unit,
@@ -361,6 +369,16 @@ fun UpdateAvailableSheet(
                 else -> Unit
             }
 
+            if (BuildConfig.SELF_UPDATE_ENABLED) {
+                UpdateInstallMethodSelector(
+                    selectedMethod = installMethod,
+                    shizukuStatus = shizukuStatus,
+                    onSelectMethod = onSelectInstallMethod,
+                    onRequestShizukuPermission = onRequestShizukuPermission,
+                    compact = true
+                )
+            }
+
             // 4. Strictly Two Full-Pill Buttons (Onboarding-style CircleShape, 54.dp)
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -371,7 +389,10 @@ fun UpdateAvailableSheet(
                 val isFailed = updateState is UpdateState.Failed
 
                 val primaryLabel = when {
+                    isInstallingWithShizuku -> stringResource(R.string.update_action_installing_shizuku)
                     isDownloading -> stringResource(R.string.update_sheet_cancel_download)
+                    isReadyToInstall && installMethod == UpdateInstallMethod.SHIZUKU ->
+                        stringResource(R.string.update_sheet_install_with_shizuku)
                     isReadyToInstall -> stringResource(R.string.update_sheet_install_now)
                     isFailed -> stringResource(R.string.update_sheet_retry_download)
                     else -> stringResource(R.string.update_sheet_download_install)
@@ -402,6 +423,7 @@ fun UpdateAvailableSheet(
                             else -> onDownloadAndInstall()
                         }
                     },
+                    enabled = !isInstallingWithShizuku,
                     shape = CircleShape,
                     color = primaryContainer,
                     contentColor = primaryContent,

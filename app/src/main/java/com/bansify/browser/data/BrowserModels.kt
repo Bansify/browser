@@ -197,7 +197,7 @@ data class BrowserSettings(
     val searchSuggestionsEnabled: Boolean = true,
     val addressBarPosition: AddressBarPosition = AddressBarPosition.TOP,
     val homeToolbarPosition: AddressBarPosition = AddressBarPosition.TOP,
-    val searchBarPosition: SearchBarPosition = SearchBarPosition.TOP,
+    val searchBarPosition: SearchBarPosition = SearchBarPosition.BOTTOM,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val forceDarkWebsites: Boolean = false,
     val themeStyle: BrowserThemeStyle = BrowserThemeStyle.EXPRESSIVE,
@@ -299,7 +299,7 @@ data class BrowserSettings(
     val tvEdgeScrollSpeed: Float = 1.0f,
     val tvPointerAutoHideSec: Int = 8,
     val tvOverscanMarginDp: Int = 0,
-    val tvShowQuickBar: Boolean = true,
+    val tvShowQuickBar: Boolean = false,
     val tvForceDesktopSite: Boolean = true,
     val edgeSwipeTabsEnabled: Boolean = true,
     val onboardingCompleted: Boolean = false

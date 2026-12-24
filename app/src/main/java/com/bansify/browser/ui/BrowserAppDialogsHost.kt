@@ -349,6 +349,9 @@ internal fun BrowserAppDialogsAndSheetsHost(
 
     val showUpdateSheet = viewModel.showUpdateSheet.collectAsState().value
     val currentUpdateState = viewModel.updateState.collectAsState().value
+    val updateInstallMethod = viewModel.updateInstallMethod.collectAsState().value
+    val shizukuStatus = viewModel.shizukuStatus.collectAsState().value
+    val isInstallingWithShizuku = viewModel.isInstallingWithShizuku.collectAsState().value
     val activeRelease = viewModel.activeUpdateRelease()
     if (showUpdateSheet && activeRelease != null) {
         UpdateAvailableSheet(
@@ -356,6 +359,11 @@ internal fun BrowserAppDialogsAndSheetsHost(
             release = activeRelease,
             currentVersionName = BuildConfig.VERSION_NAME,
             currentVersionCode = BuildConfig.VERSION_CODE,
+            installMethod = updateInstallMethod,
+            shizukuStatus = shizukuStatus,
+            isInstallingWithShizuku = isInstallingWithShizuku,
+            onSelectInstallMethod = { viewModel.setUpdateInstallMethod(it) },
+            onRequestShizukuPermission = { viewModel.requestShizukuUpdatePermission() },
             onDownloadAndInstall = { viewModel.downloadUpdate() },
             onCancelDownload = { viewModel.cancelUpdateDownload() },
             onInstallReady = { viewModel.installPendingUpdate() },
