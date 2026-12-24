@@ -31,6 +31,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.bansify.browser.MainActivity
 import com.bansify.browser.R
+import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.ui.components.HomeScreenPinMode
 import com.bansify.browser.viewmodel.BrowserViewModel
@@ -38,12 +39,13 @@ import com.bansify.browser.viewmodel.PageError
 import com.bansify.browser.viewmodel.addShortcut
 import com.bansify.browser.viewmodel.showSnackbar
 
-internal fun shareBrowserText(context: Context, title: String, text: String) {
+internal fun shareBrowserText(context: Context, title: String, text: String, stripTracking: Boolean = false) {
     runCatching {
+        val finalText = if (stripTracking) UrlUtils.stripTrackingParameters(text) else text
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, title)
-            putExtra(Intent.EXTRA_TEXT, text.take(65_536))
+            putExtra(Intent.EXTRA_TEXT, finalText.take(65_536))
         }
         val chooser = Intent.createChooser(sendIntent, context.getString(R.string.share_via)).apply {
             if (context !is android.app.Activity) {
@@ -54,10 +56,11 @@ internal fun shareBrowserText(context: Context, title: String, text: String) {
     }
 }
 
-internal fun copyBrowserUrlToClipboard(context: Context, viewModel: BrowserViewModel, text: String) {
+internal fun copyBrowserUrlToClipboard(context: Context, viewModel: BrowserViewModel, text: String, stripTracking: Boolean = false) {
     runCatching {
+        val finalText = if (stripTracking) UrlUtils.stripTrackingParameters(text) else text
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        clipboard.setPrimaryClip(ClipData.newPlainText("URL", text.take(65_536)))
+        clipboard.setPrimaryClip(ClipData.newPlainText("URL", finalText.take(65_536)))
         viewModel.showSnackbar(context.getString(R.string.snackbar_link_copied))
     }
 }

@@ -2,7 +2,7 @@ package com.bansify.browser.ui.components
 
 import android.content.ClipboardManager
 import android.content.Context
-import android.net.Uri
+import com.bansify.browser.browser.UrlUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -323,21 +323,5 @@ private fun readClipboardText(context: Context): String = runCatching {
     if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context)?.toString()?.trim().orEmpty() else ""
 }.getOrDefault("")
 
-private val TRACKING_QUERY_PARAMS = setOf(
-    "fbclid", "gclid", "dclid", "msclkid", "twclid", "igshid", "mc_eid", "oly_enc_id",
-    "oly_anon_id", "_hsenc", "_hsmi", "vero_id", "mkt_tok", "si", "ref", "ref_src"
-)
-
-internal fun stripTrackingParameters(url: String): String = runCatching {
-    val uri = Uri.parse(url)
-    val names = uri.queryParameterNames
-    if (names.isEmpty()) return url
-    val kept = names.filterNot { key ->
-        val lower = key.lowercase()
-        lower.startsWith("utm_") || TRACKING_QUERY_PARAMS.contains(lower)
-    }
-    if (kept.size == names.size) return url
-    val builder = uri.buildUpon().clearQuery()
-    kept.forEach { key -> uri.getQueryParameters(key).forEach { value -> builder.appendQueryParameter(key, value) } }
-    builder.build().toString()
-}.getOrDefault(url)
+internal fun stripTrackingParameters(url: String): String =
+    UrlUtils.stripTrackingParameters(url)

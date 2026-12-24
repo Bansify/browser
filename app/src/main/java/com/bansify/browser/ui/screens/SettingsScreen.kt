@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.browser.DeveloperModeTools
+import com.bansify.browser.browser.gecko.TranslationEngineState
 import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
@@ -128,7 +129,13 @@ fun SettingsScreen(
     onOpenExtensionPopupById: (String) -> Unit = {},
     hasSyncPassphrase: Boolean = false,
     onSetSyncPassphrase: (String?) -> Unit = {},
-    onOpenUrl: (String) -> Unit = {}
+    onOpenUrl: (String) -> Unit = {},
+    translationEngineState: TranslationEngineState = TranslationEngineState(),
+    activeModelOperationLangs: Set<String> = emptySet(),
+    onRefreshTranslationModels: () -> Unit = {},
+    onDownloadTranslationModel: (String) -> Unit = {},
+    onDeleteTranslationModel: (String) -> Unit = {},
+    onDeleteAllTranslationModels: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -314,7 +321,13 @@ fun SettingsScreen(
                 onOpenGeckoDiagnostics = onOpenGeckoDiagnostics,
                 activeTab = activeTab,
                 onShowSnackbar = onShowSnackbar,
-                onOpenUrl = onOpenUrl
+                onOpenUrl = onOpenUrl,
+                translationEngineState = translationEngineState,
+                activeModelOperationLangs = activeModelOperationLangs,
+                onRefreshTranslationModels = onRefreshTranslationModels,
+                onDownloadTranslationModel = onDownloadTranslationModel,
+                onDeleteTranslationModel = onDeleteTranslationModel,
+                onDeleteAllTranslationModels = onDeleteAllTranslationModels
             )
         }
     }

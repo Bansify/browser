@@ -33,6 +33,7 @@ import com.bansify.browser.ui.BrowserShortcutDispatcher
 import com.bansify.browser.ui.isAuthorizedStandaloneWebAppIntent
 import com.bansify.browser.ui.tv.TvRemoteInputDispatcher
 import com.bansify.browser.viewmodel.*
+import com.bansify.browser.widget.BansifySearchWidgetProvider
 import java.util.ArrayDeque
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -305,6 +306,24 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
             if (BansifyOAuth.isCallback(intent?.data)) {
                 intent?.data?.let { viewModel.handleBansifyAuthCallback(it) }
                 return
+            }
+            val widgetAction = intent?.getStringExtra(BansifySearchWidgetProvider.EXTRA_WIDGET_ACTION)
+            if (!widgetAction.isNullOrBlank()) {
+                intent.removeExtra(BansifySearchWidgetProvider.EXTRA_WIDGET_ACTION)
+                when (widgetAction) {
+                    BansifySearchWidgetProvider.ACTION_SEARCH -> {
+                        viewModel.openOverlay(BrowserOverlay.Omnibox(initialQuery = ""))
+                        return
+                    }
+                    BansifySearchWidgetProvider.ACTION_VOICE -> {
+                        viewModel.requestWidgetVoiceSearch()
+                        return
+                    }
+                    BansifySearchWidgetProvider.ACTION_INCOGNITO -> {
+                        viewModel.createNewTab(isIncognito = true)
+                        return
+                    }
+                }
             }
             when (intent?.action) {
                 WebNotificationManager.ACTION_OPEN_WEB_NOTIFICATION -> {

@@ -24,6 +24,7 @@ import com.bansify.browser.browser.gecko.ExtensionActionController
 import com.bansify.browser.browser.gecko.GeckoPageHelper
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.browser.gecko.PendingGeckoDownload
+import com.bansify.browser.browser.gecko.TabTranslationState
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.ReadingModeContent
@@ -41,6 +42,7 @@ import com.bansify.browser.viewmodel.onDownloadRecorded
 import com.bansify.browser.viewmodel.onExitDataCleared
 import com.bansify.browser.viewmodel.onGeckoLocationChanged
 import com.bansify.browser.viewmodel.onGeckoSecurityChanged
+import com.bansify.browser.viewmodel.onOfferTranslate
 import com.bansify.browser.viewmodel.onPageError
 import com.bansify.browser.viewmodel.onPasswordCaptureSubmitted
 import com.bansify.browser.viewmodel.onPasswordFieldDetected
@@ -50,6 +52,7 @@ import com.bansify.browser.viewmodel.onSitePermissionRequest
 import com.bansify.browser.viewmodel.onStreamDownloadFinished
 import com.bansify.browser.viewmodel.onStreamDownloadProgress
 import com.bansify.browser.viewmodel.onStreamDownloadStarted
+import com.bansify.browser.viewmodel.onTranslationStateChanged
 import com.bansify.browser.viewmodel.onWebFaviconReceived
 import com.bansify.browser.viewmodel.onWebPageFinished
 import com.bansify.browser.viewmodel.onWebPageStarted
@@ -316,6 +319,14 @@ internal fun BindBrowserAppEngineCallbacks(
                         hasErrorMarker = hasErrorMarker
                     )
                 }
+            }
+
+            override fun onTranslationStateChange(tabId: String, state: TabTranslationState) {
+                viewModel.onTranslationStateChanged(tabId, state)
+            }
+
+            override fun onOfferTranslate(tabId: String) {
+                viewModel.onOfferTranslate(tabId)
             }
         }
         GeckoSessionRegistry.callbacks = geckoCallbacks

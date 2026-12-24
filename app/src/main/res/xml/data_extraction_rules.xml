@@ -24,6 +24,7 @@
         <exclude domain="sharedpref" path="bansify_recent_uploads.xml" />
         <exclude domain="sharedpref" path="bansify_support_store.xml" />
         <exclude domain="sharedpref" path="bansify_gecko_ext_prefs.xml" />
+        <exclude domain="sharedpref" path="bansify_site_view_prefs.xml" />
         <exclude domain="file" path="bansify_crash_reports.json" />
         <exclude domain="file" path="bansify_last_fatal_crash.json" />
         <exclude domain="file" path="saved_pages" />
@@ -48,6 +49,7 @@
         <exclude domain="sharedpref" path="bansify_recent_uploads.xml" />
         <exclude domain="sharedpref" path="bansify_support_store.xml" />
         <exclude domain="sharedpref" path="bansify_gecko_ext_prefs.xml" />
+        <exclude domain="sharedpref" path="bansify_site_view_prefs.xml" />
         <exclude domain="file" path="bansify_crash_reports.json" />
         <exclude domain="file" path="bansify_last_fatal_crash.json" />
         <exclude domain="file" path="saved_pages" />

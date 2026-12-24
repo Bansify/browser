@@ -41,9 +41,14 @@ import com.bansify.browser.ui.components.NativeVideoPlayerOverlay
 import com.bansify.browser.ui.components.PageInfoBottomSheet
 import com.bansify.browser.ui.components.PasskeyPromptSheet
 import com.bansify.browser.ui.components.ProfileSwitcherBottomSheet
+import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.data.SiteViewOverride
+import com.bansify.browser.data.SiteViewPreferencesStore
 import com.bansify.browser.ui.components.ReadingModeOverlay
 import com.bansify.browser.ui.components.SavePasswordBottomSheet
+import com.bansify.browser.ui.components.ShareQrDialog
 import com.bansify.browser.ui.components.SitePermissionDialog
+import com.bansify.browser.ui.components.TranslatePageSheet
 import com.bansify.browser.ui.components.UpdateAvailableSheet
 import com.bansify.browser.ui.components.UserscriptInstallDialog
 import com.bansify.browser.viewmodel.*
@@ -146,10 +151,20 @@ internal fun BrowserAppDialogsAndSheetsHost(
         )
     }
 
+    val siteViewOverrides = viewModel.siteViewOverrides.collectAsState().value
     if (showPageInfo && !activeTab.isNewTab) {
+        val hostKey = SiteViewPreferencesStore.normalizeHostKey(activeTab.url)
+        val currentSiteOverride = siteViewOverrides[hostKey] ?: SiteViewOverride()
         PageInfoBottomSheet(
             tab = activeTab,
             cookiesAllowed = settings.cookiesEnabled,
+            siteViewOverride = currentSiteOverride,
+            onSetSiteDesktopOverride = { value ->
+                viewModel.setSiteDesktopOverride(activeTab.url, value)
+            },
+            onSetSiteForceDarkOverride = { value ->
+                viewModel.setSiteForceDarkOverride(activeTab.url, value)
+            },
             onToggleSiteGeckoEtp = { enabled ->
                 GeckoSessionRegistry.updateSettingsForAll(viewModel.tabs.value, settings)
                 GeckoSessionRegistry.reload(
@@ -174,7 +189,57 @@ internal fun BrowserAppDialogsAndSheetsHost(
             onOpenSiteSettings = {
                 viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.SITE_SETTINGS))
             },
-            onShareUrl = { shareBrowserText(context, activeTab.title, activeTab.url) }
+            onShareUrl = {
+                shareBrowserText(
+                    context,
+                    activeTab.title,
+                    activeTab.url,
+                    stripTracking = settings.stripTrackingParamsEnabled
+                )
+            },
+            onShareQrCode = {
+                viewModel.setShareQrDialogVisible(true)
+            }
+        )
+    }
+
+    val showShareQr = viewModel.showShareQrDialog.collectAsState().value
+    if (showShareQr && !activeTab.isNewTab) {
+        val qrUrl = if (settings.stripTrackingParamsEnabled) {
+            UrlUtils.stripTrackingParameters(activeTab.url)
+        } else {
+            activeTab.url
+        }
+        ShareQrDialog(
+            title = activeTab.title,
+            url = qrUrl,
+            onDismiss = { viewModel.setShareQrDialogVisible(false) },
+            onCopyLink = {
+                copyBrowserUrlToClipboard(context, viewModel, qrUrl, stripTracking = false)
+            },
+            onShareLink = {
+                shareBrowserText(context, activeTab.title, qrUrl, stripTracking = false)
+            }
+        )
+    }
+
+    val translateSheetVisible = viewModel.translateSheetVisible.collectAsState().value
+    if (translateSheetVisible && !activeTab.isNewTab) {
+        val tabTransState = viewModel.activeTranslationState.collectAsState().value
+        val engineState = viewModel.translationEngineState.collectAsState().value
+        val pairSizeBytes = viewModel.pendingPairDownloadSizeBytes.collectAsState().value
+        TranslatePageSheet(
+            tabTranslationState = tabTransState,
+            engineState = engineState,
+            pairDownloadSizeBytes = pairSizeBytes,
+            onDismiss = { viewModel.dismissTranslateSheet() },
+            onSelectPair = { from, to -> viewModel.checkTranslationPairSize(from, to) },
+            onTranslate = { from, to -> viewModel.translateActiveTab(from, to) },
+            onRestoreOriginal = { viewModel.restoreActiveTabOriginal() },
+            onRetryLoad = { viewModel.refreshTranslationData(includeModels = false) },
+            onOpenLanguagePacks = {
+                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.TRANSLATION_MODELS))
+            }
         )
     }
 

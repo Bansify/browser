@@ -100,9 +100,15 @@ internal fun BrowserAppOverflowMenuHost(
         onOpenAccounts = { viewModel.openOverlay(BrowserOverlay.Service(ServiceId.ACCOUNTS)) },
         onOpenNotes = { viewModel.openOverlay(BrowserOverlay.Service(ServiceId.NOTES)) },
         onShare = {
-            if (!activeTab.isNewTab) shareBrowserText(context, activeTab.title, activeTab.url)
+            if (!activeTab.isNewTab) {
+                shareBrowserText(context, activeTab.title, activeTab.url, stripTracking = settings.stripTrackingParamsEnabled)
+            }
+        },
+        onShareQr = {
+            if (!activeTab.isNewTab) viewModel.setShareQrDialogVisible(true)
         },
         onFindInPage = { viewModel.setFindInPageActive(true) },
+        onTranslate = { viewModel.openTranslateSheet() },
         onPrint = {
             if (!activeTab.isNewTab) {
                 GeckoPageHelper.printPage(context, activeTab) { msg ->
@@ -200,10 +206,14 @@ internal fun BrowserAppOverlaysHost(
                     onVoiceSearchClick = onLaunchVoiceSearch,
                     onSwitchToTab = { tabId -> viewModel.selectTab(tabId) },
                     onShareCurrentUrl = {
-                        if (!activeTab.isNewTab) shareBrowserText(context, activeTab.title, activeTab.url)
+                        if (!activeTab.isNewTab) {
+                            shareBrowserText(context, activeTab.title, activeTab.url, stripTracking = settings.stripTrackingParamsEnabled)
+                        }
                     },
                     onCopyCurrentUrl = {
-                        if (!activeTab.isNewTab) copyBrowserUrlToClipboard(context, viewModel, activeTab.url)
+                        if (!activeTab.isNewTab) {
+                            copyBrowserUrlToClipboard(context, viewModel, activeTab.url, stripTracking = settings.stripTrackingParamsEnabled)
+                        }
                     },
                     onSelectSearchEngine = { engine ->
                         viewModel.updateSettings { it.copy(searchEngine = engine) }
@@ -224,10 +234,14 @@ internal fun BrowserAppOverlaysHost(
                     onNewTabClick = { viewModel.createNewTab(isIncognito = false) },
                     onSwitchToTab = { tabId -> viewModel.selectTab(tabId) },
                     onShareCurrentUrl = {
-                        if (!activeTab.isNewTab) shareBrowserText(context, activeTab.title, activeTab.url)
+                        if (!activeTab.isNewTab) {
+                            shareBrowserText(context, activeTab.title, activeTab.url, stripTracking = settings.stripTrackingParamsEnabled)
+                        }
                     },
                     onCopyCurrentUrl = {
-                        if (!activeTab.isNewTab) copyBrowserUrlToClipboard(context, viewModel, activeTab.url)
+                        if (!activeTab.isNewTab) {
+                            copyBrowserUrlToClipboard(context, viewModel, activeTab.url, stripTracking = settings.stripTrackingParamsEnabled)
+                        }
                     },
                     onSelectSearchEngine = { engine ->
                         viewModel.updateSettings { it.copy(searchEngine = engine) }
@@ -346,6 +360,8 @@ internal fun BrowserAppOverlaysHost(
                 onOpenFile = { id -> viewModel.openDownloadedFile(id) },
                 onCancelDownload = { id -> viewModel.cancelDownload(id) },
                 onRetryDownload = { id -> viewModel.retryDownload(id) },
+                onPauseDownload = { id -> viewModel.pauseDownload(id) },
+                onResumeDownload = { id -> viewModel.resumeDownload(id) },
                 onDeleteDownload = { id -> viewModel.deleteDownload(id) },
                 onOpenDownloadsSettings = {
                     viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.DOWNLOADS_SETTINGS))
@@ -388,6 +404,8 @@ internal fun BrowserAppOverlaysHost(
             val updateInstallMethod = viewModel.updateInstallMethod.collectAsState().value
             val shizukuStatus = viewModel.shizukuStatus.collectAsState().value
             val isInstallingWithShizuku = viewModel.isInstallingWithShizuku.collectAsState().value
+            val translationEngineState = viewModel.translationEngineState.collectAsState().value
+            val activeModelOpLangs = viewModel.activeModelOperationLangs.collectAsState().value
             SettingsScreen(
                 subScreen = currentOverlay.subScreen,
                 updateState = updateState,
@@ -524,7 +542,13 @@ internal fun BrowserAppOverlaysHost(
                 },
                 hasSyncPassphrase = hasSyncPassphrase,
                 onSetSyncPassphrase = { phrase -> viewModel.setSyncPassphrase(phrase) },
-                onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) }
+                onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) },
+                translationEngineState = translationEngineState,
+                activeModelOperationLangs = activeModelOpLangs,
+                onRefreshTranslationModels = { viewModel.refreshTranslationData(includeModels = true) },
+                onDownloadTranslationModel = { code -> viewModel.downloadTranslationModel(code) },
+                onDeleteTranslationModel = { code -> viewModel.deleteTranslationModel(code) },
+                onDeleteAllTranslationModels = { viewModel.deleteAllTranslationModels() }
             )
         }
 

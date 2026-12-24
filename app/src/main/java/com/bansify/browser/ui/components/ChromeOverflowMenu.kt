@@ -47,10 +47,12 @@ import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -112,7 +114,9 @@ fun ChromeOverflowMenu(
     onOpenAccounts: () -> Unit = {},
     onOpenNotes: () -> Unit = {},
     onShare: () -> Unit,
+    onShareQr: () -> Unit = {},
     onFindInPage: () -> Unit,
+    onTranslate: () -> Unit = {},
     onPrint: () -> Unit = {},
     onReadingMode: () -> Unit,
     onAddToReadingList: () -> Unit = {},
@@ -321,6 +325,15 @@ fun ChromeOverflowMenu(
                         onClick = { onDismiss(); onShare() }
                     )
                     UnifiedMenuRow(
+                        icon = Icons.Outlined.QrCode2,
+                        label = stringResource(R.string.page_info_share_qr),
+                        pastel = BansifyPastelPalette.Purple,
+                        expressivePastel = expressivePastel,
+                        enabled = isWebPage,
+                        testTag = "menu_share_qr",
+                        onClick = { onDismiss(); onShareQr() }
+                    )
+                    UnifiedMenuRow(
                         icon = Icons.Outlined.FindInPage,
                         label = stringResource(R.string.find_in_page),
                         pastel = BansifyPastelPalette.Cyan,
@@ -328,6 +341,15 @@ fun ChromeOverflowMenu(
                         enabled = isWebPage,
                         testTag = "menu_find_in_page",
                         onClick = { onDismiss(); onFindInPage() }
+                    )
+                    UnifiedMenuRow(
+                        icon = Icons.Outlined.Translate,
+                        label = stringResource(R.string.menu_translate),
+                        pastel = BansifyPastelPalette.Mint,
+                        expressivePastel = expressivePastel,
+                        enabled = isWebPage,
+                        testTag = "menu_translate",
+                        onClick = { onDismiss(); onTranslate() }
                     )
                     UnifiedMenuRow(
                         icon = Icons.Outlined.ChromeReaderMode,

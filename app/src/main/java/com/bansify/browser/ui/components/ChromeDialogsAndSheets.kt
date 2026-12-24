@@ -11,11 +11,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cookie
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -36,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +51,7 @@ import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserTab
+import com.bansify.browser.data.SiteViewOverride
 import com.bansify.browser.ui.theme.SecureGreen
 
 import androidx.compose.material.icons.outlined.Shield
@@ -56,11 +63,15 @@ import com.bansify.browser.browser.GeckoEngineController
 fun PageInfoBottomSheet(
     tab: BrowserTab,
     cookiesAllowed: Boolean,
+    siteViewOverride: SiteViewOverride = SiteViewOverride(),
+    onSetSiteDesktopOverride: (Boolean?) -> Unit = {},
+    onSetSiteForceDarkOverride: (Boolean?) -> Unit = {},
     onToggleSiteGeckoEtp: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
     onClearSiteData: () -> Unit,
     onOpenSiteSettings: () -> Unit,
-    onShareUrl: () -> Unit
+    onShareUrl: () -> Unit,
+    onShareQrCode: () -> Unit = {}
 ) {
     val host = remember(tab.url) { UrlUtils.extractDisplayHost(tab.url).ifBlank { tab.title } }
     var etpEnabledOnSite by remember(host) {
@@ -73,7 +84,11 @@ fun PageInfoBottomSheet(
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp)
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Text(
@@ -160,6 +175,24 @@ fun PageInfoBottomSheet(
                 }
             }
 
+            // Per-site remembered display preferences (Desktop Mode & Force Dark)
+            if (host.isNotBlank()) {
+                SiteTriStatePrefRow(
+                    icon = Icons.Outlined.DesktopWindows,
+                    title = stringResource(R.string.page_info_site_desktop_title),
+                    selectedValue = siteViewOverride.desktopOverride,
+                    testTagPrefix = "page_info_desktop",
+                    onSelect = onSetSiteDesktopOverride
+                )
+                SiteTriStatePrefRow(
+                    icon = Icons.Outlined.DarkMode,
+                    title = stringResource(R.string.page_info_site_dark_title),
+                    selectedValue = siteViewOverride.forceDarkOverride,
+                    testTagPrefix = "page_info_dark",
+                    onSelect = onSetSiteForceDarkOverride
+                )
+            }
+
             // Cookies & site data
             Row(
                 modifier = Modifier.fillMaxWidth().clickable(onClick = onClearSiteData)
@@ -190,6 +223,17 @@ fun PageInfoBottomSheet(
                 Text(text = stringResource(R.string.site_settings_title), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             }
 
+            // Share QR Code
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { onDismiss(); onShareQrCode() }
+                    .testTag("page_info_share_qr").padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Outlined.QrCode2, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                Spacer(modifier = Modifier.width(16.dp))
+                Text(text = stringResource(R.string.page_info_share_qr), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            }
+
             // Share
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { onDismiss(); onShareUrl() }.padding(horizontal = 24.dp, vertical = 12.dp),
@@ -198,6 +242,56 @@ fun PageInfoBottomSheet(
                 Icon(Icons.Outlined.Share, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                 Spacer(modifier = Modifier.width(16.dp))
                 Text(text = stringResource(R.string.page_info_share_link), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SiteTriStatePrefRow(
+    icon: ImageVector,
+    title: String,
+    selectedValue: Boolean?,
+    testTagPrefix: String,
+    onSelect: (Boolean?) -> Unit
+) {
+    val options: List<Triple<Boolean?, Int, String>> = listOf(
+        Triple(null, R.string.site_pref_default, "default"),
+        Triple(true, R.string.site_pref_on, "on"),
+        Triple(false, R.string.site_pref_off, "off")
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.padding(start = 36.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            options.forEach { (value, labelRes, suffix) ->
+                FilterChip(
+                    selected = selectedValue == value,
+                    onClick = { onSelect(value) },
+                    label = { Text(stringResource(labelRes)) },
+                    modifier = Modifier.testTag("${testTagPrefix}_$suffix")
+                )
             }
         }
     }

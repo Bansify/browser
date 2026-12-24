@@ -39,7 +39,7 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
         }
     }
 
-    val resolved = if (GeckoEngineController.isGeckoDiagnosticUrl(trimmed)) {
+    val rawResolved = if (GeckoEngineController.isGeckoDiagnosticUrl(trimmed)) {
         GeckoEngineController.ABOUT_GECKO_URL
     } else {
         UrlUtils.resolveInputToUrl(
@@ -49,6 +49,17 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
             customTemplate = currentSettings.customSearchTemplate
         )
     }
+    val resolved = if (currentSettings.stripTrackingParamsEnabled && !UrlUtils.isInternalBrowserUrl(rawResolved)) {
+        UrlUtils.stripTrackingParameters(rawResolved)
+    } else {
+        rawResolved
+    }
+    val resolvedDesktopOverride = if (resolved != BrowserTab.NEW_TAB_URL && !UrlUtils.isInternalBrowserUrl(resolved)) {
+        siteViewPreferencesStore.getOverrideForHost(resolved).desktopOverride
+    } else {
+        null
+    }
+    val targetDesktopSite = resolvedDesktopOverride ?: tab.isDesktopSite
     updateTab(tab.id) {
         it.copy(
             url = resolved,
@@ -58,10 +69,14 @@ fun BrowserViewModel.openUrlInActiveTab(rawInput: String) {
                 else -> UrlUtils.extractDisplayHost(resolved)
             },
             isSecure = isSecureBrowserUrl(resolved),
+            isDesktopSite = targetDesktopSite,
             isLoading = resolved != BrowserTab.NEW_TAB_URL,
             progress = if (resolved != BrowserTab.NEW_TAB_URL) 10 else 0,
             lastAccessedAt = System.currentTimeMillis()
         )
+    }
+    if (resolvedDesktopOverride != null && resolvedDesktopOverride != tab.isDesktopSite) {
+        GeckoSessionRegistry.setDesktopSite(tab.id, resolvedDesktopOverride)
     }
     _overlay.value = BrowserOverlay.None
     _findInPage.value = FindInPageState()

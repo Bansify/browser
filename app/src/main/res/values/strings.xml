@@ -1216,4 +1216,91 @@
     <string name="recovery_key_lost_reset_hint">Type RESET to clear the old recovery key and start fresh.</string>
     <string name="recovery_key_lost_reset_button">Reset recovery key</string>
     <string name="recovery_key_reset_done">Recovery key reset. Saved passwords on this phone are still here.</string>
+
+    <!-- Built-in On-Device Page Translation (GeckoView TranslationsController) -->
+    <string name="menu_translate">Translate</string>
+    <string name="translate_sheet_title">Translate page</string>
+    <string name="translate_privacy_badge">On-device · Private</string>
+    <string name="translate_privacy_note">Pages are translated directly on your device using GeckoView. No page text is sent to any cloud server.</string>
+    <string name="translate_from_label">From</string>
+    <string name="translate_to_label">To</string>
+    <string name="translate_auto_detect">Auto-detect</string>
+    <string name="translate_detected_fmt">Detected: %1$s</string>
+    <string name="translate_action_translate">Translate</string>
+    <string name="translate_action_show_original">Show original</string>
+    <string name="translate_action_retry">Retry</string>
+    <string name="translate_action_manage_packs">Manage offline language packs</string>
+    <string name="translate_translating_status">Translating page on device…</string>
+    <string name="translate_loading_languages">Loading supported languages…</string>
+    <string name="translate_translated_badge_fmt">Translated to %1$s</string>
+    <string name="translate_download_size_fmt">Downloads %1$s language pack once for offline use</string>
+    <string name="translate_engine_unsupported">On-device translation isn\'t supported on this device.</string>
+    <string name="translate_engine_init_hint">Open a webpage first to initialize on-device translation.</string>
+    <string name="translate_picker_search_hint">Search languages…</string>
+    <string name="translate_picker_empty">No matching languages</string>
+    <string name="translate_picker_from_title">Source language</string>
+    <string name="translate_picker_to_title">Target language</string>
+    <string name="cd_translate_swap_languages">Swap source and target languages</string>
+    <string name="cd_translate_close">Close translate panel</string>
+    <string name="cd_translate_refresh_models">Refresh offline language packs</string>
+    <string name="cd_translate_download_pack_fmt">Download %1$s language pack</string>
+    <string name="cd_translate_delete_pack_fmt">Delete %1$s language pack</string>
+    <string name="settings_translation_title">Page translation</string>
+    <string name="settings_translation_subtitle">On-device offline language packs (0 cloud uploads)</string>
+    <string name="translation_models_downloaded_section">Downloaded</string>
+    <string name="translation_models_available_section">Available languages</string>
+    <string name="translation_models_summary_fmt">%1$d pack(s) · %2$s stored locally</string>
+    <string name="translation_models_none_downloaded">No offline language packs downloaded yet.</string>
+    <string name="translation_models_delete_all">Delete all</string>
+    <string name="translation_models_delete_all_title">Delete all offline language packs?</string>
+    <string name="translation_models_delete_all_body">This frees local storage. Packs can be downloaded again anytime when you translate a page.</string>
+    <string name="translation_models_download">Download</string>
+    <string name="translation_models_cancel">Cancel</string>
+    <string name="translation_models_delete_confirm">Delete</string>
+    <string name="translation_models_refresh">Refresh</string>
+
+    <!-- Listen to Page (Reading Mode TTS) -->
+    <string name="cd_reader_listen">Listen to page</string>
+    <string name="cd_reader_play">Play narration</string>
+    <string name="cd_reader_pause">Pause narration</string>
+    <string name="cd_reader_stop">Stop narration</string>
+    <string name="cd_reader_prev_paragraph">Previous paragraph</string>
+    <string name="cd_reader_next_paragraph">Next paragraph</string>
+    <string name="reader_tts_ready">Ready to read</string>
+    <string name="reader_tts_progress_fmt">Paragraph %1$d of %2$d</string>
+
+    <!-- Per-site Remembered Desktop Mode & Force Dark -->
+    <string name="page_info_site_desktop_title">Desktop site for this site</string>
+    <string name="page_info_site_dark_title">Force dark for this site</string>
+    <string name="site_pref_default">Default</string>
+    <string name="site_pref_on">On</string>
+    <string name="site_pref_off">Off</string>
+
+    <!-- Downloads Categories & Pause/Resume -->
+    <string name="downloads_cat_videos">Videos</string>
+    <string name="downloads_cat_audio">Audio</string>
+    <string name="downloads_cat_apks">APKs</string>
+    <string name="downloads_cat_archives">Archives</string>
+    <string name="downloads_status_paused">Paused</string>
+    <string name="downloads_action_pause">Pause</string>
+    <string name="downloads_action_resume">Resume</string>
+    <string name="snackbar_download_paused">Download paused</string>
+
+    <!-- Auto-strip Tracking Links -->
+    <string name="privacy_strip_tracking_title">Strip tracking links</string>
+    <string name="privacy_strip_tracking_subtitle">Remove utm_*, fbclid, gclid, and ad tracking parameters from URLs</string>
+
+    <!-- Home Screen Search Widget -->
+    <string name="widget_label">Bansify Search</string>
+    <string name="widget_description">Search, voice search, or open an incognito tab from your home screen</string>
+    <string name="widget_search_hint">Search with Bansify</string>
+    <string name="widget_search_cd">Search with Bansify</string>
+    <string name="widget_voice_cd">Voice search</string>
+    <string name="widget_incognito_cd">New incognito tab</string>
+
+    <!-- Share Page as QR Code -->
+    <string name="page_info_share_qr">QR code</string>
+    <string name="qr_dialog_title">Share QR code</string>
+    <string name="qr_dialog_too_long">This link is too long to fit in a scannable QR code.</string>
+    <string name="qr_action_copy">Copy link</string>
 </resources>
