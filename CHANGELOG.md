@@ -18,6 +18,11 @@ All notable changes to this project are recorded here. The format follows
   - Reversed the mobile search overlay (`OmniboxOverlay.kt`) so the rounded omnibox pill anchors at the bottom directly above the keyboard (`imePadding()`), while the scrollable suggestion list (`reverseLayout = true`) stacks upward with the best match closest to the pill and inverted card outer corner rounding (`DesktopOmniboxPopup` unchanged).
   - Updated the mobile Home header (`ChromeToolbarNewTabRow.kt`) when `searchBarPosition == BOTTOM` to drop the redundant Home button, place **Profile** on the left (or the Incognito badge in Incognito) and **Notifications** on the right, and added vertical breathing space (`28 dp` / `18 dp`) between the header and the `Bansify Browser` wordmark in `ChromeHomeScreen.kt`.
 
+### Fixed
+- **GitHub Actions `Unit Tests` JDK 17 compatibility & Omnibox key safety (`UpdateInstallMethodComposeTest.kt`, `HomeAndToolbarComposeTest.kt`, `BookmarksAndRecoveryComposeTest.kt`, `DownloadFileHelperTest.kt`, `OmniboxState.kt`):**
+  - Pinned the four `@Config(sdk = [36])` Robolectric test suites down to `@Config(sdk = [34])` to match `robolectric.properties` and the other 18 Robolectric suites. Android SDK 36 sandboxes require Java 21, which caused `Quality Gate / Unit Tests` on GitHub Actions (JDK 17) to fail even though local JDK 21 runs passed.
+  - Deduplicated `recentSearches` in `OmniboxState.kt` before building `LazyColumn` items so duplicate entries cannot trigger duplicate-key runtime exceptions.
+
 ### Added
 - **User-selectable update install method with Shizuku support (`IShizukuApkInstaller.aidl`, `ShizukuInstallerUserService.kt`, `ShizukuInstaller.kt`, `UpdateInstallPlanner.kt`, `UpdatePreferences.kt`, `UpdateInstallMethodSelector.kt`, `UpdateSection.kt`, `UpdateAvailableSheet.kt`, `BrowserViewModelUpdates.kt`, `UpdateInstallPlannerTest.kt`, `UpdateInstallMethodComposeTest.kt`):**
   - Added a persisted `UpdateInstallMethod` choice (**Auto**, **System**, **Shizuku**, **GitHub**) under **Settings → About → Updates** and in the **Update Available** sheet (gated behind `BuildConfig.SELF_UPDATE_ENABLED` for Play policy compliance), complete with live Shizuku status badge, one-tap permission prompt, and TV D-pad focus support (`48 dp` minimum touch targets).

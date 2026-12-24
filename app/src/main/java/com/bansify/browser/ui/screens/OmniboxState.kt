@@ -194,7 +194,7 @@ internal fun rememberOmniboxSuggestions(
     ) {
         buildList<OmniboxItem> {
             if (query.isEmpty()) {
-                recentSearches.take(6).forEach { add(OmniboxItem.RecentSearch(it)) }
+                recentSearches.distinct().take(6).forEach { add(OmniboxItem.RecentSearch(it)) }
                 allSiteCandidates.take(6).forEach { add(it) }
             } else {
                 inlineAutocomplete?.let { add(it) }
