@@ -95,9 +95,10 @@ internal sealed interface OmniboxItem {
 }
 
 /**
- * Pixel-accurate clone of modern Chrome Android Omnibox Overlay:
- * - Top pill search bar with [+] / matching site favicon, inline highlighted autocomplete suffix,
- *   and right-side [X] (when typing) and [Mic] (always visible when empty or has text).
+ * Mobile Bansify Search / Omnibox Overlay:
+ * - Bottom-anchored rounded pill search bar sitting directly above the keyboard (`imePadding()`).
+ * - Scrollable suggestions list above the pill (`reverseLayout = true`) so the best match appears
+ *   closest to the search pill and lower-ranked suggestions stack upward toward the top.
  * - Material 3 Expressive segmented card suggestion list (20dp outer / 4dp inner corners, 2dp gap).
  */
 @Composable
@@ -155,7 +156,48 @@ fun OmniboxOverlay(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            // Top Rounded Pill Omnibox Bar
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("omnibox_suggestions_list"),
+                reverseLayout = true,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (!activeTab.isNewTab) {
+                    item(key = "current_page_card") {
+                        OmniboxCurrentPageQuickCard(
+                            activeTab = activeTab,
+                            linkBlue = linkBlue,
+                            onShareCurrentUrl = onShareCurrentUrl,
+                            onCopyCurrentUrl = onCopyCurrentUrl,
+                            onEditUrl = {
+                                inputState.replaceWith(activeTab.url, moveCursorToEnd = true)
+                            }
+                        )
+                    }
+                }
+
+                itemsIndexed(suggestions, key = { _, item -> item.key }) { index, item ->
+                    val visualIndex = if (suggestions.size <= 1) 0 else suggestions.lastIndex - index
+                    OmniboxSuggestionItemCard(
+                        index = visualIndex,
+                        totalCount = suggestions.size,
+                        item = item,
+                        query = query,
+                        linkBlue = linkBlue,
+                        searchEngineName = settings.searchEngine.displayName,
+                        onSubmitUrl = onSubmitUrl,
+                        onSwitchToTab = onSwitchToTab,
+                        onInsertText = { inserted -> inputState.replaceWith(inserted) }
+                    )
+                }
+
+                item(key = "omnibox_top_spacer") { Spacer(modifier = Modifier.height(16.dp)) }
+            }
+
+            // Bottom Rounded Pill Omnibox Bar — sits right above the keyboard.
             Surface(
                 shape = RoundedCornerShape(26.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -163,6 +205,7 @@ fun OmniboxOverlay(
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 8.dp)
                     .height(50.dp)
+                    .testTag("omnibox_pill_bar")
             ) {
                 Row(
                     modifier = Modifier
@@ -296,42 +339,6 @@ fun OmniboxOverlay(
                         )
                     }
                 }
-            }
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                if (!activeTab.isNewTab) {
-                    item(key = "current_page_card") {
-                        OmniboxCurrentPageQuickCard(
-                            activeTab = activeTab,
-                            linkBlue = linkBlue,
-                            onShareCurrentUrl = onShareCurrentUrl,
-                            onCopyCurrentUrl = onCopyCurrentUrl,
-                            onEditUrl = {
-                                inputState.replaceWith(activeTab.url, moveCursorToEnd = true)
-                            }
-                        )
-                    }
-                }
-
-                itemsIndexed(suggestions, key = { _, item -> item.key }) { index, item ->
-                    OmniboxSuggestionItemCard(
-                        index = index,
-                        totalCount = suggestions.size,
-                        item = item,
-                        query = query,
-                        linkBlue = linkBlue,
-                        searchEngineName = settings.searchEngine.displayName,
-                        onSubmitUrl = onSubmitUrl,
-                        onSwitchToTab = onSwitchToTab,
-                        onInsertText = { inserted -> inputState.replaceWith(inserted) }
-                    )
-                }
-
-                item { Spacer(modifier = Modifier.height(16.dp)) }
             }
         }
     }

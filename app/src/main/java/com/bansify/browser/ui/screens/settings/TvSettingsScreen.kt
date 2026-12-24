@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdsClick
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.DesktopWindows
-import androidx.compose.material.icons.outlined.Gamepad
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.Text
@@ -68,7 +67,7 @@ fun TvSettingsSection(
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         TvToggleRowCard(
             index = 0,
-            totalCount = 4,
+            totalCount = 3,
             icon = Icons.Outlined.AdsClick,
             pastel = BansifyPastelPalette.Purple,
             title = "Virtual pointer (Air-Mouse)",
@@ -83,7 +82,7 @@ fun TvSettingsSection(
         )
         TvToggleRowCard(
             index = 1,
-            totalCount = 4,
+            totalCount = 3,
             icon = Icons.Outlined.Keyboard,
             pastel = BansifyPastelPalette.Blue,
             title = "Auto-pause pointer on keyboard",
@@ -94,18 +93,7 @@ fun TvSettingsSection(
         )
         TvToggleRowCard(
             index = 2,
-            totalCount = 4,
-            icon = Icons.Outlined.Gamepad,
-            pastel = BansifyPastelPalette.Mint,
-            title = "Show TV quick control bar",
-            subtitle = "Floating corner pill for 1-click Pointer/D-Pad switch & scroll",
-            checked = settings.tvShowQuickBar,
-            testTag = "tv_setting_quick_bar",
-            onCheckedChange = { enabled -> onUpdateSettings { it.copy(tvShowQuickBar = enabled) } }
-        )
-        TvToggleRowCard(
-            index = 3,
-            totalCount = 4,
+            totalCount = 3,
             icon = Icons.Outlined.DesktopWindows,
             pastel = BansifyPastelPalette.Cyan,
             title = "Desktop layout by default on TV",

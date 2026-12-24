@@ -385,12 +385,18 @@ internal fun BrowserAppOverlaysHost(
         is BrowserOverlay.Settings -> {
             val hasSyncPassphrase = viewModel.hasSyncPassphrase.collectAsState().value
             val savedAddresses = viewModel.savedAddresses.collectAsState().value
+            val updateInstallMethod = viewModel.updateInstallMethod.collectAsState().value
+            val shizukuStatus = viewModel.shizukuStatus.collectAsState().value
+            val isInstallingWithShizuku = viewModel.isInstallingWithShizuku.collectAsState().value
             SettingsScreen(
                 subScreen = currentOverlay.subScreen,
                 updateState = updateState,
                 autoCheckUpdates = autoCheckUpdates,
                 showUpdatePopup = showUpdatePopup,
                 includeBetaUpdates = includeBetaUpdates,
+                updateInstallMethod = updateInstallMethod,
+                shizukuStatus = shizukuStatus,
+                isInstallingWithShizuku = isInstallingWithShizuku,
                 onCheckForUpdates = { viewModel.checkForUpdates() },
                 onDownloadUpdate = { viewModel.downloadUpdate() },
                 onCancelUpdateDownload = { viewModel.cancelUpdateDownload() },
@@ -400,6 +406,8 @@ internal fun BrowserAppOverlaysHost(
                 onSetAutoCheckUpdates = { viewModel.setAutoCheckUpdates(it) },
                 onSetShowUpdatePopup = { viewModel.setShowUpdatePopup(it) },
                 onSetIncludeBetaUpdates = { viewModel.setIncludeBetaUpdates(it) },
+                onSelectUpdateInstallMethod = { viewModel.setUpdateInstallMethod(it) },
+                onRequestShizukuPermission = { viewModel.requestShizukuUpdatePermission() },
                 settings = settings,
                 accountState = accountState,
                 bookmarksCount = bookmarks.size,

@@ -168,11 +168,14 @@ Measured directly from `app/src/main/java` via `python3 scripts/check_ai_guardra
     - `HomeAndToolbarComposeTest.kt` (4 Robolectric Compose UI tests covering mobile & TV `ChromeToolbar` and standard & TV `ChromeHomeScreen` using realistic phone `w412dp-h915dp-xhdpi` and TV `w960dp-h540dp-xhdpi` qualifiers).
     - `BookmarksAndRecoveryComposeTest.kt` (3 Robolectric Compose UI tests covering `RecoveryKeyEntryRow` badges/click, 24-word `RecoveryWordGrid` TalkBack descriptions, and `BookmarksScreen` rendering/open click).
 - **Verification:** `python3 scripts/check_ai_guardrails.py` (**PASS in 1.10s** — `files=291, over_800=0, over_700=0, over_500=49, avg_lines=344, max=698L, inline_fqn=0, runCatching=889, catch(Throwable)=25/25 guarded`), `compile_applet` (**PASS**), and `./gradlew :app:testDebugUnitTest --console=plain` (**41 suites, 249/249 passing, 0 failures, 0 errors, 0 skipped**).
-- **Remaining Phase 9B.2+ Roadmap (multi-PR work to reach 9.5–10/10):**
+- **Phase 9B.2+ Status — PAUSED (2026-12-23, focus shifted to Android TV):**
+  - The remaining multi-PR architecture refactors below are intentionally parked so active work focuses on **Android TV** (starting with user-selectable update install methods & Shizuku APK installation):
   1. Gradually migrate stateful mutable `object` singletons (`41–52`) to constructor-injected classes.
   2. Split `BrowserViewModel` (18 extension files sharing one class) into feature-scoped ViewModels.
-  3. Continue replacing remaining `runCatching` chains (`889`) on coroutine/critical flows with `suspendRunCatching` or explicit typed error results.
+  3. Continue replacing remaining `runCatching` chains on coroutine/critical flows with `suspendRunCatching` or explicit typed error results.
   4. Expand Compose/Robolectric UI tests to cover Bookmarks drag/drop, Tab Switcher, Settings toggles, and Recovery Key creation flow steps.
+- **Post-9B.1 Feature Note — Selectable Update Install Method & Shizuku Installer (2026-12-23):**
+  - Added `UpdateInstallPlanner.kt` (pure decision table), `ShizukuInstaller.kt` (plain class, no new mutable singleton), `ShizukuInstallerUserService.kt` + `IShizukuApkInstaller.aidl`, `UpdateInstallMethodSelector.kt`, `UpdateInstallPlannerTest.kt`, and `UpdateInstallMethodComposeTest.kt`, all gated behind `BuildConfig.SELF_UPDATE_ENABLED` (`check_ai_guardrails.py`: `files=295, over_800=0, over_700=0, over_500=51, avg_lines=342, max=698L, inline_fqn=0, runCatching=900, catch(Throwable)=32 (3 allowlisted, 0 unguarded)`; `:app:testDebugUnitTest`: `43 suites, 257/257 passing`).
 
 ---
 

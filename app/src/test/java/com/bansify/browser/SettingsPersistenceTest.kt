@@ -46,7 +46,8 @@ class SettingsPersistenceTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val browserPreferences = BrowserPreferences(context)
 
-        assertEquals(SearchBarPosition.TOP, BrowserSettings().searchBarPosition)
+        assertEquals(SearchBarPosition.BOTTOM, BrowserSettings().searchBarPosition)
+        assertFalse(BrowserSettings().tvShowQuickBar)
         assertFalse(BrowserSettings().forceDarkWebsites)
         assertFalse(BrowserSettings().geckoHttpsOnlyMode)
         assertTrue(BrowserSettings().httpsFirstEnabled)
@@ -69,7 +70,7 @@ class SettingsPersistenceTest {
             geckoResistFingerprinting = true,
             searchEngine = SearchEngine.DUCKDUCKGO,
             addressBarPosition = AddressBarPosition.BOTTOM,
-            searchBarPosition = SearchBarPosition.BOTTOM,
+            searchBarPosition = SearchBarPosition.TOP,
             themeMode = ThemeMode.DARK,
             forceDarkWebsites = true,
             accentPalette = AccentPalette.MINT,
@@ -137,6 +138,7 @@ class SettingsPersistenceTest {
             soundPullRefresh = false,
             soundPageLoaded = false,
             soundAccountUpdates = false,
+            tvShowQuickBar = true,
             onboardingCompleted = true
         )
 

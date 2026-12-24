@@ -16,8 +16,14 @@ import com.bansify.browser.browser.WebNotificationManager
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
+import com.bansify.browser.data.DeviceFormFactor
+import com.bansify.browser.ui.theme.resolveDeviceFormFactor
 import com.bansify.browser.updater.RemoteRelease
+import com.bansify.browser.updater.ResolvedInstallAction
+import com.bansify.browser.updater.ShizukuStatus
 import com.bansify.browser.updater.UpdateChecker
+import com.bansify.browser.updater.UpdateInstallMethod
+import com.bansify.browser.updater.UpdateInstallPlanner
 import com.bansify.browser.updater.UpdateInstaller
 import com.bansify.browser.updater.UpdateState
 import java.io.File
@@ -33,6 +39,47 @@ fun BrowserViewModel.setAutoCheckUpdates(enabled: Boolean) {
 
 fun BrowserViewModel.setShowUpdatePopup(enabled: Boolean) {
     viewModelScope.launch { updatePrefs.setShowPopup(enabled) }
+}
+
+fun BrowserViewModel.setUpdateInstallMethod(method: UpdateInstallMethod) {
+    viewModelScope.launch {
+        updatePrefs.setInstallMethod(method)
+        refreshShizukuStatus()
+    }
+}
+
+fun BrowserViewModel.refreshShizukuStatus() {
+    _shizukuStatus.value = if (BuildConfig.SELF_UPDATE_ENABLED) {
+        shizukuInstaller.getStatus()
+    } else {
+        ShizukuStatus.NOT_INSTALLED
+    }
+}
+
+fun BrowserViewModel.requestShizukuUpdatePermission(installWhenGranted: Boolean = false) {
+    if (!BuildConfig.SELF_UPDATE_ENABLED) return
+    val status = shizukuInstaller.getStatus()
+    _shizukuStatus.value = status
+    when (status) {
+        ShizukuStatus.READY -> {
+            showSnackbar("Shizuku is ready for updates")
+            if (installWhenGranted) installPendingUpdate()
+        }
+        ShizukuStatus.PERMISSION_REQUIRED -> {
+            pendingShizukuInstallAfterPermission = installWhenGranted
+            val launched = shizukuInstaller.requestPermission()
+            if (!launched) {
+                pendingShizukuInstallAfterPermission = false
+                showSnackbar("Couldn't open Shizuku permission prompt")
+            }
+        }
+        ShizukuStatus.NOT_RUNNING -> {
+            showSnackbar("Start the Shizuku service first, then grant permission")
+        }
+        ShizukuStatus.NOT_INSTALLED -> {
+            showSnackbar("Shizuku isn't installed on this device")
+        }
+    }
 }
 
 fun BrowserViewModel.setIncludeBetaUpdates(enabled: Boolean) {
@@ -57,6 +104,7 @@ fun BrowserViewModel.setIncludeBetaUpdates(enabled: Boolean) {
 }
 
 fun BrowserViewModel.openUpdateSheet() {
+    refreshShizukuStatus()
     _showUpdateSheet.value = true
 }
 
@@ -135,6 +183,7 @@ fun BrowserViewModel.checkForUpdatesOnLaunch() {
 
 fun BrowserViewModel.onActivityResumed() {
     runCatching { pruneInactiveTabsIfEnabled() }
+    refreshShizukuStatus()
     val app = getApplication<Application>()
     if (pendingInstallAfterPermissionGrant && _updateState.value is UpdateState.ReadyToInstall) {
         if (UpdateInstaller.canInstallPackages(app)) {
@@ -227,7 +276,10 @@ fun BrowserViewModel.downloadUpdate() {
         else -> null
     } ?: return
 
-    if (!BuildConfig.SELF_UPDATE_ENABLED || targetRelease.apkUrl.isBlank()) {
+    if (!BuildConfig.SELF_UPDATE_ENABLED ||
+        targetRelease.apkUrl.isBlank() ||
+        updateInstallMethod.value == UpdateInstallMethod.RELEASE_PAGE
+    ) {
         openUpdateOnGitHub(targetRelease.releasePageUrl)
         return
     }
@@ -301,23 +353,85 @@ fun BrowserViewModel.installPendingUpdate() {
         return
     }
     val app = getApplication<Application>()
-    if (!UpdateInstaller.canInstallPackages(app)) {
-        pendingInstallAfterPermissionGrant = true
-        val pkgUri = Uri.parse("package:" + app.packageName)
-        val settingsIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            buildManageUnknownAppSourcesIntent(pkgUri)
-        } else {
-            Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        if (launchIntent(settingsIntent)) {
-            showSnackbar("Allow installing updates from Bansify Browser — installation will resume automatically")
-            return
-        }
+    val liveShizukuStatus = if (BuildConfig.SELF_UPDATE_ENABLED) {
+        shizukuInstaller.getStatus().also { _shizukuStatus.value = it }
+    } else {
+        ShizukuStatus.NOT_INSTALLED
     }
-    pendingInstallAfterPermissionGrant = false
-    val installIntent = runCatching { UpdateInstaller.installIntent(app, apk) }.getOrNull()
-    if (installIntent == null || !launchIntent(installIntent)) {
-        showSnackbar("Unable to launch package installer on this device")
+    val isTvMode = resolveDeviceFormFactor(
+        preferred = settings.value.deviceFormFactor,
+        context = app,
+        config = app.resources.configuration
+    ) == DeviceFormFactor.ANDROID_TV
+    val action = UpdateInstallPlanner.resolve(
+        preferred = updateInstallMethod.value,
+        selfUpdateEnabled = BuildConfig.SELF_UPDATE_ENABLED,
+        canDirectInstall = UpdateInstaller.canInstallPackages(app),
+        isTvMode = isTvMode,
+        shizukuStatus = liveShizukuStatus
+    )
+    when (action) {
+        ResolvedInstallAction.OpenReleasePage -> {
+            openUpdateOnGitHub(ready.release?.releasePageUrl.orEmpty())
+        }
+
+        ResolvedInstallAction.RequestShizukuPermission -> {
+            pendingShizukuInstallAfterPermission = true
+            val requested = shizukuInstaller.requestPermission()
+            if (requested) {
+                showSnackbar("Allow Shizuku access — update will install automatically")
+            } else {
+                pendingShizukuInstallAfterPermission = false
+                showSnackbar("Unable to request Shizuku permission. Choose another install method.")
+            }
+        }
+
+        ResolvedInstallAction.UseShizuku -> {
+            if (_isInstallingWithShizuku.value) return
+            shizukuInstallJob?.cancel()
+            shizukuInstallJob = viewModelScope.launch {
+                _isInstallingWithShizuku.value = true
+                showSnackbar("Installing update with Shizuku…")
+                try {
+                    shizukuInstaller.installApk(apk)
+                        .onSuccess {
+                            showSnackbar("Update installed via Shizuku")
+                            updatePrefs.clearPendingApk()
+                        }
+                        .onFailure { err ->
+                            val msg = err.message?.takeIf { it.isNotBlank() } ?: "Shizuku install failed"
+                            showSnackbar("Shizuku failed: $msg")
+                        }
+                } finally {
+                    _isInstallingWithShizuku.value = false
+                }
+            }
+        }
+
+        is ResolvedInstallAction.ShowError -> {
+            showSnackbar(action.reason)
+        }
+
+        ResolvedInstallAction.UseSystemInstaller -> {
+            if (!UpdateInstaller.canInstallPackages(app)) {
+                pendingInstallAfterPermissionGrant = true
+                val pkgUri = Uri.parse("package:" + app.packageName)
+                val settingsIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    buildManageUnknownAppSourcesIntent(pkgUri)
+                } else {
+                    Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (launchIntent(settingsIntent)) {
+                    showSnackbar("Allow installing updates from Bansify Browser — installation will resume automatically")
+                    return
+                }
+            }
+            pendingInstallAfterPermissionGrant = false
+            val installIntent = runCatching { UpdateInstaller.installIntent(app, apk) }.getOrNull()
+            if (installIntent == null || !launchIntent(installIntent)) {
+                showSnackbar("Unable to launch package installer on this device")
+            }
+        }
     }
 }
 

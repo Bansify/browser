@@ -64,6 +64,8 @@ import com.bansify.browser.ui.screens.settings.TvSettingsSection
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import com.bansify.browser.ui.theme.resolveDeviceFormFactor
+import com.bansify.browser.updater.ShizukuStatus
+import com.bansify.browser.updater.UpdateInstallMethod
 import com.bansify.browser.updater.UpdateState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,6 +88,9 @@ fun SettingsSubScreenContent(
     autoCheckUpdates: Boolean = true,
     showUpdatePopup: Boolean = true,
     includeBetaUpdates: Boolean = false,
+    updateInstallMethod: UpdateInstallMethod = UpdateInstallMethod.AUTO,
+    shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_INSTALLED,
+    isInstallingWithShizuku: Boolean = false,
     onCheckForUpdates: () -> Unit = {},
     onDownloadUpdate: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
@@ -93,6 +98,8 @@ fun SettingsSubScreenContent(
     onSetAutoCheckUpdates: (Boolean) -> Unit = {},
     onSetShowUpdatePopup: (Boolean) -> Unit = {},
     onSetIncludeBetaUpdates: (Boolean) -> Unit = {},
+    onSelectUpdateInstallMethod: (UpdateInstallMethod) -> Unit = {},
+    onRequestShizukuPermission: () -> Unit = {},
     onCancelUpdateDownload: () -> Unit = {},
     onOpenUpdateSheet: () -> Unit = {},
     credentials: List<CredentialEntity> = emptyList(),
@@ -371,6 +378,9 @@ fun SettingsSubScreenContent(
                             autoCheckUpdates = autoCheckUpdates,
                             showUpdatePopup = showUpdatePopup,
                             includeBetaUpdates = includeBetaUpdates,
+                            installMethod = updateInstallMethod,
+                            shizukuStatus = shizukuStatus,
+                            isInstallingWithShizuku = isInstallingWithShizuku,
                             onCheckForUpdates = onCheckForUpdates,
                             onDownloadUpdate = onDownloadUpdate,
                             onInstallUpdate = onInstallUpdate,
@@ -378,6 +388,8 @@ fun SettingsSubScreenContent(
                             onSetAutoCheckUpdates = onSetAutoCheckUpdates,
                             onSetShowUpdatePopup = onSetShowUpdatePopup,
                             onSetIncludeBetaUpdates = onSetIncludeBetaUpdates,
+                            onSelectInstallMethod = onSelectUpdateInstallMethod,
+                            onRequestShizukuPermission = onRequestShizukuPermission,
                             onApplicationVersionClick = onApplicationVersionClick,
                             onNavigateSubScreen = onNavigateSubScreen,
                             onReplayOnboarding = {

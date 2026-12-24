@@ -4,7 +4,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BrowserSettings
@@ -18,6 +20,7 @@ import com.bansify.browser.ui.components.ChromeToolbarActions
 import com.bansify.browser.ui.components.ChromeToolbarState
 import com.bansify.browser.ui.screens.ChromeHomeScreen
 import com.bansify.browser.ui.screens.HomeScreenActions
+import com.bansify.browser.ui.screens.OmniboxOverlay
 import com.bansify.browser.ui.theme.LocalDeviceFormFactor
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
@@ -72,7 +75,50 @@ class HomeAndToolbarComposeTest {
     )
 
     @Test
-    fun mobileNewTabToolbar_rendersCoreControlsAndDispatchesClicks() {
+    fun mobileNewTabToolbar_bottomSearchDefault_hidesHomeAndSeparatesProfileAndNotifications() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalIsDarkBrowserTheme provides false,
+                LocalIsSimpleTheme provides false,
+                LocalDeviceFormFactor provides DeviceFormFactor.PHONE
+            ) {
+                MaterialTheme {
+                    ChromeToolbar(
+                        state = ChromeToolbarState(
+                            activeTab = BrowserTab(id = "t1", url = BrowserTab.NEW_TAB_URL),
+                            tabCount = 2,
+                            isBookmarked = false,
+                            findInPage = FindInPageState(),
+                            isBottomPlacement = false,
+                            isTvMode = false
+                        ),
+                        settings = BrowserSettings(homepageEnabled = true),
+                        accountState = BansifyAccountState(),
+                        actions = noopToolbarActions(),
+                        overflowMenuExpanded = false,
+                        onOverflowMenuChange = {},
+                        overflowMenuContent = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("toolbar_home_button").assertDoesNotExist()
+        val profileBounds = composeTestRule.onNodeWithTag("toolbar_profile_switcher_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val notificationBounds = composeTestRule.onNodeWithTag("toolbar_browser_notifications_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Profile icon on left side and Notifications on right side, got profile=${profileBounds.left} notif=${notificationBounds.left}",
+            profileBounds.right < notificationBounds.left
+        )
+    }
+
+    @Test
+    fun mobileNewTabToolbar_topSearch_rendersCoreControlsAndDispatchesClicks() {
         var homeClicks = 0
         var tabSwitcherClicks = 0
         var overflowOpened = false
@@ -93,7 +139,10 @@ class HomeAndToolbarComposeTest {
                             isBottomPlacement = false,
                             isTvMode = false
                         ),
-                        settings = BrowserSettings(homepageEnabled = true),
+                        settings = BrowserSettings(
+                            homepageEnabled = true,
+                            searchBarPosition = SearchBarPosition.TOP
+                        ),
                         accountState = BansifyAccountState(),
                         actions = noopToolbarActions(
                             onHomeClick = { homeClicks++ },
@@ -229,5 +278,87 @@ class HomeAndToolbarComposeTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("ntp_brand_big_pill").assertIsDisplayed()
         composeTestRule.onNodeWithTag("ntp_search_bar").assertDoesNotExist()
+    }
+
+    @Test
+    fun chromeHomeScreen_bottomSearchDefault_rendersGapAndBottomPill() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalIsDarkBrowserTheme provides false,
+                LocalIsSimpleTheme provides false,
+                LocalDeviceFormFactor provides DeviceFormFactor.PHONE
+            ) {
+                MaterialTheme {
+                    ChromeHomeScreen(
+                        isIncognito = false,
+                        settings = BrowserSettings(
+                            showNtpShortcuts = true,
+                            showNtpDiscover = false
+                        ),
+                        shortcuts = emptyList(),
+                        hideInlineSearchBar = false,
+                        actions = noopHomeActions()
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("ntp_wordmark_top_gap").assertExists()
+        composeTestRule.onNodeWithTag("ntp_top_search_bar_container").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("ntp_bottom_search_bar_container").assertIsDisplayed()
+    }
+
+    @Test
+    fun omniboxOverlay_anchorsPillAtBottomAndReversesSuggestionsAbove() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalIsDarkBrowserTheme provides false,
+                LocalIsSimpleTheme provides false,
+                LocalDeviceFormFactor provides DeviceFormFactor.PHONE
+            ) {
+                MaterialTheme {
+                    OmniboxOverlay(
+                        activeTab = BrowserTab(id = "t1", url = BrowserTab.NEW_TAB_URL),
+                        openTabs = emptyList(),
+                        bookmarks = emptyList(),
+                        history = emptyList(),
+                        shortcuts = emptyList(),
+                        recentSearches = listOf("first best query", "second older query"),
+                        settings = BrowserSettings(searchSuggestionsEnabled = false),
+                        onDismiss = {},
+                        onSubmitUrl = {},
+                        onVoiceSearchClick = {},
+                        onNewTabClick = {},
+                        onSwitchToTab = {},
+                        onShareCurrentUrl = {},
+                        onCopyCurrentUrl = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        val listBounds = composeTestRule.onNodeWithTag("omnibox_suggestions_list")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pillBounds = composeTestRule.onNodeWithTag("omnibox_pill_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val firstBounds = composeTestRule.onNodeWithText("first best query")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val secondBounds = composeTestRule.onNodeWithText("second older query")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected omnibox pill below suggestions list, got list.bottom=${listBounds.bottom} pill.top=${pillBounds.top}",
+            pillBounds.top >= listBounds.bottom
+        )
+        assertTrue(
+            "Expected best suggestion ('first best query') below lower suggestion ('second older query'), got first.top=${firstBounds.top} second.top=${secondBounds.top}",
+            firstBounds.top > secondBounds.top
+        )
     }
 }

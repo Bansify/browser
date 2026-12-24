@@ -188,7 +188,7 @@ class BrowserPreferences(private val context: Context) {
                 ?: AddressBarPosition.TOP,
             searchBarPosition = prefs[Keys.SEARCH_BAR_POSITION]
                 ?.let { runCatching { SearchBarPosition.valueOf(it) }.getOrNull() }
-                ?: SearchBarPosition.TOP,
+                ?: SearchBarPosition.BOTTOM,
             themeMode = prefs[Keys.THEME_MODE]
                 ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.SYSTEM,
@@ -316,7 +316,7 @@ class BrowserPreferences(private val context: Context) {
             tvEdgeScrollSpeed = (prefs[Keys.TV_EDGE_SCROLL_SPEED] ?: 1.0f).coerceIn(0.5f, 2.0f),
             tvPointerAutoHideSec = (prefs[Keys.TV_POINTER_AUTO_HIDE_SEC] ?: 8).coerceIn(0, 30),
             tvOverscanMarginDp = (prefs[Keys.TV_OVERSCAN_MARGIN_DP] ?: 0).coerceIn(0, 32),
-            tvShowQuickBar = prefs[Keys.TV_SHOW_QUICK_BAR] ?: true,
+            tvShowQuickBar = prefs[Keys.TV_SHOW_QUICK_BAR] ?: false,
             tvForceDesktopSite = prefs[Keys.TV_FORCE_DESKTOP_SITE] ?: true,
             edgeSwipeTabsEnabled = prefs[Keys.EDGE_SWIPE_TABS_ENABLED] ?: true,
             onboardingCompleted = (prefs[Keys.ONBOARDING_COMPLETED] ?: false).also { completed ->

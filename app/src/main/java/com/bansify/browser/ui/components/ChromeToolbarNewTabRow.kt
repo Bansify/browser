@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.SearchBarPosition
 import com.bansify.browser.ui.tv.tvFocusRing
 
 /**
@@ -59,6 +60,9 @@ internal fun ChromeToolbarNewTabRow(
     val hostView = LocalView.current
     val activeTab = state.activeTab
     val headerFocusRequester = state.headerFocusRequester
+    val separateHomeHeaderIcons = !state.isTvMode &&
+        !state.isTabletTabStripVisible &&
+        settings.searchBarPosition == SearchBarPosition.BOTTOM
 
     Row(
         modifier = Modifier
@@ -69,7 +73,33 @@ internal fun ChromeToolbarNewTabRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (settings.homepageEnabled) {
+        if (separateHomeHeaderIcons) {
+            if (!activeTab.isIncognito) {
+                HomeFlowerToolbarButton(
+                    pastel = BansifyPastelPalette.Peach,
+                    onClick = actions.onProfileSwitcherClick,
+                    onLongClick = actions.onProfileLongClick,
+                    testTag = "toolbar_profile_switcher_button",
+                    size = 44.dp
+                ) { tint ->
+                    Icon(
+                        imageVector = Icons.Outlined.ManageAccounts,
+                        contentDescription = state.activeProfile?.name ?: "Browser profile",
+                        tint = tint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            } else {
+                HomeFlowerToolbarButton(
+                    pastel = BansifyPastelPalette.Purple,
+                    onClick = null,
+                    testTag = "toolbar_incognito_badge",
+                    size = 44.dp
+                ) { tint ->
+                    IncognitoIcon(size = 20.dp, tint = tint)
+                }
+            }
+        } else if (settings.homepageEnabled) {
             HomeFlowerToolbarButton(
                 pastel = BansifyPastelPalette.Purple,
                 onClick = actions.onHomeClick,
@@ -145,19 +175,21 @@ internal fun ChromeToolbarNewTabRow(
         }
 
         if (!activeTab.isIncognito) {
-            HomeFlowerToolbarButton(
-                pastel = BansifyPastelPalette.Peach,
-                onClick = actions.onProfileSwitcherClick,
-                onLongClick = actions.onProfileLongClick,
-                testTag = "toolbar_profile_switcher_button",
-                size = 44.dp
-            ) { tint ->
-                Icon(
-                    imageVector = Icons.Outlined.ManageAccounts,
-                    contentDescription = state.activeProfile?.name ?: "Browser profile",
-                    tint = tint,
-                    modifier = Modifier.size(20.dp)
-                )
+            if (!separateHomeHeaderIcons) {
+                HomeFlowerToolbarButton(
+                    pastel = BansifyPastelPalette.Peach,
+                    onClick = actions.onProfileSwitcherClick,
+                    onLongClick = actions.onProfileLongClick,
+                    testTag = "toolbar_profile_switcher_button",
+                    size = 44.dp
+                ) { tint ->
+                    Icon(
+                        imageVector = Icons.Outlined.ManageAccounts,
+                        contentDescription = state.activeProfile?.name ?: "Browser profile",
+                        tint = tint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
 
             Box {

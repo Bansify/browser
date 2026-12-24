@@ -44,6 +44,7 @@ mlkitBarcodeScanning = "18.3.1"
 mlkitTranslate = "17.0.3"
 mlkitLanguageId = "17.0.0"
 geckoview = "162.0.20261214154921"
+shizuku = "13.1.5"
 
 
 [libraries]
@@ -105,6 +106,8 @@ geckoview = { group = "org.mozilla.geckoview", name = "geckoview", version.ref =
 geckoview-arm64-v8a = { group = "org.mozilla.geckoview", name = "geckoview-arm64-v8a", version.ref = "geckoview" }
 geckoview-armeabi-v7a = { group = "org.mozilla.geckoview", name = "geckoview-armeabi-v7a", version.ref = "geckoview" }
 geckoview-x64 = { group = "org.mozilla.geckoview", name = "geckoview-x86_64", version.ref = "geckoview" }
+shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
+shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
 
 
 [plugins]

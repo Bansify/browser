@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import androidx.lifecycle.viewModelScope
+import com.bansify.browser.BuildConfig
 import com.bansify.browser.browser.BansifyCrashGuardian
 import com.bansify.browser.browser.ExitDataCleaner
 import com.bansify.browser.browser.WebNotificationManager
@@ -23,6 +24,25 @@ internal fun BrowserViewModel.initializeBrowserViewModel(application: Applicatio
     runCatching { BansifyFeedback.init(application) }
     runCatching {
         WebNotificationManager.init(application, settings.value)
+    }
+    runCatching {
+        if (BuildConfig.SELF_UPDATE_ENABLED) {
+            shizukuInstaller.registerLifecycleListeners(
+                onStatusChanged = { refreshShizukuStatus() },
+                onPermissionResult = { granted ->
+                    refreshShizukuStatus()
+                    if (pendingShizukuInstallAfterPermission) {
+                        pendingShizukuInstallAfterPermission = false
+                        if (granted) {
+                            installPendingUpdate()
+                        } else {
+                            showSnackbar("Shizuku permission denied. Switch update method or allow in Shizuku.")
+                        }
+                    }
+                }
+            )
+            refreshShizukuStatus()
+        }
     }
     repository.setActiveProfile(activeProfile.value.id)
     GeckoSessionRegistry.activeProfileId = activeProfile.value.id
@@ -221,6 +241,8 @@ internal fun BrowserViewModel.cleanupOnCleared() {
     }
     _pendingExternalAppPrompt.value = null
     pendingExternalAppQueue.clear()
+    runCatching { shizukuInstaller.unregisterListeners() }
+    shizukuInstallJob?.cancel()
     autoSyncJob?.cancel()
     persistTabsJob?.cancel()
     profileSwitchJob?.cancel()

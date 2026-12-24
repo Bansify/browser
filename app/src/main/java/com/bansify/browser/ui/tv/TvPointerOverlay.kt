@@ -6,37 +6,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AdsClick
-import androidx.compose.material.icons.outlined.Gamepad
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -44,32 +22,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.BrowserSettings
-import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.TvPointerColor
 import com.bansify.browser.data.TvPointerSize
 import com.bansify.browser.data.TvPointerStyle
-import com.bansify.browser.feedback.BansifyFeedback
-import com.bansify.browser.ui.components.BansifyPastelPalette
-import com.bansify.browser.ui.screens.settings.BansifyTokens
-import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.viewmodel.BrowserViewModel
-import com.bansify.browser.viewmodel.openOverlay
-import com.bansify.browser.viewmodel.updateSettings
 
 /**
- * Hosts the zero-recomposition 60fps Virtual Pointer canvas and the sleek TV Quick Control HUD
- * on top of the root Compose tree when Android TV mode is active.
+ * Hosts the zero-recomposition 60fps Virtual Pointer canvas on top of the root Compose tree
+ * when Android TV mode is active. TV settings live inside Settings -> Device & display.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -100,12 +65,6 @@ internal fun TvRemoteAndPointerHost(
     )
 
     if (!isTvMode) return
-
-    val context = LocalContext.current
-    val activity = remember(context) { context.findActivity() }
-    val density = LocalDensity.current
-    val scrollJumpPx = with(density) { 280.dp.toPx() } * settings.tvEdgeScrollSpeed
-    val spawnOffsetPx = with(density) { 44.dp.toPx() }
 
     LaunchedEffect(headerBottomWindowY, controller.windowOffsetY) {
         controller.webTopBoundPx = if (headerBottomWindowY > 0f) {
@@ -151,39 +110,6 @@ internal fun TvRemoteAndPointerHost(
                 )
             }
     ) {
-        if (settings.tvShowQuickBar) {
-            TvQuickControlHud(
-                pointerEnabled = settings.tvPointerEnabled,
-                isImePaused = controller.isImePaused,
-                onTogglePointer = {
-                    val next = !settings.tvPointerEnabled
-                    BansifyFeedback.selection()
-                    if (!next) {
-                        controller.exitHybridWebPointer()
-                    } else if (isWebPage && overlayIsNone) {
-                        controller.enterHybridWebPointer(activity, spawnOffsetPx)
-                    }
-                    viewModel.updateSettings { it.copy(tvPointerEnabled = next) }
-                },
-                onScrollUp = {
-                    BansifyFeedback.dialTick()
-                    controller.dispatchScrollImmediate(activity, 0f, -scrollJumpPx)
-                },
-                onScrollDown = {
-                    BansifyFeedback.dialTick()
-                    controller.dispatchScrollImmediate(activity, 0f, scrollJumpPx)
-                },
-                onOpenTvSettings = {
-                    BansifyFeedback.click()
-                    viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.TV_SETTINGS))
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 14.dp, bottom = 12.dp)
-            )
-        }
-
         // Virtual Pointer Canvas Overlay — strictly non-clickable so all injected touches hit UI below!
         if (shouldShowTvPointerOverlay(
                 isTvMode = isTvMode,
@@ -327,136 +253,6 @@ internal fun DrawScope.drawTvPointerGraphic(
             drawArms(origin, fillColor, strokeW * 1.05f)
             drawCircle(strokeColor, radius = pointerPx * 0.09f, center = origin)
             drawCircle(fillColor, radius = pointerPx * 0.06f, center = origin)
-        }
-    }
-}
-
-@Composable
-private fun TvQuickControlHud(
-    pointerEnabled: Boolean,
-    isImePaused: Boolean,
-    onTogglePointer: () -> Unit,
-    onScrollUp: () -> Unit,
-    onScrollDown: () -> Unit,
-    onOpenTvSettings: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isDark = LocalIsDarkBrowserTheme.current
-    val pastel = if (pointerEnabled) BansifyPastelPalette.Purple else BansifyPastelPalette.Mint
-    val surfaceColor = if (isDark) BansifyTokens.DarkContainer.copy(alpha = 0.92f) else BansifyTokens.LightContainer.copy(alpha = 0.94f)
-    val borderColor = if (isDark) pastel.container.copy(alpha = 0.34f) else pastel.onContainer.copy(alpha = 0.18f)
-    val pillBg = if (isDark) pastel.container.copy(alpha = 0.22f) else pastel.container
-    val pillFg = if (isDark) pastel.container else pastel.onContainer
-
-    Surface(
-        shape = BansifyTokens.FullShape,
-        color = surfaceColor,
-        shadowElevation = 10.dp,
-        modifier = modifier
-            .border(1.1.dp, borderColor, BansifyTokens.FullShape)
-            .testTag("tv_quick_control_hud")
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .tvFocusRing(BansifyTokens.FullShape, accentColor = pillFg)
-                    .clip(BansifyTokens.FullShape)
-                    .clickable(onClick = onTogglePointer)
-                    .testTag("tv_hud_mode_toggle"),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .clip(BansifyTokens.FullShape)
-                        .background(pillBg)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = if (pointerEnabled) Icons.Outlined.AdsClick else Icons.Outlined.Gamepad,
-                        contentDescription = "Toggle TV pointer mode",
-                        tint = pillFg,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = when {
-                            isImePaused -> "Keyboard"
-                            pointerEnabled -> "Pointer"
-                            else -> "D-Pad"
-                        },
-                        color = pillFg,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            TvHudIconPill(
-                icon = Icons.Outlined.KeyboardArrowUp,
-                contentDescription = "Scroll up",
-                bg = pillBg,
-                fg = pillFg,
-                testTag = "tv_hud_scroll_up",
-                onClick = onScrollUp
-            )
-            TvHudIconPill(
-                icon = Icons.Outlined.KeyboardArrowDown,
-                contentDescription = "Scroll down",
-                bg = pillBg,
-                fg = pillFg,
-                testTag = "tv_hud_scroll_down",
-                onClick = onScrollDown
-            )
-            TvHudIconPill(
-                icon = Icons.Outlined.Tune,
-                contentDescription = "Android TV settings",
-                bg = pillBg,
-                fg = pillFg,
-                testTag = "tv_hud_settings",
-                onClick = onOpenTvSettings
-            )
-        }
-    }
-}
-
-@Composable
-private fun TvHudIconPill(
-    icon: ImageVector,
-    contentDescription: String,
-    bg: Color,
-    fg: Color,
-    testTag: String,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .tvFocusRing(CircleShape, accentColor = fg)
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .testTag(testTag),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(bg),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = fg,
-                modifier = Modifier.size(18.dp)
-            )
         }
     }
 }
