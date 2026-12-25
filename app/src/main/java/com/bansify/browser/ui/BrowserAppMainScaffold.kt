@@ -98,6 +98,7 @@ import com.bansify.browser.viewmodel.dismissDetectedVideoForTab
 import com.bansify.browser.viewmodel.dismissPageError
 import com.bansify.browser.viewmodel.hydrateDiscoverCacheIfPresent
 import com.bansify.browser.viewmodel.navigateHome
+import com.bansify.browser.viewmodel.openBansifyService
 import com.bansify.browser.viewmodel.onDiscoverVisible
 import com.bansify.browser.viewmodel.onThumbnailCaptured
 import com.bansify.browser.viewmodel.openNativeVideoPlayer
@@ -448,6 +449,8 @@ internal fun BrowserAppMainScaffold(
                         viewModel.openOverlay(BrowserOverlay.Settings(subScreen = sub, closeOnBack = true))
                     }
                     if (activeTab.isNewTab) {
+                        val servicesConfig = viewModel.bansifyServicesConfig.collectAsState().value
+                        val visibleHomeServices = servicesConfig.visibleHomeDockServices()
                         val homeActions = HomeScreenActions(
                             onSearchClick = { viewModel.openOverlay(BrowserOverlay.Omnibox()) },
                             onVoiceSearchClick = onLaunchVoiceSearch,
@@ -459,7 +462,8 @@ internal fun BrowserAppMainScaffold(
                             onToggleIncognitoBlockThirdParty = { block -> viewModel.toggleIncognitoBlockThirdPartyCookies(block) },
                             onOpenDownloads = { viewModel.openOverlay(BrowserOverlay.Downloads) },
                             onOpenBookmarks = { viewModel.openOverlay(BrowserOverlay.Bookmarks) },
-                            onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) },
+                            onOpenService = { serviceId -> viewModel.openBansifyService(serviceId) },
+                            onOpenServiceSettings = { openSettingsSub(SettingsSubScreen.BANSIFY_SERVICES) },
                             onSelectSearchEngine = { engine -> viewModel.updateSettings { it.copy(searchEngine = engine) } },
                             onCustomizeHomeClick = { openSettingsSub(SettingsSubScreen.HOMEPAGE) },
                             onOpenBugReport = { openSettingsSub(SettingsSubScreen.BUG_REPORT) },
@@ -487,7 +491,8 @@ internal fun BrowserAppMainScaffold(
                                 topSystemBarPadding = homeTopPadding,
                                 topHeaderBar = homeTopBar,
                                 actions = homeActions,
-                                discover = homeDiscover
+                                discover = homeDiscover,
+                                visibleServices = visibleHomeServices
                             )
                         } else {
                             ChromeHomeScreen(
@@ -500,7 +505,8 @@ internal fun BrowserAppMainScaffold(
                                 topHeaderBar = homeTopBar,
                                 actions = homeActions,
                                 discover = homeDiscover,
-                                hasUnreadBrowserAlerts = hasUnreadBrowserAlerts
+                                hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
+                                visibleServices = visibleHomeServices
                             )
                         }
                     } else {

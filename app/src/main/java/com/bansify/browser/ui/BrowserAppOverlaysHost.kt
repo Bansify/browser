@@ -95,10 +95,10 @@ internal fun BrowserAppOverflowMenuHost(
         onBookmarks = { viewModel.openOverlay(BrowserOverlay.Bookmarks) },
         onReadingList = { viewModel.openOverlay(BrowserOverlay.ReadingList) },
         onRecentTabs = { viewModel.openOverlay(BrowserOverlay.RecentTabs) },
-        onOpenMail = { viewModel.openOverlay(BrowserOverlay.Service(ServiceId.MAIL)) },
-        onOpenDrive = { viewModel.openOverlay(BrowserOverlay.Service(ServiceId.DRIVE)) },
-        onOpenAccounts = { viewModel.openOverlay(BrowserOverlay.Service(ServiceId.ACCOUNTS)) },
-        onOpenNotes = { viewModel.openOverlay(BrowserOverlay.Service(ServiceId.NOTES)) },
+        onOpenMail = { viewModel.openBansifyService(ServiceId.MAIL) },
+        onOpenDrive = { viewModel.openBansifyService(ServiceId.DRIVE) },
+        onOpenAccounts = { viewModel.openBansifyService(ServiceId.ACCOUNTS) },
+        onOpenNotes = { viewModel.openBansifyService(ServiceId.NOTES) },
         onShare = {
             if (!activeTab.isNewTab) {
                 shareBrowserText(context, activeTab.title, activeTab.url, stripTracking = settings.stripTrackingParamsEnabled)
@@ -406,6 +406,8 @@ internal fun BrowserAppOverlaysHost(
             val isInstallingWithShizuku = viewModel.isInstallingWithShizuku.collectAsState().value
             val translationEngineState = viewModel.translationEngineState.collectAsState().value
             val activeModelOpLangs = viewModel.activeModelOperationLangs.collectAsState().value
+            val servicesConfig = viewModel.bansifyServicesConfig.collectAsState().value
+            val warmServiceAppsCount = viewModel.warmServiceAppsCount.collectAsState().value
             SettingsScreen(
                 subScreen = currentOverlay.subScreen,
                 updateState = updateState,
@@ -499,7 +501,7 @@ internal fun BrowserAppOverlaysHost(
                     }
                 },
                 onShowSnackbar = { msg -> viewModel.showSnackbar(msg) },
-                onOpenService = { serviceId -> viewModel.openOverlay(BrowserOverlay.Service(serviceId)) },
+                onOpenService = { serviceId -> viewModel.openBansifyService(serviceId) },
                 onOpenGeckoDiagnostics = {
                     viewModel.openUrlInActiveTab(GeckoEngineController.ABOUT_GECKO_URL)
                 },
@@ -548,12 +550,28 @@ internal fun BrowserAppOverlaysHost(
                 onRefreshTranslationModels = { viewModel.refreshTranslationData(includeModels = true) },
                 onDownloadTranslationModel = { code -> viewModel.downloadTranslationModel(code) },
                 onDeleteTranslationModel = { code -> viewModel.deleteTranslationModel(code) },
-                onDeleteAllTranslationModels = { viewModel.deleteAllTranslationModels() }
+                onDeleteAllTranslationModels = { viewModel.deleteAllTranslationModels() },
+                servicesConfig = servicesConfig,
+                warmServiceAppsCount = warmServiceAppsCount,
+                onSetServiceFastCacheEnabled = { enabled -> viewModel.setServiceFastCacheEnabled(enabled) },
+                onSetServiceMaxCachedApps = { count -> viewModel.setServiceMaxCachedApps(count) },
+                onSetServiceOpenTarget = { target -> viewModel.setServiceOpenTarget(target) },
+                onSetServiceDefaultViewMode = { mode -> viewModel.setServiceDefaultViewMode(mode) },
+                onSetServicePullToRefreshEnabled = { enabled -> viewModel.setServicePullToRefreshEnabled(enabled) },
+                onSetServiceAppViewMode = { id, mode -> viewModel.setServiceAppViewMode(id, mode) },
+                onSetServiceVisibleOnHome = { id, visible -> viewModel.setServiceVisibleOnHome(id, visible) },
+                onClearServicesCache = { viewModel.clearBansifyServicesCache() },
+                onResetServicesConfig = { viewModel.resetBansifyServicesConfig() }
             )
         }
 
         is BrowserOverlay.Service -> {
             val activeProfileId = viewModel.activeProfile.collectAsState().value.id
+            val servicesConfig = viewModel.bansifyServicesConfig.collectAsState().value
+            val useDesktopForService = servicesConfig.resolveDesktopMode(
+                serviceId = currentOverlay.id,
+                globalDefaultDesktop = settings.defaultDesktopSite
+            )
             ServiceScreen(
                 serviceId = currentOverlay.id,
                 activeProfileId = activeProfileId,
@@ -565,7 +583,12 @@ internal fun BrowserAppOverlaysHost(
                 },
                 onSitePermissionRequest = { tabId, origin, perm, cb ->
                     viewModel.onSitePermissionRequest(tabId, origin, perm, cb)
-                }
+                },
+                useDesktopMode = useDesktopForService,
+                pullToRefreshEnabled = servicesConfig.pullToRefreshEnabled,
+                fastCacheEnabled = servicesConfig.fastCacheEnabled,
+                maxCachedApps = servicesConfig.maxCachedApps,
+                sessionPool = viewModel.serviceSessionPool
             )
         }
 

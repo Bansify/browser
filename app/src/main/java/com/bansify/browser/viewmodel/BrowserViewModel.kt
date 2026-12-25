@@ -14,6 +14,8 @@ import com.bansify.browser.browser.gecko.TranslationEngineState
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.data.BansifyAccountProvider
 import com.bansify.browser.data.BansifyAccountState
+import com.bansify.browser.data.BansifyServicesConfig
+import com.bansify.browser.data.BansifyServicesPreferences
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserDatabase
 import com.bansify.browser.data.BrowserOverlay
@@ -51,6 +53,7 @@ import com.bansify.browser.data.WebAppManifestInfo
 import com.bansify.browser.sync.SyncEngine
 import com.bansify.browser.sync.SyncedRemoteTab
 import com.bansify.browser.ui.components.DetectedWebVideo
+import com.bansify.browser.ui.screens.ServiceGeckoSessionPool
 import com.bansify.browser.updater.ReleaseAnnouncement
 import com.bansify.browser.updater.ShizukuInstaller
 import com.bansify.browser.updater.ShizukuStatus
@@ -449,6 +452,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val siteViewPreferencesStore = SiteViewPreferencesStore(getApplication())
     val siteViewOverrides: StateFlow<Map<String, SiteViewOverride>> =
         siteViewPreferencesStore.overrides
+
+    internal val bansifyServicesPreferences = BansifyServicesPreferences(getApplication())
+    val bansifyServicesConfig: StateFlow<BansifyServicesConfig> =
+        bansifyServicesPreferences.config
+    internal val serviceSessionPool = ServiceGeckoSessionPool()
+    val warmServiceAppsCount: StateFlow<Int> = serviceSessionPool.warmCount
 
     internal val _showShareQrDialog = MutableStateFlow(false)
     val showShareQrDialog: StateFlow<Boolean> = _showShareQrDialog.asStateFlow()

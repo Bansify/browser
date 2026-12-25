@@ -242,6 +242,7 @@ internal fun BrowserViewModel.cleanupOnCleared() {
     _pendingExternalAppPrompt.value = null
     pendingExternalAppQueue.clear()
     runCatching { shizukuInstaller.unregisterListeners() }
+    runCatching { serviceSessionPool.clearAll() }
     shizukuInstallJob?.cancel()
     autoSyncJob?.cancel()
     persistTabsJob?.cancel()

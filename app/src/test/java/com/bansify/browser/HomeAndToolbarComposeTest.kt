@@ -310,7 +310,7 @@ class HomeAndToolbarComposeTest {
     }
 
     @Test
-    fun omniboxOverlay_anchorsPillAtBottomAndReversesSuggestionsAbove() {
+    fun omniboxOverlay_anchorsPillAtBottomWithTopDownSuggestions() {
         composeTestRule.setContent {
             CompositionLocalProvider(
                 LocalIsDarkBrowserTheme provides false,
@@ -357,8 +357,8 @@ class HomeAndToolbarComposeTest {
             pillBounds.top >= listBounds.bottom
         )
         assertTrue(
-            "Expected best suggestion ('first best query') below lower suggestion ('second older query'), got first.top=${firstBounds.top} second.top=${secondBounds.top}",
-            firstBounds.top > secondBounds.top
+            "Expected best suggestion ('first best query') above lower suggestion ('second older query'), got first.top=${firstBounds.top} second.top=${secondBounds.top}",
+            firstBounds.top < secondBounds.top
         )
     }
 }

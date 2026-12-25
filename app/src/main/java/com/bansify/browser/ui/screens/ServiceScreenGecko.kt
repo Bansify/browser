@@ -45,6 +45,7 @@ internal class ServiceGeckoHolder(
     @Volatile var disposed: Boolean = false
     @Volatile var crashCount: Int = 0
     @Volatile var latestSettings: BrowserSettings = initialSettings
+    @Volatile var lastDesktopMode: Boolean = initialSettings.defaultDesktopSite
 }
 
 private inline fun runOnMainIfAlive(
@@ -69,9 +70,12 @@ internal fun createServiceGeckoHolder(
 
 internal fun applyServiceSessionSettings(
     holder: ServiceGeckoHolder,
-    settings: BrowserSettings
+    settings: BrowserSettings,
+    useDesktopMode: Boolean = holder.lastDesktopMode
 ) {
     holder.latestSettings = settings
+    val modeChanged = holder.lastDesktopMode != useDesktopMode
+    holder.lastDesktopMode = useDesktopMode
     EngineCookieSyncBridge.updatePageZoomPercent(settings.textZoomPercent)
     val session = holder.session ?: return
     if (!session.isOpen) return
@@ -83,15 +87,18 @@ internal fun applyServiceSessionSettings(
             isIncognito = false,
             settings = settings
         )
-        s.userAgentMode = if (settings.defaultDesktopSite) {
+        s.userAgentMode = if (useDesktopMode) {
             GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
         } else {
             GeckoSessionSettings.USER_AGENT_MODE_MOBILE
         }
-        s.viewportMode = if (settings.defaultDesktopSite) {
+        s.viewportMode = if (useDesktopMode) {
             GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
         } else {
             GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+        }
+        if (modeChanged) {
+            session.reload()
         }
     }
 }
@@ -106,13 +113,14 @@ internal fun openAndLoadServiceSession(
     onLoadingStateChange: (isLoading: Boolean, progress: Int) -> Unit,
     onMainFrameError: () -> Unit,
     onOpenInRealTab: (String) -> Unit,
-    onSitePermissionRequest: ((tabId: String, origin: String, permission: SitePermission, onResult: (Boolean) -> Unit) -> Unit)? = null
+    onSitePermissionRequest: ((tabId: String, origin: String, permission: SitePermission, onResult: (Boolean) -> Unit) -> Unit)? = null,
+    useDesktopMode: Boolean = settings.defaultDesktopSite
 ): Boolean {
     if (holder.disposed) return false
     holder.latestSettings = settings
     val existing = holder.session
     if (existing != null && existing.isOpen) {
-        applyServiceSessionSettings(holder, settings)
+        applyServiceSessionSettings(holder, settings, useDesktopMode = useDesktopMode)
         return true
     }
 
@@ -125,6 +133,7 @@ internal fun openAndLoadServiceSession(
     }
 
     val serviceTabId = "service_${serviceKey}_$activeProfileId"
+    holder.lastDesktopMode = useDesktopMode
 
     return try {
         val contextId = GeckoSessionSettingsMapper.resolveSessionContextId(
@@ -142,14 +151,14 @@ internal fun openAndLoadServiceSession(
             .allowJavascript(settings.javascriptEnabled)
             .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
             .userAgentMode(
-                if (settings.defaultDesktopSite) {
+                if (useDesktopMode) {
                     GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
                 } else {
                     GeckoSessionSettings.USER_AGENT_MODE_MOBILE
                 }
             )
             .viewportMode(
-                if (settings.defaultDesktopSite) {
+                if (useDesktopMode) {
                     GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
                 } else {
                     GeckoSessionSettings.VIEWPORT_MODE_MOBILE

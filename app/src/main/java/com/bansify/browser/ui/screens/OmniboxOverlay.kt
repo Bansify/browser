@@ -97,8 +97,8 @@ internal sealed interface OmniboxItem {
 /**
  * Mobile Bansify Search / Omnibox Overlay:
  * - Bottom-anchored rounded pill search bar sitting directly above the keyboard (`imePadding()`).
- * - Scrollable suggestions list above the pill (`reverseLayout = true`) so the best match appears
- *   closest to the search pill and lower-ranked suggestions stack upward toward the top.
+ * - Suggestions list above the pill rendered top-to-bottom (`reverseLayout = false`) so the best
+ *   match starts cleanly at the top and scrolls downward naturally.
  * - Material 3 Expressive segmented card suggestion list (20dp outer / 4dp inner corners, 2dp gap).
  */
 @Composable
@@ -161,8 +161,8 @@ fun OmniboxOverlay(
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag("omnibox_suggestions_list"),
-                reverseLayout = true,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                reverseLayout = false,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 if (!activeTab.isNewTab) {
@@ -180,9 +180,8 @@ fun OmniboxOverlay(
                 }
 
                 itemsIndexed(suggestions, key = { _, item -> item.key }) { index, item ->
-                    val visualIndex = if (suggestions.size <= 1) 0 else suggestions.lastIndex - index
                     OmniboxSuggestionItemCard(
-                        index = visualIndex,
+                        index = index,
                         totalCount = suggestions.size,
                         item = item,
                         query = query,
@@ -194,7 +193,7 @@ fun OmniboxOverlay(
                     )
                 }
 
-                item(key = "omnibox_top_spacer") { Spacer(modifier = Modifier.height(16.dp)) }
+                item(key = "omnibox_bottom_spacer") { Spacer(modifier = Modifier.height(8.dp)) }
             }
 
             // Bottom Rounded Pill Omnibox Bar — sits right above the keyboard.

@@ -34,6 +34,7 @@ data class HomeScreenActions(
     val onOpenDownloads: () -> Unit = {},
     val onOpenBookmarks: () -> Unit = {},
     val onOpenService: (ServiceId) -> Unit = {},
+    val onOpenServiceSettings: () -> Unit = {},
     val onSelectSearchEngine: (SearchEngine) -> Unit = {},
     val onCustomizeHomeClick: () -> Unit = {},
     val onOpenBugReport: () -> Unit = {},
