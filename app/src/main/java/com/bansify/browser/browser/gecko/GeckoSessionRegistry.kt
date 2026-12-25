@@ -27,6 +27,7 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.ExternalAppLinksMode
 import com.bansify.browser.data.PasswordCrypto
+import com.bansify.browser.data.PerformanceConfig
 import com.bansify.browser.data.SitePermission
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
@@ -180,6 +181,12 @@ object GeckoSessionRegistry {
     @Volatile private var appContextRef: Context? = null
     @Volatile private var foregroundActivityRef: WeakReference<Activity>? = null
     @Volatile private var latestSettings: BrowserSettings = BrowserSettings()
+    @Volatile private var performanceConfig: PerformanceConfig = PerformanceConfig()
+
+    fun applyPerformanceConfig(config: PerformanceConfig) {
+        performanceConfig = config
+        cachedLiveCapacity = null
+    }
 
     private val statePersistence = GeckoStatePersistenceHelper(TAG)
     private val externalNavigation = GeckoExternalNavigationHandler(
@@ -333,12 +340,25 @@ object GeckoSessionRegistry {
 
     fun currentLiveSessionCapacity(context: Context? = appContextRef): Int {
         cachedLiveCapacity?.let { return it }
-        if (context == null) return 8
+        if (context == null) {
+            return PerformanceConfig.resolveEffectiveSessionCapacity(
+                config = performanceConfig,
+                baseCapacity = 8,
+                totalRamBytes = 0L,
+                isLowRamDevice = false
+            )
+        }
         val resolved = runCatching {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             val memInfo = ActivityManager.MemoryInfo()
             am?.getMemoryInfo(memInfo)
-            resolveLiveSessionCapacity(memInfo.totalMem, am?.memoryClass ?: 0, am?.isLowRamDevice == true)
+            val base = resolveLiveSessionCapacity(memInfo.totalMem, am?.memoryClass ?: 0, am?.isLowRamDevice == true)
+            PerformanceConfig.resolveEffectiveSessionCapacity(
+                config = performanceConfig,
+                baseCapacity = base,
+                totalRamBytes = memInfo.totalMem,
+                isLowRamDevice = am?.isLowRamDevice == true
+            )
         }.getOrDefault(8)
         cachedLiveCapacity = resolved
         return resolved
@@ -519,14 +539,38 @@ object GeckoSessionRegistry {
         }
     }
 
-    fun hibernateIdleBackgroundTabs(activeTabId: String? = null, idleAfterMs: Long = DEFAULT_IDLE_HIBERNATION_MS, nowMs: Long = System.currentTimeMillis()) {
-        if (managedSessions.size <= 3) return
+    fun hibernateIdleBackgroundTabs(
+        activeTabId: String? = null,
+        idleAfterMs: Long = PerformanceConfig.resolveIdleHibernationMs(performanceConfig),
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        if (!performanceConfig.autoSuspendIdleTabs || managedSessions.size <= 3) return
         val snapshot = managedSessions.values.map { Triple(it.tabId, it.lastAccessedAt, it.attachedView != null || GeckoMediaSessionController.isTabPlaying(it.tabId)) }
         selectIdleTabsToHibernate(snapshot, activeTabId, nowMs, idleAfterMs, 2).forEach { tabId ->
             hibernatedTotalCounter.incrementAndGet()
             Log.i(TAG, "Auto-hibernating idle background GeckoSession tab=$tabId")
             destroy(tabId, preserveState = true)
         }
+    }
+
+    /**
+     * Hibernates all detached, non-playing background tabs immediately (preserving their session
+     * state so switching back restores them). Returns the count of freed background sessions.
+     */
+    fun trimAllBackgroundSessions(activeTabId: String? = null): Int {
+        val candidates = managedSessions.values
+            .filter {
+                it.tabId != activeTabId &&
+                    it.attachedView == null &&
+                    !GeckoMediaSessionController.isTabPlaying(it.tabId)
+            }
+            .map { it.tabId }
+        candidates.forEach { tabId ->
+            hibernatedTotalCounter.incrementAndGet()
+            Log.i(TAG, "Manual RAM trim: hibernating background GeckoSession tab=$tabId")
+            destroy(tabId, preserveState = true)
+        }
+        return candidates.size
     }
 
     private fun evictLruBackgroundSessionIfNeeded(keepTabId: String) {

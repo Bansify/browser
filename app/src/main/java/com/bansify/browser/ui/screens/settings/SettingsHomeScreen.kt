@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Tv
@@ -218,9 +220,18 @@ fun BansifySettingsHome(
                 )
             ),
             SettingsSection(
+                label = "Performance & insights",
+                pastel = BansifyPastelPalette.Mint,
+                artSeed = 5,
+                rows = listOf(
+                    SettingsRow("Performance & memory", "RAM saver, tab hibernation & low-end mode", SettingsSubScreen.PERFORMANCE, Icons.Outlined.Speed, BansifyTokens.CardMint, BansifyTokens.OnCardMint, "settings_performance"),
+                    SettingsRow("Screen time & usage", "Private on-device report & top domains", SettingsSubScreen.USAGE_INSIGHTS, Icons.Outlined.BarChart, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_usage_insights")
+                )
+            ),
+            SettingsSection(
                 label = "Advanced",
                 pastel = BansifyPastelPalette.Peach,
-                artSeed = 5,
+                artSeed = 6,
                 rows = buildList {
                     val devSub = if (settings.developerOptionsEnabled) {
                         "On • Website console, inspect & remote debugging"

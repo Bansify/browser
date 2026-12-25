@@ -305,6 +305,9 @@ fun DrawScope.drawAmbientSettingsCanvas(
     accentContainerColor: Color? = null,
     accentCompanionColor: Color? = null
 ) {
+    if (BansifySimpleThemeMode.reducedAmbientEffects) {
+        return
+    }
     if (BansifySimpleThemeMode.isActive) {
         drawSimpleAmbientCanvas(isDark = isDark, includeTopGradientWash = includeTopGradientWash)
         return

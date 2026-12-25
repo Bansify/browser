@@ -54,6 +54,8 @@ object BansifySimpleThemeMode {
     var secondaryGlowColor: Color = Color(0xFF38BDF8)
     @Volatile
     var dotColor: Color = Color(0xFF1E3A8A)
+    @Volatile
+    var reducedAmbientEffects: Boolean = false
 }
 
 fun detectAutoDeviceFormFactor(context: Context, config: Configuration): DeviceFormFactor {

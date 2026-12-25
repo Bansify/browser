@@ -202,6 +202,7 @@ fun BrowserViewModel.onWebPageFinished(
             sessionVisitedUrls.entries.removeIf { it.value < cutoff }
         }
         sessionVisitedUrls[trimmedUrl] = System.currentTimeMillis()
+        usageInsightsStore.recordPageVisit(trimmedUrl, isIncognito = false)
     }
     if (isEligibleVisitedUrl && settings.value.saveBrowsingHistory) {
         viewModelScope.launch {

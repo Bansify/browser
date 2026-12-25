@@ -58,6 +58,9 @@ object GeckoRuntimeProvider {
     private var lastAppliedSettings: BrowserSettings? = null
 
     @Volatile
+    var disableWebFontsInLite: Boolean = false
+
+    @Volatile
     private var lastRuntimeSyncKey: Pair<BrowserSettings, Boolean?>? = null
 
     @Volatile
@@ -155,7 +158,7 @@ object GeckoRuntimeProvider {
                     .extensionsWebAPIEnabled(true)
                     .extensionsProcessEnabled(true)
                     .javaScriptEnabled(effectiveSettings.javascriptEnabled)
-                    .webFontsEnabled(true)
+                    .webFontsEnabled(!disableWebFontsInLite)
                     .automaticFontSizeAdjustment(false)
                     .fontSizeFactor(initialZoomFactor)
                     .forceUserScalableEnabled(effectiveSettings.forceEnableZoom)

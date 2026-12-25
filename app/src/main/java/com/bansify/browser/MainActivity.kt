@@ -198,6 +198,7 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
             GeckoSessionRegistry.onActivityResumed(activeId)
         }
         runCatching { viewModel.onActivityResumed() }
+        runCatching { viewModel.startUsageTracking() }
     }
 
     override fun onUserLeaveHint() {
@@ -229,7 +230,9 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
                 }
             }
         }
-        val allowBgMedia = currentSettings.backgroundMediaPlaybackEnabled
+        val allowBgMedia = currentSettings.backgroundMediaPlaybackEnabled &&
+            !(viewModel.performanceConfig.value.pauseHeavyBackgroundMedia && viewModel.isEffectiveLiteModeActive())
+        runCatching { viewModel.pauseUsageTracking() }
         runCatching {
             GeckoSessionRegistry.onActivityPaused(currentTab.id, allowBgMedia)
         }
