@@ -425,6 +425,8 @@ fun SettingsSubScreenContent(
                     SettingsSubScreen.EXTENSIONS,
                     SettingsSubScreen.BANSIFY_ACCOUNT,
                     SettingsSubScreen.BANSIFY_SERVICES,
+                    SettingsSubScreen.PERFORMANCE,
+                    SettingsSubScreen.USAGE_INSIGHTS,
                     SettingsSubScreen.HELP_SUPPORT,
                     SettingsSubScreen.FEEDBACK,
                     SettingsSubScreen.BUG_REPORT,

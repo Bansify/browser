@@ -26,6 +26,9 @@ internal fun BrowserViewModel.initializeBrowserViewModel(application: Applicatio
         WebNotificationManager.init(application, settings.value)
     }
     runCatching {
+        syncPerformanceConfigToEngine(performanceConfig.value)
+    }
+    runCatching {
         if (BuildConfig.SELF_UPDATE_ENABLED) {
             shizukuInstaller.registerLifecycleListeners(
                 onStatusChanged = { refreshShizukuStatus() },
@@ -243,6 +246,7 @@ internal fun BrowserViewModel.cleanupOnCleared() {
     pendingExternalAppQueue.clear()
     runCatching { shizukuInstaller.unregisterListeners() }
     runCatching { serviceSessionPool.clearAll() }
+    runCatching { pauseUsageTracking() }
     shizukuInstallJob?.cancel()
     autoSyncJob?.cancel()
     persistTabsJob?.cancel()

@@ -408,6 +408,10 @@ internal fun BrowserAppOverlaysHost(
             val activeModelOpLangs = viewModel.activeModelOperationLangs.collectAsState().value
             val servicesConfig = viewModel.bansifyServicesConfig.collectAsState().value
             val warmServiceAppsCount = viewModel.warmServiceAppsCount.collectAsState().value
+            val performanceConfig = viewModel.performanceConfig.collectAsState().value
+            val ramSnapshot = viewModel.ramSnapshot.collectAsState().value
+            val usageTrackingEnabled = viewModel.usageTrackingEnabled.collectAsState().value
+            val usageInsightsVersion = viewModel.usageInsightsVersion.collectAsState().value
             SettingsScreen(
                 subScreen = currentOverlay.subScreen,
                 updateState = updateState,
@@ -561,7 +565,24 @@ internal fun BrowserAppOverlaysHost(
                 onSetServiceAppViewMode = { id, mode -> viewModel.setServiceAppViewMode(id, mode) },
                 onSetServiceVisibleOnHome = { id, visible -> viewModel.setServiceVisibleOnHome(id, visible) },
                 onClearServicesCache = { viewModel.clearBansifyServicesCache() },
-                onResetServicesConfig = { viewModel.resetBansifyServicesConfig() }
+                onResetServicesConfig = { viewModel.resetBansifyServicesConfig() },
+                performanceConfig = performanceConfig,
+                ramSnapshot = ramSnapshot,
+                onRefreshRamSnapshot = { viewModel.refreshRamSnapshot() },
+                onFreeUpRamNow = { viewModel.freeUpRamNow() },
+                onSetPerformanceMode = { mode -> viewModel.setPerformanceMode(mode) },
+                onSetAutoSuspendIdleTabs = { enabled -> viewModel.setAutoSuspendIdleTabs(enabled) },
+                onSetIdleSuspendMinutes = { mins -> viewModel.setIdleSuspendMinutes(mins) },
+                onSetMaxLiveTabsOverride = { cap -> viewModel.setMaxLiveTabsOverride(cap) },
+                onSetReducedAmbientEffects = { enabled -> viewModel.setReducedAmbientEffects(enabled) },
+                onSetPauseHeavyBackgroundMedia = { enabled -> viewModel.setPauseHeavyBackgroundMedia(enabled) },
+                onSetDisableWebFontsInLite = { enabled -> viewModel.setDisableWebFontsInLite(enabled) },
+                onResetPerformanceConfig = { viewModel.resetPerformanceConfig() },
+                usageTrackingEnabled = usageTrackingEnabled,
+                usageInsightsVersion = usageInsightsVersion,
+                onLoadUsageReport = { tf -> viewModel.buildUsageReport(tf) },
+                onSetUsageTrackingEnabled = { enabled -> viewModel.setUsageTrackingEnabled(enabled) },
+                onClearUsageReport = { viewModel.clearUsageInsights() }
             )
         }
 

@@ -34,6 +34,9 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.CommunityReportApi
 import com.bansify.browser.data.CredentialEntity
+import com.bansify.browser.data.DeviceRamSnapshot
+import com.bansify.browser.data.PerformanceConfig
+import com.bansify.browser.data.PerformanceMode
 import com.bansify.browser.data.SavedAddress
 import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.ServiceOpenTarget
@@ -41,6 +44,8 @@ import com.bansify.browser.data.ServiceViewMode
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.SitePermissionDecision
+import com.bansify.browser.data.UsageReportSnapshot
+import com.bansify.browser.data.UsageTimeframe
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
@@ -149,7 +154,24 @@ fun SettingsScreen(
     onSetServiceAppViewMode: (ServiceId, ServiceViewMode) -> Unit = { _, _ -> },
     onSetServiceVisibleOnHome: (ServiceId, Boolean) -> Unit = { _, _ -> },
     onClearServicesCache: () -> Unit = {},
-    onResetServicesConfig: () -> Unit = {}
+    onResetServicesConfig: () -> Unit = {},
+    performanceConfig: PerformanceConfig = PerformanceConfig(),
+    ramSnapshot: DeviceRamSnapshot = DeviceRamSnapshot(),
+    onRefreshRamSnapshot: () -> Unit = {},
+    onFreeUpRamNow: () -> Unit = {},
+    onSetPerformanceMode: (PerformanceMode) -> Unit = {},
+    onSetAutoSuspendIdleTabs: (Boolean) -> Unit = {},
+    onSetIdleSuspendMinutes: (Int) -> Unit = {},
+    onSetMaxLiveTabsOverride: (Int) -> Unit = {},
+    onSetReducedAmbientEffects: (Boolean) -> Unit = {},
+    onSetPauseHeavyBackgroundMedia: (Boolean) -> Unit = {},
+    onSetDisableWebFontsInLite: (Boolean) -> Unit = {},
+    onResetPerformanceConfig: () -> Unit = {},
+    usageTrackingEnabled: Boolean = true,
+    usageInsightsVersion: Long = 0L,
+    onLoadUsageReport: (UsageTimeframe) -> UsageReportSnapshot = { UsageReportSnapshot(timeframe = it) },
+    onSetUsageTrackingEnabled: (Boolean) -> Unit = {},
+    onClearUsageReport: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -206,6 +228,41 @@ fun SettingsScreen(
                 onToggleShowOnHomeCard = { enabled ->
                     onUpdateSettings { it.copy(showNtpBansifyServices = enabled) }
                 }
+            )
+        }
+
+        SettingsSubScreen.PERFORMANCE -> {
+            PerformanceSettingsScreen(
+                config = performanceConfig,
+                ramSnapshot = ramSnapshot,
+                onBack = onBack,
+                onRefreshRam = onRefreshRamSnapshot,
+                onFreeUpRamNow = onFreeUpRamNow,
+                onSetMode = onSetPerformanceMode,
+                onSetAutoSuspendIdleTabs = onSetAutoSuspendIdleTabs,
+                onSetIdleSuspendMinutes = onSetIdleSuspendMinutes,
+                onSetMaxLiveTabsOverride = onSetMaxLiveTabsOverride,
+                onSetReducedAmbientEffects = onSetReducedAmbientEffects,
+                onSetPauseHeavyBackgroundMedia = onSetPauseHeavyBackgroundMedia,
+                onSetDisableWebFontsInLite = onSetDisableWebFontsInLite,
+                onResetDefaults = onResetPerformanceConfig,
+                onOpenUsageInsights = { onNavigateSubScreen(SettingsSubScreen.USAGE_INSIGHTS) }
+            )
+        }
+
+        SettingsSubScreen.USAGE_INSIGHTS -> {
+            UsageInsightsScreen(
+                usageVersion = usageInsightsVersion,
+                trackingEnabled = usageTrackingEnabled,
+                etpBlockedCount = etpBlockedCount,
+                openTabsCount = openTabsCount,
+                bookmarksCount = bookmarksCount,
+                downloadsCount = downloadsCount,
+                loadReport = onLoadUsageReport,
+                onBack = onBack,
+                onSetTrackingEnabled = onSetUsageTrackingEnabled,
+                onClearUsageReport = onClearUsageReport,
+                onOpenUrl = onOpenUrl
             )
         }
 

@@ -34,8 +34,11 @@ import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.HistoryEntity
 import com.bansify.browser.data.InAppDocumentItem
 import com.bansify.browser.data.LoginCaptureStateMachine
+import com.bansify.browser.data.DeviceRamSnapshot
 import com.bansify.browser.data.PasskeyEntity
 import com.bansify.browser.data.PendingPasswordCapture
+import com.bansify.browser.data.PerformanceConfig
+import com.bansify.browser.data.PerformancePreferences
 import com.bansify.browser.data.ReadingListEntity
 import com.bansify.browser.data.ReadingModeContent
 import com.bansify.browser.data.RealBansifyAccountProvider
@@ -48,6 +51,7 @@ import com.bansify.browser.data.SitePermissionStore
 import com.bansify.browser.data.SiteViewOverride
 import com.bansify.browser.data.SiteViewPreferencesStore
 import com.bansify.browser.data.SnackbarEvent
+import com.bansify.browser.data.UsageInsightsStore
 import com.bansify.browser.data.VaultSnapshot
 import com.bansify.browser.data.WebAppManifestInfo
 import com.bansify.browser.sync.SyncEngine
@@ -458,6 +462,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         bansifyServicesPreferences.config
     internal val serviceSessionPool = ServiceGeckoSessionPool()
     val warmServiceAppsCount: StateFlow<Int> = serviceSessionPool.warmCount
+
+    internal val performancePreferences = PerformancePreferences(getApplication())
+    val performanceConfig: StateFlow<PerformanceConfig> =
+        performancePreferences.config
+
+    internal val usageInsightsStore = UsageInsightsStore(getApplication())
+    val usageTrackingEnabled: StateFlow<Boolean> = usageInsightsStore.trackingEnabled
+    val usageInsightsVersion: StateFlow<Long> = usageInsightsStore.version
+    internal var usageHeartbeatJob: Job? = null
+    @Volatile internal var lastUsageTickMs: Long = 0L
+    @Volatile internal var isAppResumedForUsage: Boolean = false
+    internal val _ramSnapshot = MutableStateFlow(DeviceRamSnapshot())
+    val ramSnapshot: StateFlow<DeviceRamSnapshot> = _ramSnapshot.asStateFlow()
 
     internal val _showShareQrDialog = MutableStateFlow(false)
     val showShareQrDialog: StateFlow<Boolean> = _showShareQrDialog.asStateFlow()

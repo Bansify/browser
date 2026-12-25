@@ -428,6 +428,8 @@ enum class SettingsSubScreen(val title: String) {
     THEME("Theme"),
     ACCESSIBILITY("Accessibility"),
     TRANSLATION_MODELS("Page translation"),
+    PERFORMANCE("Performance & memory"),
+    USAGE_INSIGHTS("Screen time & usage"),
     SITE_SETTINGS("Site settings"),
     DOWNLOADS_SETTINGS("Downloads"),
     HELP_SUPPORT("Help & support"),
