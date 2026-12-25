@@ -14,9 +14,16 @@ import org.junit.Test
 class ServiceHubTest {
 
     @Test
-    fun mailServiceIsOnlyInitialServiceWithEmbedUrl() {
+    fun servicesContainAiAndNotesInUpdatedOrder() {
         assertEquals(
-            listOf(ServiceId.MAIL, ServiceId.ACCOUNTS, ServiceId.DRIVE, ServiceId.NOTES, ServiceId.PAY),
+            listOf(
+                ServiceId.MAIL,
+                ServiceId.ACCOUNTS,
+                ServiceId.DRIVE,
+                ServiceId.AI,
+                ServiceId.PAY,
+                ServiceId.NOTES
+            ),
             ServiceId.entries
         )
         assertEquals("Mail", ServiceId.MAIL.title)
@@ -25,10 +32,12 @@ class ServiceHubTest {
         assertEquals("https://accounts.bansify.com/?embed=1", ServiceId.ACCOUNTS.url)
         assertEquals("Drive", ServiceId.DRIVE.title)
         assertEquals("https://drive.bansify.com/?embed=1", ServiceId.DRIVE.url)
-        assertEquals("Notes", ServiceId.NOTES.title)
-        assertEquals("https://notes.bansify.com/?embed=1", ServiceId.NOTES.url)
+        assertEquals("AI", ServiceId.AI.title)
+        assertEquals("https://ai.bansify.com/?embed=1", ServiceId.AI.url)
         assertEquals("Pay", ServiceId.PAY.title)
         assertEquals("https://pay.bansify.com/?embed=1", ServiceId.PAY.url)
+        assertEquals("Notes", ServiceId.NOTES.title)
+        assertEquals("https://notes.bansify.com/?embed=1", ServiceId.NOTES.url)
         assertEquals(ServiceId.MAIL, BrowserOverlay.Service(ServiceId.MAIL).id)
     }
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.MailOutline
@@ -81,36 +82,40 @@ fun ServiceId.icon(): ImageVector = when (this) {
     ServiceId.MAIL -> Icons.Outlined.MailOutline
     ServiceId.ACCOUNTS -> Icons.Outlined.AccountCircle
     ServiceId.DRIVE -> Icons.Outlined.CloudQueue
-    ServiceId.NOTES -> Icons.Outlined.Description
+    ServiceId.AI -> Icons.Outlined.AutoAwesome
     ServiceId.PAY -> Icons.Outlined.AccountBalanceWallet
+    ServiceId.NOTES -> Icons.Outlined.Description
 }
 
 fun ServiceId.pastel(): BansifyPastelPair = when (this) {
     ServiceId.MAIL -> BansifyPastelPalette.Cyan
     ServiceId.ACCOUNTS -> BansifyPastelPalette.Purple
     ServiceId.DRIVE -> BansifyPastelPalette.Mint
-    ServiceId.NOTES -> BansifyPastelPalette.Peach
+    ServiceId.AI -> BansifyPastelPalette.Rose
     ServiceId.PAY -> BansifyPastelPalette.Blue
+    ServiceId.NOTES -> BansifyPastelPalette.Peach
 }
 
 fun ServiceId.labelRes(): Int = when (this) {
     ServiceId.MAIL -> R.string.service_mail
     ServiceId.ACCOUNTS -> R.string.service_accounts
     ServiceId.DRIVE -> R.string.service_drive
-    ServiceId.NOTES -> R.string.service_notes
+    ServiceId.AI -> R.string.service_ai
     ServiceId.PAY -> R.string.service_pay
+    ServiceId.NOTES -> R.string.service_notes
 }
 
 fun ServiceId.subtitleRes(): Int = when (this) {
     ServiceId.MAIL -> R.string.service_mail_subtitle
     ServiceId.ACCOUNTS -> R.string.service_accounts_subtitle
     ServiceId.DRIVE -> R.string.service_drive_subtitle
-    ServiceId.NOTES -> R.string.service_notes_subtitle
+    ServiceId.AI -> R.string.service_ai_subtitle
     ServiceId.PAY -> R.string.service_pay_subtitle
+    ServiceId.NOTES -> R.string.service_notes_subtitle
 }
 
 /**
- * Chrome-less container that hosts first-party Bansify web services (Mail, Accounts, Drive, Notes, Pay)
+ * Chrome-less container that hosts first-party Bansify web services (Mail, Accounts, Drive, AI, Pay, Notes)
  * powered by Mozilla GeckoView with zero native top header bar, address bar, or tab strip.
  * Navigation and exit are driven cleanly by Android system back, TV remote back, or keyboard Escape.
  */
@@ -121,7 +126,12 @@ fun ServiceScreen(
     settings: BrowserSettings,
     onClose: () -> Unit,
     onOpenInRealTab: (String) -> Unit,
-    onSitePermissionRequest: (tabId: String, origin: String, permission: SitePermission, onResult: (Boolean) -> Unit) -> Unit = { _, _, _, cb -> cb(false) }
+    onSitePermissionRequest: (tabId: String, origin: String, permission: SitePermission, onResult: (Boolean) -> Unit) -> Unit = { _, _, _, cb -> cb(false) },
+    useDesktopMode: Boolean = settings.defaultDesktopSite,
+    pullToRefreshEnabled: Boolean = true,
+    fastCacheEnabled: Boolean = true,
+    maxCachedApps: Int = 3,
+    sessionPool: ServiceGeckoSessionPool? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -134,21 +144,26 @@ fun ServiceScreen(
     val latestOnOpenInRealTab by rememberUpdatedState(onOpenInRealTab)
     val latestOnClose by rememberUpdatedState(onClose)
     val latestOnSitePermissionRequest by rememberUpdatedState(onSitePermissionRequest)
+    val latestFastCacheEnabled by rememberUpdatedState(fastCacheEnabled)
+    val latestMaxCachedApps by rememberUpdatedState(maxCachedApps)
 
-    var currentUrl by remember(serviceId, activeProfileId) { mutableStateOf(serviceId.url) }
-    var isInitialLoading by remember(serviceId, activeProfileId) { mutableStateOf(true) }
+    val layoutRef = remember(serviceId, activeProfileId) { ServiceLayoutRef() }
+    val holder = remember(serviceId, activeProfileId, sessionPool) {
+        sessionPool?.acquireOrCreate(activeProfileId, serviceId, settings)
+            ?: createServiceGeckoHolder(serviceId.url, settings)
+    }
+    val reusedWarmSession = remember(holder) { holder.session?.isOpen == true }
+
+    var currentUrl by remember(serviceId, activeProfileId) { mutableStateOf(holder.currentUrl.ifBlank { serviceId.url }) }
+    var isInitialLoading by remember(serviceId, activeProfileId) { mutableStateOf(!reusedWarmSession) }
     var isRefreshing by remember(serviceId, activeProfileId) { mutableStateOf(false) }
-    var loadProgress by remember(serviceId, activeProfileId) { mutableIntStateOf(0) }
+    var loadProgress by remember(serviceId, activeProfileId) { mutableIntStateOf(if (reusedWarmSession) 100 else 0) }
     var hasError by remember(serviceId, activeProfileId) { mutableStateOf(false) }
     var pullFraction by remember(serviceId, activeProfileId) { mutableFloatStateOf(0f) }
     var retryAttempt by remember(serviceId, activeProfileId) { mutableIntStateOf(0) }
-    val layoutRef = remember(serviceId, activeProfileId) { ServiceLayoutRef() }
-    val holder = remember(serviceId, activeProfileId) {
-        createServiceGeckoHolder(serviceId.url, settings)
-    }
 
-    LaunchedEffect(holder, settings) {
-        applyServiceSessionSettings(holder, settings)
+    LaunchedEffect(holder, settings, useDesktopMode) {
+        applyServiceSessionSettings(holder, settings, useDesktopMode = useDesktopMode)
     }
 
     LaunchedEffect(serviceId, activeProfileId, holder, retryAttempt) {
@@ -158,6 +173,7 @@ fun ServiceScreen(
             activeProfileId = activeProfileId,
             holder = holder,
             settings = settings,
+            useDesktopMode = useDesktopMode,
             onUrlChanged = { url -> currentUrl = url },
             onLoadingStateChange = { loading, progress ->
                 loadProgress = progress
@@ -228,10 +244,21 @@ fun ServiceScreen(
         ServiceBackDispatcher.activeBackHandler = { handleBack() }
     }
 
-    DisposableEffect(holder) {
+    DisposableEffect(holder, sessionPool) {
         onDispose {
             ServiceBackDispatcher.activeBackHandler = null
-            destroyServiceGeckoHolder(holder, layoutRef.layout)
+            if (sessionPool != null) {
+                sessionPool.releaseOrDestroy(
+                    profileId = activeProfileId,
+                    serviceId = serviceId,
+                    holder = holder,
+                    layout = layoutRef.layout,
+                    keepCached = latestFastCacheEnabled,
+                    maxCached = latestMaxCachedApps
+                )
+            } else {
+                destroyServiceGeckoHolder(holder, layoutRef.layout)
+            }
             layoutRef.layout = null
         }
     }
@@ -267,7 +294,7 @@ fun ServiceScreen(
                     },
                     update = { layout ->
                         layoutRef.layout = layout
-                        layout.pullRefreshEnabled = !hasError && !isInitialLoading && !isRefreshing
+                        layout.pullRefreshEnabled = pullToRefreshEnabled && !hasError && !isInitialLoading && !isRefreshing
                         layout.isAtTopProvider = { holder.scrollY <= 0 }
                         layout.onPullChanged = { pullPx, _ ->
                             pullFraction = (pullPx / triggerPx).coerceIn(0f, 1.35f)

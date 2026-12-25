@@ -853,9 +853,41 @@
     <string name="service_notes_subtitle">Capture and sync quick notes across your devices</string>
     <string name="service_pay" translatable="false">Pay</string>
     <string name="service_pay_subtitle" translatable="false">Send, receive, and manage payments with Bansify Pay</string>
+    <string name="service_ai" translatable="false">AI</string>
+    <string name="service_ai_subtitle">Chat, write, and brainstorm with Bansify AI</string>
     <string name="service_files" translatable="false">Files</string>
     <string name="service_apps_section">Bansify apps</string>
     <string name="service_open_action">Open</string>
+    <string name="services_settings_hero_subtitle">Apps, fast-open cache, display modes &amp; cloud search</string>
+    <string name="services_behavior_section">App experience &amp; cache</string>
+    <string name="services_fast_cache_title">Keep apps cached for fast open</string>
+    <string name="services_fast_cache_subtitle">Keep recently opened Bansify apps warm in memory for instant switching</string>
+    <string name="services_cache_limit_title">Warm apps limit</string>
+    <string name="services_cache_limit_subtitle">Maximum Bansify apps kept ready in memory (%1$d)</string>
+    <string name="services_open_target_title">Open apps in</string>
+    <string name="services_open_target_app">App mode</string>
+    <string name="services_open_target_tab">Browser tab</string>
+    <string name="services_default_view_mode_title">Default view mode</string>
+    <string name="services_view_mode_auto">Auto</string>
+    <string name="services_view_mode_mobile">Mobile</string>
+    <string name="services_view_mode_desktop">Desktop</string>
+    <string name="services_pull_refresh_title">Pull to refresh in apps</string>
+    <string name="services_pull_refresh_subtitle">Allow swipe-down reload inside Bansify app screens</string>
+    <string name="services_per_app_section">Per-app display mode &amp; Home dock</string>
+    <string name="services_show_on_home_cd">Show %1$s on Home dock</string>
+    <string name="services_maintenance_section">Cache &amp; reset</string>
+    <string name="services_clear_cache_title">Clear Bansify app cache</string>
+    <string name="services_clear_cache_subtitle">Clears warm sessions and cached files for *.bansify.com without signing you out</string>
+    <string name="services_clear_cache_action">Clear cache</string>
+    <string name="services_cache_cleared_msg">Bansify services cache cleared</string>
+    <string name="services_reset_title">Reset service settings</string>
+    <string name="services_reset_subtitle">Restore default cache, open mode, display modes, and Home dock apps</string>
+    <string name="services_reset_action">Reset</string>
+    <string name="services_reset_done_msg">Bansify service settings reset to defaults</string>
+    <string name="services_all_hidden_hint">All apps are hidden from the Home dock. Open Service Settings to show them again.</string>
+    <string name="services_warm_count_fmt">%1$d app(s) currently cached in memory</string>
+    <string name="services_warm_none">No apps currently cached in memory</string>
+    <string name="services_row_subtitle">Mail, Drive, Accounts, AI, Pay &amp; Notes settings</string>
     <string name="service_open_in_tab">Open in tab</string>
     <string name="service_reload">Reload</string>
     <string name="service_cant_reach_fmt">Can\'t reach %1$s</string>
@@ -968,6 +1000,7 @@
     <string name="home_bookmarks_section">Bookmarks</string>
     <string name="home_bansify_services_section">Bansify Services</string>
     <string name="home_learn_more_action">Learn More</string>
+    <string name="home_service_settings_action">Service Settings</string>
     <string name="home_quick_access_section">Quick Access</string>
     <string name="home_settings_action">Home Settings</string>
     <string name="home_search_with_bansify">Search With Bansify Browser</string>
@@ -1003,7 +1036,7 @@
     <string name="settings_ntp_bookmarks_title">Bookmarks on Home</string>
     <string name="settings_ntp_bookmarks_subtitle">Show bookmarks dock card on the Home page</string>
     <string name="settings_ntp_services_title">Bansify Apps &amp; Services</string>
-    <string name="settings_ntp_services_subtitle">Show quick access to Mail, Drive, Accounts, Notes, Pay, and Files</string>
+    <string name="settings_ntp_services_subtitle">Show quick access to Mail, Drive, Accounts, AI, Pay, and Notes</string>
     <string name="settings_ntp_discover_title">Discover daily news</string>
     <string name="settings_ntp_discover_subtitle">Show daily news below Quick Access (cached daily, loads only when viewed)</string>
 

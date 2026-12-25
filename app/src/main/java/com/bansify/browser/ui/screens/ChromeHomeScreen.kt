@@ -37,9 +37,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bansify.browser.R
+import com.bansify.browser.data.BansifyServicesConfig
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.SearchBarPosition
+import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.feedback.stepScrollSound
@@ -78,7 +80,8 @@ fun ChromeHomeScreen(
     topHeaderBar: (@Composable () -> Unit)? = null,
     actions: HomeScreenActions,
     discover: HomeScreenDiscoverProps = HomeScreenDiscoverProps(),
-    @Suppress("UNUSED_PARAMETER") hasUnreadBrowserAlerts: Boolean = false
+    @Suppress("UNUSED_PARAMETER") hasUnreadBrowserAlerts: Boolean = false,
+    visibleServices: List<ServiceId> = BansifyServicesConfig.DEFAULT_HOME_DOCK_ORDER
 ) {
     val discoverState = discover.state
     val dark = LocalIsDarkBrowserTheme.current
@@ -347,14 +350,14 @@ fun ChromeHomeScreen(
                             if (settings.showNtpBansifyServices) {
                                 HomeCardSectionHeader(
                                     title = stringResource(R.string.home_bansify_services_section),
-                                    actionLabel = stringResource(R.string.home_learn_more_action),
-                                    onActionClick = { actions.onOpenUrl("https://bansify.com") },
+                                    actionLabel = stringResource(R.string.home_service_settings_action),
+                                    onActionClick = actions.onOpenServiceSettings,
                                     headerTestTag = "ntp_bansify_services_section_header",
-                                    actionTestTag = "ntp_bansify_services_learn_more"
+                                    actionTestTag = "ntp_bansify_services_settings"
                                 )
                                 BansifyWorkspaceSuiteSection(
                                     onOpenService = actions.onOpenService,
-                                    onOpenFiles = actions.onOpenDownloads
+                                    visibleServices = visibleServices
                                 )
                                 Spacer(Modifier.height(14.dp))
                             }

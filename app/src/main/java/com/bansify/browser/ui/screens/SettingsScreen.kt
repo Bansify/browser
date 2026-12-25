@@ -29,12 +29,15 @@ import com.bansify.browser.BuildConfig
 import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.browser.gecko.TranslationEngineState
 import com.bansify.browser.data.BansifyAccountState
+import com.bansify.browser.data.BansifyServicesConfig
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.CommunityReportApi
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.SavedAddress
 import com.bansify.browser.data.ServiceId
+import com.bansify.browser.data.ServiceOpenTarget
+import com.bansify.browser.data.ServiceViewMode
 import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.SitePermissionDecision
@@ -135,7 +138,18 @@ fun SettingsScreen(
     onRefreshTranslationModels: () -> Unit = {},
     onDownloadTranslationModel: (String) -> Unit = {},
     onDeleteTranslationModel: (String) -> Unit = {},
-    onDeleteAllTranslationModels: () -> Unit = {}
+    onDeleteAllTranslationModels: () -> Unit = {},
+    servicesConfig: BansifyServicesConfig = BansifyServicesConfig(),
+    warmServiceAppsCount: Int = 0,
+    onSetServiceFastCacheEnabled: (Boolean) -> Unit = {},
+    onSetServiceMaxCachedApps: (Int) -> Unit = {},
+    onSetServiceOpenTarget: (ServiceOpenTarget) -> Unit = {},
+    onSetServiceDefaultViewMode: (ServiceViewMode) -> Unit = {},
+    onSetServicePullToRefreshEnabled: (Boolean) -> Unit = {},
+    onSetServiceAppViewMode: (ServiceId, ServiceViewMode) -> Unit = { _, _ -> },
+    onSetServiceVisibleOnHome: (ServiceId, Boolean) -> Unit = { _, _ -> },
+    onClearServicesCache: () -> Unit = {},
+    onResetServicesConfig: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -176,7 +190,22 @@ fun SettingsScreen(
                 accountState = accountState,
                 onBack = onBack,
                 onUpdateSync = onUpdateBansifySync,
-                onOpenService = onOpenService
+                onOpenService = onOpenService,
+                servicesConfig = servicesConfig,
+                warmCachedAppsCount = warmServiceAppsCount,
+                onSetFastCacheEnabled = onSetServiceFastCacheEnabled,
+                onSetMaxCachedApps = onSetServiceMaxCachedApps,
+                onSetOpenTarget = onSetServiceOpenTarget,
+                onSetDefaultViewMode = onSetServiceDefaultViewMode,
+                onSetPullToRefreshEnabled = onSetServicePullToRefreshEnabled,
+                onSetAppViewMode = onSetServiceAppViewMode,
+                onSetServiceVisibleOnHome = onSetServiceVisibleOnHome,
+                onClearServicesCache = onClearServicesCache,
+                onResetServicesConfig = onResetServicesConfig,
+                showOnHomeCard = settings.showNtpBansifyServices,
+                onToggleShowOnHomeCard = { enabled ->
+                    onUpdateSettings { it.copy(showNtpBansifyServices = enabled) }
+                }
             )
         }
 

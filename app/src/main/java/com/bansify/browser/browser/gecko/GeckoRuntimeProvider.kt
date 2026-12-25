@@ -471,6 +471,24 @@ object GeckoRuntimeProvider {
         }
     }
 
+    /**
+     * Clears HTTP/image/disk caches for [host] and its registrable domain chain while preserving
+     * cookies and logins. Used by Bansify Services settings "Clear cache".
+     */
+    fun clearCacheOnlyForHost(host: String) {
+        val targets = resolveRegistrableDomainTargets(host)
+        if (targets.isEmpty()) return
+        val runtime = instance ?: return
+        val flags = StorageController.ClearFlags.ALL_CACHES
+        targets.forEach { targetHost ->
+            runCatching {
+                runtime.storageController.clearDataFromHost(targetHost, flags)
+            }.onFailure { t ->
+                Log.w(TAG, "GeckoView clearCacheOnlyForHost failed for $targetHost", t)
+            }
+        }
+    }
+
     internal fun resolveRegistrableDomainTargets(host: String): Set<String> {
         val cleanHost = host.trim().trimEnd('.').lowercase()
         if (cleanHost.isBlank()) return emptySet()

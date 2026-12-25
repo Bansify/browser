@@ -17,8 +17,7 @@
         android:layout_width="22dp"
         android:layout_height="22dp"
         android:contentDescription="@string/widget_search_cd"
-        android:src="@android:drawable/ic_menu_search"
-        android:tint="#4F3D8A" />
+        android:src="@drawable/ic_widget_search" />
 
     <TextView
         android:id="@+id/widget_search_text"
@@ -40,8 +39,7 @@
         android:contentDescription="@string/widget_voice_cd"
         android:padding="9dp"
         android:scaleType="centerInside"
-        android:src="@android:drawable/ic_btn_speak_now"
-        android:tint="#4F3D8A" />
+        android:src="@drawable/ic_widget_mic" />
 
     <ImageButton
         android:id="@+id/widget_incognito_button"
@@ -52,7 +50,6 @@
         android:contentDescription="@string/widget_incognito_cd"
         android:padding="9dp"
         android:scaleType="centerInside"
-        android:src="@android:drawable/ic_secure"
-        android:tint="#4F3D8A" />
+        android:src="@drawable/ic_widget_incognito" />
 
 </LinearLayout>
