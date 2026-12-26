@@ -143,7 +143,7 @@ fun UsageInsightsScreen(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .testTag("usage_insights_list"),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "hero") {
@@ -152,7 +152,9 @@ fun UsageInsightsScreen(
                         subtitle = stringResource(R.string.usage_screen_subtitle),
                         icon = Icons.Outlined.BarChart,
                         pastel = BansifyPastelPalette.Purple,
-                        onBack = onBack
+                        onBack = onBack,
+                        backButtonTestTag = "usage_back_button",
+                        inScrollableList = true
                     )
                 }
 

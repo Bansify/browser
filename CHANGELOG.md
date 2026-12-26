@@ -30,6 +30,11 @@ All notable changes to this project are recorded here. The format follows
   - Updated the mobile Home header (`ChromeToolbarNewTabRow.kt`) when `searchBarPosition == BOTTOM` to drop the redundant Home button, place **Profile** on the left (or the Incognito badge in Incognito) and **Notifications** on the right, and added vertical breathing space (`28 dp` / `18 dp`) between the header and the `Bansify Browser` wordmark in `ChromeHomeScreen.kt`.
 
 ### Fixed
+- **Header back button & title alignment on Performance & Usage Insights screens (`PerformanceSettingsScreen.kt`, `UsageInsightsScreen.kt`):**
+  - Passed `inScrollableList = true` to `ExpressivePastelHeroHeader` and matched `LazyColumn` `contentPadding` (`start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp`) to remove double status-bar and horizontal inset padding, matching all other Settings sub-screens.
+- **GitHub Actions `lintDebug` `StateFlowValueCalledInComposition` fix & automated CI lint pre-checks (`PerformanceAndInsightsTest.kt`, `scripts/check_ai_guardrails.py`):**
+  - Replaced direct `store.version.value` inside `composeRule.setContent` with `store.version.collectAsState()` in `PerformanceAndInsightsTest.kt`.
+  - Added Check 7 (`check_ci_lint_prechecks`) to `scripts/check_ai_guardrails.py` to catch `android:tint` in XML layouts (`UseAppTint`), missing `inScrollableList = true` on `ExpressivePastelHeroHeader`/`ExpressiveTopHeader` inside `LazyColumn` items, `@Config(sdk >= 35)` (JDK 17 Robolectric compatibility), and `StateFlow.value` reads inside `setContent { ... }` in `< 1s` before pushing.
 - **GitHub Actions `Unit Tests` JDK 17 compatibility & Omnibox key safety (`UpdateInstallMethodComposeTest.kt`, `HomeAndToolbarComposeTest.kt`, `BookmarksAndRecoveryComposeTest.kt`, `DownloadFileHelperTest.kt`, `OmniboxState.kt`):**
   - Pinned the four `@Config(sdk = [36])` Robolectric test suites down to `@Config(sdk = [34])` to match `robolectric.properties` and the other 18 Robolectric suites. Android SDK 36 sandboxes require Java 21, which caused `Quality Gate / Unit Tests` on GitHub Actions (JDK 17) to fail even though local JDK 21 runs passed.
   - Deduplicated `recentSearches` in `OmniboxState.kt` before building `LazyColumn` items so duplicate entries cannot trigger duplicate-key runtime exceptions.

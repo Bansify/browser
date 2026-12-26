@@ -1,8 +1,11 @@
 package com.bansify.browser
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -174,6 +177,10 @@ class PerformanceAndInsightsTest {
             }
         }
 
+        val backBounds = composeRule.onNodeWithTag("perf_back_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(16f, backBounds.left.value, 1.5f)
+        assertEquals(8f, backBounds.top.value, 1.5f)
+
         composeRule.onNodeWithTag("perf_free_ram_button").assertIsDisplayed().performClick()
         assertTrue(freedClicked)
 
@@ -201,8 +208,9 @@ class PerformanceAndInsightsTest {
                 LocalIsSimpleTheme provides false
             ) {
                 BansifyBrowserTheme {
+                    val usageVersion by store.version.collectAsState()
                     UsageInsightsScreen(
-                        usageVersion = store.version.value,
+                        usageVersion = usageVersion,
                         trackingEnabled = true,
                         etpBlockedCount = 42L,
                         openTabsCount = 5,
@@ -216,6 +224,10 @@ class PerformanceAndInsightsTest {
                 }
             }
         }
+
+        val backBounds = composeRule.onNodeWithTag("usage_back_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(16f, backBounds.left.value, 1.5f)
+        assertEquals(8f, backBounds.top.value, 1.5f)
 
         composeRule.onNodeWithTag("usage_total_time_value").assertIsDisplayed().assertTextEquals("2m")
         composeRule.onNodeWithTag("usage_insights_list").performScrollToKey("top_domains")
