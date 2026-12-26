@@ -28,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.StarOutline
@@ -67,7 +66,6 @@ import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.components.BansifyPastelPalette
-import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressivePillSearchBar
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.expressiveCanvasColor
@@ -259,15 +257,7 @@ fun BookmarksScreen(
         topBar = {
             ExpressiveTopHeader(
                 title = stringResource(R.string.bookmarks),
-                onBack = onClose,
-                actions = {
-                    ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.CreateNewFolder,
-                        contentDescription = stringResource(R.string.bookmark_add_title),
-                        onClick = onAddBookmark,
-                        pastel = BansifyPastelPalette.Purple
-                    )
-                }
+                onBack = onClose
             )
         },
         floatingActionButton = {

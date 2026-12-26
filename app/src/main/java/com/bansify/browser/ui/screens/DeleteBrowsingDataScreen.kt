@@ -132,7 +132,7 @@ fun DeleteBrowsingDataScreen(
                 }
             }
         ) { innerPadding ->
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(canvasBg)
@@ -144,22 +144,30 @@ fun DeleteBrowsingDataScreen(
                         )
                     }
                     .padding(innerPadding)
-                    .statusBarsPadding(),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .statusBarsPadding()
             ) {
-                item(key = "delete_header") {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        ExpressivePastelHeroHeader(
-                            title = "Delete data",
-                            subtitle = stringResource(R.string.delete_data_cookies_summary),
-                            icon = Icons.Outlined.DeleteOutline,
-                            pastel = BansifyPastelPalette.Rose,
-                            onBack = onBack,
-                            inScrollableList = true
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                ) {
+                    ExpressivePastelHeroHeader(
+                        title = "Delete data",
+                        subtitle = stringResource(R.string.delete_data_cookies_summary),
+                        icon = Icons.Outlined.DeleteOutline,
+                        pastel = BansifyPastelPalette.Rose,
+                        onBack = onBack,
+                        inScrollableList = true
+                    )
                 }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
 
             // Basic / Advanced Expressive Pill Toggle
             item(key = "mode_selector") {
@@ -337,6 +345,7 @@ fun DeleteBrowsingDataScreen(
                             )
                         }
                     }
+                }
                 }
             }
         }

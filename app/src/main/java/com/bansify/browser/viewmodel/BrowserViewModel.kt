@@ -309,6 +309,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     internal val _overlay = MutableStateFlow<BrowserOverlay>(BrowserOverlay.None)
     val overlay: StateFlow<BrowserOverlay> = _overlay.asStateFlow()
+    internal val overlayBackStack = OverlayBackStack()
 
     internal val _findInPage = MutableStateFlow(FindInPageState())
     val findInPage: StateFlow<FindInPageState> = _findInPage.asStateFlow()

@@ -43,6 +43,7 @@ Ordered by what unblocks the most work. Nothing here is a promise of a date.
 - Desktop-mode per site, remembered.
 - Downloads: pause/resume, share sheet integration, storage-location choice.
 - TV: extra leanback launcher & remote-shortcut polish.
+- Shared Rust core (`bansify-core` via UniFFI) & future Linux/Desktop port — **on hold** until Android has strong user adoption and performance (see [`RUST_CORE_PLAN.md`](RUST_CORE_PLAN.md)).
 
 ## Not planned
 

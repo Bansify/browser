@@ -5,40 +5,29 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.R
@@ -56,15 +45,12 @@ import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.LocalExpressiveSurfacePastel
-import com.bansify.browser.ui.components.buildScallop12Path
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
-import com.bansify.browser.ui.screens.settings.BansifyTokens
 import com.bansify.browser.ui.screens.settings.SoundVibrationSettingsSection
 import com.bansify.browser.ui.screens.settings.TranslationModelsSettingsSection
 import com.bansify.browser.ui.screens.settings.TvSettingsSection
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
-import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import com.bansify.browser.ui.theme.resolveDeviceFormFactor
 import com.bansify.browser.updater.ShizukuStatus
 import com.bansify.browser.updater.UpdateInstallMethod
@@ -124,9 +110,7 @@ fun SettingsSubScreenContent(
     onDeleteAllTranslationModels: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val tokens = BansifyTokens
     val isDarkTokens = LocalIsDarkBrowserTheme.current
-    val isSimpleTheme = LocalIsSimpleTheme.current
     val pageCanvas = expressiveCanvasColor()
 
     val siteSettingsAllowedCount = remember(settings) {
@@ -163,7 +147,7 @@ fun SettingsSubScreenContent(
             containerColor = pageCanvas,
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { innerPadding ->
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(pageCanvas)
@@ -174,56 +158,20 @@ fun SettingsSubScreenContent(
                             includeTopGradientWash = true
                         )
                     }
-                    .stepScrollSound()
                     .padding(innerPadding)
                     .statusBarsPadding()
-                    .navigationBarsPadding(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .navigationBarsPadding()
             ) {
-                item(key = "subscreen_header") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                ) {
                     if (subScreen == SettingsSubScreen.ABOUT) {
-                        val copyFill = if (isDarkTokens) tokens.DarkContainerHighest else tokens.CardBlue.copy(alpha = 0.78f)
-                        val copyStroke = if (isDarkTokens) tokens.CardBlue.copy(alpha = 0.28f) else tokens.OnCardBlue.copy(alpha = 0.14f)
-                        val copyTint = if (isSimpleTheme) MaterialTheme.colorScheme.onSurfaceVariant else if (isDarkTokens) tokens.CardBlue else tokens.OnCardBlue
                         ExpressiveTopHeader(
                             title = "About Bansify",
                             onBack = onBack,
-                            inScrollableList = true,
-                            actions = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (isSimpleTheme) 48.dp else 52.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            val summary = buildString {
-                                                appendLine("Bansify Browser ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                                                appendLine("Package: ${BuildConfig.APPLICATION_ID}")
-                                                appendLine("Engine: $geckoEngineDisplay")
-                                                appendLine("OS: Android ${Build.VERSION.RELEASE}; ${Build.MODEL}")
-                                            }
-                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            cm?.setPrimaryClip(ClipData.newPlainText("About Bansify", summary))
-                                            Toast.makeText(context, "Build info copied", Toast.LENGTH_SHORT).show()
-                                        }
-                                        .testTag("about_copy_button"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (!isSimpleTheme) {
-                                        Canvas(modifier = Modifier.fillMaxSize()) {
-                                            val flowerPath = buildScallop12Path(size)
-                                            drawPath(path = flowerPath, color = copyFill)
-                                            drawPath(path = flowerPath, color = copyStroke, style = Stroke(width = 1.2.dp.toPx()))
-                                        }
-                                    }
-                                    Icon(
-                                        imageVector = Icons.Outlined.ContentCopy,
-                                        contentDescription = "Copy build info",
-                                        tint = copyTint,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
+                            inScrollableList = true
                         )
                     } else if (heroSpec != null) {
                         ExpressivePastelHeroHeader(
@@ -236,6 +184,15 @@ fun SettingsSubScreenContent(
                         )
                     }
                 }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .stepScrollSound(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
 
                 when (subScreen) {
                     SettingsSubScreen.DEVICE_DISPLAY -> {
@@ -417,7 +374,18 @@ fun SettingsSubScreenContent(
                                 onUpdateSettings { it.copy(onboardingCompleted = false) }
                             },
                             onCancelUpdateDownload = onCancelUpdateDownload,
-                            onOpenUpdateSheet = onOpenUpdateSheet
+                            onOpenUpdateSheet = onOpenUpdateSheet,
+                            onCopyBuildInfo = {
+                                val summary = buildString {
+                                    appendLine("Bansify Browser ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                                    appendLine("Package: ${BuildConfig.APPLICATION_ID}")
+                                    appendLine("Engine: $geckoEngineDisplay")
+                                    appendLine("OS: Android ${Build.VERSION.RELEASE}; ${Build.MODEL}")
+                                }
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("About Bansify", summary))
+                                Toast.makeText(context, "Build info copied", Toast.LENGTH_SHORT).show()
+                            }
                         )
                     }
 
@@ -444,6 +412,7 @@ fun SettingsSubScreenContent(
                 }
 
                 item { Spacer(modifier = Modifier.height(28.dp)) }
+                }
             }
         }
     }

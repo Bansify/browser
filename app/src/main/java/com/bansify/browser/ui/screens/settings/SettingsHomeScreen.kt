@@ -1,6 +1,9 @@
 package com.bansify.browser.ui.screens.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -84,9 +88,9 @@ internal data class SettingsSection(
 
 /**
  * Settings home, built to the Bansify design system: tonal charcoal/lavender canvas,
- * indigo-violet accents, pastel Bento badges, flower-shaped back/help buttons, enhanced
- * search bar, and unified multi-card spanning fluid & floral artwork across each section
- * in both light and dark themes.
+ * indigo-violet accents, pastel Bento badges, pinned flower-shaped back header, scrollable
+ * search bar, bottom Support & feedback section, and unified multi-card spanning fluid &
+ * floral artwork across each section in both light and dark themes.
  */
 @Composable
 fun BansifySettingsHome(
@@ -209,17 +213,6 @@ fun BansifySettingsHome(
                 )
             ),
             SettingsSection(
-                label = "Support & feedback",
-                pastel = BansifyPastelPalette.Cyan,
-                artSeed = 4,
-                rows = listOf(
-                    SettingsRow("Help & support", "Troubleshooting guides, FAQs & diagnostics", SettingsSubScreen.HELP_SUPPORT, Icons.Outlined.HelpOutline, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan, "settings_help_support"),
-                    SettingsRow("Rate & send feedback", "Give 1–5 ★ rating & share your ideas", SettingsSubScreen.FEEDBACK, Icons.Outlined.RateReview, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_send_feedback"),
-                    SettingsRow("Report bug & contribute", "Broken website, adblock miss or issue", SettingsSubScreen.BUG_REPORT, Icons.Outlined.BugReport, BansifyTokens.CardRose, BansifyTokens.OnCardRose, "settings_bug_report"),
-                    SettingsRow("Creator & Community", "BansifyOfficial & Pawan Kumar Meena", SettingsSubScreen.COMMUNITY_CREDITS, Icons.Outlined.Code, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_community_credits")
-                )
-            ),
-            SettingsSection(
                 label = "Performance & insights",
                 pastel = BansifyPastelPalette.Mint,
                 artSeed = 5,
@@ -251,6 +244,17 @@ fun BansifySettingsHome(
                         SettingsRow("About Bansify", "Bansify Browser $appVersion • GeckoView", SettingsSubScreen.ABOUT, Icons.Outlined.Info, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_about")
                     )
                 }
+            ),
+            SettingsSection(
+                label = "Support & feedback",
+                pastel = BansifyPastelPalette.Cyan,
+                artSeed = 4,
+                rows = listOf(
+                    SettingsRow("Help & support", "Troubleshooting guides, FAQs & diagnostics", SettingsSubScreen.HELP_SUPPORT, Icons.Outlined.HelpOutline, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan, "settings_help_support"),
+                    SettingsRow("Rate & send feedback", "Give 1–5 ★ rating & share your ideas", SettingsSubScreen.FEEDBACK, Icons.Outlined.RateReview, BansifyTokens.CardPeach, BansifyTokens.OnCardPeach, "settings_send_feedback"),
+                    SettingsRow("Report bug & contribute", "Broken website, adblock miss or issue", SettingsSubScreen.BUG_REPORT, Icons.Outlined.BugReport, BansifyTokens.CardRose, BansifyTokens.OnCardRose, "settings_bug_report"),
+                    SettingsRow("Creator & Community", "BansifyOfficial & Pawan Kumar Meena", SettingsSubScreen.COMMUNITY_CREDITS, Icons.Outlined.Code, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_community_credits")
+                )
             )
         )
     }
@@ -269,7 +273,7 @@ fun BansifySettingsHome(
         }
     }
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(canvas)
@@ -280,64 +284,81 @@ fun BansifySettingsHome(
                     includeTopGradientWash = true
                 )
             }
-            .stepScrollSound()
             .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = BansifyTokens.PageMargin,
-            end = BansifyTokens.PageMargin,
-            top = 8.dp,
-            bottom = 32.dp
-        )
+            .navigationBarsPadding()
     ) {
-        item(key = "header") {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = BansifyTokens.PageMargin,
+                    end = BansifyTokens.PageMargin,
+                    top = 8.dp,
+                    bottom = 8.dp
+                )
+        ) {
             SettingsHomeHeaderRow(
                 appVersion = appVersion,
                 isDark = isDark,
                 container = container,
                 onSurface = onSurface,
                 onVariant = onVariant,
-                onBack = onBack,
-                onHelpClick = { onNavigate(SettingsSubScreen.HELP_SUPPORT) }
+                onBack = onBack
             )
         }
 
-        item(key = "search") {
-            Spacer(modifier = Modifier.height(10.dp))
-            SettingsHomeSearchBar(
-                query = query,
-                onQueryChange = { query = it },
-                isDark = isDark,
-                container = container,
-                onSurface = onSurface,
-                onVariant = onVariant,
-                accent = accent
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .stepScrollSound()
+                .testTag("settings_home_list"),
+            contentPadding = PaddingValues(
+                start = BansifyTokens.PageMargin,
+                end = BansifyTokens.PageMargin,
+                top = 2.dp,
+                bottom = 32.dp
             )
-        }
-
-        if (visibleSections.isEmpty()) {
-            item(key = "empty") {
-                Text(
-                    text = "No matching settings",
-                    color = onVariant,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(vertical = 24.dp)
+        ) {
+            item(key = "search") {
+                SettingsHomeSearchBar(
+                    query = query,
+                    onQueryChange = { query = it },
+                    isDark = isDark,
+                    container = container,
+                    onSurface = onSurface,
+                    onVariant = onVariant,
+                    accent = accent
                 )
             }
-        }
 
-        visibleSections.forEach { section ->
-            item(key = "label-${section.label}") {
-                Spacer(modifier = Modifier.height(BansifyTokens.SectionGap))
-                Text(
-                    text = section.label.uppercase(),
-                    color = accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
+            if (visibleSections.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        text = "No matching settings",
+                        color = onVariant,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(vertical = 24.dp)
+                    )
+                }
             }
+
+            visibleSections.forEach { section ->
+                item(key = "label-${section.label}") {
+                    if (section.label.isBlank()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                    } else {
+                        Spacer(modifier = Modifier.height(BansifyTokens.SectionGap))
+                        Text(
+                            text = section.label.uppercase(),
+                            color = accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.sp,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
+                }
             itemsIndexed(section.rows, key = { _, item -> item.title }) { rowIndex, row ->
                 SettingsRowCard(
                     row = row,
@@ -371,6 +392,7 @@ fun BansifySettingsHome(
                     .padding(bottom = 4.dp),
                 textAlign = TextAlign.Center
             )
+        }
         }
     }
 }

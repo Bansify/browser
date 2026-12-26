@@ -46,7 +46,7 @@ import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 /**
  * Unified Sub-Screen Header delegating directly to [ExpressiveTopHeader] so every sub-screen
  * across the app uses the exact same first pill as the Settings main screen:
- * `[52dp Scallop Back Button] + [52dp Title Pill] + [Optional 52dp Scallop Action/Help Button]`,
+ * `[52dp Scallop Back Button] + [52dp Title Pill] + [Optional 52dp Scallop Action Button]`,
  * followed immediately by the screen content below it.
  */
 @Suppress("UNUSED_PARAMETER")

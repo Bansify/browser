@@ -255,7 +255,7 @@ internal fun BrowserAppOverlaysHost(
                 tabs = tabs,
                 activeTabId = activeTab.id,
                 initialShowIncognito = currentOverlay.showIncognito,
-                onDismiss = { viewModel.closeOverlay() },
+                onDismiss = { viewModel.popOverlay() },
                 onSelectTab = { tabId -> viewModel.selectTab(tabId) },
                 onCloseTab = { tabId -> viewModel.closeTab(tabId) },
                 onCreateNewTab = { incognito -> viewModel.createNewTab(isIncognito = incognito) },
@@ -295,7 +295,7 @@ internal fun BrowserAppOverlaysHost(
             BookmarksScreen(
                 bookmarks = bookmarks,
                 accountState = accountState,
-                onClose = { viewModel.closeOverlay() },
+                onClose = { viewModel.popOverlay() },
                 onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) },
                 onOpenInNewTab = { url, incog -> viewModel.createNewTab(url = url, isIncognito = incog) },
                 onAddBookmark = {
@@ -332,7 +332,7 @@ internal fun BrowserAppOverlaysHost(
             ReadingListScreen(
                 items = readingList,
                 canSaveCurrentPage = !activeTab.isNewTab,
-                onClose = { viewModel.closeOverlay() },
+                onClose = { viewModel.popOverlay() },
                 onOpenItemOffline = { item -> viewModel.openReadingListItemOffline(item) },
                 onToggleRead = { item -> viewModel.toggleReadingListItemRead(item) },
                 onDeleteItem = { id -> viewModel.deleteReadingListItem(id) },
@@ -343,7 +343,7 @@ internal fun BrowserAppOverlaysHost(
         BrowserOverlay.History -> {
             HistoryScreen(
                 history = history,
-                onClose = { viewModel.closeOverlay() },
+                onClose = { viewModel.popOverlay() },
                 onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) },
                 onDeleteItem = { id -> viewModel.deleteHistoryItem(id) },
                 onOpenDeleteBrowsingData = { viewModel.openOverlay(BrowserOverlay.DeleteBrowsingData) }
@@ -353,7 +353,7 @@ internal fun BrowserAppOverlaysHost(
         BrowserOverlay.Downloads -> {
             DownloadsScreen(
                 downloads = downloads,
-                onClose = { viewModel.closeOverlay() },
+                onClose = { viewModel.popOverlay() },
                 onOpenDownloadUrl = { url -> viewModel.openUrlInActiveTab(url) },
                 onShareDownload = { dl -> viewModel.shareDownloadedFile(dl.id) },
                 downloadProgress = downloadProgress,
@@ -374,7 +374,7 @@ internal fun BrowserAppOverlaysHost(
             RecentTabsScreen(
                 recentlyClosedTabs = recentlyClosed,
                 remoteTabs = remoteTabs,
-                onClose = { viewModel.closeOverlay() },
+                onClose = { viewModel.popOverlay() },
                 onReopenTab = { url -> viewModel.createNewTab(url = url, isIncognito = false) },
                 onOpenFullHistory = { viewModel.openOverlay(BrowserOverlay.History) }
             )
@@ -384,7 +384,7 @@ internal fun BrowserAppOverlaysHost(
             DeleteBrowsingDataScreen(
                 historyCount = history.size,
                 openNormalTabCount = tabs.count { !it.isIncognito },
-                onBack = { viewModel.closeOverlay() },
+                onBack = { viewModel.popOverlay() },
                 onConfirmClear = { range, clearHist, clearCookies, clearCache, clearSiteData, closeTabs ->
                     viewModel.clearBrowsingData(
                         timeRange = range,
@@ -597,7 +597,7 @@ internal fun BrowserAppOverlaysHost(
                 serviceId = currentOverlay.id,
                 activeProfileId = activeProfileId,
                 settings = settings,
-                onClose = { viewModel.closeOverlay() },
+                onClose = { viewModel.popOverlay() },
                 onOpenInRealTab = { url ->
                     viewModel.createNewTab(url = url, isIncognito = false)
                     viewModel.closeOverlay()
@@ -632,7 +632,7 @@ internal fun BrowserAppOverlaysHost(
                 recentWebNotifications = recentWebNotifications,
                 focusReleaseTag = currentOverlay.focusReleaseTag,
                 onClearRecentWebNotifications = { WebNotificationManager.clearRecentNotifications() },
-                onBack = { viewModel.closeOverlay() },
+                onBack = { viewModel.popOverlay() },
                 onRefresh = { viewModel.loadBrowserAnnouncements(forceRefresh = true) },
                 onLoadMore = { viewModel.loadMoreBrowserAnnouncements() },
                 onMarkAllRead = { viewModel.markBrowserAlertsSeen() },

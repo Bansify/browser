@@ -75,7 +75,7 @@ class HomeAndToolbarComposeTest {
     )
 
     @Test
-    fun mobileNewTabToolbar_bottomSearchDefault_hidesHomeAndSeparatesProfileAndNotifications() {
+    fun mobileNewTabToolbar_bottomSearchDefault_hidesHomeAndPlacesNotificationsBesideProfileOnLeft() {
         composeTestRule.setContent {
             CompositionLocalProvider(
                 LocalIsDarkBrowserTheme provides false,
@@ -111,9 +111,16 @@ class HomeAndToolbarComposeTest {
         val notificationBounds = composeTestRule.onNodeWithTag("toolbar_browser_notifications_button")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
+        val tabSwitcherBounds = composeTestRule.onNodeWithTag("tab_switcher_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected Profile icon on left side and Notifications on right side, got profile=${profileBounds.left} notif=${notificationBounds.left}",
-            profileBounds.right < notificationBounds.left
+            "Expected Notifications beside Profile on left side, got profile=${profileBounds.right} notif=${notificationBounds.left}",
+            notificationBounds.left >= profileBounds.right && (notificationBounds.left - profileBounds.right).value < 24f
+        )
+        assertTrue(
+            "Expected Notifications on left of tab switcher, got notif=${notificationBounds.right} tabSwitcher=${tabSwitcherBounds.left}",
+            notificationBounds.right < tabSwitcherBounds.left
         )
     }
 

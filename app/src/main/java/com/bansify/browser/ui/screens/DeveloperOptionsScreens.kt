@@ -254,7 +254,7 @@ private fun DeveloperOptionsMainScreen(
         containerColor = canvasBg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(canvasBg)
@@ -267,11 +267,13 @@ private fun DeveloperOptionsMainScreen(
                 }
                 .padding(innerPadding)
                 .statusBarsPadding()
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .navigationBarsPadding()
         ) {
-            item(key = "dev_header") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            ) {
                 ExpressivePastelHeroHeader(
                     title = "Developer tools",
                     subtitle = "Website inspection, JS console, DOM source, cookies & remote debugging",
@@ -282,6 +284,13 @@ private fun DeveloperOptionsMainScreen(
                     inScrollableList = true
                 )
             }
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
             // Persistent warning banner
             item(key = "dev_warning_banner") {
                 Surface(
@@ -546,6 +555,7 @@ private fun DeveloperOptionsMainScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(28.dp))
+            }
             }
         }
     }

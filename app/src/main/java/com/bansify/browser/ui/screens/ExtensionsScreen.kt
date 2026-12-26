@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -142,7 +143,7 @@ fun ExtensionsScreen(
         containerColor = canvasBg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(canvasBg)
@@ -153,14 +154,15 @@ fun ExtensionsScreen(
                         includeTopGradientWash = true
                     )
                 }
-                .stepScrollSound()
                 .padding(innerPadding)
                 .statusBarsPadding()
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .navigationBarsPadding()
         ) {
-            item(key = "extensions_header") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            ) {
                 ExpressivePastelHeroHeader(
                     title = "Extensions",
                     subtitle = "Firefox WebExtensions (AMO store & .xpi packages) and .user.js Userscripts powered by Mozilla GeckoView",
@@ -171,6 +173,15 @@ fun ExtensionsScreen(
                     inScrollableList = true
                 )
             }
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .stepScrollSound(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
 
             item(key = "extensions_actions_row") {
                 ExtensionsActionsRow(
@@ -407,6 +418,7 @@ fun ExtensionsScreen(
                         onClick = onBrowseAmoInGeckoTab
                     )
                 }
+            }
             }
         }
     }

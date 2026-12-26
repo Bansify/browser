@@ -133,22 +133,22 @@ fun BugReportContributionScreen(
     val detailsTooShortMsg = stringResource(R.string.home_report_err_details_short)
 
     CompositionLocalProvider(LocalExpressiveSurfacePastel provides activePastel) {
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(canvas)
                 .drawBehind {
                     drawAmbientSettingsCanvas(isDark = isDark, primaryPastel = activePastel, includeTopGradientWash = true)
                 }
-                .stepScrollSound()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .imePadding()
-                .testTag("bug_report_screen"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .testTag("bug_report_screen")
         ) {
-            item(key = "bug_report_header") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            ) {
                 ExpressivePastelHeroHeader(
                     title = "Report bug",
                     subtitle = "Submit anonymously with no sign-in required. All reports are tracked live by category on browser.bansify.com/reports.",
@@ -157,8 +157,17 @@ fun BugReportContributionScreen(
                     onBack = onBack,
                     inScrollableList = true
                 )
-                Spacer(Modifier.height(10.dp))
             }
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .stepScrollSound()
+                    .imePadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
 
             item(key = "bug_report_portal_banner") {
                 ExpressiveGroupedCard(index = 0, totalCount = 1, pastel = BansifyPastelPalette.Blue) {
@@ -589,6 +598,7 @@ fun BugReportContributionScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

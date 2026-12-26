@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -128,7 +129,7 @@ fun UsageInsightsScreen(
             containerColor = canvasBg,
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { innerPadding ->
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(canvasBg)
@@ -142,11 +143,12 @@ fun UsageInsightsScreen(
                     .padding(innerPadding)
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .testTag("usage_insights_list"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item(key = "hero") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                ) {
                     ExpressivePastelHeroHeader(
                         title = stringResource(R.string.settings_usage_insights_title),
                         subtitle = stringResource(R.string.usage_screen_subtitle),
@@ -157,6 +159,15 @@ fun UsageInsightsScreen(
                         inScrollableList = true
                     )
                 }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("usage_insights_list"),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
 
                 item(key = "filters_and_total") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -370,6 +381,7 @@ fun UsageInsightsScreen(
 
                 item(key = "bottom_spacer") {
                     Spacer(modifier = Modifier.height(20.dp))
+                }
                 }
             }
         }

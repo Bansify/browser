@@ -105,7 +105,7 @@ fun BansifyServicesScreen(
             containerColor = canvasBg,
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { innerPadding ->
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(canvasBg)
@@ -119,11 +119,12 @@ fun BansifyServicesScreen(
                     .padding(innerPadding)
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .testTag("bansify_services_list"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                item(key = "services_header") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                ) {
                     ExpressivePastelHeroHeader(
                         title = stringResource(R.string.home_bansify_services_section),
                         subtitle = stringResource(R.string.services_settings_hero_subtitle),
@@ -133,6 +134,15 @@ fun BansifyServicesScreen(
                         inScrollableList = true
                     )
                 }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("bansify_services_list"),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
 
                 item(key = "services_apps_section") {
                     ExpressiveSettingsSectionTitle(stringResource(R.string.service_apps_section))
@@ -308,6 +318,7 @@ fun BansifyServicesScreen(
                         checked = accountState.usageReportsEnabled,
                         onCheckedChange = { v -> onUpdateSync { it.copy(usageReportsEnabled = v) } }
                     )
+                }
                 }
             }
         }

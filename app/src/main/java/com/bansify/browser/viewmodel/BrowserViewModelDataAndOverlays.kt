@@ -36,61 +36,38 @@ fun BrowserViewModel.openOverlay(overlay: BrowserOverlay) {
             }
         }
     }
-    _overlay.value = overlay
-    if (overlay is BrowserOverlay.Settings && overlay.subScreen == SettingsSubScreen.BANSIFY_ACCOUNT) {
+    val nextOverlay = overlayBackStack.open(_overlay.value, overlay)
+    _overlay.value = nextOverlay
+    if (nextOverlay is BrowserOverlay.Settings && nextOverlay.subScreen == SettingsSubScreen.BANSIFY_ACCOUNT) {
         scheduleAutoSync(debounceMs = 500L, minIntervalMs = 45_000L)
     }
 }
 
 fun BrowserViewModel.closeOverlay() {
+    overlayBackStack.clear()
     _overlay.value = BrowserOverlay.None
 }
 
+fun BrowserViewModel.popOverlay() {
+    val previous = overlayBackStack.pop(_overlay.value)
+    _overlay.value = previous
+    if (previous is BrowserOverlay.Settings && previous.subScreen == SettingsSubScreen.BANSIFY_ACCOUNT) {
+        scheduleAutoSync(debounceMs = 500L, minIntervalMs = 45_000L)
+    }
+}
+
 fun BrowserViewModel.navigateSettingsSubScreen(subScreen: SettingsSubScreen) {
-    _overlay.value = BrowserOverlay.Settings(subScreen)
+    _overlay.value = overlayBackStack.navigateSettingsSubScreen(_overlay.value, subScreen)
     if (subScreen == SettingsSubScreen.BANSIFY_ACCOUNT) {
         scheduleAutoSync(debounceMs = 500L, minIntervalMs = 45_000L)
     }
 }
 
 fun BrowserViewModel.navigateSettingsBack() {
-    val current = _overlay.value
-    if (current is BrowserOverlay.Settings) {
-        if (current.closeOnBack) {
-            _overlay.value = BrowserOverlay.None
-            return
-        }
-        when (current.subScreen) {
-            SettingsSubScreen.MAIN -> _overlay.value = BrowserOverlay.None
-            SettingsSubScreen.SAFE_BROWSING,
-            SettingsSubScreen.THIRD_PARTY_COOKIES -> {
-                _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.PRIVACY_SECURITY)
-            }
-            SettingsSubScreen.THEME,
-            SettingsSubScreen.TOOLBAR_SHORTCUT -> {
-                _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.APPEARANCE)
-            }
-            SettingsSubScreen.FEEDBACK,
-            SettingsSubScreen.BUG_REPORT,
-            SettingsSubScreen.MY_REPORTS -> {
-                _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.HELP_SUPPORT)
-            }
-            SettingsSubScreen.COMMUNITY_CREDITS -> {
-                _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.ABOUT)
-            }
-            SettingsSubScreen.DEV_REMOTE_DEBUGGING,
-            SettingsSubScreen.DEV_JS_CONSOLE,
-            SettingsSubScreen.DEV_PAGE_SOURCE,
-            SettingsSubScreen.DEV_DEVICE_INFO,
-            SettingsSubScreen.DEV_USER_AGENT,
-            SettingsSubScreen.DEV_SITE_DATA,
-            SettingsSubScreen.DEV_ERROR_LOG -> {
-                _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.DEVELOPER_OPTIONS)
-            }
-            else -> _overlay.value = BrowserOverlay.Settings(SettingsSubScreen.MAIN)
-        }
-    } else {
-        _overlay.value = BrowserOverlay.None
+    val previous = overlayBackStack.navigateSettingsBack(_overlay.value)
+    _overlay.value = previous
+    if (previous is BrowserOverlay.Settings && previous.subScreen == SettingsSubScreen.BANSIFY_ACCOUNT) {
+        scheduleAutoSync(debounceMs = 500L, minIntervalMs = 45_000L)
     }
 }
 

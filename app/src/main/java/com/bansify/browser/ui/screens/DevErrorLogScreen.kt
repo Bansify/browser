@@ -36,9 +36,9 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.HealthAndSafety
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -67,7 +67,6 @@ import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.BansifyPillSwitch
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
-import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
 import com.bansify.browser.ui.components.ExpressivePastelIconBadge
 import com.bansify.browser.ui.components.ExpressiveTopHeader
@@ -109,27 +108,7 @@ internal fun DevErrorLogScreen(
         topBar = {
             ExpressiveTopHeader(
                 title = "Network log",
-                onBack = onBack,
-                actions = {
-                    ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.ContentCopy,
-                        contentDescription = stringResource(R.string.dev_action_copy_all),
-                        onClick = { copyAll() },
-                        enabled = hasAnyLogs,
-                        modifier = Modifier.testTag("dev_error_log_copy_all")
-                    )
-                    ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.dev_action_clear),
-                        onClick = {
-                            onClearErrors()
-                            onShowSnackbar(clearedMsg)
-                        },
-                        enabled = hasAnyLogs,
-                        modifier = Modifier.testTag("dev_error_log_clear"),
-                        pastel = BansifyPastelPalette.Rose
-                    )
-                }
+                onBack = onBack
             )
         }
     ) { innerPadding ->
@@ -158,15 +137,46 @@ internal fun DevErrorLogScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item(key = "web_errors_section_title") {
-                    Text(
-                        text = "WEBSITE NETWORK / SSL / HTTP LOGS (${entries.size})",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "WEBSITE NETWORK / SSL / HTTP LOGS (${entries.size})",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { copyAll() },
+                            modifier = Modifier.testTag("dev_error_log_copy_all")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = stringResource(R.string.dev_action_copy_all),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                onClearErrors()
+                                onShowSnackbar(clearedMsg)
+                            },
+                            modifier = Modifier.testTag("dev_error_log_clear")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = stringResource(R.string.dev_action_clear),
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
 
                 items(entries, key = { it.id }) { entry ->
@@ -273,34 +283,7 @@ internal fun AppCrashLogScreen(
         topBar = {
             ExpressiveTopHeader(
                 title = "Crash logs",
-                onBack = onBack,
-                actions = {
-                    ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.Visibility,
-                        contentDescription = "Preview Crash Recovery Screen",
-                        onClick = { BansifyCrashGuardian.launchPreviewCrashScreen(context) },
-                        enabled = true,
-                        modifier = Modifier.testTag("dev_error_log_preview_crash_screen")
-                    )
-                    ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.ContentCopy,
-                        contentDescription = stringResource(R.string.dev_action_copy_all),
-                        onClick = { copyAll() },
-                        enabled = hasAnyLogs,
-                        modifier = Modifier.testTag("app_crash_log_copy_all")
-                    )
-                    ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.dev_action_clear),
-                        onClick = {
-                            BansifyCrashGuardian.clearAllReports(context)
-                            onShowSnackbar(clearedMsg)
-                        },
-                        enabled = hasAnyLogs,
-                        modifier = Modifier.testTag("app_crash_log_clear"),
-                        pastel = BansifyPastelPalette.Rose
-                    )
-                }
+                onBack = onBack
             )
         }
     ) { innerPadding ->
@@ -378,15 +361,46 @@ internal fun AppCrashLogScreen(
                 }
             } else {
                 item(key = "crash_reports_section_title") {
-                    Text(
-                        text = "APP CRASH & RUNTIME GUARDIAN REPORTS (${crashReports.size})",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "APP CRASH & RUNTIME GUARDIAN REPORTS (${crashReports.size})",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { copyAll() },
+                            modifier = Modifier.testTag("app_crash_log_copy_all")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = stringResource(R.string.dev_action_copy_all),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                BansifyCrashGuardian.clearAllReports(context)
+                                onShowSnackbar(clearedMsg)
+                            },
+                            modifier = Modifier.testTag("app_crash_log_clear")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = stringResource(R.string.dev_action_clear),
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
                 items(crashReports, key = { "crash_${it.id}" }) { report ->
                     val isExpanded = expandedCrashIds.contains(report.id)
@@ -637,21 +651,32 @@ internal fun DevRemoteDebuggingScreen(
                         includeTopGradientWash = true
                     )
                 }
-                .verticalScroll(rememberScrollState())
                 .padding(innerPadding)
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            ExpressivePastelHeroHeader(
-                title = "Remote debug",
-                subtitle = stringResource(R.string.dev_row_remote_debugging_desc),
-                icon = Icons.Outlined.BugReport,
-                pastel = BansifyPastelPalette.Purple,
-                onBack = onBack,
-                inScrollableList = true
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            ) {
+                ExpressivePastelHeroHeader(
+                    title = "Remote debug",
+                    subtitle = stringResource(R.string.dev_row_remote_debugging_desc),
+                    icon = Icons.Outlined.BugReport,
+                    pastel = BansifyPastelPalette.Purple,
+                    onBack = onBack,
+                    inScrollableList = true
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
             ExpressiveGroupedCard(index = 0, totalCount = 1) {
                 Row(
                     modifier = Modifier
@@ -687,6 +712,7 @@ internal fun DevRemoteDebuggingScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(18.dp)
                 )
+            }
             }
         }
     }

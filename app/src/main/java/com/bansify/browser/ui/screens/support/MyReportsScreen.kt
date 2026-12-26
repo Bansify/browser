@@ -125,15 +125,17 @@ fun MyReportsScreen(
         color = expressiveCanvasColor(),
         modifier = Modifier.fillMaxSize()
     ) {
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .navigationBarsPadding()
         ) {
-            item(key = "my_reports_header") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            ) {
                 ExpressivePastelHeroHeader(
                     title = "My reports & updates",
                     subtitle = "Follow status updates, Fixed in version notes, and Bansify Team replies.",
@@ -143,6 +145,14 @@ fun MyReportsScreen(
                     inScrollableList = true
                 )
             }
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
 
             item(key = "my_reports_actions") {
                 Row(
@@ -428,6 +438,7 @@ fun MyReportsScreen(
             }
 
             item { Spacer(Modifier.height(24.dp)) }
+            }
         }
     }
 
