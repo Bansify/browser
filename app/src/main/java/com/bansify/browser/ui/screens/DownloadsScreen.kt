@@ -66,7 +66,6 @@ import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
-import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressivePillSearchBar
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.expressiveCanvasColor
@@ -120,14 +119,7 @@ fun DownloadsScreen(
         topBar = {
             ExpressiveTopHeader(
                 title = stringResource(R.string.downloads),
-                onBack = onClose,
-                actions = {
-                    ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.Settings,
-                        contentDescription = stringResource(R.string.cd_download_settings),
-                        onClick = onOpenDownloadsSettings
-                    )
-                }
+                onBack = onClose
             )
         }
     ) { innerPadding ->
@@ -139,12 +131,30 @@ fun DownloadsScreen(
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
             item(key = "search_pill") {
-                ExpressivePillSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = stringResource(R.string.downloads_search_placeholder),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ExpressivePillSearchBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = stringResource(R.string.downloads_search_placeholder),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    IconButton(
+                        onClick = onOpenDownloadsSettings,
+                        modifier = Modifier.testTag("downloads_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = stringResource(R.string.cd_download_settings),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
 
             item(key = "category_chips") {

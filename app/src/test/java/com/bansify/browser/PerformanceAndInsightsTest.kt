@@ -188,6 +188,8 @@ class PerformanceAndInsightsTest {
         assertEquals(PerformanceMode.LITE_LOW_RAM, selectedMode)
 
         composeRule.onNodeWithTag("performance_settings_list").performScrollToKey("usage_link")
+        val backBoundsAfterScroll = composeRule.onNodeWithTag("perf_back_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(8f, backBoundsAfterScroll.top.value, 1.5f)
         composeRule.onNodeWithTag("perf_open_usage_insights_row").assertIsDisplayed().performClick()
         assertTrue(openedInsights)
     }

@@ -105,7 +105,7 @@ fun PerformanceSettingsScreen(
             containerColor = canvasBg,
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { innerPadding ->
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(canvasBg)
@@ -119,11 +119,12 @@ fun PerformanceSettingsScreen(
                     .padding(innerPadding)
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .testTag("performance_settings_list"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item(key = "hero") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                ) {
                     ExpressivePastelHeroHeader(
                         title = stringResource(R.string.settings_performance_title),
                         subtitle = stringResource(R.string.perf_screen_subtitle),
@@ -134,6 +135,15 @@ fun PerformanceSettingsScreen(
                         inScrollableList = true
                     )
                 }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("performance_settings_list"),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
 
                 item(key = "ram_card") {
                     ExpressiveSettingsSectionTitle(stringResource(R.string.perf_ram_section_title))
@@ -469,6 +479,7 @@ fun PerformanceSettingsScreen(
 
                 item(key = "bottom_spacer") {
                     Spacer(modifier = Modifier.height(20.dp))
+                }
                 }
             }
         }

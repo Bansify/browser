@@ -52,8 +52,6 @@ import com.bansify.browser.R
 import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BrowserTab
-import com.bansify.browser.ui.components.BansifyPastelPalette
-import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.expressiveCanvasColor
 
@@ -109,27 +107,7 @@ internal fun DevJsConsoleScreen(
         topBar = {
             ExpressiveTopHeader(
                 title = "JS console",
-                onBack = onBack,
-                actions = {
-                    ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.ContentCopy,
-                        contentDescription = stringResource(R.string.dev_action_copy_all),
-                        onClick = { copyAll() },
-                        enabled = filteredEntries.isNotEmpty(),
-                        modifier = Modifier.testTag("dev_console_copy_all")
-                    )
-                    ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.dev_action_clear),
-                        onClick = {
-                            onClearConsole()
-                            onShowSnackbar(clearedMsg)
-                        },
-                        enabled = consoleEntries.isNotEmpty(),
-                        modifier = Modifier.testTag("dev_console_clear"),
-                        pastel = BansifyPastelPalette.Rose
-                    )
-                }
+                onBack = onBack
             )
         }
     ) { innerPadding ->
@@ -145,21 +123,57 @@ internal fun DevJsConsoleScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
-                Text(
-                    text = if (activeTab.isNewTab) {
-                        stringResource(R.string.dev_console_no_active_page)
-                    } else {
-                        stringResource(
-                            R.string.dev_console_active_tab_fmt,
-                            UrlUtils.extractDisplayHost(activeTab.url).ifBlank { activeTab.url }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (activeTab.isNewTab) {
+                            stringResource(R.string.dev_console_no_active_page)
+                        } else {
+                            stringResource(
+                                R.string.dev_console_active_tab_fmt,
+                                UrlUtils.extractDisplayHost(activeTab.url).ifBlank { activeTab.url }
+                            )
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { copyAll() },
+                        enabled = filteredEntries.isNotEmpty(),
+                        modifier = Modifier.testTag("dev_console_copy_all")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = stringResource(R.string.dev_action_copy_all),
+                            modifier = Modifier.size(20.dp)
                         )
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(6.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            onClearConsole()
+                            onShowSnackbar(clearedMsg)
+                        },
+                        enabled = consoleEntries.isNotEmpty(),
+                        modifier = Modifier.testTag("dev_console_clear")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = stringResource(R.string.dev_action_clear),
+                            tint = if (consoleEntries.isNotEmpty()) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(2.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()

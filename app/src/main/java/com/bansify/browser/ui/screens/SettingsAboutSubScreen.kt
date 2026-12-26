@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Verified
@@ -71,7 +72,8 @@ internal fun LazyListScope.settingsAboutItems(
     onNavigateSubScreen: (SettingsSubScreen) -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
     onCancelUpdateDownload: () -> Unit = {},
-    onOpenUpdateSheet: () -> Unit = {}
+    onOpenUpdateSheet: () -> Unit = {},
+    onCopyBuildInfo: () -> Unit = {}
 ) {
     val tokens = BansifyTokens
     // 1. Orion-style Hero Identity Card (CardBlue to CardPurple gradient)
@@ -190,7 +192,7 @@ internal fun LazyListScope.settingsAboutItems(
         aboutItems.forEachIndexed { idx, (label, value, isMono) ->
             ExpressiveGroupedCard(
                 index = idx,
-                totalCount = aboutItems.size,
+                totalCount = aboutItems.size + 1,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -230,7 +232,42 @@ internal fun LazyListScope.settingsAboutItems(
                     }
                 }
             }
-            if (idx < aboutItems.lastIndex) Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(2.dp))
+        }
+        ExpressiveGroupedCard(
+            index = aboutItems.size,
+            totalCount = aboutItems.size + 1,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onCopyBuildInfo)
+                    .testTag("about_copy_button")
+                    .padding(horizontal = 20.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Copy build info",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Version, package, engine & OS summary",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.ContentCopy,
+                    contentDescription = "Copy build info",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))

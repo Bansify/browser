@@ -61,7 +61,6 @@ import com.bansify.browser.R
 import com.bansify.browser.data.ReadingListEntity
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
-import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.SiteAvatar
 import com.bansify.browser.ui.components.expressiveCanvasColor
@@ -97,19 +96,7 @@ fun ReadingListScreen(
             ExpressiveTopHeader(
                 title = stringResource(R.string.reading_list_title),
                 onBack = onClose,
-                backTestTag = "reading_list_close_button",
-                actions = if (canSaveCurrentPage) {
-                    {
-                        ExpressiveHeaderScallopAction(
-                            icon = Icons.Default.Add,
-                            contentDescription = stringResource(R.string.menu_add_to_reading_list),
-                            onClick = onSaveCurrentPage,
-                            pastel = BansifyPastelPalette.Blue
-                        )
-                    }
-                } else {
-                    null
-                }
+                backTestTag = "reading_list_close_button"
             )
         },
         floatingActionButton = {

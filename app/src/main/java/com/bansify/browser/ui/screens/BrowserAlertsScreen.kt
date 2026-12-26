@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -52,7 +53,6 @@ import com.bansify.browser.browser.WebNotificationManager
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.components.BansifyPastelPalette
-import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
@@ -149,19 +149,7 @@ fun BrowserAlertsScreen(
         ExpressiveTopHeader(
             title = stringResource(R.string.browser_alerts_title),
             onBack = onBack,
-            backTestTag = "browser_alerts_back_button",
-            actions = {
-                ExpressiveHeaderScallopAction(
-                    icon = Icons.Outlined.Refresh,
-                    contentDescription = stringResource(R.string.browser_alerts_check_now),
-                    onClick = {
-                        onCheckForUpdates()
-                        onRefresh()
-                    },
-                    pastel = BansifyPastelPalette.Blue,
-                    modifier = Modifier.testTag("browser_alerts_refresh_button")
-                )
-            }
+            backTestTag = "browser_alerts_back_button"
         )
 
         LazyColumn(
@@ -189,13 +177,35 @@ fun BrowserAlertsScreen(
             }
 
             item(key = "alerts_status_heading") {
-                Text(
-                    text = stringResource(R.string.browser_alerts_status_section),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.browser_alerts_status_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    TextButton(
+                        onClick = {
+                            onCheckForUpdates()
+                            onRefresh()
+                        },
+                        modifier = Modifier.testTag("browser_alerts_refresh_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = stringResource(R.string.browser_alerts_check_now))
+                    }
+                }
             }
 
             item(key = "alerts_browser_status_card") {

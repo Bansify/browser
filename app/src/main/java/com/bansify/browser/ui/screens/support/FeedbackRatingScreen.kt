@@ -139,22 +139,22 @@ fun FeedbackRatingScreen(
     }
 
     CompositionLocalProvider(LocalExpressiveSurfacePastel provides activePastel) {
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(canvas)
                 .drawBehind {
                     drawAmbientSettingsCanvas(isDark = isDark, primaryPastel = activePastel, includeTopGradientWash = true)
                 }
-                .stepScrollSound()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .imePadding()
-                .testTag("feedback_rating_screen"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .testTag("feedback_rating_screen")
         ) {
-            item(key = "feedback_header") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            ) {
                 ExpressivePastelHeroHeader(
                     title = "Send feedback",
                     subtitle = "Rate Bansify Browser or request new features anonymously. Published directly to browser.bansify.com/reports.",
@@ -163,8 +163,17 @@ fun FeedbackRatingScreen(
                     onBack = onBack,
                     inScrollableList = true
                 )
-                Spacer(Modifier.height(10.dp))
             }
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .stepScrollSound()
+                    .imePadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
 
             item(key = "feedback_portal_banner") {
                 ExpressiveGroupedCard(index = 0, totalCount = 1, pastel = BansifyPastelPalette.Blue) {
@@ -601,6 +610,7 @@ fun FeedbackRatingScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

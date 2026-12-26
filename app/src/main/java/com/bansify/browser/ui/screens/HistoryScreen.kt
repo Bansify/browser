@@ -49,7 +49,6 @@ import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.HistoryEntity
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
-import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressivePillSearchBar
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.SiteAvatar
@@ -86,15 +85,7 @@ fun HistoryScreen(
         topBar = {
             ExpressiveTopHeader(
                 title = stringResource(R.string.history),
-                onBack = onClose,
-                actions = {
-                    ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.delete_browsing_data),
-                        onClick = onOpenDeleteBrowsingData,
-                        pastel = BansifyPastelPalette.Rose
-                    )
-                }
+                onBack = onClose
             )
         }
     ) { innerPadding ->

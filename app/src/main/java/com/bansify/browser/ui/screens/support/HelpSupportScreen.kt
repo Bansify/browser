@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -181,7 +182,7 @@ fun HelpSupportScreen(
     }
 
     CompositionLocalProvider(LocalExpressiveSurfacePastel provides activePastel) {
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(canvas)
@@ -192,14 +193,15 @@ fun HelpSupportScreen(
                         includeTopGradientWash = true
                     )
                 }
-                .stepScrollSound()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .testTag("help_support_screen"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .testTag("help_support_screen")
         ) {
-            item(key = "help_header") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            ) {
                 ExpressivePastelHeroHeader(
                     title = "Help & support",
                     subtitle = "Troubleshooting guides, 5-star app feedback, and bug & FOSS contribution reporting.",
@@ -208,8 +210,16 @@ fun HelpSupportScreen(
                     onBack = onBack,
                     inScrollableList = true
                 )
-                Spacer(Modifier.height(10.dp))
             }
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .stepScrollSound(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
 
             // Two Hero Action Cards: Rate & Feedback (1-5 Stars) + Report Bug / Contribute
             item(key = "help_primary_actions") {
@@ -551,6 +561,7 @@ fun HelpSupportScreen(
                         Text(text = diagReport.trim(), color = onVariant, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, lineHeight = 16.sp)
                     }
                 }
+            }
             }
         }
     }

@@ -24,9 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -51,7 +53,6 @@ import com.bansify.browser.data.GitHubCommunityRepository
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
-import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.LocalExpressiveSurfacePastel
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
@@ -128,16 +129,7 @@ fun CommunityCreditsScreen(
             ExpressiveTopHeader(
                 title = stringResource(R.string.community_credits_title),
                 onBack = onBack,
-                backTestTag = "community_credits_back_button",
-                actions = {
-                    ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.Refresh,
-                        contentDescription = stringResource(R.string.community_credits_refresh),
-                        onClick = { refreshLeaderboard(force = true) },
-                        pastel = activePastel,
-                        modifier = Modifier.testTag("community_credits_refresh_button")
-                    )
-                }
+                backTestTag = "community_credits_back_button"
             )
 
             LazyColumn(
@@ -150,7 +142,25 @@ fun CommunityCreditsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "creators_section_heading") {
-                    ExpressiveSettingsSectionTitle("Creators")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        ExpressiveSettingsSectionTitle("Creators")
+                        TextButton(
+                            onClick = { refreshLeaderboard(force = true) },
+                            modifier = Modifier.testTag("community_credits_refresh_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.community_credits_refresh))
+                        }
+                    }
                 }
 
                 item(key = "creator_card_bansify") {

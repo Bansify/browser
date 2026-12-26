@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -103,7 +104,7 @@ fun BansifyAccountScreen(
             containerColor = canvasBg,
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
         ) { innerPadding ->
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(canvasBg)
@@ -116,11 +117,13 @@ fun BansifyAccountScreen(
                     }
                     .padding(innerPadding)
                     .statusBarsPadding()
-                    .navigationBarsPadding(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .navigationBarsPadding()
             ) {
-                item(key = "account_header") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                ) {
                     ExpressivePastelHeroHeader(
                         title = "Bansify account",
                         subtitle = stringResource(R.string.account_sign_in_subtitle),
@@ -131,6 +134,14 @@ fun BansifyAccountScreen(
                         inScrollableList = true
                     )
                 }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                 if (!accountState.isSignedIn) {
                     item(key = "sign_in_card") {
                         BansifySignInCard(onSignIn = onSignIn)
@@ -550,6 +561,7 @@ fun BansifyAccountScreen(
                 }
 
                 item { Spacer(modifier = Modifier.height(28.dp)) }
+                }
             }
         }
     }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -31,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,7 +54,6 @@ import com.bansify.browser.R
 import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.browser.GeckoEngineController
 import com.bansify.browser.data.BrowserTab
-import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import java.net.HttpURLConnection
@@ -121,22 +122,7 @@ internal fun DevPageSourceScreen(
         topBar = {
             ExpressiveTopHeader(
                 title = stringResource(R.string.dev_row_page_source_title),
-                onBack = onBack,
-                actions = {
-                    ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.ContentCopy,
-                        contentDescription = stringResource(R.string.dev_action_copy_all),
-                        onClick = {
-                            val text = truncatedSource?.content.orEmpty()
-                            if (text.isNotEmpty()) {
-                                copyTextToClipboard(context, "page_source", text)
-                                onShowSnackbar(copiedMsg)
-                            }
-                        },
-                        enabled = !truncatedSource?.content.isNullOrEmpty(),
-                        modifier = Modifier.testTag("dev_page_source_copy_all")
-                    )
-                }
+                onBack = onBack
             )
         }
     ) { innerPadding ->
@@ -254,6 +240,39 @@ internal fun DevPageSourceScreen(
                                     contentDescription = stringResource(R.string.dev_page_source_next_match)
                                 )
                             }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${lines.size} lines",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                val text = truncatedSource?.content.orEmpty()
+                                if (text.isNotEmpty()) {
+                                    copyTextToClipboard(context, "page_source", text)
+                                    onShowSnackbar(copiedMsg)
+                                }
+                            },
+                            enabled = !truncatedSource?.content.isNullOrEmpty(),
+                            modifier = Modifier.testTag("dev_page_source_copy_all")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.dev_action_copy_all))
                         }
                     }
 

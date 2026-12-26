@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -35,7 +37,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +60,6 @@ import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
-import com.bansify.browser.ui.components.ExpressiveHeaderScallopAction
 import com.bansify.browser.ui.components.ExpressivePastelHeroHeader
 import com.bansify.browser.ui.components.ExpressiveTopHeader
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
@@ -201,15 +201,7 @@ internal fun DevDeviceInfoScreen(
         topBar = {
             ExpressiveTopHeader(
                 title = "Device info",
-                onBack = onBack,
-                actions = {
-                    ExpressiveHeaderScallopAction(
-                        icon = Icons.Outlined.ContentCopy,
-                        contentDescription = stringResource(R.string.dev_info_copy_all_action),
-                        onClick = { copyAllAsText() },
-                        modifier = Modifier.testTag("dev_info_copy_all_button")
-                    )
-                }
+                onBack = onBack
             )
         }
     ) { innerPadding ->
@@ -221,6 +213,23 @@ internal fun DevDeviceInfoScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            item(key = "dev_info_copy_all_row") {
+                FilledTonalButton(
+                    onClick = { copyAllAsText() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp)
+                        .testTag("dev_info_copy_all_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = stringResource(R.string.dev_info_copy_all_action))
+                }
+            }
             sections.forEach { (sectionTitle, items) ->
                 item(key = "section_$sectionTitle") {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -312,7 +321,7 @@ internal fun DevUserAgentScreen(
         containerColor = canvasBg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(canvasBg)
@@ -325,11 +334,13 @@ internal fun DevUserAgentScreen(
                 }
                 .padding(innerPadding)
                 .statusBarsPadding()
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .navigationBarsPadding()
         ) {
-            item(key = "ua_header") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            ) {
                 ExpressivePastelHeroHeader(
                     title = "User agent",
                     subtitle = stringResource(R.string.dev_row_user_agent_desc),
@@ -339,6 +350,13 @@ internal fun DevUserAgentScreen(
                     inScrollableList = true
                 )
             }
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
             item(key = "ua_scope_notice") {
                 Text(
                     text = stringResource(R.string.dev_ua_active_tab_notice),
@@ -493,6 +511,7 @@ internal fun DevUserAgentScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

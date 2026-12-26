@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,17 +59,12 @@ internal fun SettingsHomeHeaderRow(
     container: Color,
     onSurface: Color,
     onVariant: Color,
-    onBack: () -> Unit,
-    onHelpClick: () -> Unit
+    onBack: () -> Unit
 ) {
     val isSimple = LocalIsSimpleTheme.current
     val flowerBackFill = if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.CardPurple.copy(alpha = 0.72f)
     val flowerBackStroke = if (isDark) BansifyTokens.CardPurple.copy(alpha = 0.28f) else BansifyTokens.OnCardPurple.copy(alpha = 0.14f)
     val flowerBackIconTint = if (isSimple) onSurface else if (isDark) BansifyTokens.CardPurple else BansifyTokens.OnCardPurple
-
-    val flowerHelpFill = if (isDark) BansifyTokens.DarkContainerHighest else BansifyTokens.CardBlue.copy(alpha = 0.78f)
-    val flowerHelpStroke = if (isDark) BansifyTokens.CardBlue.copy(alpha = 0.28f) else BansifyTokens.OnCardBlue.copy(alpha = 0.14f)
-    val flowerHelpIconTint = if (isSimple) onVariant else if (isDark) BansifyTokens.CardBlue else BansifyTokens.OnCardBlue
 
     val headerPillBorder = if (isDark) BansifyTokens.CardPurple.copy(alpha = 0.18f) else BansifyTokens.OnCardPurple.copy(alpha = 0.10f)
 
@@ -185,37 +179,6 @@ internal fun SettingsHomeHeaderRow(
                     modifier = Modifier.alignByBaseline()
                 )
             }
-        }
-
-        // Right-side Help button
-        Box(
-            modifier = Modifier
-                .size(if (isSimple) 48.dp else 52.dp)
-                .clip(CircleShape)
-                .clickable {
-                    BansifyFeedback.click()
-                    onHelpClick()
-                }
-                .testTag("settings_help_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            if (!isSimple) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val flowerPath = buildScallop12Path(size)
-                    drawPath(path = flowerPath, color = flowerHelpFill)
-                    drawPath(
-                        path = flowerPath,
-                        color = flowerHelpStroke,
-                        style = Stroke(width = 1.2.dp.toPx())
-                    )
-                }
-            }
-            Icon(
-                imageVector = Icons.Outlined.HelpOutline,
-                contentDescription = "Help and feedback",
-                tint = flowerHelpIconTint,
-                modifier = Modifier.size(22.dp)
-            )
         }
     }
 }

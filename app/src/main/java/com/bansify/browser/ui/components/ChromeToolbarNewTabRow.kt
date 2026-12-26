@@ -89,6 +89,37 @@ internal fun ChromeToolbarNewTabRow(
                         modifier = Modifier.size(20.dp)
                     )
                 }
+                Box {
+                    HomeFlowerToolbarButton(
+                        pastel = BansifyPastelPalette.Mint,
+                        onClick = actions.onOpenBrowserAlerts,
+                        testTag = "toolbar_browser_notifications_button",
+                        size = 44.dp
+                    ) { tint ->
+                        Icon(
+                            imageVector = Icons.Outlined.Notifications,
+                            contentDescription = stringResource(R.string.cd_browser_alerts),
+                            tint = tint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    if (state.hasUnreadBrowserAlerts) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 4.dp, end = 4.dp)
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFEF4444))
+                                .border(
+                                    1.5.dp,
+                                    chrome.toolbarBg.takeIf { it != Color.Transparent } ?: expressiveCanvasColor(),
+                                    CircleShape
+                                )
+                                .testTag("toolbar_browser_notifications_red_dot")
+                        )
+                    }
+                }
             } else {
                 HomeFlowerToolbarButton(
                     pastel = BansifyPastelPalette.Purple,
@@ -174,22 +205,20 @@ internal fun ChromeToolbarNewTabRow(
             Spacer(modifier = Modifier.weight(1f))
         }
 
-        if (!activeTab.isIncognito) {
-            if (!separateHomeHeaderIcons) {
-                HomeFlowerToolbarButton(
-                    pastel = BansifyPastelPalette.Peach,
-                    onClick = actions.onProfileSwitcherClick,
-                    onLongClick = actions.onProfileLongClick,
-                    testTag = "toolbar_profile_switcher_button",
-                    size = 44.dp
-                ) { tint ->
-                    Icon(
-                        imageVector = Icons.Outlined.ManageAccounts,
-                        contentDescription = state.activeProfile?.name ?: "Browser profile",
-                        tint = tint,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+        if (!activeTab.isIncognito && !separateHomeHeaderIcons) {
+            HomeFlowerToolbarButton(
+                pastel = BansifyPastelPalette.Peach,
+                onClick = actions.onProfileSwitcherClick,
+                onLongClick = actions.onProfileLongClick,
+                testTag = "toolbar_profile_switcher_button",
+                size = 44.dp
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.Outlined.ManageAccounts,
+                    contentDescription = state.activeProfile?.name ?: "Browser profile",
+                    tint = tint,
+                    modifier = Modifier.size(20.dp)
+                )
             }
 
             Box {
