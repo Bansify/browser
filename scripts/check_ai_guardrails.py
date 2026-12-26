@@ -386,6 +386,89 @@ def collect_health_metrics(kt_files: list[pathlib.Path]) -> str:
     )
 
 
+def check_ci_lint_prechecks(kt_files: list[pathlib.Path]) -> tuple[list[str], str]:
+    failures: list[str] = []
+    layout_root = REPO_ROOT / "app" / "src" / "main" / "res" / "layout"
+    test_root = REPO_ROOT / "app" / "src" / "test"
+    checks_run = 0
+
+    # 1. Prevent UseAppTint lintDebug failure in XML layouts
+    if layout_root.exists():
+        for xml_path in sorted(layout_root.rglob("*.xml")):
+            checks_run += 1
+            text = xml_path.read_text(encoding="utf-8")
+            for idx, line in enumerate(text.splitlines(), start=1):
+                if "android:tint=" in line:
+                    failures.append(
+                        f"  - {rel_path(xml_path)}:{idx}: android:tint breaks lintDebug [UseAppTint]; use app:tint or pre-tinted drawable"
+                    )
+
+    # 2. Prevent Expressive header double-padding when placed inside LazyColumn item
+    header_re = re.compile(r"(ExpressivePastelHeroHeader|ExpressiveTopHeader)\(")
+    for path in kt_files:
+        if "ui" not in path.parts or path.name == "ExpressiveHeadersAndSearch.kt":
+            continue
+        cleaned = strip_kotlin_comments(path.read_text(encoding="utf-8"))
+        for m in header_re.finditer(cleaned):
+            checks_run += 1
+            snippet = cleaned[m.start():m.start() + 600]
+            depth = 0
+            end = len(snippet)
+            for i, ch in enumerate(snippet):
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        end = i + 1
+                        break
+            call = snippet[:end]
+            before = cleaned[max(0, m.start() - 400):m.start()]
+            if ("item(" in before or "item {" in before) and "inScrollableList" not in call:
+                line_no = cleaned.count("\n", 0, m.start()) + 1
+                failures.append(
+                    f"  - {rel_path(path)}:{line_no}: {m.group(1)} inside LazyColumn item must pass inScrollableList = true"
+                )
+
+    # 3. Test-only CI lint checks: Robolectric JDK 17 SDK pin & StateFlow.value in setContent
+    sdk_re = re.compile(r"@Config\s*\([^)]*\bsdk\s*=\s*\[\s*(\d+)\s*\]")
+    set_content_re = re.compile(r"\bsetContent\s*\{")
+    stateflow_val_re = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\.(version|config|state|valueFlow)\s*\.value\b")
+    if test_root.exists():
+        for tpath in sorted(test_root.rglob("*.kt")):
+            checks_run += 1
+            cleaned = strip_kotlin_comments(tpath.read_text(encoding="utf-8"))
+            for m in sdk_re.finditer(cleaned):
+                sdk = int(m.group(1))
+                if sdk >= 35:
+                    line_no = cleaned.count("\n", 0, m.start()) + 1
+                    failures.append(
+                        f"  - {rel_path(tpath)}:{line_no}: @Config(sdk = [{sdk}]) requires Java 21; pin to sdk = [34] for GitHub Actions JDK 17"
+                    )
+            for m in set_content_re.finditer(cleaned):
+                # Extract balanced brace block for setContent { ... }
+                brace_start = m.end() - 1
+                depth = 0
+                block_end = len(cleaned)
+                for i in range(brace_start, len(cleaned)):
+                    if cleaned[i] == "{":
+                        depth += 1
+                    elif cleaned[i] == "}":
+                        depth -= 1
+                        if depth == 0:
+                            block_end = i + 1
+                            break
+                block = cleaned[brace_start:block_end]
+                for vm in stateflow_val_re.finditer(block):
+                    line_no = cleaned.count("\n", 0, brace_start + vm.start()) + 1
+                    failures.append(
+                        f"  - {rel_path(tpath)}:{line_no}: '{vm.group(0)}' inside setContent triggers [StateFlowValueCalledInComposition]; use collectAsState()"
+                    )
+
+    summary = f"checked={checks_run}, issues={len(failures)}"
+    return failures, summary
+
+
 def main() -> int:
     start = time.perf_counter()
     if not JAVA_ROOT.exists():
@@ -400,6 +483,7 @@ def main() -> int:
         ("4. Sync history privacy", *check_sync_history_privacy()),
         ("5. Backup/transfer privacy", *check_backup_privacy(kt_files)),
         ("6. UA & ETP invariants", *check_ua_and_etp_invariants()),
+        ("7. CI lint & Compose pre-checks", *check_ci_lint_prechecks(kt_files)),
     ]
 
     all_failed = False
@@ -411,7 +495,7 @@ def main() -> int:
             for line in failures:
                 print(line)
 
-    print(f"[INFO] 7. Code health metrics: {collect_health_metrics(kt_files)}")
+    print(f"[INFO] 8. Code health metrics: {collect_health_metrics(kt_files)}")
 
     elapsed = time.perf_counter() - start
     verdict = "FAIL" if all_failed else "PASS"
