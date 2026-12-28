@@ -374,6 +374,16 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         if (expectedState.isNullOrBlank()) {
             error("No sign-in was in progress (state missing)")
         }
+        val startedAt = prefs[FlowKeys.PENDING_AT] ?: 0L
+        if (startedAt > 0L && System.currentTimeMillis() - startedAt > PENDING_FLOW_TTL_MS) {
+            context.bansifyAccountDataStore.edit { p ->
+                p.remove(FlowKeys.PENDING_VERIFIER)
+                p.remove(FlowKeys.PENDING_STATE)
+                p.remove(FlowKeys.PENDING_AT)
+                p.remove(FlowKeys.PENDING_PROFILE_ID)
+            }
+            error("Sign-in session expired. Please try again.")
+        }
         if (state.isNullOrBlank() || state != expectedState) {
             error("Sign-in state did not match")
         }

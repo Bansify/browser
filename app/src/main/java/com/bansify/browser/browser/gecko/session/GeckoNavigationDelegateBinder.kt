@@ -76,7 +76,7 @@ internal class GeckoNavigationDelegateBinder(
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
                 val parsedUri = runCatching { Uri.parse(targetUri) }.getOrNull()
-                if (parsedUri != null && BansifyOAuth.isCallback(parsedUri)) {
+                if (parsedUri != null && BansifyOAuth.isAppSchemeCallback(parsedUri)) {
                     val launchContext = currentActivityOrNull() ?: appContext
                     runCatching {
                         val callbackIntent = Intent(Intent.ACTION_VIEW, parsedUri).apply {

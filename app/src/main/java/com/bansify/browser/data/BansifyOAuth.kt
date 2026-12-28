@@ -77,18 +77,26 @@ object BansifyOAuth {
             .toString()
 
     /**
-     * True when this intent is the OAuth redirect coming back from Accounts.
-     * Matches the scheme+authority+path exactly (query is ignored) so a lookalike
-     * `com.bansify.browser.evil:/oauth/callback` cannot pass.
+     * True when this URI uses the Android app's exclusive custom scheme redirect
+     * (`com.bansify.browser:/oauth/callback` or `com.bansify.browser://oauth/callback`).
+     * Never matches `https://browser.bansify.com/oauth/callback` so the web admin portal
+     * can complete its own OAuth flow inside Bansify Browser without being hijacked.
      */
-    fun isCallback(uri: Uri?): Boolean {
+    fun isAppSchemeCallback(uri: Uri?): Boolean {
         if (uri == null) return false
         val target = uri.toString()
-        val candidates = listOf(REDIRECT_URI, APP_LINK_REDIRECT_URI)
+        val candidates = listOf(REDIRECT_URI, "com.bansify.browser://oauth/callback")
         return candidates.any { redirect ->
             target == redirect || target.startsWith("$redirect?")
         }
     }
+
+    /**
+     * True when this intent is the OAuth redirect coming back to the Android app from Accounts.
+     * Matches the scheme+authority+path exactly (query is ignored) so a lookalike
+     * `com.bansify.browser.evil:/oauth/callback` cannot pass.
+     */
+    fun isCallback(uri: Uri?): Boolean = isAppSchemeCallback(uri)
 
     data class Tokens(
         val accessToken: String,

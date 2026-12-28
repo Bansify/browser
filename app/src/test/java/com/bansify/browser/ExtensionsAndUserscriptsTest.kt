@@ -156,4 +156,21 @@ class ExtensionsAndUserscriptsTest {
         assertNull(UserscriptManager.scripts.value.firstOrNull { it.id == id })
         assertNull(UserscriptManager.readScriptCode(context, id))
     }
+
+    @Test
+    fun `resolveHttpsRedirectTarget enforces HTTPS on every redirect hop`() {
+        val base = "https://greasyfork.org/scripts/123/code/test.user.js"
+        assertEquals(
+            "https://cdn.example.com/test.user.js",
+            UserscriptManager.resolveHttpsRedirectTarget(base, "https://cdn.example.com/test.user.js")
+        )
+        assertEquals(
+            "https://greasyfork.org/scripts/456/test.user.js",
+            UserscriptManager.resolveHttpsRedirectTarget(base, "/scripts/456/test.user.js")
+        )
+        assertNull(UserscriptManager.resolveHttpsRedirectTarget(base, "http://evil.example.com/test.user.js"))
+        assertNull(UserscriptManager.resolveHttpsRedirectTarget(base, "file:///etc/passwd"))
+        assertNull(UserscriptManager.resolveHttpsRedirectTarget(base, "javascript:alert(1)"))
+        assertNull(UserscriptManager.resolveHttpsRedirectTarget(base, ""))
+    }
 }

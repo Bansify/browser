@@ -840,6 +840,8 @@
     <string name="account_sync_passwords_title">Passwords</string>
     <string name="account_sync_passwords_subtitle">End-to-end encrypted</string>
     <string name="snackbar_sync_autofill_needs_passphrase">Autofills skipped: set a Sync Passphrase to encrypt names and addresses</string>
+    <string name="snackbar_sync_passwords_needs_passphrase">Passwords skipped: set a Sync Passphrase for end-to-end encryption</string>
+    <string name="snackbar_sync_vault_needs_passphrase">Passwords &amp; autofills skipped: set a Sync Passphrase for end-to-end encryption</string>
     <string name="account_manage_account_button">Manage your Bansify account</string>
 
     <!-- Bansify Services Hub -->

@@ -19,12 +19,12 @@ import javax.crypto.spec.SecretKeySpec
  *
  * [SyncCrypto] solves this cleanly:
  * - On push: decrypt from local Keystore -> re-encrypt with a PBKDF2-HMAC-SHA256 + AES-256-GCM
- *   envelope (`e2e1:<saltB64>:<ivB64>:<cipherB64>`) derived from the user's Sync Passphrase (if
- *   configured) or a portable account-scoped key material.
+ *   envelope (`e2e2:<saltB64>:<ivB64>:<cipherB64>`) derived from the user's Sync Passphrase.
+ *   Sensitive vault categories (passwords & autofill) require a user passphrase in [SyncEngine]
+ *   so the server can never re-derive keys from account metadata (`id`/`email`).
  * - On pull: decrypt the portable envelope -> re-encrypt into the receiving device's local
- *   Android Keystore before writing to Room.
- *
- * The sync server only ever receives opaque ciphertext and never learns the passphrase or plaintext.
+ *   Android Keystore before writing to Room. Legacy account-derived decryption remains supported
+ *   only for migrating or reading pre-existing non-vault backups.
  */
 object SyncCrypto {
 

@@ -273,41 +273,71 @@ object UserscriptManager {
                 mainHandler.post { onResult(Result.failure(IllegalStateException(msg))) }
             }
             try {
-                val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10_000
-                    readTimeout = 10_000
-                    instanceFollowRedirects = true
-                    requestMethod = "GET"
-                }
+                var currentUrl = cleanUrl
+                var redirects = 0
+                var conn: HttpURLConnection? = null
                 try {
-                    if (conn.responseCode !in 200..299) {
-                        fail("Could not fetch userscript (HTTP ${conn.responseCode}).")
-                        return@launch
+                    while (true) {
+                        val parsedCurrent = URL(currentUrl)
+                        if (!parsedCurrent.protocol.equals("https", ignoreCase = true)) {
+                            fail("Userscript redirect blocked: HTTPS is required on every hop.")
+                            return@launch
+                        }
+                        val nextConn = (parsedCurrent.openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 10_000
+                            readTimeout = 10_000
+                            instanceFollowRedirects = false
+                            requestMethod = "GET"
+                        }
+                        conn = nextConn
+                        val code = nextConn.responseCode
+                        if (code in setOf(301, 302, 303, 307, 308)) {
+                            val location = nextConn.getHeaderField("Location").orEmpty().trim()
+                            nextConn.disconnect()
+                            conn = null
+                            if (redirects >= 5) {
+                                fail("Too many redirects while downloading userscript.")
+                                return@launch
+                            }
+                            val resolved = resolveHttpsRedirectTarget(currentUrl, location)
+                            if (resolved == null) {
+                                fail("Userscript redirect blocked: target must be a valid HTTPS URL.")
+                                return@launch
+                            }
+                            currentUrl = resolved
+                            redirects++
+                            continue
+                        }
+                        if (code !in 200..299) {
+                            fail("Could not fetch userscript (HTTP $code).")
+                            return@launch
+                        }
+                        val bytes = nextConn.inputStream.use { readBoundedUserscriptBytes(it, MAX_SCRIPT_BYTES) }
+                        if (bytes == null || bytes.isEmpty()) {
+                            fail("Downloaded userscript is empty or exceeds 2 MB.")
+                            return@launch
+                        }
+                        if (looksUserscriptBinaryPayload(bytes)) {
+                            fail("Downloaded file is not a valid text userscript.")
+                            return@launch
+                        }
+                        val fileName = Uri.parse(currentUrl).lastPathSegment
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "userscript.user.js"
+                        importInProgress.set(false)
+                        promptAndSaveScript(
+                            context = appCtx,
+                            rawCode = bytes.toString(Charsets.UTF_8),
+                            fileName = fileName,
+                            sourceUrl = currentUrl,
+                            requireConfirmation = true,
+                            onOpenSourceInTab = onOpenSourceInTab,
+                            onResult = onResult
+                        )
+                        break
                     }
-                    val bytes = conn.inputStream.use { readBoundedUserscriptBytes(it, MAX_SCRIPT_BYTES) }
-                    if (bytes == null || bytes.isEmpty()) {
-                        fail("Downloaded userscript is empty or exceeds 2 MB.")
-                        return@launch
-                    }
-                    if (looksUserscriptBinaryPayload(bytes)) {
-                        fail("Downloaded file is not a valid text userscript.")
-                        return@launch
-                    }
-                    val fileName = Uri.parse(cleanUrl).lastPathSegment
-                        ?.takeIf { it.isNotBlank() }
-                        ?: "userscript.user.js"
-                    importInProgress.set(false)
-                    promptAndSaveScript(
-                        context = appCtx,
-                        rawCode = bytes.toString(Charsets.UTF_8),
-                        fileName = fileName,
-                        sourceUrl = cleanUrl,
-                        requireConfirmation = true,
-                        onOpenSourceInTab = onOpenSourceInTab,
-                        onResult = onResult
-                    )
                 } finally {
-                    conn.disconnect()
+                    conn?.disconnect()
                 }
             } catch (t: Throwable) {
                 if (t is CancellationException || t is VirtualMachineError) throw t
@@ -522,5 +552,14 @@ object UserscriptManager {
         }
         syncToBridge()
         return saved
+    }
+
+    internal fun resolveHttpsRedirectTarget(currentUrl: String, locationHeader: String): String? {
+        val rawLocation = locationHeader.trim()
+        if (rawLocation.isBlank()) return null
+        val resolved = runCatching { URL(URL(currentUrl), rawLocation) }.getOrNull() ?: return null
+        if (!resolved.protocol.equals("https", ignoreCase = true)) return null
+        if (resolved.host.isNullOrBlank()) return null
+        return resolved.toString()
     }
 }

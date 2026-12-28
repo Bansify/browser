@@ -16,7 +16,6 @@ import {
 import {
   clampString,
   json,
-  normalizeClientTimestamp,
   readJsonObject,
   scopeRecordId
 } from './http.js';
@@ -98,7 +97,8 @@ export async function handleSyncPush(request, env, user, now) {
     if (!b || typeof b !== 'object') continue;
     const scopedId = scopeRecordId(user.id, b.id);
     if (!scopedId) continue;
-    const itemTs = normalizeClientTimestamp(b.updatedAt, now);
+    // Stamp with server receive time so slow client clocks can never fall behind another device's pull cursor.
+    const itemTs = now;
     stmts.push(
       env.DB.prepare(
         'INSERT INTO bookmarks (id,user_id,url,title,folder,sort_order,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?) ' +
@@ -125,7 +125,7 @@ export async function handleSyncPush(request, env, user, now) {
       ? scopeRecordId(user.id, (cleanDeviceId ? cleanDeviceId + ':' : '') + rawTabId)
       : '';
     if (!scopedTabId) continue;
-    const itemTs = normalizeClientTimestamp(t.updatedAt, now);
+    const itemTs = now;
     stmts.push(
       env.DB.prepare(
         'INSERT INTO tab_sessions (id,user_id,device_id,url,title,position,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?) ' +
@@ -149,7 +149,11 @@ export async function handleSyncPush(request, env, user, now) {
     if (!c || typeof c !== 'object') continue;
     const scopedCredId = scopeRecordId(user.id, c.id);
     if (!scopedCredId) continue;
-    const itemTs = normalizeClientTimestamp(c.updatedAt, now);
+    const itemTs = now;
+    const passwordCipher = clampString(c.passwordCipher, MAX_CIPHER_LEN);
+    const iv = clampString(c.iv, 256);
+    const deleted = c.deleted ? 1 : 0;
+    if (!deleted && (!passwordCipher || !iv)) continue;
     stmts.push(
       env.DB.prepare(
         'INSERT INTO credentials (id,user_id,origin,username,password_cipher,iv,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?) ' +
@@ -161,10 +165,10 @@ export async function handleSyncPush(request, env, user, now) {
         user.id,
         clampString(c.origin, MAX_URL_LEN),
         clampString(c.username, MAX_TEXT_LEN),
-        clampString(c.passwordCipher, MAX_CIPHER_LEN),
-        clampString(c.iv, 256),
+        passwordCipher,
+        iv,
         itemTs,
-        c.deleted ? 1 : 0
+        deleted
       )
     );
   }
@@ -173,7 +177,7 @@ export async function handleSyncPush(request, env, user, now) {
     if (!s || typeof s !== 'object') continue;
     const scopedShortcutId = scopeRecordId(user.id, s.id);
     if (!scopedShortcutId) continue;
-    const itemTs = normalizeClientTimestamp(s.updatedAt, now);
+    const itemTs = now;
     const accentColor = Number.isFinite(Number(s.accentColor)) ? Math.trunc(Number(s.accentColor)) : 0;
     stmts.push(
       env.DB.prepare(
@@ -200,7 +204,7 @@ export async function handleSyncPush(request, env, user, now) {
     if (!scopedAutofillId) continue;
     const rawKind = clampString(a.kind, 32).trim().toLowerCase();
     const kind = AUTOFILL_KINDS.has(rawKind) ? rawKind : 'address';
-    const itemTs = normalizeClientTimestamp(a.updatedAt, now);
+    const itemTs = now;
     // The server never receives plaintext names, phones, emails, or addresses — only E2E ciphertext + iv.
     const valueCipher = clampString(a.valueCipher, MAX_CIPHER_LEN);
     const iv = clampString(a.iv, 256);

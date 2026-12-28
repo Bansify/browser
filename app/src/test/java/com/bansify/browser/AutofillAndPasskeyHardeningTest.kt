@@ -41,6 +41,13 @@ class AutofillAndPasskeyHardeningTest {
         assertEquals(0, CredentialOriginMatcher.matchScore("https://evil.com", "example.com", null))
         assertEquals(0, CredentialOriginMatcher.matchScore("https://alice.github.io", "bob.github.io", null))
         assertEquals(0, CredentialOriginMatcher.matchScore("https://github.io", "alice.github.io", null))
+        assertEquals(0, CredentialOriginMatcher.matchScore("https://evil.vercel.app", "victim.vercel.app", null))
+        assertEquals(0, CredentialOriginMatcher.matchScore("https://evil.netlify.app", "victim.netlify.app", null))
+        assertEquals(0, CredentialOriginMatcher.matchScore("https://evil.firebaseapp.com", "victim.firebaseapp.com", null))
+        assertEquals(0, CredentialOriginMatcher.matchScore("https://evil.web.app", "victim.web.app", null))
+        assertEquals(0, CredentialOriginMatcher.matchScore("https://evil.azurewebsites.net", "victim.azurewebsites.net", null))
+        assertEquals(0, CredentialOriginMatcher.matchScore("https://evil.gitlab.io", "victim.gitlab.io", null))
+        assertEquals(0, CredentialOriginMatcher.matchScore("https://evil.com.cn", "victim.com.cn", null))
         assertEquals(0, CredentialOriginMatcher.matchScore("https://192.168.1.1", "192.168.1.2", null))
     }
 

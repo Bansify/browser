@@ -95,9 +95,11 @@ is split across `server/worker.js` (router) and `server/src/{config,http,rateLim
 Public `/v1/reports` (list/submit/upvote) routes enforce pre-auth and IP-hashed rate limits, payload size caps (8 KB),
 strict field allowlists, and parameterized D1 statements. Detail/reply/notification/admin routes restrict
 CORS to official Bansify origins; admin endpoints verify the Bansify OAuth Bearer token server-side
-against default Bansify team accounts (`pawan` / `pawan@bansify.com`, `admin` / `admin@bansify.com`)
-plus optional encrypted Worker secrets **`ADMIN_USER_IDS`**, **`ADMIN_EMAILS`**, and
-**`ADMIN_USERNAMES`** (verified `email_verified !== false`, canonical username only). Bindings: `DB` →
+against explicit encrypted Worker secrets **`ADMIN_USER_IDS`** (preferred immutable IDs), **`ADMIN_EMAILS`**
+(requires `email_verified === true`), and **`ADMIN_USERNAMES`** (only when explicitly configured and paired
+with `email_verified === true`), falling back to verified default team emails (`pawan@bansify.com`,
+`admin@bansify.com`) **only** when none of those env vars are set. Sync pushes stamp `updated_at` with
+server receive time and reject non-deleted credentials missing `passwordCipher`/`iv`. Bindings: `DB` →
 D1 `browser` (optional `ACCOUNTS` Service Binding → Worker `accounts` is supported by
 `server/src/auth.js` for zero-latency token checks). Compatibility date `2026-11-01`,
 compatibility flags `["global_fetch_strictly_public"]` (required so same-zone `fetch()`

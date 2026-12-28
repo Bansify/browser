@@ -292,7 +292,11 @@ private suspend fun BrowserViewModel.performSyncInternal(isManual: Boolean) {
                 ExitDataCleaner.syncWithSettings(getApplication(), refreshedSettings)
                 GeckoSessionRegistry.updateSettingsForAll(_tabs.value, refreshedSettings)
             }
-            if (summary.autofillSkippedMissingPassphrase) {
+            if (summary.passwordsSkippedMissingPassphrase && summary.autofillSkippedMissingPassphrase) {
+                if (isManual) showSnackbar(getString(R.string.snackbar_sync_vault_needs_passphrase))
+            } else if (summary.passwordsSkippedMissingPassphrase) {
+                if (isManual) showSnackbar(getString(R.string.snackbar_sync_passwords_needs_passphrase))
+            } else if (summary.autofillSkippedMissingPassphrase) {
                 if (isManual) showSnackbar(getString(R.string.snackbar_sync_autofill_needs_passphrase))
             } else if (summary.undecryptableCredentials > 0 || summary.undecryptableAutofillEntries > 0 || summary.backupDecryptionError) {
                 if (isManual) {

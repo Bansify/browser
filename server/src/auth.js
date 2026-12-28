@@ -108,7 +108,7 @@ async function verifyAgainstUrl(url, auth, env) {
     (nestedUser && (nestedUser.preferred_username || nestedUser.username || nestedUser.handle)) ||
     '';
   const emailVerified =
-    body.email_verified !== false && !(nestedUser && nestedUser.email_verified === false);
+    body.email_verified === true || Boolean(nestedUser && nestedUser.email_verified === true);
   return {
     ok: true,
     user: {

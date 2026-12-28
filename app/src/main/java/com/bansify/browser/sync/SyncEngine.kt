@@ -105,7 +105,8 @@ class SyncEngine(
         val settingsSynced: Boolean = false,
         val autofillSynced: Boolean = false,
         val autofillSkippedMissingPassphrase: Boolean = false,
-        val passwordsSynced: Boolean = false
+        val passwordsSynced: Boolean = false,
+        val passwordsSkippedMissingPassphrase: Boolean = false
     )
 
     data class BookmarkMergePlan(
@@ -341,6 +342,9 @@ class SyncEngine(
         val hasPassphrase = !syncPassphrase.isNullOrBlank()
         val autofillSkippedMissingPassphrase = options.autofill && !hasPassphrase
         val autofillActive = options.autofill && hasPassphrase && addressStore != null
+        val passwordsSkippedMissingPassphrase = options.passwords && !hasPassphrase
+        val passwordsActive = options.passwords && hasPassphrase
+        val effectiveOptions = options.copy(passwords = passwordsActive)
 
         val bmCursorKey = SyncStoreKeys.bookmarksCursorKey(scope)
         val bmPushedAtKey = SyncStoreKeys.bookmarksPushedAtKey(scope)
@@ -378,7 +382,7 @@ class SyncEngine(
             if (options.bookmarks) add(bmCursor)
             if (options.shortcuts) add(scCursor)
             if (options.openTabs) add(tabsCursor)
-            if (options.passwords) add(credCursor)
+            if (passwordsActive) add(credCursor)
             if (autofillActive) add(afCursor)
         }
         val since = enabledCursors.minOrNull() ?: 0L
@@ -400,19 +404,19 @@ class SyncEngine(
         var applyRes: SyncPullApplier.PullApplyResult? = null
         var nextSyncedTabIds: Set<String>? = null
 
-        if (options.bookmarks || options.shortcuts || options.openTabs || options.passwords || autofillActive) {
+        if (options.bookmarks || options.shortcuts || options.openTabs || passwordsActive || autofillActive) {
             val existingTabsRaw = prefs[remoteTabsKey] ?: if (isDefaultProfile) prefs[SyncStoreKeys.LEGACY_REMOTE_TABS_JSON] else null
             val pulled = SyncApi.pull(token, if (options.openTabs && existingTabsRaw.isNullOrBlank()) 0L else since).getOrThrow()
             pulledCursor = pulled.cursor
             val applied = pullApplier.apply(
-                token, pulled, options, autofillActive, accountId, syncPassphrase, accountEmail,
+                token, pulled, effectiveOptions, autofillActive, accountId, syncPassphrase, accountEmail,
                 cleanProfileId, deviceId, existingTabsRaw, scMigrated, addressStore,
                 pendingDelBm, pendingDelSc, pendingDelCred, pendingDelAf
             )
             applyRes = applied
             pushStartedAt = System.currentTimeMillis()
             val bundle = pushBuilder.build(
-                options, autofillActive, cleanProfileId, accountId, syncPassphrase, accountEmail,
+                effectiveOptions, autofillActive, cleanProfileId, accountId, syncPassphrase, accountEmail,
                 pushStartedAt, passphraseChangedAt, bmPushedAt, scPushedAt, credPushedAt, afPushedAt,
                 scMigrated, applied.markShortcutsMigrated, decodeSet(prefs[syncedTabIdsKey]),
                 addressStore, applied, pendingDelBm, pendingDelSc, pendingDelCred, pendingDelAf
@@ -455,7 +459,7 @@ class SyncEngine(
                 edit[tabsCursorKey] = pulledCursor
                 nextSyncedTabIds?.let { ids -> if (ids.isEmpty()) edit.remove(syncedTabIdsKey) else edit[syncedTabIdsKey] = encodeSet(ids) }
             }
-            if (options.passwords && (applyRes?.undecryptableCredentials ?: 0) == 0) {
+            if (passwordsActive && (applyRes?.undecryptableCredentials ?: 0) == 0) {
                 edit[credCursorKey] = pulledCursor
                 if (watermark > 0L) edit[credPushedAtKey] = watermark else if (credPushedAt == 0L) edit[credPushedAtKey] = pulledCursor
                 val rem = decodeCredentialKeys(edit[credTombKey]) - pendingDelCred
@@ -469,7 +473,7 @@ class SyncEngine(
                 if (rem.isEmpty()) edit.remove(afTombKey) else edit[afTombKey] = encodeSet(rem)
             }
             if (passphraseChangedAt > 0L &&
-                (!options.passwords || (applyRes?.undecryptableCredentials ?: 0) == 0) &&
+                (!passwordsActive || (applyRes?.undecryptableCredentials ?: 0) == 0) &&
                 (!autofillActive || (applyRes?.undecryptableAutofill ?: 0) == 0)
             ) edit.remove(passphraseChangedAtKey)
             applyRes?.mergedRemoteTabs?.let { tabs ->
@@ -497,7 +501,8 @@ class SyncEngine(
             settingsSynced = options.settings && !decryptErr,
             autofillSynced = autofillActive && (applyRes?.undecryptableAutofill ?: 0) == 0,
             autofillSkippedMissingPassphrase = autofillSkippedMissingPassphrase,
-            passwordsSynced = options.passwords && (applyRes?.undecryptableCredentials ?: 0) == 0
+            passwordsSynced = passwordsActive && (applyRes?.undecryptableCredentials ?: 0) == 0,
+            passwordsSkippedMissingPassphrase = passwordsSkippedMissingPassphrase
         )
     }
 

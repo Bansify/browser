@@ -19,11 +19,32 @@ object CredentialOriginMatcher {
     private const val KEY_NEVER_SAVE_ORIGINS = "never_save_origins"
 
     private val MULTI_PART_PUBLIC_SUFFIXES = setOf(
-        "co.uk", "org.uk", "ac.uk", "gov.uk",
-        "co.in", "net.in", "org.in", "gov.in",
-        "com.au", "net.au", "org.au",
-        "co.jp", "ne.jp", "or.jp",
-        "com.br", "com.mx", "co.nz", "co.za", "github.io", "pages.dev", "workers.dev"
+        "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk",
+        "co.in", "net.in", "org.in", "gen.in", "firm.in", "ind.in", "ac.in", "gov.in",
+        "com.au", "net.au", "org.au", "edu.au", "gov.au",
+        "co.jp", "ne.jp", "or.jp", "ac.jp", "ed.jp", "go.jp",
+        "com.br", "net.br", "org.br", "gov.br",
+        "co.nz", "org.nz", "net.nz", "ac.nz",
+        "co.za", "org.za", "net.za",
+        "com.mx", "org.mx", "net.mx",
+        "com.cn", "net.cn", "org.cn", "gov.cn",
+        "com.tw", "org.tw", "net.tw",
+        "com.hk", "org.hk", "net.hk",
+        "com.sg", "org.sg", "net.sg",
+        "co.kr", "or.kr", "ne.kr",
+        "com.tr", "org.tr", "net.tr",
+        "com.ar", "org.ar",
+        "co.id", "or.id", "web.id",
+        "com.my", "net.my", "org.my",
+        "com.ph", "net.ph", "org.ph",
+        "com.vn", "net.vn", "org.vn",
+        "co.th", "or.th", "in.th",
+        "github.io", "gitlab.io", "pages.dev", "workers.dev",
+        "web.app", "firebaseapp.com", "vercel.app", "netlify.app",
+        "appspot.com", "azurewebsites.net", "amazonaws.com", "cloudfront.net",
+        "onrender.com", "herokuapp.com", "fly.dev", "railway.app",
+        "glitch.me", "replit.app", "blogspot.com", "myshopify.com",
+        "notion.site", "supabase.co", "r2.dev"
     )
 
     fun extractHost(originOrHost: String): String {

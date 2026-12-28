@@ -19,6 +19,23 @@ All notable changes to this project are recorded here. The format follows
 - **Shared Rust core blueprint — deferred long-term (`docs/RUST_CORE_PLAN.md`, `docs/ROADMAP.md`, `docs/CODE_MAP.md`):**
   - Documented an on-hold, phased future plan for extracting pure backend/sync/crypto/parsing logic into a `rust-core/` (`bansify-core`) crate with UniFFI Kotlin bindings. No Rust work will start until Android achieves strong user adoption and performance.
 
+### Fixed
+- **Prevented Bansify Browser from hijacking `browser.bansify.com/oauth/callback` web admin login (`BansifyOAuth.kt`, `GeckoNavigationDelegateBinder.kt`, `RealBansifyAccountProvider.kt`, `SecurityHardeningRegressionTest.kt`):**
+  - Restricted `BansifyOAuth.isCallback` / `isAppSchemeCallback` strictly to the app-exclusive `com.bansify.browser:/oauth/callback` (and `://oauth/callback`) scheme so web portal admin sign-in callbacks load normally in their tab instead of triggering the Android app's sign-in handler.
+  - Enforced `PENDING_FLOW_TTL_MS` on OAuth callback completion and cleared stale pending flow state when expired.
+- **Hardened server admin authorization & strict email verification (`server/src/adminAuth.js`, `server/src/auth.js`):**
+  - Required explicit `email_verified === true` instead of treating missing `email_verified` as verified.
+  - Removed hardcoded default admin usernames and stopped default emails from bypassing explicit `ADMIN_USER_IDS` / `ADMIN_EMAILS` / `ADMIN_USERNAMES` allowlists.
+- **Fixed sync clock-skew data loss & missing credential cipher guard (`server/src/sync.js`):**
+  - Stamped pushed rows with server receive time (`now`) across all five sync tables so slow device clocks can never fall behind another device's pull cursor and silently hide edits or deletions.
+  - Rejected non-deleted credential pushes with empty `passwordCipher` or `iv`, matching the existing autofill guard.
+- **Enforced true E2EE passphrase requirement for password sync (`SyncEngine.kt`, `SyncCrypto.kt`, `BrowserViewModelAccountAndVault.kt`, `strings.xml`):**
+  - Gated password sync on `hasPassphrase` (matching autofill sync) so credentials are never uploaded encrypted with a key derivable from server-known `accountId`/`email`; shows a clear snackbar when skipped.
+- **Expanded autofill public suffix list against cross-tenant leakage (`CredentialOriginMatcher.kt`, `AutofillAndPasskeyHardeningTest.kt`):**
+  - Added missing regional and shared cloud-hosting suffixes (`vercel.app`, `netlify.app`, `web.app`, `firebaseapp.com`, `appspot.com`, `azurewebsites.net`, `amazonaws.com`, `cloudfront.net`, `onrender.com`, `herokuapp.com`, `gitlab.io`, `blogspot.com`, `com.cn`, `co.kr`, etc.) so unrelated tenant sites never share saved password matches.
+- **Blocked HTTPS→HTTP downgrade redirects in userscript downloads (`UserscriptManager.kt`, `ExtensionsAndUserscriptsTest.kt`):**
+  - Disabled automatic `HttpURLConnection` redirects and validated `https://` on every redirect hop (max 5 redirects) via `resolveHttpsRedirectTarget`.
+
 ### Changed
 - **Bottom Settings Support section, clean action-free headers, real overlay back stack & left-side Home notification bell (`SettingsHomeScreen.kt`, `SettingsSubScreens.kt`, `SettingsAboutSubScreen.kt`, `CommunityCreditsScreen.kt`, `DevDeviceAndUserAgentScreens.kt`, `DevPageSourceScreen.kt`, `DevJsConsoleScreen.kt`, `DevErrorLogScreen.kt`, `BrowserAlertsScreen.kt`, `DownloadsScreen.kt`, `HistoryScreen.kt`, `BookmarksScreen.kt`, `ReadingListScreen.kt`, `ChromeToolbarNewTabRow.kt`, `OverlayBackStack.kt`, `BrowserViewModel.kt`, `BrowserViewModelDataAndOverlays.kt`, `BrowserAppOverlaysHost.kt`, `SettingsHeaderPinnedTest.kt`, `HomeAndToolbarComposeTest.kt`, `OverlayBackStackTest.kt`):**
   - Moved **Help & support** out of the top of Settings into the bottom **Support & feedback** section (after **Advanced**).
