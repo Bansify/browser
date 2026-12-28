@@ -400,6 +400,7 @@ internal fun BrowserAppOverlaysHost(
 
         is BrowserOverlay.Settings -> {
             val hasSyncPassphrase = viewModel.hasSyncPassphrase.collectAsState().value
+            val syncPinUiState = viewModel.syncPinUiState.collectAsState().value
             val savedAddresses = viewModel.savedAddresses.collectAsState().value
             val updateInstallMethod = viewModel.updateInstallMethod.collectAsState().value
             val shizukuStatus = viewModel.shizukuStatus.collectAsState().value
@@ -547,7 +548,13 @@ internal fun BrowserAppOverlaysHost(
                     }
                 },
                 hasSyncPassphrase = hasSyncPassphrase,
-                onSetSyncPassphrase = { phrase -> viewModel.setSyncPassphrase(phrase) },
+                syncPinUiState = syncPinUiState,
+                onRefreshSyncPinStatus = { viewModel.refreshSyncPinStatus() },
+                onSetupSyncPin = { pin, onDone -> viewModel.setupSyncPin(pin, onDone) },
+                onUnlockSyncPin = { pin, onDone -> viewModel.unlockSyncPin(pin, onDone) },
+                onChangeSyncPin = { cur, next, onDone -> viewModel.changeSyncPin(cur, next, onDone) },
+                onResetSyncPinVault = { onDone -> viewModel.resetSyncPinVault(onDone) },
+                onClearSyncPinError = { viewModel.clearSyncPinError() },
                 onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) },
                 translationEngineState = translationEngineState,
                 activeModelOperationLangs = activeModelOpLangs,

@@ -38,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.BansifyAccountState
+import com.bansify.browser.viewmodel.SyncPinUiState
 import com.bansify.browser.ui.components.BansifyAvatar
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
@@ -83,7 +85,13 @@ fun BansifyAccountScreen(
     onUpdateSync: ((BansifyAccountState) -> BansifyAccountState) -> Unit,
     onSyncNow: () -> Unit,
     hasSyncPassphrase: Boolean = false,
-    onSetSyncPassphrase: (String?) -> Unit = {},
+    syncPinUiState: SyncPinUiState = SyncPinUiState(),
+    onRefreshSyncPinStatus: () -> Unit = {},
+    onSetupSyncPin: (pin: String, onDone: (Boolean) -> Unit) -> Unit = { _, cb -> cb(false) },
+    onUnlockSyncPin: (pin: String, onDone: (Boolean) -> Unit) -> Unit = { _, cb -> cb(false) },
+    onChangeSyncPin: (currentPin: String, newPin: String, onDone: (Boolean) -> Unit) -> Unit = { _, _, cb -> cb(false) },
+    onResetSyncPinVault: (onDone: (Boolean) -> Unit) -> Unit = { cb -> cb(false) },
+    onClearSyncPinError: () -> Unit = {},
     onHelpClick: (() -> Unit)? = null
 ) {
     BackHandler { onBack() }
@@ -91,7 +99,12 @@ fun BansifyAccountScreen(
     val isDark = LocalIsDarkBrowserTheme.current
     val canvasBg = expressiveCanvasColor()
     var showEditProfileDialog by remember { mutableStateOf(false) }
-    var showPassphraseDialog by remember { mutableStateOf(false) }
+    var syncPinDialogMode by remember { mutableStateOf(SyncPinDialogMode.NONE) }
+    LaunchedEffect(accountState.isSignedIn, accountState.userId) {
+        if (accountState.isSignedIn) {
+            onRefreshSyncPinStatus()
+        }
+    }
     val syncingBadge = stringResource(R.string.account_badge_syncing)
     val syncedBadge = stringResource(R.string.account_badge_synced)
     val pendingBadge = stringResource(R.string.account_badge_pending)
@@ -442,14 +455,18 @@ fun BansifyAccountScreen(
                         val lastAt = accountState.lastSyncedAutofillAt
                         val badge = when {
                             !active -> notSyncingBadge
-                            !hasSyncPassphrase -> "Passphrase"
+                            !hasSyncPassphrase -> if (syncPinUiState.vaultExistsOnServer) "Unlock" else "Set PIN"
                             accountState.isSyncing -> syncingBadge
                             lastAt > 0L -> syncedBadge
                             else -> pendingBadge
                         }
                         val lastLabel = when {
                             !active -> null
-                            !hasSyncPassphrase -> "Set a Sync Passphrase below to sync"
+                            !hasSyncPassphrase -> if (syncPinUiState.vaultExistsOnServer) {
+                                "Enter your Sync PIN below to unlock"
+                            } else {
+                                "Set a 6-digit Sync PIN below to sync"
+                            }
                             accountState.isSyncing -> null
                             lastAt > 0L -> stringResource(R.string.account_last_synced_fmt, UrlUtils.formatSyncTimestamp(lastAt))
                             else -> notSyncedYetLabel
@@ -481,12 +498,18 @@ fun BansifyAccountScreen(
                         val lastAt = accountState.lastSyncedPasswordsAt
                         val badge = when {
                             !active -> notSyncingBadge
+                            !hasSyncPassphrase -> if (syncPinUiState.vaultExistsOnServer) "Unlock" else "Set PIN"
                             accountState.isSyncing -> syncingBadge
                             lastAt > 0L -> syncedBadge
                             else -> pendingBadge
                         }
                         val lastLabel = when {
                             !active -> null
+                            !hasSyncPassphrase -> if (syncPinUiState.vaultExistsOnServer) {
+                                "Enter your Sync PIN below to unlock"
+                            } else {
+                                "Set a 6-digit Sync PIN below to sync"
+                            }
                             accountState.isSyncing -> null
                             lastAt > 0L -> stringResource(R.string.account_last_synced_fmt, UrlUtils.formatSyncTimestamp(lastAt))
                             else -> notSyncedYetLabel
@@ -497,11 +520,12 @@ fun BansifyAccountScreen(
                             title = stringResource(R.string.account_sync_passwords_title),
                             subtitle = stringResource(R.string.account_sync_passwords_subtitle),
                             statusBadge = badge,
-                            isActive = active && lastAt > 0L && !accountState.isSyncing,
+                            isActive = active && hasSyncPassphrase && lastAt > 0L && !accountState.isSyncing,
                             checked = active,
                             enabled = true,
                             lastSyncedLabel = lastLabel,
                             badgeTintOverride = when {
+                                active && !hasSyncPassphrase -> MaterialTheme.colorScheme.tertiary
                                 active && accountState.isSyncing -> activeAccent
                                 active && lastAt <= 0L -> MaterialTheme.colorScheme.onSurfaceVariant
                                 else -> null
@@ -517,46 +541,24 @@ fun BansifyAccountScreen(
                         ExpressiveSettingsSectionTitle("End-to-end encryption")
                     }
 
-                    item(key = "sync_passphrase_card") {
-                        ExpressiveGroupedCard(index = 0, totalCount = 1) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp, vertical = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (hasSyncPassphrase) {
-                                            "Custom sync passphrase active"
-                                        } else {
-                                            "Sync passphrase (optional)"
-                                        },
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = if (hasSyncPassphrase) {
-                                            "Autofills, passwords, and settings are encrypted with your own zero-knowledge passphrase before leaving this device."
-                                        } else {
-                                            "Required to sync autofills. Add your own passphrase for zero-knowledge protection across devices."
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                    item(key = "sync_pin_card") {
+                        SyncPinEntryCard(
+                            uiState = syncPinUiState,
+                            onActionClick = {
+                                onClearSyncPinError()
+                                syncPinDialogMode = when {
+                                    syncPinUiState.permanentlyLocked -> SyncPinDialogMode.RESET_CONFIRM
+                                    syncPinUiState.isUnlockedLocally -> SyncPinDialogMode.CHANGE
+                                    syncPinUiState.vaultExistsOnServer -> SyncPinDialogMode.UNLOCK
+                                    else -> SyncPinDialogMode.SETUP
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                FilledTonalButton(
-                                    onClick = { showPassphraseDialog = true },
-                                    shape = RoundedCornerShape(18.dp),
-                                    modifier = Modifier.testTag("bansify_sync_passphrase_button")
-                                ) {
-                                    Text(if (hasSyncPassphrase) "Change" else "Set")
-                                }
-                            }
-                        }
+                            },
+                            onResetClick = {
+                                onClearSyncPinError()
+                                syncPinDialogMode = SyncPinDialogMode.RESET_CONFIRM
+                            },
+                            testTag = "bansify_sync_pin_card"
+                        )
                     }
                 }
 
@@ -577,58 +579,60 @@ fun BansifyAccountScreen(
         )
     }
 
-    if (showPassphraseDialog) {
-        var draft by remember { mutableStateOf("") }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showPassphraseDialog = false },
-            title = { Text("Sync Passphrase") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Enter the same passphrase on all your devices to encrypt and decrypt synced autofills, passwords, and settings. Leave empty or tap Clear to revert to default account encryption (autofill sync requires a passphrase).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    androidx.compose.material3.OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        label = { Text("Passphrase") },
-                        singleLine = true,
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("bansify_sync_passphrase_input")
-                    )
-                }
+
+    when (syncPinDialogMode) {
+        SyncPinDialogMode.SETUP -> SyncPinSetupDialog(
+            uiState = syncPinUiState,
+            onDismiss = {
+                onClearSyncPinError()
+                syncPinDialogMode = SyncPinDialogMode.NONE
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onSetSyncPassphrase(draft.trim().takeIf { it.isNotEmpty() })
-                        showPassphraseDialog = false
-                    },
-                    modifier = Modifier.testTag("bansify_sync_passphrase_save")
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                Row {
-                    if (hasSyncPassphrase) {
-                        TextButton(
-                            onClick = {
-                                onSetSyncPassphrase(null)
-                                showPassphraseDialog = false
-                            }
-                        ) {
-                            Text("Clear")
-                        }
-                    }
-                    TextButton(onClick = { showPassphraseDialog = false }) {
-                        Text(stringResource(R.string.cancel))
-                    }
+            onConfirm = { pin ->
+                onSetupSyncPin(pin) { ok ->
+                    if (ok) syncPinDialogMode = SyncPinDialogMode.NONE
                 }
             }
         )
+        SyncPinDialogMode.UNLOCK -> SyncPinUnlockDialog(
+            uiState = syncPinUiState,
+            onDismiss = {
+                onClearSyncPinError()
+                syncPinDialogMode = SyncPinDialogMode.NONE
+            },
+            onUnlock = { pin ->
+                onUnlockSyncPin(pin) { ok ->
+                    if (ok) syncPinDialogMode = SyncPinDialogMode.NONE
+                }
+            },
+            onForgotPin = {
+                onClearSyncPinError()
+                syncPinDialogMode = SyncPinDialogMode.RESET_CONFIRM
+            }
+        )
+        SyncPinDialogMode.CHANGE -> SyncPinChangeDialog(
+            uiState = syncPinUiState,
+            onDismiss = {
+                onClearSyncPinError()
+                syncPinDialogMode = SyncPinDialogMode.NONE
+            },
+            onChange = { cur, next ->
+                onChangeSyncPin(cur, next) { ok ->
+                    if (ok) syncPinDialogMode = SyncPinDialogMode.NONE
+                }
+            }
+        )
+        SyncPinDialogMode.RESET_CONFIRM -> SyncPinResetConfirmDialog(
+            uiState = syncPinUiState,
+            onDismiss = {
+                onClearSyncPinError()
+                syncPinDialogMode = SyncPinDialogMode.NONE
+            },
+            onConfirmReset = {
+                onResetSyncPinVault { ok ->
+                    if (ok) syncPinDialogMode = SyncPinDialogMode.SETUP
+                }
+            }
+        )
+        SyncPinDialogMode.NONE -> Unit
     }
 }

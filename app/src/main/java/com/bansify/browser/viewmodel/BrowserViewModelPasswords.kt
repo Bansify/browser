@@ -9,16 +9,12 @@ import com.bansify.browser.data.PasskeyCrypto
 import com.bansify.browser.data.PasskeyEntity
 import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.PendingPasswordCapture
-import com.bansify.browser.data.RecoveryKeyCrypto
-import com.bansify.browser.data.RecoveryKeyDeviceStore
-import com.bansify.browser.data.VaultEvent
-import com.bansify.browser.data.VaultStateMachine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// --- Local Password Manager (AES-GCM Keystore) & Recovery Key Vault ---
+// --- Local Password Manager (AES-GCM Keystore) ---
 
 fun BrowserViewModel.onPasswordFieldDetected(tabId: String, origin: String, hasPasswordField: Boolean) {
     _passwordFieldOrigins.update { current ->
@@ -251,51 +247,6 @@ fun BrowserViewModel.deletePasskey(passkey: PasskeyEntity) {
         repository.passkeyStore.delete(passkey.id)
         showSnackbar(getString(R.string.passkey_deleted))
     }
-}
-
-fun BrowserViewModel.saveRecoveryKeySetup(words: List<String>, enableBiometricUnlock: Boolean) {
-    viewModelScope.launch(Dispatchers.IO) {
-        val verifier = RecoveryKeyCrypto.createVerifier(words)
-        val next = VaultStateMachine.reduce(
-            _vaultSnapshot.value,
-            VaultEvent.ConfirmKeyCreated(verifier = verifier, wrapOnThisDevice = enableBiometricUnlock)
-        )
-        RecoveryKeyDeviceStore.saveSnapshot(
-            getApplication(),
-            next,
-            wordsToWrap = if (enableBiometricUnlock) words else null
-        )
-        _vaultSnapshot.value = next
-    }
-}
-
-fun BrowserViewModel.unlockVaultWithRecoveryKey(words: List<String>): Boolean {
-    val current = _vaultSnapshot.value
-    val verifier = current.verifier
-    val ok = if (verifier != null) RecoveryKeyCrypto.verifyWords(words, verifier)
-    else RecoveryKeyCrypto.validateWords(words)
-    if (!ok) return false
-    val next = VaultStateMachine.reduce(
-        current,
-        VaultEvent.UnlockWithKey(keyVerified = true, wrapOnThisDevice = true)
-    ).let { if (it.verifier == null) it.copy(verifier = RecoveryKeyCrypto.createVerifier(words)) else it }
-    RecoveryKeyDeviceStore.saveSnapshot(getApplication(), next, wordsToWrap = words)
-    _vaultSnapshot.value = next
-    return true
-}
-
-fun BrowserViewModel.keepVaultDeviceOnly() {
-    val next = VaultStateMachine.reduce(_vaultSnapshot.value, VaultEvent.KeepDeviceOnly)
-    RecoveryKeyDeviceStore.saveSnapshot(getApplication(), next, wordsToWrap = null)
-    _vaultSnapshot.value = next
-}
-
-fun BrowserViewModel.resetRecoveryVault() {
-    val next = VaultStateMachine.reduce(_vaultSnapshot.value, VaultEvent.ResetVault)
-    RecoveryKeyDeviceStore.clearAll(getApplication())
-    RecoveryKeyDeviceStore.saveSnapshot(getApplication(), next, wordsToWrap = null)
-    _vaultSnapshot.value = next
-    showSnackbar(getString(R.string.recovery_key_reset_done))
 }
 
 fun BrowserViewModel.saveManualCredential(id: Long, origin: String, username: String, plainPassword: String) {

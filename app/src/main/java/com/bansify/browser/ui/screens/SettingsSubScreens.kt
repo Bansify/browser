@@ -48,6 +48,7 @@ import com.bansify.browser.ui.components.LocalExpressiveSurfacePastel
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.screens.settings.SoundVibrationSettingsSection
+import com.bansify.browser.viewmodel.SyncPinUiState
 import com.bansify.browser.ui.screens.settings.TranslationModelsSettingsSection
 import com.bansify.browser.ui.screens.settings.TvSettingsSection
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
@@ -107,7 +108,14 @@ fun SettingsSubScreenContent(
     onRefreshTranslationModels: () -> Unit = {},
     onDownloadTranslationModel: (String) -> Unit = {},
     onDeleteTranslationModel: (String) -> Unit = {},
-    onDeleteAllTranslationModels: () -> Unit = {}
+    onDeleteAllTranslationModels: () -> Unit = {},
+    isSignedIn: Boolean = false,
+    syncPinUiState: SyncPinUiState = SyncPinUiState(),
+    onSetupSyncPin: (pin: String, onDone: (Boolean) -> Unit) -> Unit = { _, cb -> cb(false) },
+    onUnlockSyncPin: (pin: String, onDone: (Boolean) -> Unit) -> Unit = { _, cb -> cb(false) },
+    onChangeSyncPin: (currentPin: String, newPin: String, onDone: (Boolean) -> Unit) -> Unit = { _, _, cb -> cb(false) },
+    onResetSyncPinVault: (onDone: (Boolean) -> Unit) -> Unit = { cb -> cb(false) },
+    onClearSyncPinError: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isDarkTokens = LocalIsDarkBrowserTheme.current
@@ -251,7 +259,15 @@ fun SettingsSubScreenContent(
                             onSaveAddress = onSaveAddress,
                             onDeleteAddress = onDeleteAddress,
                             activeTab = activeTab,
-                            onShowSnackbar = onShowSnackbar
+                            onShowSnackbar = onShowSnackbar,
+                            isSignedIn = isSignedIn,
+                            syncPinUiState = syncPinUiState,
+                            onOpenAccountSettings = { onNavigateSubScreen(SettingsSubScreen.BANSIFY_ACCOUNT) },
+                            onSetupSyncPin = onSetupSyncPin,
+                            onUnlockSyncPin = onUnlockSyncPin,
+                            onChangeSyncPin = onChangeSyncPin,
+                            onResetSyncPinVault = onResetSyncPinVault,
+                            onClearSyncPinError = onClearSyncPinError
                         )
                     }
 

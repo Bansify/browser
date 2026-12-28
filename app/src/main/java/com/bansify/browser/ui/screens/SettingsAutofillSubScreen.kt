@@ -49,6 +49,7 @@ import com.bansify.browser.data.SavedAddressStore
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.viewmodel.SyncPinUiState
 
 internal fun LazyListScope.settingsAutofillItems(
     settings: BrowserSettings,
@@ -61,7 +62,15 @@ internal fun LazyListScope.settingsAutofillItems(
     onSaveAddress: ((SavedAddress) -> Unit)? = null,
     onDeleteAddress: ((String) -> Unit)? = null,
     activeTab: BrowserTab = BrowserTab(),
-    onShowSnackbar: (String) -> Unit = {}
+    onShowSnackbar: (String) -> Unit = {},
+    isSignedIn: Boolean = false,
+    syncPinUiState: SyncPinUiState = SyncPinUiState(),
+    onOpenAccountSettings: (() -> Unit)? = null,
+    onSetupSyncPin: (pin: String, onDone: (Boolean) -> Unit) -> Unit = { _, cb -> cb(false) },
+    onUnlockSyncPin: (pin: String, onDone: (Boolean) -> Unit) -> Unit = { _, cb -> cb(false) },
+    onChangeSyncPin: (currentPin: String, newPin: String, onDone: (Boolean) -> Unit) -> Unit = { _, _, cb -> cb(false) },
+    onResetSyncPinVault: (onDone: (Boolean) -> Unit) -> Unit = { cb -> cb(false) },
+    onClearSyncPinError: () -> Unit = {}
 ) {
     val tokens = BansifyTokens
     item {
@@ -107,7 +116,15 @@ internal fun LazyListScope.settingsAutofillItems(
             credentials = credentials,
             onUpdateSettings = onUpdateSettings,
             onSaveCredential = onSaveCredential,
-            onShowSnackbar = onShowSnackbar
+            onShowSnackbar = onShowSnackbar,
+            isSignedIn = isSignedIn,
+            syncPinUiState = syncPinUiState,
+            onOpenAccountSettings = onOpenAccountSettings,
+            onSetupSyncPin = onSetupSyncPin,
+            onUnlockSyncPin = onUnlockSyncPin,
+            onChangeSyncPin = onChangeSyncPin,
+            onResetSyncPinVault = onResetSyncPinVault,
+            onClearSyncPinError = onClearSyncPinError
         )
     }
 

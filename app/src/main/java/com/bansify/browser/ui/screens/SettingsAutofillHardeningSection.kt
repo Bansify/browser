@@ -2,7 +2,6 @@ package com.bansify.browser.ui.screens
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,10 +20,8 @@ import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhonelinkSetup
-import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -58,20 +55,20 @@ import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.PasskeyCrypto
 import com.bansify.browser.data.PasskeyEntity
 import com.bansify.browser.data.PasswordCrypto
-import com.bansify.browser.data.RecoveryKeyCrypto
-import com.bansify.browser.data.RecoveryKeyDeviceStore
 import com.bansify.browser.data.RoomPasskeyStore
-import com.bansify.browser.data.VaultEvent
-import com.bansify.browser.data.VaultStateMachine
+import com.bansify.browser.data.SyncPinCrypto
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.screens.settings.BansifyTokens
+import com.bansify.browser.viewmodel.SyncPinUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /**
- * Houses Parts B, C1, C2 (never-save list), C4, C5, and E1 inside Settings → Autofill and passwords.
+ * Houses Sync PIN status/actions, auto-save, system autofill, passkeys, PIN-encrypted CSV backup,
+ * and the never-save list inside Settings → Autofill and passwords.
  */
 @Composable
 internal fun AutofillHardeningAndRecoverySection(
@@ -79,17 +76,27 @@ internal fun AutofillHardeningAndRecoverySection(
     credentials: List<CredentialEntity>,
     onUpdateSettings: ((BrowserSettings) -> BrowserSettings) -> Unit,
     onSaveCredential: (id: Long, origin: String, username: String, plainPassword: String) -> Unit,
-    onShowSnackbar: (String) -> Unit
+    onShowSnackbar: (String) -> Unit,
+    isSignedIn: Boolean = false,
+    syncPinUiState: SyncPinUiState = SyncPinUiState(),
+    onOpenAccountSettings: (() -> Unit)? = null,
+    onSetupSyncPin: (pin: String, onDone: (Boolean) -> Unit) -> Unit = { _, cb -> cb(false) },
+    onUnlockSyncPin: (pin: String, onDone: (Boolean) -> Unit) -> Unit = { _, cb -> cb(false) },
+    onChangeSyncPin: (currentPin: String, newPin: String, onDone: (Boolean) -> Unit) -> Unit = { _, _, cb -> cb(false) },
+    onResetSyncPinVault: (onDone: (Boolean) -> Unit) -> Unit = { cb -> cb(false) },
+    onClearSyncPinError: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val tokens = BansifyTokens
 
-    var vaultSnapshot by remember { mutableStateOf(RecoveryKeyDeviceStore.loadSnapshot(context)) }
-    var showRecoveryFlow by remember { mutableStateOf(false) }
+    var syncPinDialogMode by remember { mutableStateOf(SyncPinDialogMode.NONE) }
     var isImporting by remember { mutableStateOf(false) }
     var showPlainExportWarning by remember { mutableStateOf(false) }
     var plainExportConfirmText by remember { mutableStateOf("") }
+    var pendingExportPin by remember { mutableStateOf<String?>(null) }
+    var showExportPinDialog by remember { mutableStateOf(false) }
+    var pendingEncryptedImportRaw by remember { mutableStateOf<String?>(null) }
     var savedPasskeys by remember { mutableStateOf<List<PasskeyEntity>>(emptyList()) }
 
     LaunchedEffect(context) {
@@ -101,12 +108,40 @@ internal fun AutofillHardeningAndRecoverySection(
 
     val exportDoneMsg = stringResource(R.string.password_export_done)
     val exportFailMsg = stringResource(R.string.password_export_failed)
-    val exportNeedsRkMsg = stringResource(R.string.password_export_needs_rk)
     val importFailMsg = stringResource(R.string.password_import_failed)
     val importSummaryFmt = stringResource(R.string.password_import_summary_fmt)
-    val passkeyUnavailableMsg = stringResource(R.string.passkey_provider_row_unavailable)
     val passkeyDeletedMsg = stringResource(R.string.passkey_deleted)
-    val recoveryKeyResetDoneMsg = stringResource(R.string.recovery_key_reset_done)
+
+    suspend fun persistImportedSummary(summary: CredentialCsvCodec.ImportSummary) {
+        withContext(Dispatchers.IO) {
+            val dao = BrowserDatabase.getInstance(context.applicationContext).browserDao()
+            summary.rows.forEach { row ->
+                val cleanOrigin = PasswordCrypto.extractOrigin(row.origin)
+                if (cleanOrigin.isBlank() || row.password.isBlank()) return@forEach
+                val encrypted = runCatching { PasswordCrypto.encrypt(row.password) }.getOrNull() ?: return@forEach
+                val existing = dao.getCredentialByOriginAndUsername(cleanOrigin, row.username)
+                if (existing != null) {
+                    dao.updateCredential(
+                        existing.copy(
+                            passwordCipher = encrypted.cipherBase64,
+                            iv = encrypted.ivBase64,
+                            createdAt = row.updatedAtMs
+                        )
+                    )
+                } else {
+                    dao.insertCredential(
+                        CredentialEntity(
+                            origin = cleanOrigin,
+                            username = row.username,
+                            passwordCipher = encrypted.cipherBase64,
+                            iv = encrypted.ivBase64,
+                            createdAt = row.updatedAtMs
+                        )
+                    )
+                }
+            }
+        }
+    }
 
     val plainCsvExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -137,15 +172,10 @@ internal fun AutofillHardeningAndRecoverySection(
     val encryptedCsvExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        val pin = pendingExportPin
+        pendingExportPin = null
+        if (uri == null || pin == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val words = withContext(Dispatchers.IO) {
-                RecoveryKeyDeviceStore.loadUnwrappedWords(context)
-            }
-            if (words == null) {
-                onShowSnackbar(exportNeedsRkMsg)
-                return@launch
-            }
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     val rows = credentials.mapNotNull { c ->
@@ -157,7 +187,7 @@ internal fun AutofillHardeningAndRecoverySection(
                             updatedAtMs = c.createdAt
                         )
                     }
-                    val blob = CredentialCsvCodec.exportEncryptedCsv(rows, words)
+                    val blob = CredentialCsvCodec.exportEncryptedCsv(rows, pin)
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(blob.toByteArray(Charsets.UTF_8))
                     } != null
@@ -173,61 +203,40 @@ internal fun AutofillHardeningAndRecoverySection(
         if (uri == null) return@rememberLauncherForActivityResult
         isImporting = true
         scope.launch {
-            val summary = withContext(Dispatchers.IO) {
+            val raw = withContext(Dispatchers.IO) {
                 runCatching {
-                    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
                         it.readText()
                     }.orEmpty()
-                    if (raw.isBlank()) return@runCatching null
-
+                }.getOrDefault("")
+            }
+            if (raw.isBlank()) {
+                isImporting = false
+                onShowSnackbar(importFailMsg)
+                return@launch
+            }
+            if (raw.trimStart().startsWith(SyncPinCrypto.BACKUP_BLOB_PREFIX)) {
+                isImporting = false
+                pendingEncryptedImportRaw = raw
+                return@launch
+            }
+            val summary = withContext(Dispatchers.IO) {
+                runCatching {
                     val existingKeys = credentials.associate { c ->
                         CredentialCsvCodec.dedupeKey(c.origin, c.username) to c.createdAt
                     }
-                    val parsed = if (raw.trimStart().startsWith(RecoveryKeyCrypto.VAULT_BLOB_PREFIX)) {
-                        val words = RecoveryKeyDeviceStore.loadUnwrappedWords(context) ?: return@runCatching null
-                        CredentialCsvCodec.importEncryptedCsv(raw, words)
-                    } else {
-                        CredentialCsvCodec.importCsv(raw, existingKeysToTimestamp = existingKeys)
-                    }
-                    parsed
+                    CredentialCsvCodec.importCsv(raw, existingKeysToTimestamp = existingKeys)
                 }.getOrNull()
             }
             if (summary == null) {
                 isImporting = false
                 onShowSnackbar(importFailMsg)
             } else {
-                withContext(Dispatchers.IO) {
-                    val dao = BrowserDatabase.getInstance(context.applicationContext).browserDao()
-                    summary.rows.forEach { row ->
-                        val cleanOrigin = PasswordCrypto.extractOrigin(row.origin)
-                        if (cleanOrigin.isBlank() || row.password.isBlank()) return@forEach
-                        val encrypted = runCatching { PasswordCrypto.encrypt(row.password) }.getOrNull() ?: return@forEach
-                        val existing = dao.getCredentialByOriginAndUsername(cleanOrigin, row.username)
-                        if (existing != null) {
-                            dao.updateCredential(
-                                existing.copy(
-                                    passwordCipher = encrypted.cipherBase64,
-                                    iv = encrypted.ivBase64,
-                                    createdAt = row.updatedAtMs
-                                )
-                            )
-                        } else {
-                            dao.insertCredential(
-                                CredentialEntity(
-                                    origin = cleanOrigin,
-                                    username = row.username,
-                                    passwordCipher = encrypted.cipherBase64,
-                                    iv = encrypted.ivBase64,
-                                    createdAt = row.updatedAtMs
-                                )
-                            )
-                        }
-                    }
-                }
+                persistImportedSummary(summary)
                 isImporting = false
                 onShowSnackbar(
                     String.format(
-                        java.util.Locale.getDefault(),
+                        Locale.getDefault(),
                         importSummaryFmt,
                         summary.importedCount,
                         summary.updatedCount,
@@ -244,13 +253,60 @@ internal fun AutofillHardeningAndRecoverySection(
     ) {
         Spacer(modifier = Modifier.height(6.dp))
 
-        // E1: Sync & recovery key entry row (Off / On / Locked)
-        RecoveryKeyEntryRow(
-            snapshot = vaultSnapshot,
-            onClick = { showRecoveryFlow = true }
-        )
+        if (isSignedIn) {
+            SyncPinEntryCard(
+                uiState = syncPinUiState,
+                onActionClick = {
+                    onClearSyncPinError()
+                    syncPinDialogMode = when {
+                        syncPinUiState.permanentlyLocked -> SyncPinDialogMode.RESET_CONFIRM
+                        syncPinUiState.isUnlockedLocally -> SyncPinDialogMode.CHANGE
+                        syncPinUiState.vaultExistsOnServer -> SyncPinDialogMode.UNLOCK
+                        else -> SyncPinDialogMode.SETUP
+                    }
+                },
+                onResetClick = {
+                    onClearSyncPinError()
+                    syncPinDialogMode = SyncPinDialogMode.RESET_CONFIRM
+                },
+                testTag = "autofill_sync_pin_card"
+            )
+        } else if (onOpenAccountSettings != null) {
+            Surface(
+                onClick = onOpenAccountSettings,
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("autofill_signin_sync_pin_card")
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Encrypted password sync",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Sign in with Bansify Account and set a 6-digit Sync PIN to sync logins securely.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
 
-        // C1: Auto-save toggle (default OFF everywhere)
         ExpressiveSwitchCard(
             index = 0,
             totalCount = 1,
@@ -262,7 +318,6 @@ internal fun AutofillHardeningAndRecoverySection(
             onCheckedChange = { enabled -> onUpdateSettings { it.copy(autoSavePasswords = enabled) } }
         )
 
-        // C4: System-wide Android AutofillService chooser (independent of default browser role)
         Surface(
             onClick = {
                 val intent = Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).apply {
@@ -304,7 +359,6 @@ internal fun AutofillHardeningAndRecoverySection(
             }
         }
 
-        // Part B + built-in GeckoView passkeys manager
         SettingsPasskeysSection(
             settings = settings,
             savedPasskeys = savedPasskeys,
@@ -323,7 +377,6 @@ internal fun AutofillHardeningAndRecoverySection(
             onShowSnackbar = onShowSnackbar
         )
 
-        // C5: CSV Import / Export card
         ExpressiveSettingsSectionTitle(stringResource(R.string.password_import_export_title))
         Surface(
             shape = RoundedCornerShape(20.dp),
@@ -353,13 +406,7 @@ internal fun AutofillHardeningAndRecoverySection(
                     Text(stringResource(R.string.password_import_csv))
                 }
                 OutlinedButton(
-                    onClick = {
-                        if (vaultSnapshot.hasDeviceWrappedKey) {
-                            encryptedCsvExportLauncher.launch("bansify-logins.csv.enc")
-                        } else {
-                            onShowSnackbar(exportNeedsRkMsg)
-                        }
-                    },
+                    onClick = { showExportPinDialog = true },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("password_export_encrypted_button")
@@ -384,7 +431,6 @@ internal fun AutofillHardeningAndRecoverySection(
             }
         }
 
-        // C2: Never-save origins list
         if (settings.neverSavePasswordOrigins.isNotEmpty()) {
             ExpressiveSettingsSectionTitle(stringResource(R.string.password_never_save_section))
             Surface(
@@ -424,6 +470,55 @@ internal fun AutofillHardeningAndRecoverySection(
         }
     }
 
+    if (showExportPinDialog) {
+        BackupPinDialog(
+            title = "Encrypt backup with 6-digit PIN",
+            description = "Choose a 6-digit PIN to lock your exported logins file. You will need the same PIN to import it later.",
+            confirmLabel = "Export",
+            onDismiss = { showExportPinDialog = false },
+            onConfirm = { pin ->
+                showExportPinDialog = false
+                pendingExportPin = pin
+                encryptedCsvExportLauncher.launch("bansify-logins.csv.enc")
+            }
+        )
+    }
+
+    val encryptedRaw = pendingEncryptedImportRaw
+    if (encryptedRaw != null) {
+        BackupPinDialog(
+            title = "Unlock encrypted backup",
+            description = "Enter the 6-digit PIN used when this backup file was exported.",
+            confirmLabel = "Import",
+            onDismiss = { pendingEncryptedImportRaw = null },
+            onConfirm = { pin ->
+                pendingEncryptedImportRaw = null
+                isImporting = true
+                scope.launch {
+                    val summary = withContext(Dispatchers.IO) {
+                        runCatching { CredentialCsvCodec.importEncryptedCsv(encryptedRaw, pin) }.getOrNull()
+                    }
+                    if (summary == null) {
+                        isImporting = false
+                        onShowSnackbar("Wrong backup PIN or corrupted file.")
+                    } else {
+                        persistImportedSummary(summary)
+                        isImporting = false
+                        onShowSnackbar(
+                            String.format(
+                                Locale.getDefault(),
+                                importSummaryFmt,
+                                summary.importedCount,
+                                summary.updatedCount,
+                                summary.skippedCount
+                            )
+                        )
+                    }
+                }
+            }
+        )
+    }
+
     if (showPlainExportWarning) {
         AlertDialog(
             onDismissRequest = { showPlainExportWarning = false },
@@ -460,61 +555,28 @@ internal fun AutofillHardeningAndRecoverySection(
         )
     }
 
-    if (showRecoveryFlow) {
-        RecoveryKeyFlowDialog(
-            initialSnapshot = vaultSnapshot,
-            onDismiss = { showRecoveryFlow = false },
-            onCompleteSetup = { words, enableBio ->
-                scope.launch(Dispatchers.IO) {
-                    val verifier = RecoveryKeyCrypto.createVerifier(words)
-                    val next = VaultStateMachine.reduce(
-                        vaultSnapshot,
-                        VaultEvent.ConfirmKeyCreated(verifier = verifier, wrapOnThisDevice = enableBio)
-                    )
-                    RecoveryKeyDeviceStore.saveSnapshot(
-                        context,
-                        next,
-                        wordsToWrap = if (enableBio) words else null
-                    )
-                    vaultSnapshot = next
-                }
-            },
-            onUnlockWithKey = { words ->
-                val verifier = vaultSnapshot.verifier
-                val ok = if (verifier != null) {
-                    RecoveryKeyCrypto.verifyWords(words, verifier)
-                } else {
-                    RecoveryKeyCrypto.validateWords(words)
-                }
-                if (ok) {
-                    val next = VaultStateMachine.reduce(
-                        vaultSnapshot,
-                        VaultEvent.UnlockWithKey(keyVerified = true, wrapOnThisDevice = true)
-                    ).let {
-                        if (it.verifier == null) it.copy(verifier = RecoveryKeyCrypto.createVerifier(words)) else it
-                    }
-                    RecoveryKeyDeviceStore.saveSnapshot(context, next, wordsToWrap = words)
-                    vaultSnapshot = next
-                }
-                ok
-            },
-            onKeepDeviceOnly = {
-                val next = VaultStateMachine.reduce(vaultSnapshot, VaultEvent.KeepDeviceOnly)
-                RecoveryKeyDeviceStore.saveSnapshot(context, next, wordsToWrap = null)
-                vaultSnapshot = next
-            },
-            onResetVault = {
-                val next = VaultStateMachine.reduce(vaultSnapshot, VaultEvent.ResetVault)
-                RecoveryKeyDeviceStore.clearAll(context)
-                RecoveryKeyDeviceStore.saveSnapshot(context, next, wordsToWrap = null)
-                vaultSnapshot = next
-                onShowSnackbar(recoveryKeyResetDoneMsg)
-            },
-            onRequestExportPlainCsv = {
-                showRecoveryFlow = false
-                plainExportConfirmText = ""
-                showPlainExportWarning = true
-            }
+    when (syncPinDialogMode) {
+        SyncPinDialogMode.SETUP -> SyncPinSetupDialog(
+            uiState = syncPinUiState,
+            onDismiss = { onClearSyncPinError(); syncPinDialogMode = SyncPinDialogMode.NONE },
+            onConfirm = { pin -> onSetupSyncPin(pin) { ok -> if (ok) syncPinDialogMode = SyncPinDialogMode.NONE } }
         )
+        SyncPinDialogMode.UNLOCK -> SyncPinUnlockDialog(
+            uiState = syncPinUiState,
+            onDismiss = { onClearSyncPinError(); syncPinDialogMode = SyncPinDialogMode.NONE },
+            onUnlock = { pin -> onUnlockSyncPin(pin) { ok -> if (ok) syncPinDialogMode = SyncPinDialogMode.NONE } },
+            onForgotPin = { onClearSyncPinError(); syncPinDialogMode = SyncPinDialogMode.RESET_CONFIRM }
+        )
+        SyncPinDialogMode.CHANGE -> SyncPinChangeDialog(
+            uiState = syncPinUiState,
+            onDismiss = { onClearSyncPinError(); syncPinDialogMode = SyncPinDialogMode.NONE },
+            onChange = { cur, next -> onChangeSyncPin(cur, next) { ok -> if (ok) syncPinDialogMode = SyncPinDialogMode.NONE } }
+        )
+        SyncPinDialogMode.RESET_CONFIRM -> SyncPinResetConfirmDialog(
+            uiState = syncPinUiState,
+            onDismiss = { onClearSyncPinError(); syncPinDialogMode = SyncPinDialogMode.NONE },
+            onConfirmReset = { onResetSyncPinVault { ok -> if (ok) syncPinDialogMode = SyncPinDialogMode.SETUP } }
+        )
+        SyncPinDialogMode.NONE -> Unit
     }
 }

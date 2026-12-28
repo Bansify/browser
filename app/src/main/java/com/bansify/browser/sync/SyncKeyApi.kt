@@ -1,0 +1,174 @@
+package com.bansify.browser.sync
+
+import com.bansify.browser.data.SyncPinCrypto
+import com.bansify.browser.util.suspendRunCatching
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/**
+ * Client for `/v1/sync/key/...` endpoints on Cloudflare Worker `browser`.
+ * Never transmits plaintext Sync PINs or the unwrapped Master Sync Key (`kSync`).
+ */
+object SyncKeyApi {
+
+    data class VaultStatus(
+        val exists: Boolean,
+        val version: Int = 0,
+        val failedAttempts: Int = 0,
+        val maxAttempts: Int = 10,
+        val attemptsRemaining: Int = 10,
+        val lockedUntil: Long = 0L,
+        val retryAfterSec: Int = 0,
+        val permanentlyLocked: Boolean = false,
+        val updatedAt: Long = 0L
+    )
+
+    data class VaultParams(
+        val salt: String,
+        val version: Int,
+        val failedAttempts: Int,
+        val maxAttempts: Int,
+        val attemptsRemaining: Int,
+        val lockedUntil: Long,
+        val retryAfterSec: Int,
+        val permanentlyLocked: Boolean
+    )
+
+    data class UnlockPayload(
+        val wrappedKey: String,
+        val salt: String,
+        val iv: String,
+        val version: Int
+    )
+
+    class PinApiException(
+        val statusCode: Int,
+        val errorCode: String,
+        override val message: String,
+        val attemptsRemaining: Int? = null,
+        val lockedUntil: Long = 0L,
+        val retryAfterSec: Int = 0,
+        val permanentlyLocked: Boolean = false
+    ) : RuntimeException(message)
+
+    suspend fun getStatus(token: String): Result<VaultStatus> = suspendRunCatching {
+        val json = call("${SyncApi.BASE_URL}/v1/sync/key/status", "GET", token, null)
+        VaultStatus(
+            exists = json.optBoolean("exists", false),
+            version = json.optInt("version", 0),
+            failedAttempts = json.optInt("failedAttempts", 0),
+            maxAttempts = json.optInt("maxAttempts", 10),
+            attemptsRemaining = json.optInt("attemptsRemaining", 10),
+            lockedUntil = json.optLong("lockedUntil", 0L),
+            retryAfterSec = json.optInt("retryAfterSec", 0),
+            permanentlyLocked = json.optBoolean("permanentlyLocked", false),
+            updatedAt = json.optLong("updatedAt", 0L)
+        )
+    }
+
+    suspend fun getParams(token: String): Result<VaultParams> = suspendRunCatching {
+        val json = call("${SyncApi.BASE_URL}/v1/sync/key/params", "GET", token, null)
+        VaultParams(
+            salt = json.getString("salt"),
+            version = json.optInt("version", 1),
+            failedAttempts = json.optInt("failedAttempts", 0),
+            maxAttempts = json.optInt("maxAttempts", 10),
+            attemptsRemaining = json.optInt("attemptsRemaining", 10),
+            lockedUntil = json.optLong("lockedUntil", 0L),
+            retryAfterSec = json.optInt("retryAfterSec", 0),
+            permanentlyLocked = json.optBoolean("permanentlyLocked", false)
+        )
+    }
+
+    suspend fun createVault(
+        token: String,
+        envelope: SyncPinCrypto.WrappedKeyEnvelope
+    ): Result<Int> = suspendRunCatching {
+        val body = JSONObject()
+            .put("wrappedKey", envelope.wrappedKey)
+            .put("salt", envelope.salt)
+            .put("iv", envelope.iv)
+            .put("pinAuthHash", envelope.pinAuthHash)
+            .toString()
+        val json = call("${SyncApi.BASE_URL}/v1/sync/key", "PUT", token, body)
+        json.optInt("version", 1)
+    }
+
+    suspend fun unlockVault(
+        token: String,
+        pinAuthHash: String
+    ): Result<UnlockPayload> = suspendRunCatching {
+        val body = JSONObject().put("pinAuthHash", pinAuthHash).toString()
+        val json = call("${SyncApi.BASE_URL}/v1/sync/key/unlock", "POST", token, body)
+        UnlockPayload(
+            wrappedKey = json.getString("wrappedKey"),
+            salt = json.getString("salt"),
+            iv = json.getString("iv"),
+            version = json.optInt("version", 1)
+        )
+    }
+
+    suspend fun changePin(
+        token: String,
+        currentPinAuthHash: String,
+        newEnvelope: SyncPinCrypto.WrappedKeyEnvelope
+    ): Result<Int> = suspendRunCatching {
+        val body = JSONObject()
+            .put("currentPinAuthHash", currentPinAuthHash)
+            .put("wrappedKey", newEnvelope.wrappedKey)
+            .put("salt", newEnvelope.salt)
+            .put("iv", newEnvelope.iv)
+            .put("newPinAuthHash", newEnvelope.pinAuthHash)
+            .toString()
+        val json = call("${SyncApi.BASE_URL}/v1/sync/key/change", "POST", token, body)
+        json.optInt("version", 1)
+    }
+
+    suspend fun resetVault(token: String, wipeRemoteVaultData: Boolean): Result<Unit> = suspendRunCatching {
+        val suffix = if (wipeRemoteVaultData) "?wipeVault=1" else ""
+        call("${SyncApi.BASE_URL}/v1/sync/key$suffix", "DELETE", token, null)
+    }
+
+    private suspend fun call(url: String, method: String, token: String, body: String?): JSONObject =
+        withContext(Dispatchers.IO) {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 15_000
+                readTimeout = 15_000
+                instanceFollowRedirects = false
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", SyncApi.USER_AGENT)
+                if (body != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+            }
+            try {
+                if (body != null) {
+                    conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val parsed = runCatching { JSONObject(text) }.getOrNull() ?: JSONObject()
+                if (code !in 200..299) {
+                    throw PinApiException(
+                        statusCode = code,
+                        errorCode = parsed.optString("error", "http_$code"),
+                        message = parsed.optString("message", "Sync PIN request failed (HTTP $code)."),
+                        attemptsRemaining = if (parsed.has("attemptsRemaining")) parsed.optInt("attemptsRemaining") else null,
+                        lockedUntil = parsed.optLong("lockedUntil", 0L),
+                        retryAfterSec = parsed.optInt("retryAfterSec", 0),
+                        permanentlyLocked = parsed.optBoolean("permanentlyLocked", false)
+                    )
+                }
+                parsed
+            } finally {
+                conn.disconnect()
+            }
+        }
+}

@@ -25,6 +25,7 @@ import {
 import { handleCommunityReports, isPublicReportsRoute } from './src/reports.js';
 import { ensureSyncSchema } from './src/schema.js';
 import { handleMe, handleSyncPull, handleSyncPush } from './src/sync.js';
+import { handleSyncKeyRoute, isSyncKeyRoute } from './src/syncKey.js';
 
 export default {
   async fetch(request, env) {
@@ -197,6 +198,9 @@ export default {
       }
       if (url.pathname === '/v1/sync/pull' && request.method === 'GET') {
         return await handleSyncPull(request, env, url, user, now);
+      }
+      if (isSyncKeyRoute(url.pathname)) {
+        return await handleSyncKeyRoute(request, env, url, user, now);
       }
       if (url.pathname === '/v1/backup' && request.method === 'GET') {
         return await handleBackupList(request, env, user);

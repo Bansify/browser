@@ -1,13 +1,16 @@
 package com.bansify.browser
 
 import com.bansify.browser.data.CredentialCsvCodec
-import com.bansify.browser.data.RecoveryKeyCrypto
+import com.bansify.browser.data.SyncPinCrypto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class CredentialCsvCodecTest {
 
     @Test
@@ -55,9 +58,7 @@ class CredentialCsvCodecTest {
     }
 
     @Test
-    fun encryptedCsvExportRoundTripsOnlyWithMatchingRecoveryKey() {
-        val words = RecoveryKeyCrypto.generateWords()
-        val wrongWords = RecoveryKeyCrypto.generateWords()
+    fun encryptedCsvExportRoundTripsOnlyWithMatchingSyncPin() {
         val rows = listOf(
             CredentialCsvCodec.PlainCredentialRow(
                 origin = "https://mail.example",
@@ -66,12 +67,12 @@ class CredentialCsvCodecTest {
             )
         )
 
-        val encrypted = CredentialCsvCodec.exportEncryptedCsv(rows, words)
-        assertTrue(encrypted.startsWith(RecoveryKeyCrypto.VAULT_BLOB_PREFIX))
+        val encrypted = CredentialCsvCodec.exportEncryptedCsv(rows, "482915")
+        assertTrue(encrypted.startsWith(SyncPinCrypto.BACKUP_BLOB_PREFIX))
         assertTrue(!encrypted.contains("top-secret-value"))
 
-        assertNull(CredentialCsvCodec.importEncryptedCsv(encrypted, wrongWords))
-        val decrypted = CredentialCsvCodec.importEncryptedCsv(encrypted, words)
+        assertNull(CredentialCsvCodec.importEncryptedCsv(encrypted, "999999"))
+        val decrypted = CredentialCsvCodec.importEncryptedCsv(encrypted, "482915")
         assertNotNull(decrypted)
         assertEquals(1, decrypted!!.rows.size)
         assertEquals("top-secret-value", decrypted.rows.first().password)

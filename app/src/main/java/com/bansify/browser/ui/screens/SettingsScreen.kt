@@ -47,6 +47,7 @@ import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.UsageReportSnapshot
 import com.bansify.browser.data.UsageTimeframe
 import com.bansify.browser.data.UserAgentPreset
+import com.bansify.browser.viewmodel.SyncPinUiState
 import com.bansify.browser.ui.components.BansifyPastelPair
 import com.bansify.browser.ui.components.ExpressiveGroupedCard
 import com.bansify.browser.ui.components.bansifyPastelPair
@@ -136,7 +137,13 @@ fun SettingsScreen(
     onOpenExtensionPage: (url: String, title: String) -> Unit = { url, _ -> onBrowseAmoInGeckoTab(url) },
     onOpenExtensionPopupById: (String) -> Unit = {},
     hasSyncPassphrase: Boolean = false,
-    onSetSyncPassphrase: (String?) -> Unit = {},
+    syncPinUiState: SyncPinUiState = SyncPinUiState(),
+    onRefreshSyncPinStatus: () -> Unit = {},
+    onSetupSyncPin: (pin: String, onDone: (Boolean) -> Unit) -> Unit = { _, cb -> cb(false) },
+    onUnlockSyncPin: (pin: String, onDone: (Boolean) -> Unit) -> Unit = { _, cb -> cb(false) },
+    onChangeSyncPin: (currentPin: String, newPin: String, onDone: (Boolean) -> Unit) -> Unit = { _, _, cb -> cb(false) },
+    onResetSyncPinVault: (onDone: (Boolean) -> Unit) -> Unit = { cb -> cb(false) },
+    onClearSyncPinError: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     translationEngineState: TranslationEngineState = TranslationEngineState(),
     activeModelOperationLangs: Set<String> = emptySet(),
@@ -203,7 +210,13 @@ fun SettingsScreen(
                 onUpdateSync = onUpdateBansifySync,
                 onSyncNow = onSyncNow,
                 hasSyncPassphrase = hasSyncPassphrase,
-                onSetSyncPassphrase = onSetSyncPassphrase
+                syncPinUiState = syncPinUiState,
+                onRefreshSyncPinStatus = onRefreshSyncPinStatus,
+                onSetupSyncPin = onSetupSyncPin,
+                onUnlockSyncPin = onUnlockSyncPin,
+                onChangeSyncPin = onChangeSyncPin,
+                onResetSyncPinVault = onResetSyncPinVault,
+                onClearSyncPinError = onClearSyncPinError
             )
         }
 
@@ -413,7 +426,14 @@ fun SettingsScreen(
                 onRefreshTranslationModels = onRefreshTranslationModels,
                 onDownloadTranslationModel = onDownloadTranslationModel,
                 onDeleteTranslationModel = onDeleteTranslationModel,
-                onDeleteAllTranslationModels = onDeleteAllTranslationModels
+                onDeleteAllTranslationModels = onDeleteAllTranslationModels,
+                isSignedIn = accountState.isSignedIn,
+                syncPinUiState = syncPinUiState,
+                onSetupSyncPin = onSetupSyncPin,
+                onUnlockSyncPin = onUnlockSyncPin,
+                onChangeSyncPin = onChangeSyncPin,
+                onResetSyncPinVault = onResetSyncPinVault,
+                onClearSyncPinError = onClearSyncPinError
             )
         }
     }

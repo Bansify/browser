@@ -101,6 +101,8 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         val LAST_SYNCED_PASSWORDS_AT = longPreferencesKey("${prefix}last_synced_passwords_at")
         val SYNC_PASSPHRASE_CIPHER = stringPreferencesKey("${prefix}sync_passphrase_cipher")
         val SYNC_PASSPHRASE_IV = stringPreferencesKey("${prefix}sync_passphrase_iv")
+        val SYNC_MASTER_KEY_CIPHER = stringPreferencesKey("${prefix}sync_master_key_cipher")
+        val SYNC_MASTER_KEY_IV = stringPreferencesKey("${prefix}sync_master_key_iv")
     }
 
     private fun readAccountState(prefs: Preferences, profileId: String): BansifyAccountState {
@@ -141,14 +143,52 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         }.getOrDefault(BansifyAccountState())
     }
 
+    val hasSyncMasterKey: Flow<Boolean> = combine(
+        _activeProfileId,
+        context.bansifyAccountDataStore.data.catch { emit(emptyPreferences()) }
+    ) { profileId, prefs ->
+        val keys = ScopedKeys(profileId)
+        !prefs[keys.SYNC_MASTER_KEY_CIPHER].isNullOrBlank() &&
+            !prefs[keys.SYNC_MASTER_KEY_IV].isNullOrBlank()
+    }
+
     val hasSyncPassphrase: Flow<Boolean> = combine(
         _activeProfileId,
         context.bansifyAccountDataStore.data.catch { emit(emptyPreferences()) }
     ) { profileId, prefs ->
         val keys = ScopedKeys(profileId)
-        !prefs[keys.SYNC_PASSPHRASE_CIPHER].isNullOrBlank() &&
+        val hasPhrase = !prefs[keys.SYNC_PASSPHRASE_CIPHER].isNullOrBlank() &&
             !prefs[keys.SYNC_PASSPHRASE_IV].isNullOrBlank()
+        val hasMaster = !prefs[keys.SYNC_MASTER_KEY_CIPHER].isNullOrBlank() &&
+            !prefs[keys.SYNC_MASTER_KEY_IV].isNullOrBlank()
+        hasPhrase || hasMaster
     }
+
+    suspend fun getSyncMasterKey(): String? {
+        val keys = ScopedKeys(_activeProfileId.value)
+        val prefs = context.bansifyAccountDataStore.data.first()
+        val cipher = prefs[keys.SYNC_MASTER_KEY_CIPHER] ?: return null
+        val iv = prefs[keys.SYNC_MASTER_KEY_IV] ?: return null
+        return PasswordCrypto.decrypt(cipher, iv)?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun setSyncMasterKey(masterKey: String?) {
+        val keys = ScopedKeys(_activeProfileId.value)
+        val clean = masterKey?.trim().orEmpty()
+        context.bansifyAccountDataStore.edit { prefs ->
+            if (clean.isEmpty()) {
+                prefs.remove(keys.SYNC_MASTER_KEY_CIPHER)
+                prefs.remove(keys.SYNC_MASTER_KEY_IV)
+            } else {
+                val enc = PasswordCrypto.encrypt(clean)
+                prefs[keys.SYNC_MASTER_KEY_CIPHER] = enc.cipherBase64
+                prefs[keys.SYNC_MASTER_KEY_IV] = enc.ivBase64
+            }
+        }
+    }
+
+    /** Returns the active Sync PIN master key (`kSync`), or falls back to a legacy custom passphrase. */
+    suspend fun getEffectiveSyncSecret(): String? = getSyncMasterKey() ?: getSyncPassphrase()
 
     suspend fun getSyncPassphrase(): String? {
         val keys = ScopedKeys(_activeProfileId.value)
@@ -241,6 +281,8 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             prefs.remove(keys.REFRESH_IV)
             prefs.remove(keys.SYNC_PASSPHRASE_CIPHER)
             prefs.remove(keys.SYNC_PASSPHRASE_IV)
+            prefs.remove(keys.SYNC_MASTER_KEY_CIPHER)
+            prefs.remove(keys.SYNC_MASTER_KEY_IV)
             prefs[keys.LAST_SYNCED_AT] = 0L
             prefs[keys.LAST_SYNCED_SHORTCUTS_AT] = 0L
             prefs[keys.LAST_SYNCED_BOOKMARKS_AT] = 0L

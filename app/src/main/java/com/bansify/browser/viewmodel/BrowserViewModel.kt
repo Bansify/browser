@@ -42,7 +42,6 @@ import com.bansify.browser.data.PerformancePreferences
 import com.bansify.browser.data.ReadingListEntity
 import com.bansify.browser.data.ReadingModeContent
 import com.bansify.browser.data.RealBansifyAccountProvider
-import com.bansify.browser.data.RecoveryKeyDeviceStore
 import com.bansify.browser.data.SavedAddress
 import com.bansify.browser.data.SavedAddressStore
 import com.bansify.browser.data.ShortcutEntity
@@ -52,7 +51,6 @@ import com.bansify.browser.data.SiteViewOverride
 import com.bansify.browser.data.SiteViewPreferencesStore
 import com.bansify.browser.data.SnackbarEvent
 import com.bansify.browser.data.UsageInsightsStore
-import com.bansify.browser.data.VaultSnapshot
 import com.bansify.browser.data.WebAppManifestInfo
 import com.bansify.browser.sync.SyncEngine
 import com.bansify.browser.sync.SyncedRemoteTab
@@ -224,6 +222,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             .catch { emit(emptyList()) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    internal val _syncPinUiState = MutableStateFlow(SyncPinUiState())
+    val syncPinUiState: StateFlow<SyncPinUiState> = _syncPinUiState.asStateFlow()
+
+    val hasSyncMasterKey: StateFlow<Boolean> =
+        ((accountProvider as? RealBansifyAccountProvider)?.hasSyncMasterKey
+            ?: kotlinx.coroutines.flow.flowOf(false))
+            .catch { emit(false) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     val hasSyncPassphrase: StateFlow<Boolean> =
         ((accountProvider as? RealBansifyAccountProvider)?.hasSyncPassphrase
             ?: kotlinx.coroutines.flow.flowOf(false))
@@ -381,11 +388,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val loginCaptureStateMachine = LoginCaptureStateMachine()
     /** Ephemeral in-memory draft awaiting login-success outcome before prompting/auto-saving. */
     internal val awaitingPasswordDrafts = mutableMapOf<String, PendingPasswordCapture>()
-
-    internal val _vaultSnapshot = MutableStateFlow(
-        RecoveryKeyDeviceStore.loadSnapshot(getApplication())
-    )
-    val vaultSnapshot: StateFlow<VaultSnapshot> = _vaultSnapshot.asStateFlow()
 
     val passkeys: StateFlow<List<PasskeyEntity>> = repository.passkeys
         .catch { emit(emptyList()) }

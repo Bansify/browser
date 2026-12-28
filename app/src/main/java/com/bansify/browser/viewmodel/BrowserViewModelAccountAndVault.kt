@@ -61,6 +61,7 @@ fun BrowserViewModel.handleBansifyAuthCallback(uri: android.net.Uri) {
                     if (greetingName != null) "Signed in as $greetingName"
                     else getString(R.string.snackbar_signed_in_account)
                 )
+                refreshSyncPinStatus()
                 scheduleAutoSync(debounceMs = 600L, force = true, announceOnResult = true)
             }
             .onFailure { error ->
@@ -112,6 +113,7 @@ fun BrowserViewModel.signOutBansifyAccount() {
         val pid = activeProfile.value.id
         accountProvider.signOut()
         syncEngine.clearRemoteTabs(pid)
+        _syncPinUiState.value = SyncPinUiState()
         showSnackbar(getString(R.string.snackbar_signed_out_account))
     }
 }
@@ -230,7 +232,7 @@ private suspend fun BrowserViewModel.performSyncInternal(isManual: Boolean) {
 
         val accountId = state.userId.ifBlank { state.email }
         val profileId = activeProfile.value.id
-        val passphrase = provider?.getSyncPassphrase()
+        val passphrase = provider?.getEffectiveSyncSecret()
         val deviceName = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Bansify Browser"
 
         var syncResult = syncEngine.sync(
@@ -306,7 +308,7 @@ private suspend fun BrowserViewModel.performSyncInternal(isManual: Boolean) {
                         summary.undecryptableAutofillEntries > 0 -> "${summary.undecryptableAutofillEntries} encrypted autofill entry(ies)"
                         else -> "encrypted settings"
                     }
-                    showSnackbar("Sync warning: check your Sync Passphrase to unlock $detail")
+                    showSnackbar("Sync warning: enter your 6-digit Sync PIN to unlock $detail")
                 }
             } else if (isManual) {
                 BansifyFeedback.event(SoundEvent.SIGN_IN_OK)

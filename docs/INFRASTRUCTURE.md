@@ -37,6 +37,7 @@ community_reports  id, kind, category, title, description, status, source, app_v
 report_comments    id, report_id, author_role, author_label, author_user_id, body, is_internal, created_at
 report_notifications id, report_id, recipient_user_id, recipient_token_hash, event_type, title, message, new_status, fixed_in_version, is_read, created_at
 report_audit_log   id, report_id, actor_user_id, action, old_value, new_value, created_at
+sync_key_vault     user_id, wrapped_key, salt, iv, verifier_hash, version, failed_attempts, max_attempts, locked_until, permanently_locked, updated_at
 ```
 
 No history table, by design: history never leaves the device. All sync `ON CONFLICT(id)` upserts
@@ -76,6 +77,7 @@ Base URL: **`https://api.browser.bansify.com`** (Workers custom domain; the
 | `GET /v1/me` | Bearer | user + device list + backup metadata |
 | `POST /v1/sync/push` | Bearer | user-scoped upsert of bookmarks (max 500) / shortcuts (max 500) / tabs (max 200) / E2E-encrypted autofill (max 500) / E2E-encrypted credentials (max 500) |
 | `GET /v1/sync/pull?since=<ms>` | Bearer | changes since a cursor (bookmarks, shortcuts, tabs, autofill, credentials, devices) |
+| `GET /v1/sync/key/status` / `params` / `PUT /v1/sync/key` / `POST /v1/sync/key/unlock` / `change` / `DELETE /v1/sync/key` | Bearer | Signal-style 6-digit Sync PIN wrapped master sync key (`kSync`) vault with double-hashed verifier and strict server-enforced lockout (5 tries → 15m, 8 → 1h, 10 → permanent lock) |
 | `GET /v1/backup` | Bearer | list backup kinds (`settings`, `bookmarks`, `tabs`, `shortcuts`, plus profile-scoped `settings__<profile>` / `shortcuts__<profile>`) |
 | `GET/PUT/DELETE /v1/backup/<kind>` | Bearer | atomic chunked E2E-encrypted snapshot storage in a single D1 batch (used for profile-scoped settings sync and legacy shortcut migration) |
 

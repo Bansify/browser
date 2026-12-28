@@ -4,7 +4,7 @@ package com.bansify.browser.data
  * Chrome-compatible CSV credential exporter & multi-manager importer (Part C5).
  *
  * - Exports Chrome columns: `name,url,username,password,note`
- * - Supports encrypted `.csv.enc` export via [RecoveryKeyCrypto] and plain `.csv` export.
+ * - Supports encrypted `.csv.enc` export via [SyncPinCrypto] (6-digit PIN) and plain `.csv` export.
  * - Imports exports from **Chrome, Bitwarden, LastPass, and 1Password**, mapping headers
  *   automatically and deduplicating on `origin + username` (keeping the newer entry).
  * - Never logs any imported or exported credential values.
@@ -45,12 +45,12 @@ object CredentialCsvCodec {
         return sb.toString()
     }
 
-    fun exportEncryptedCsv(rows: List<PlainCredentialRow>, recoveryWords: List<String>): String {
-        return RecoveryKeyCrypto.encryptVaultBlob(exportPlainCsv(rows), recoveryWords)
+    fun exportEncryptedCsv(rows: List<PlainCredentialRow>, pin: String): String {
+        return SyncPinCrypto.encryptBackupBlob(exportPlainCsv(rows), pin)
     }
 
-    fun importEncryptedCsv(blob: String, recoveryWords: List<String>): ImportSummary? {
-        val plain = RecoveryKeyCrypto.decryptVaultBlob(blob.trim(), recoveryWords) ?: return null
+    fun importEncryptedCsv(blob: String, pin: String): ImportSummary? {
+        val plain = SyncPinCrypto.decryptBackupBlob(blob.trim(), pin) ?: return null
         return importCsv(plain)
     }
 
