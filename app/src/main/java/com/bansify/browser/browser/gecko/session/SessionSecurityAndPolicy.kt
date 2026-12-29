@@ -191,6 +191,29 @@ internal object SessionSecurityAndPolicy {
         }
     }
 
+    /**
+     * Dynamically lowers the live GeckoSession cap under real [availableRamBytes] / [isLowMemory]
+     * pressure so constrained 1.9–2 GB devices hibernate older background tabs before LMK hits.
+     */
+    fun resolvePressureAdjustedSessionCapacity(
+        baseCapacity: Int,
+        totalRamBytes: Long,
+        availableRamBytes: Long,
+        isLowMemory: Boolean
+    ): Int {
+        val safeBase = baseCapacity.coerceIn(2, GeckoSessionRegistry.MAX_CONCURRENT_SESSIONS)
+        if (isLowMemory) return 2
+        if (totalRamBytes <= 0L || availableRamBytes < 0L) return safeBase
+        val availRatio = availableRamBytes.toDouble() / totalRamBytes.toDouble()
+        val criticalFloorBytes = 256L * 1024L * 1024L // 256 MiB
+        val warningFloorBytes = 384L * 1024L * 1024L // 384 MiB
+        return when {
+            availableRamBytes < criticalFloorBytes || availRatio < 0.15 -> minOf(safeBase, 2)
+            availableRamBytes < warningFloorBytes || availRatio < 0.25 -> minOf(safeBase, 3)
+            else -> safeBase
+        }
+    }
+
     fun serializeSessionState(
         state: GeckoSession.SessionState?,
         maxChars: Int = MAX_SERIALIZED_STATE_CHARS

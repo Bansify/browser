@@ -149,7 +149,7 @@ object GeckoRuntimeProvider {
                 } else {
                     1.0f
                 }
-                val scrollConfigPath = MouseScrollConfig.ensureScrollConfigFile(appContext.filesDir)
+                val prefsConfigPath = GeckoPrefsConfig.ensurePrefsConfigFile(appContext.filesDir)
                 val runtimeSettingsBuilder = GeckoRuntimeSettings.Builder()
                     .aboutConfigEnabled(
                         effectiveSettings.developerModeUnlocked && effectiveSettings.developerOptionsEnabled
@@ -162,8 +162,8 @@ object GeckoRuntimeProvider {
                     .automaticFontSizeAdjustment(false)
                     .fontSizeFactor(initialZoomFactor)
                     .forceUserScalableEnabled(effectiveSettings.forceEnableZoom)
-                if (scrollConfigPath != null) {
-                    runtimeSettingsBuilder.configFilePath(scrollConfigPath)
+                if (prefsConfigPath != null) {
+                    runtimeSettingsBuilder.configFilePath(prefsConfigPath)
                 }
                 val effectiveColorScheme = GeckoSessionSettingsMapper
                     .resolveEffectivePreferredColorScheme(effectiveSettings, systemDark)
@@ -186,6 +186,7 @@ object GeckoRuntimeProvider {
                 }
 
                 val runtime = GeckoRuntime.create(appContext, runtimeSettingsBuilder.build())
+                GeckoMouseInputCompat.ensureDesktopMouseMode()
                 runCatching {
                     val syncedConfig = Configuration(context.resources.configuration).apply {
                         uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or

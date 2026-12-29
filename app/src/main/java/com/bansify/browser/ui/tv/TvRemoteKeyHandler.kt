@@ -23,6 +23,9 @@ import com.bansify.browser.viewmodel.updateSettings
 object TvRemoteInputDispatcher {
     @Volatile
     var activeHandler: ((KeyEvent) -> Boolean)? = null
+
+    @Volatile
+    var onHardwareMouseActivity: (() -> Unit)? = null
 }
 
 /**

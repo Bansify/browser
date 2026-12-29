@@ -176,6 +176,7 @@ object GeckoSessionRegistry {
 
     @Volatile private var lastSwitchToPaintMs: Long = 0L
     @Volatile private var cachedLiveCapacity: Int? = null
+    @Volatile private var cachedLiveCapacityAtMs: Long = 0L
     @Volatile var activeProfileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
     @Volatile var callbacks: SessionCallbacks? = null
     @Volatile private var appContextRef: Context? = null
@@ -186,6 +187,7 @@ object GeckoSessionRegistry {
     fun applyPerformanceConfig(config: PerformanceConfig) {
         performanceConfig = config
         cachedLiveCapacity = null
+        cachedLiveCapacityAtMs = 0L
     }
 
     private val statePersistence = GeckoStatePersistenceHelper(TAG)
@@ -339,7 +341,10 @@ object GeckoSessionRegistry {
         SessionSecurityAndPolicy.shouldLoadUrlInsteadOfSessionReload(isSessionOpen, hasCommittedDocument, needsRecovery, committedLocationUrl, targetUrl)
 
     fun currentLiveSessionCapacity(context: Context? = appContextRef): Int {
-        cachedLiveCapacity?.let { return it }
+        val nowMs = System.currentTimeMillis()
+        cachedLiveCapacity?.let { cached ->
+            if (nowMs - cachedLiveCapacityAtMs in 0L..2_000L) return cached
+        }
         if (context == null) {
             return PerformanceConfig.resolveEffectiveSessionCapacity(
                 config = performanceConfig,
@@ -353,14 +358,21 @@ object GeckoSessionRegistry {
             val memInfo = ActivityManager.MemoryInfo()
             am?.getMemoryInfo(memInfo)
             val base = resolveLiveSessionCapacity(memInfo.totalMem, am?.memoryClass ?: 0, am?.isLowRamDevice == true)
-            PerformanceConfig.resolveEffectiveSessionCapacity(
+            val modeCap = PerformanceConfig.resolveEffectiveSessionCapacity(
                 config = performanceConfig,
                 baseCapacity = base,
                 totalRamBytes = memInfo.totalMem,
                 isLowRamDevice = am?.isLowRamDevice == true
             )
+            SessionSecurityAndPolicy.resolvePressureAdjustedSessionCapacity(
+                baseCapacity = modeCap,
+                totalRamBytes = memInfo.totalMem,
+                availableRamBytes = memInfo.availMem,
+                isLowMemory = memInfo.lowMemory
+            )
         }.getOrDefault(8)
         cachedLiveCapacity = resolved
+        cachedLiveCapacityAtMs = nowMs
         return resolved
     }
 
@@ -472,11 +484,11 @@ object GeckoSessionRegistry {
         }
     }
 
-    fun createSessionForExtensionTab(context: Context, initialUrl: String, isIncognito: Boolean, settings: BrowserSettings, profileId: String = activeProfileId): Pair<String, GeckoSession>? {
+    fun createSessionForExtensionTab(context: Context, initialUrl: String, isIncognito: Boolean, settings: BrowserSettings, profileId: String = activeProfileId, defaultDesktopSite: Boolean = settings.defaultDesktopSite): Pair<String, GeckoSession>? {
         val appContext = context.applicationContext
         appContextRef = appContext
         latestSettings = settings
-        return sessionFactory.createSessionForExtensionTab(appContext, initialUrl, isIncognito, settings, profileId)
+        return sessionFactory.createSessionForExtensionTab(appContext, initialUrl, isIncognito, settings, profileId, defaultDesktopSite)
     }
 
     fun findNonIncognitoTabIdForOrigin(origin: String, preferredUrl: String = ""): String? {

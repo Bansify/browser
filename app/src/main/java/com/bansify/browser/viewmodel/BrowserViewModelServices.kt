@@ -19,7 +19,7 @@ fun BrowserViewModel.openBansifyService(serviceId: ServiceId) {
     val cfg = bansifyServicesConfig.value
     if (cfg.openTarget == ServiceOpenTarget.BROWSER_TAB) {
         val targetUrl = stripServiceEmbedParam(serviceId.url)
-        val useDesktop = cfg.resolveDesktopMode(serviceId, settings.value.defaultDesktopSite)
+        val useDesktop = cfg.resolveDesktopMode(serviceId, effectiveDefaultDesktopSite())
         createNewTab(
             url = targetUrl,
             isIncognito = false,

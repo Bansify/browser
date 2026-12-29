@@ -176,6 +176,10 @@ Measured directly from `app/src/main/java` via `python3 scripts/check_ai_guardra
   4. Expand Compose/Robolectric UI tests to cover Bookmarks drag/drop, Tab Switcher, Settings toggles, and Recovery Key creation flow steps.
 - **Post-9B.1 Feature Note — Selectable Update Install Method & Shizuku Installer (2026-12-23):**
   - Added `UpdateInstallPlanner.kt` (pure decision table), `ShizukuInstaller.kt` (plain class, no new mutable singleton), `ShizukuInstallerUserService.kt` + `IShizukuApkInstaller.aidl`, `UpdateInstallMethodSelector.kt`, `UpdateInstallPlannerTest.kt`, and `UpdateInstallMethodComposeTest.kt`, all gated behind `BuildConfig.SELF_UPDATE_ENABLED` (`check_ai_guardrails.py`: `files=295, over_800=0, over_700=0, over_500=51, avg_lines=342, max=698L, inline_fqn=0, runCatching=900, catch(Throwable)=32 (3 allowlisted, 0 unguarded)`; `:app:testDebugUnitTest`: `43 suites, 257/257 passing`).
+- **Post-9B.1 Feature Note — Android TV Performance & Hardware-Acceleration Pass (2026-12-29):**
+  - Renamed `MouseScrollConfig.kt` → `GeckoPrefsConfig.kt` (`geckoview-prefs.yaml`) with verified GeckoView 162 hardware video decode and memory/eMMC prefs (omitting desktop-only `browser.tabs.unloadOnLowMemory`, `gfx.webrender.*`, and `gfx.canvas.accelerated`).
+  - Synchronously initialized `BrowserViewModel.isTvFormFactorActive` and aligned drifted `defaultDesktopSite` call sites (`BrowserViewModel`, `BrowserViewModelInit`, `BrowserViewModelServices`, `BrowserAppOverlaysHost`, `GeckoSessionFactory`, `BrowserAppCallbacksBinder`).
+  - Added pure `SessionSecurityAndPolicy.resolvePressureAdjustedSessionCapacity(...)` with 2s TTL live `ActivityManager.MemoryInfo` polling in `GeckoSessionRegistry`, skipped unnecessary `capturePixels()` nav-bar sampling on TV/Desktop, encoded thumbnail JPEGs once per save (`ThumbnailStore`), and suppressed duplicate early disk writes on page load (`BrowserViewModelPageEvents`).
 
 ---
 

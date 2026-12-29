@@ -86,4 +86,22 @@ class SyncPinCryptoTest {
         val pair = SyncPinCrypto.derivePinKeyPair("user_99", "482915", envelope.salt)
         assertEquals(envelope.pinAuthHash, pair.pinAuthHash)
     }
+
+    @Test
+    fun parsesIsoAndNumericTimestampsFromAccounts() {
+        val isoJson = org.json.JSONObject()
+            .put("lockedUntil", "2026-12-29T12:00:00.000Z")
+            .put("updatedAt", "2026-12-29T11:30:00Z")
+        val lockedMs = com.bansify.browser.sync.SyncKeyApi.parseLockedUntilMs(isoJson, retryAfterSec = 0, nowMs = 1_000L)
+        assertEquals(1_798_545_600_000L, lockedMs)
+        val updatedMs = com.bansify.browser.sync.SyncKeyApi.parseEpochMillis(isoJson, "updatedAt")
+        assertEquals(1_798_543_800_000L, updatedMs)
+
+        val numJson = org.json.JSONObject().put("lockedUntil", 1_700_000_000_000L)
+        assertEquals(1_700_000_000_000L, com.bansify.browser.sync.SyncKeyApi.parseLockedUntilMs(numJson, nowMs = 1_000L))
+
+        val nullJson = org.json.JSONObject().put("lockedUntil", org.json.JSONObject.NULL)
+        assertEquals(121_000L, com.bansify.browser.sync.SyncKeyApi.parseLockedUntilMs(nullJson, retryAfterSec = 120, nowMs = 1_000L))
+        assertEquals(0L, com.bansify.browser.sync.SyncKeyApi.parseLockedUntilMs(nullJson, retryAfterSec = 0, nowMs = 1_000L))
+    }
 }

@@ -30,6 +30,30 @@ fun BrowserViewModel.clearSyncPinError() {
     _syncPinUiState.value = _syncPinUiState.value.copy(errorMessage = null)
 }
 
+/**
+ * Executes a Sync PIN API call and retries exactly once with a refreshed OAuth access token
+ * if the server responds with HTTP 401 (expired/rotated token).
+ */
+private suspend fun <T> executeWithFreshSyncToken(
+    provider: RealBansifyAccountProvider,
+    call: suspend (accessToken: String) -> Result<T>
+): Pair<RealBansifyAccountProvider.TokenResult, Result<T>?> {
+    val initialTokenRes = provider.resolveAccessToken()
+    if (initialTokenRes !is RealBansifyAccountProvider.TokenResult.Success) {
+        return initialTokenRes to null
+    }
+    val first = call(initialTokenRes.accessToken)
+    val firstErr = first.exceptionOrNull() as? SyncKeyApi.PinApiException
+    if (firstErr?.statusCode != 401) {
+        return initialTokenRes to first
+    }
+    val refreshedTokenRes = provider.resolveAccessToken(failedToken = initialTokenRes.accessToken)
+    if (refreshedTokenRes !is RealBansifyAccountProvider.TokenResult.Success) {
+        return refreshedTokenRes to null
+    }
+    return refreshedTokenRes to call(refreshedTokenRes.accessToken)
+}
+
 fun BrowserViewModel.refreshSyncPinStatus() {
     val provider = accountProvider as? RealBansifyAccountProvider ?: return
     if (!accountState.value.isSignedIn) {
@@ -39,15 +63,21 @@ fun BrowserViewModel.refreshSyncPinStatus() {
     viewModelScope.launch {
         _syncPinUiState.value = _syncPinUiState.value.copy(isLoading = true, errorMessage = null)
         val hasLocalKey = !provider.getSyncMasterKey().isNullOrBlank()
-        val tokenRes = provider.resolveAccessToken()
-        if (tokenRes !is RealBansifyAccountProvider.TokenResult.Success) {
+        val (tokenRes, statusRes) = executeWithFreshSyncToken(provider) { token ->
+            SyncKeyApi.getStatus(token)
+        }
+        if (tokenRes !is RealBansifyAccountProvider.TokenResult.Success || statusRes == null) {
+            val authMsg = if (tokenRes is RealBansifyAccountProvider.TokenResult.AuthRequired) {
+                "Session expired — please sign in again."
+            } else null
             _syncPinUiState.value = _syncPinUiState.value.copy(
                 isLoading = false,
-                isUnlockedLocally = hasLocalKey
+                isUnlockedLocally = hasLocalKey,
+                errorMessage = authMsg
             )
             return@launch
         }
-        SyncKeyApi.getStatus(tokenRes.accessToken)
+        statusRes
             .onSuccess { status ->
                 if (!status.exists && hasLocalKey) {
                     runCatching { provider.setSyncMasterKey(null) }
@@ -65,10 +95,14 @@ fun BrowserViewModel.refreshSyncPinStatus() {
                     pepperProtected = status.pepperProtected
                 )
             }
-            .onFailure {
+            .onFailure { err ->
+                val pinErr = err as? SyncKeyApi.PinApiException
                 _syncPinUiState.value = _syncPinUiState.value.copy(
                     isLoading = false,
-                    isUnlockedLocally = hasLocalKey
+                    isUnlockedLocally = hasLocalKey,
+                    errorMessage = if (pinErr?.statusCode == 401) {
+                        "Session expired — please sign in again."
+                    } else null
                 )
             }
     }
@@ -83,16 +117,21 @@ fun BrowserViewModel.setupSyncPin(pin: String, onDone: (Boolean) -> Unit = {}) {
     }
     viewModelScope.launch {
         _syncPinUiState.value = _syncPinUiState.value.copy(isBusy = true, errorMessage = null)
-        val tokenRes = provider.resolveAccessToken()
-        if (tokenRes !is RealBansifyAccountProvider.TokenResult.Success) {
-            _syncPinUiState.value = _syncPinUiState.value.copy(isBusy = false, errorMessage = "Please sign in again.")
-            return@launch onDone(false)
-        }
         val masterKey = SyncPinCrypto.generateMasterKey()
         val envelope = withContext(Dispatchers.Default) {
             SyncPinCrypto.wrapMasterKey(masterKey, accountId, pin)
         }
-        SyncKeyApi.createVault(tokenRes.accessToken, envelope)
+        val (tokenRes, createRes) = executeWithFreshSyncToken(provider) { token ->
+            SyncKeyApi.createVault(token, envelope)
+        }
+        if (tokenRes !is RealBansifyAccountProvider.TokenResult.Success || createRes == null) {
+            _syncPinUiState.value = _syncPinUiState.value.copy(
+                isBusy = false,
+                errorMessage = "Session expired — please sign in again."
+            )
+            return@launch onDone(false)
+        }
+        createRes
             .onSuccess { created ->
                 provider.setSyncMasterKey(masterKey)
                 runCatching { syncEngine.onPassphraseChanged(accountId, activeProfile.value.id) }
@@ -104,7 +143,7 @@ fun BrowserViewModel.setupSyncPin(pin: String, onDone: (Boolean) -> Unit = {}) {
                 )
                 BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
                 showSnackbar("Sync PIN created — end-to-end encryption is active")
-                scheduleAutoSync(debounceMs = 600L, force = true)
+                scheduleAutoSync(debounceMs = 600L, force = true, announceOnResult = true)
                 onDone(true)
             }
             .onFailure { err ->
@@ -138,12 +177,16 @@ fun BrowserViewModel.unlockSyncPin(pin: String, onDone: (Boolean) -> Unit = {}) 
     }
     viewModelScope.launch {
         _syncPinUiState.value = _syncPinUiState.value.copy(isBusy = true, errorMessage = null)
-        val tokenRes = provider.resolveAccessToken()
-        if (tokenRes !is RealBansifyAccountProvider.TokenResult.Success) {
-            _syncPinUiState.value = _syncPinUiState.value.copy(isBusy = false, errorMessage = "Please sign in again.")
+        val (paramsTokenRes, paramsRes) = executeWithFreshSyncToken(provider) { token ->
+            SyncKeyApi.getParams(token)
+        }
+        if (paramsTokenRes !is RealBansifyAccountProvider.TokenResult.Success || paramsRes == null) {
+            _syncPinUiState.value = _syncPinUiState.value.copy(
+                isBusy = false,
+                errorMessage = "Session expired — please sign in again."
+            )
             return@launch onDone(false)
         }
-        val paramsRes = SyncKeyApi.getParams(tokenRes.accessToken)
         val params = paramsRes.getOrNull()
         if (params == null) {
             val err = paramsRes.exceptionOrNull() as? SyncKeyApi.PinApiException
@@ -183,7 +226,17 @@ fun BrowserViewModel.unlockSyncPin(pin: String, onDone: (Boolean) -> Unit = {}) 
         val keyPair = withContext(Dispatchers.Default) {
             SyncPinCrypto.derivePinKeyPair(accountId, pin, params.salt, params.kdfIterations)
         }
-        SyncKeyApi.unlockVault(tokenRes.accessToken, keyPair.pinAuthHash)
+        val (unlockTokenRes, unlockRes) = executeWithFreshSyncToken(provider) { token ->
+            SyncKeyApi.unlockVault(token, keyPair.pinAuthHash)
+        }
+        if (unlockTokenRes !is RealBansifyAccountProvider.TokenResult.Success || unlockRes == null) {
+            _syncPinUiState.value = _syncPinUiState.value.copy(
+                isBusy = false,
+                errorMessage = "Session expired — please sign in again."
+            )
+            return@launch onDone(false)
+        }
+        unlockRes
             .onSuccess { unlocked ->
                 val masterKey = withContext(Dispatchers.Default) {
                     SyncPinCrypto.unwrapMasterKey(
@@ -212,8 +265,8 @@ fun BrowserViewModel.unlockSyncPin(pin: String, onDone: (Boolean) -> Unit = {}) 
                     pepperProtected = unlocked.pepperProtected
                 )
                 BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
-                showSnackbar("Passwords & autofills unlocked")
-                scheduleAutoSync(debounceMs = 400L, force = true)
+                showSnackbar("Passwords & autofills unlocked — syncing now")
+                scheduleAutoSync(debounceMs = 400L, force = true, announceOnResult = true)
                 onDone(true)
             }
             .onFailure { err ->
@@ -240,12 +293,17 @@ fun BrowserViewModel.changeSyncPin(currentPin: String, newPin: String, onDone: (
     }
     viewModelScope.launch {
         _syncPinUiState.value = _syncPinUiState.value.copy(isBusy = true, errorMessage = null)
-        val tokenRes = provider.resolveAccessToken()
-        if (tokenRes !is RealBansifyAccountProvider.TokenResult.Success) {
-            _syncPinUiState.value = _syncPinUiState.value.copy(isBusy = false, errorMessage = "Please sign in again.")
+        val (paramsTokenRes, paramsRes) = executeWithFreshSyncToken(provider) { token ->
+            SyncKeyApi.getParams(token)
+        }
+        if (paramsTokenRes !is RealBansifyAccountProvider.TokenResult.Success || paramsRes == null) {
+            _syncPinUiState.value = _syncPinUiState.value.copy(
+                isBusy = false,
+                errorMessage = "Session expired — please sign in again."
+            )
             return@launch onDone(false)
         }
-        val params = SyncKeyApi.getParams(tokenRes.accessToken).getOrNull()
+        val params = paramsRes.getOrNull()
         val masterKey = provider.getSyncMasterKey()
         if (params == null || masterKey.isNullOrBlank()) {
             _syncPinUiState.value = _syncPinUiState.value.copy(
@@ -258,7 +316,17 @@ fun BrowserViewModel.changeSyncPin(currentPin: String, newPin: String, onDone: (
             SyncPinCrypto.derivePinKeyPair(accountId, currentPin, params.salt, params.kdfIterations) to
                 SyncPinCrypto.wrapMasterKey(masterKey, accountId, newPin)
         }
-        SyncKeyApi.changePin(tokenRes.accessToken, currentPair.pinAuthHash, newEnvelope)
+        val (changeTokenRes, changeRes) = executeWithFreshSyncToken(provider) { token ->
+            SyncKeyApi.changePin(token, currentPair.pinAuthHash, newEnvelope)
+        }
+        if (changeTokenRes !is RealBansifyAccountProvider.TokenResult.Success || changeRes == null) {
+            _syncPinUiState.value = _syncPinUiState.value.copy(
+                isBusy = false,
+                errorMessage = "Session expired — please sign in again."
+            )
+            return@launch onDone(false)
+        }
+        changeRes
             .onSuccess { changed ->
                 _syncPinUiState.value = SyncPinUiState(
                     vaultExistsOnServer = true,
@@ -289,12 +357,17 @@ fun BrowserViewModel.resetSyncPinVault(onDone: (Boolean) -> Unit = {}) {
     val provider = accountProvider as? RealBansifyAccountProvider ?: return onDone(false)
     viewModelScope.launch {
         _syncPinUiState.value = _syncPinUiState.value.copy(isBusy = true, errorMessage = null)
-        val tokenRes = provider.resolveAccessToken()
-        if (tokenRes !is RealBansifyAccountProvider.TokenResult.Success) {
-            _syncPinUiState.value = _syncPinUiState.value.copy(isBusy = false, errorMessage = "Please sign in again.")
+        val (tokenRes, resetRes) = executeWithFreshSyncToken(provider) { token ->
+            SyncKeyApi.resetVault(token, wipeRemoteVaultData = true)
+        }
+        if (tokenRes !is RealBansifyAccountProvider.TokenResult.Success || resetRes == null) {
+            _syncPinUiState.value = _syncPinUiState.value.copy(
+                isBusy = false,
+                errorMessage = "Session expired — please sign in again."
+            )
             return@launch onDone(false)
         }
-        SyncKeyApi.resetVault(tokenRes.accessToken, wipeRemoteVaultData = true)
+        resetRes
             .onSuccess { result ->
                 provider.setSyncMasterKey(null)
                 val wipeWarning = if (!result.browserDataWiped) {

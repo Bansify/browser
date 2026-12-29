@@ -39,6 +39,7 @@ import com.bansify.browser.ui.screens.RecentTabsScreen
 import com.bansify.browser.ui.screens.ServiceScreen
 import com.bansify.browser.ui.screens.SettingsScreen
 import com.bansify.browser.ui.screens.TabSwitcherScreen
+import com.bansify.browser.ui.tv.shouldDefaultToDesktopSite
 import com.bansify.browser.updater.UpdateState
 import com.bansify.browser.viewmodel.*
 
@@ -600,7 +601,7 @@ internal fun BrowserAppOverlaysHost(
             val servicesConfig = viewModel.bansifyServicesConfig.collectAsState().value
             val useDesktopForService = servicesConfig.resolveDesktopMode(
                 serviceId = currentOverlay.id,
-                globalDefaultDesktop = settings.defaultDesktopSite
+                globalDefaultDesktop = shouldDefaultToDesktopSite(settings, viewModel.isTvFormFactorActive)
             )
             ServiceScreen(
                 serviceId = currentOverlay.id,

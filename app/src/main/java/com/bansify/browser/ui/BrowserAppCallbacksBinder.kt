@@ -36,6 +36,7 @@ import com.bansify.browser.viewmodel.adoptPopupTab
 import com.bansify.browser.viewmodel.closePopupTab
 import com.bansify.browser.viewmodel.closeTab
 import com.bansify.browser.viewmodel.createNewTab
+import com.bansify.browser.viewmodel.effectiveDefaultDesktopSite
 import com.bansify.browser.viewmodel.onDevErrorLogged
 import com.bansify.browser.viewmodel.onDownloadFailed
 import com.bansify.browser.viewmodel.onDownloadRecorded
@@ -342,7 +343,8 @@ internal fun BindBrowserAppEngineCallbacks(
                     context = context,
                     initialUrl = url,
                     isIncognito = isIncognito,
-                    settings = viewModel.settings.value
+                    settings = viewModel.settings.value,
+                    defaultDesktopSite = viewModel.effectiveDefaultDesktopSite()
                 ) ?: return null
                 val (newTabId, newSession) = created
                 viewModel.adoptPopupTab(

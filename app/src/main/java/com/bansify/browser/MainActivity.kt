@@ -4,7 +4,9 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,6 +20,7 @@ import com.bansify.browser.browser.ExitDataCleaner
 import com.bansify.browser.browser.WebNotificationManager
 import com.bansify.browser.browser.gecko.ExtensionManager
 import com.bansify.browser.browser.gecko.GeckoActivityDelegateBridge
+import com.bansify.browser.browser.gecko.GeckoMouseInputCompat
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.browser.gecko.PasskeyErrorKind
@@ -96,6 +99,18 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (GeckoMouseInputCompat.shouldDismissTvPointerOnMotionEvent(
+                deviceId = event.deviceId,
+                isMouseSource = event.isFromSource(InputDevice.SOURCE_MOUSE),
+                actionMasked = event.actionMasked
+            )
+        ) {
+            TvRemoteInputDispatcher.onHardwareMouseActivity?.invoke()
+        }
+        return super.dispatchGenericMotionEvent(event)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

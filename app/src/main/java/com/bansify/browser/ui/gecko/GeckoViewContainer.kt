@@ -59,9 +59,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.util.TypedValue
 import com.bansify.browser.browser.gecko.GeckoContextMenuBridge
+import com.bansify.browser.browser.gecko.GeckoMouseInputCompat
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
-import com.bansify.browser.browser.gecko.MouseScrollConfig
+import com.bansify.browser.browser.gecko.GeckoPrefsConfig
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.BansifyFeedback
@@ -131,6 +132,7 @@ internal class BansifyGeckoView(context: Context) : GeckoView(context) {
     }
 
     private fun applyOptimalMouseScrollFactor(targetSession: GeckoSession) {
+        GeckoMouseInputCompat.ensureDesktopMouseMode()
         runCatching {
             val metrics = context.resources.displayMetrics
             val outValue = TypedValue()
@@ -142,7 +144,7 @@ internal class BansifyGeckoView(context: Context) : GeckoView(context) {
                 0f
             }
             val scaledVerticalPx = ViewConfiguration.get(context).scaledVerticalScrollFactor
-            val scrollFactor = MouseScrollConfig.computeGeckoWheelScrollFactorPx(
+            val scrollFactor = GeckoPrefsConfig.computeGeckoWheelScrollFactorPx(
                 density = metrics.density,
                 scaledVerticalScrollFactorPx = scaledVerticalPx,
                 listPreferredItemHeightPx = listItemHeightPx
@@ -161,9 +163,10 @@ internal class BansifyGeckoView(context: Context) : GeckoView(context) {
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val activeSession = session ?: return false
         val mask = event.actionMasked
-        val isMouse = event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE
+        val isMouse = GeckoMouseInputCompat.isHardwareMouseEvent(event)
 
         if (isMouse) {
+            GeckoMouseInputCompat.ensureDesktopMouseMode()
             if (mask == MotionEvent.ACTION_DOWN) {
                 if (isFocusableInTouchMode && !isFocused) {
                     if (!requestFocusFromTouch()) {
@@ -174,7 +177,16 @@ internal class BansifyGeckoView(context: Context) : GeckoView(context) {
                     runCatching { activeSession.setFocused(true) }
                 }
             }
-            return super.onTouchEvent(event)
+            return if (GeckoMouseInputCompat.shouldNormalizeMouseToolType(event)) {
+                val normalized = GeckoMouseInputCompat.obtainWithMouseToolType(event)
+                try {
+                    super.onTouchEvent(normalized)
+                } finally {
+                    normalized.recycle()
+                }
+            } else {
+                super.onTouchEvent(event)
+            }
         }
 
         if (mask == MotionEvent.ACTION_DOWN) {
@@ -292,7 +304,7 @@ internal class PullRefreshGeckoLayout(
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) {
+        if (GeckoMouseInputCompat.isHardwareMouseEvent(ev)) {
             return false
         }
         when (ev.actionMasked) {

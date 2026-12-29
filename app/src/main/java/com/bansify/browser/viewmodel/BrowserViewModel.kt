@@ -54,11 +54,14 @@ import com.bansify.browser.data.SiteViewPreferencesStore
 import com.bansify.browser.data.SnackbarEvent
 import com.bansify.browser.data.StartupProfileMode
 import com.bansify.browser.data.UsageInsightsStore
+import com.bansify.browser.data.DeviceFormFactor
 import com.bansify.browser.data.WebAppManifestInfo
 import com.bansify.browser.sync.SyncEngine
 import com.bansify.browser.sync.SyncedRemoteTab
 import com.bansify.browser.ui.components.DetectedWebVideo
 import com.bansify.browser.ui.screens.ServiceGeckoSessionPool
+import com.bansify.browser.ui.theme.detectAutoDeviceFormFactor
+import com.bansify.browser.ui.tv.shouldDefaultToDesktopSite
 import com.bansify.browser.updater.ReleaseAnnouncement
 import com.bansify.browser.updater.ShizukuInstaller
 import com.bansify.browser.updater.ShizukuStatus
@@ -216,7 +219,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal var lastAuthExpiredNoticeMs: Long = 0L
 
     @Volatile
-    internal var isTvFormFactorActive: Boolean = false
+    internal var isTvFormFactorActive: Boolean =
+        detectAutoDeviceFormFactor(application, application.resources.configuration) ==
+            DeviceFormFactor.ANDROID_TV
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val remoteTabs: StateFlow<List<SyncedRemoteTab>> =
@@ -290,7 +295,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val initialTab = BrowserTab()
+    private val initialTab = BrowserTab(
+        isDesktopSite = shouldDefaultToDesktopSite(settings.value, isTvFormFactorActive)
+    )
     internal val _tabs = MutableStateFlow(listOf(initialTab))
     val tabs: StateFlow<List<BrowserTab>> = _tabs.asStateFlow()
 
@@ -298,7 +305,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val activeTabId: StateFlow<String> = _activeTabId.asStateFlow()
 
     val activeTab: StateFlow<BrowserTab> = combine(_tabs, _activeTabId) { list, id ->
-        list.firstOrNull { it.id == id } ?: list.firstOrNull() ?: BrowserTab()
+        list.firstOrNull { it.id == id }
+            ?: list.firstOrNull()
+            ?: BrowserTab(isDesktopSite = shouldDefaultToDesktopSite(settings.value, isTvFormFactorActive))
     }.stateIn(viewModelScope, SharingStarted.Eagerly, initialTab)
 
     internal val _recentlyClosedTabs = MutableStateFlow<List<ClosedTab>>(emptyList())
@@ -522,7 +531,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val tab = activeTab.value
         val host = SiteViewPreferencesStore.normalizeHostKey(hostOrUrl)
         val tabHost = SiteViewPreferencesStore.normalizeHostKey(tab.url)
-        val targetDesktop = overrideValue ?: settings.value.defaultDesktopSite
+        val targetDesktop = overrideValue ?: effectiveDefaultDesktopSite()
         if (host.isNotEmpty() && host == tabHost && tab.isDesktopSite != targetDesktop) {
             updateTab(tab.id) { it.copy(isDesktopSite = targetDesktop, userAgentPreset = UserAgentPreset.DEFAULT) }
             GeckoSessionRegistry.setDesktopSite(tab.id, targetDesktop)

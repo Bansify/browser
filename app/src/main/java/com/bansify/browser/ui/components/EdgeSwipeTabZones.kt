@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.testTag
@@ -82,6 +83,8 @@ private fun SingleEdgeSwipeZone(
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    // Never hijack mouse drags over webpage vertical scrollbars on the right edge.
+                    if (down.type == PointerType.Mouse) return@awaitEachGesture
                     var totalDx = 0f
                     var totalDy = 0f
                     var triggered = false

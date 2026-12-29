@@ -177,14 +177,15 @@ fun BrowserViewModel.onWebPageFinished(
             viewModelScope.launch {
                 delay(550L)
                 if (_activeTabId.value == tabId) {
+                    val persistEarly = _tabs.value.firstOrNull { it.id == tabId }?.thumbnail == null
                     GeckoSessionRegistry.captureThumbnailAsync(tabId) { bmp ->
-                        onThumbnailCaptured(tabId, bmp)
+                        onThumbnailCaptured(tabId, bmp, persistToDisk = persistEarly)
                     }
                 }
                 delay(1350L)
                 if (_activeTabId.value == tabId) {
                     GeckoSessionRegistry.captureThumbnailAsync(tabId) { bmp ->
-                        onThumbnailCaptured(tabId, bmp)
+                        onThumbnailCaptured(tabId, bmp, persistToDisk = true)
                     }
                 }
             }
@@ -233,7 +234,11 @@ fun BrowserViewModel.onWebFaviconReceived(tabId: String, icon: Bitmap?) {
 
 internal const val MAX_IN_MEMORY_THUMBNAILS = 16
 
-fun BrowserViewModel.onThumbnailCaptured(tabId: String, bitmap: Bitmap) {
+fun BrowserViewModel.onThumbnailCaptured(
+    tabId: String,
+    bitmap: Bitmap,
+    persistToDisk: Boolean = true
+) {
     val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
     val activeId = _activeTabId.value
     _tabs.update { list ->
@@ -253,7 +258,7 @@ fun BrowserViewModel.onThumbnailCaptured(tabId: String, bitmap: Bitmap) {
             if (item.thumbnail != null && item.id !in keepIds) item.copy(thumbnail = null) else item
         }
     }
-    if (!tab.isIncognito) {
+    if (persistToDisk && !tab.isIncognito) {
         val currentUrl = tab.url
         viewModelScope.launch(Dispatchers.IO) { thumbnails.save(tabId, bitmap, currentUrl) }
     }

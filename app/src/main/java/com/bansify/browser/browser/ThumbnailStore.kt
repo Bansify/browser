@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.util.LruCache
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
@@ -55,18 +56,19 @@ class ThumbnailStore(private val context: Context) {
         if (!hasMeaningfulContent(bitmap)) return
 
         val safeTabKey = safeFileKey(tabId)
+        val jpegBytes = encodeJpegBytes(bitmap) ?: return
         synchronized(ioLock) {
             putMemory(memoryKeyTab(safeTabKey), bitmap)
-            writeAtomicJpeg(primaryFile(tabId), bitmap)
-            writeAtomicJpeg(backupTabFile(tabId), bitmap)
+            writeAtomicBytes(primaryFile(tabId), jpegBytes)
+            writeAtomicBytes(backupTabFile(tabId), jpegBytes)
 
             if (url.isNotBlank()) {
                 backupUrlFile(url)?.let { urlFile ->
-                    writeAtomicJpeg(urlFile, bitmap)
+                    writeAtomicBytes(urlFile, jpegBytes)
                     putMemory(memoryKeyFile(urlFile), bitmap)
                 }
                 backupHostFile(url)?.let { hostFile ->
-                    writeAtomicJpeg(hostFile, bitmap)
+                    writeAtomicBytes(hostFile, jpegBytes)
                     putMemory(memoryKeyFile(hostFile), bitmap)
                 }
             }
@@ -291,13 +293,19 @@ class ThumbnailStore(private val context: Context) {
             }.getOrDefault(true)
         }
 
-        private fun writeAtomicJpeg(target: File, bitmap: Bitmap) {
+        private fun encodeJpegBytes(bitmap: Bitmap): ByteArray? = runCatching {
+            val out = ByteArrayOutputStream(24 * 1024)
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+            out.toByteArray().takeIf { it.isNotEmpty() }
+        }.getOrNull()
+
+        private fun writeAtomicBytes(target: File, bytes: ByteArray) {
             runCatching {
                 val parent = target.parentFile ?: return@runCatching
                 if (!parent.exists()) parent.mkdirs()
                 val tmp = File(parent, "${target.nameWithoutExtension}.${System.nanoTime()}.tmp")
                 tmp.outputStream().use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                    out.write(bytes)
                     out.flush()
                 }
                 if (tmp.length() > 0L) {

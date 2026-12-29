@@ -186,7 +186,10 @@ fun BrowserViewModel.switchToNormalTabFromIncognitoLock() {
         _activeTabId.value = normalTab.id
         _overlay.value = BrowserOverlay.None
     } else {
-        val fresh = BrowserTab(isIncognito = false)
+        val fresh = BrowserTab(
+            isIncognito = false,
+            isDesktopSite = effectiveDefaultDesktopSite()
+        )
         _tabs.update { it + fresh }
         _activeTabId.value = fresh.id
         _overlay.value = BrowserOverlay.None

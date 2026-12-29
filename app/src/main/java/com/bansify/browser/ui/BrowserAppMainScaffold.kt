@@ -308,10 +308,13 @@ internal fun BrowserAppMainScaffold(
     val hideChromeForWebApp = (isStandaloneApp && !activeTab.isNewTab) || isGeckoFullscreen
 
     // Chrome-style top-address-bar mode: let Android navigation bar match the webpage's background color.
+    // Skip on TV/Desktop where full-frame GPU pixel readbacks waste Mali/RAM bandwidth with no mobile nav bar.
     val useWebPageNavBar = !activeTab.isNewTab &&
         !isBottomAddressBar &&
         !hideChromeForWebApp &&
-        !activeTab.isIncognito
+        !activeTab.isIncognito &&
+        !isTvMode &&
+        !isDesktopMode
     val webPageNavBarColors = remember { mutableStateMapOf<String, Int>() }
     val defaultWebNavBarArgb = if (isDarkBrowserTheme && settings.forceDarkWebsites) 0xFF131318.toInt() else 0xFFFFFFFF.toInt()
     val resolvedWebNavBarArgb = webPageNavBarColors[activeTab.id] ?: defaultWebNavBarArgb

@@ -39,7 +39,8 @@ internal class GeckoSessionFactory(
         initialUrl: String,
         isIncognito: Boolean,
         settings: BrowserSettings,
-        profileId: String
+        profileId: String,
+        defaultDesktopSite: Boolean = settings.defaultDesktopSite
     ): Pair<String, GeckoSession>? {
         GeckoRuntimeProvider.get(appContext, settings) ?: return null
         return try {
@@ -52,14 +53,14 @@ internal class GeckoSessionFactory(
                 .useTrackingProtection(settings.geckoEtpLevel != GeckoEtpLevel.OFF)
                 .displayMode(GeckoSessionSettings.DISPLAY_MODE_BROWSER)
                 .userAgentMode(
-                    if (settings.defaultDesktopSite) {
+                    if (defaultDesktopSite) {
                         GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
                     } else {
                         GeckoSessionSettings.USER_AGENT_MODE_MOBILE
                     }
                 )
                 .viewportMode(
-                    if (settings.defaultDesktopSite) {
+                    if (defaultDesktopSite) {
                         GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
                     } else {
                         GeckoSessionSettings.VIEWPORT_MODE_MOBILE

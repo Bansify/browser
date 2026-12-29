@@ -300,6 +300,7 @@ internal fun SyncPinUnlockDialog(
 ) {
     var pin by remember { mutableStateOf("") }
     var showPin by remember { mutableStateOf(false) }
+    var trimmedExtraDigit by remember { mutableStateOf(false) }
     val cooldownSec = rememberCooldownRemainingSeconds(uiState.lockedUntil)
     val inCooldown = cooldownSec > 0L && !uiState.permanentlyLocked
     val blocked = uiState.permanentlyLocked || inCooldown
@@ -325,8 +326,15 @@ internal fun SyncPinUnlockDialog(
                 }
                 OutlinedTextField(
                     value = pin,
-                    onValueChange = { pin = filterDigits(it) },
+                    onValueChange = { raw ->
+                        val digitsOnly = raw.filter { it in '0'..'9' }
+                        trimmedExtraDigit = digitsOnly.length > SyncPinCrypto.PIN_LENGTH
+                        pin = digitsOnly.take(SyncPinCrypto.PIN_LENGTH)
+                    },
                     label = { Text("6-digit Sync PIN") },
+                    supportingText = if (trimmedExtraDigit) {
+                        { Text("Sync PIN uses exactly 6 digits — extra digit ignored.") }
+                    } else null,
                     singleLine = true,
                     enabled = !uiState.isBusy && !blocked,
                     visualTransformation = if (showPin) VisualTransformation.None else PasswordVisualTransformation(),

@@ -478,12 +478,22 @@ internal fun rememberTvPointerController(
                 )
             }
         }
+        TvRemoteInputDispatcher.onHardwareMouseActivity = if (!isTvMode) {
+            null
+        } else {
+            {
+                if (controller.isHybridPointerActive) {
+                    controller.exitHybridWebPointer()
+                }
+            }
+        }
     }
 
     DisposableEffect(Unit) {
         onDispose {
             controller.clearHeldDirections()
             TvRemoteInputDispatcher.activeHandler = null
+            TvRemoteInputDispatcher.onHardwareMouseActivity = null
         }
     }
 

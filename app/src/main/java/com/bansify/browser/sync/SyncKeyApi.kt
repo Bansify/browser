@@ -5,6 +5,9 @@ import com.bansify.browser.data.SyncPinCrypto
 import com.bansify.browser.util.suspendRunCatching
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -96,15 +99,16 @@ object SyncKeyApi {
             failedAttempts = json.optInt("failedAttempts", 0),
             maxAttempts = json.optInt("maxAttempts", 10),
             attemptsRemaining = json.optInt("attemptsRemaining", 10),
-            lockedUntil = json.optLong("lockedUntil", 0L),
+            lockedUntil = parseLockedUntilMs(json, retryAfterSec = json.optInt("retryAfterSec", 0)),
             retryAfterSec = json.optInt("retryAfterSec", 0),
             permanentlyLocked = json.optBoolean("permanentlyLocked", false),
-            updatedAt = json.optLong("updatedAt", 0L)
+            updatedAt = parseEpochMillis(json, "updatedAt")
         )
     }
 
     suspend fun getParams(token: String): Result<VaultParams> = suspendRunCatching {
         val json = call("$ACCOUNTS_KEY_BASE_URL/params", "GET", token, null)
+        val retryAfter = json.optInt("retryAfterSec", 0)
         VaultParams(
             salt = json.getString("salt"),
             version = json.optInt("version", 1),
@@ -116,8 +120,8 @@ object SyncKeyApi {
             failedAttempts = json.optInt("failedAttempts", 0),
             maxAttempts = json.optInt("maxAttempts", 10),
             attemptsRemaining = json.optInt("attemptsRemaining", 10),
-            lockedUntil = json.optLong("lockedUntil", 0L),
-            retryAfterSec = json.optInt("retryAfterSec", 0),
+            lockedUntil = parseLockedUntilMs(json, retryAfterSec = retryAfter),
+            retryAfterSec = retryAfter,
             permanentlyLocked = json.optBoolean("permanentlyLocked", false)
         )
     }
@@ -245,13 +249,18 @@ object SyncKeyApi {
                 val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val parsed = runCatching { JSONObject(text) }.getOrNull() ?: JSONObject()
                 if (code !in 200..299) {
+                    val headerRetrySec = conn.getHeaderField("Retry-After")?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                    val bodyRetrySec = parsed.optInt("retryAfterSec", 0).coerceAtLeast(0)
+                    val retryAfter = maxOf(headerRetrySec, bodyRetrySec)
                     throw PinApiException(
                         statusCode = code,
                         errorCode = parsed.optString("error", "http_$code"),
                         message = parsed.optString("message", "Sync PIN request failed (HTTP $code)."),
-                        attemptsRemaining = if (parsed.has("attemptsRemaining")) parsed.optInt("attemptsRemaining") else null,
-                        lockedUntil = parsed.optLong("lockedUntil", 0L),
-                        retryAfterSec = parsed.optInt("retryAfterSec", 0),
+                        attemptsRemaining = if (parsed.has("attemptsRemaining") && !parsed.isNull("attemptsRemaining")) {
+                            parsed.optInt("attemptsRemaining")
+                        } else null,
+                        lockedUntil = parseLockedUntilMs(parsed, retryAfterSec = retryAfter),
+                        retryAfterSec = retryAfter,
                         permanentlyLocked = parsed.optBoolean("permanentlyLocked", false)
                     )
                 }
@@ -260,4 +269,49 @@ object SyncKeyApi {
                 conn.disconnect()
             }
         }
+
+    internal fun parseLockedUntilMs(
+        json: JSONObject,
+        retryAfterSec: Int = 0,
+        nowMs: Long = System.currentTimeMillis()
+    ): Long {
+        val parsed = parseEpochMillis(json, "lockedUntil")
+        if (parsed > 0L) return parsed
+        return if (retryAfterSec > 0) nowMs + retryAfterSec * 1000L else 0L
+    }
+
+    internal fun parseEpochMillis(json: JSONObject, key: String): Long {
+        if (!json.has(key) || json.isNull(key)) return 0L
+        val raw = json.opt(key) ?: return 0L
+        return parseTimestampValue(raw)
+    }
+
+    internal fun parseTimestampValue(raw: Any): Long = when (raw) {
+        is Number -> raw.toLong().coerceAtLeast(0L)
+        is String -> {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return 0L
+            trimmed.toLongOrNull()?.let { return it.coerceAtLeast(0L) }
+            parseIso8601ToMillis(trimmed)
+        }
+        else -> 0L
+    }
+
+    private fun parseIso8601ToMillis(value: String): Long {
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX"
+        )
+        for (pattern in patterns) {
+            val parsed = runCatching {
+                SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }.parse(value)?.time
+            }.getOrNull()
+            if (parsed != null && parsed > 0L) return parsed
+        }
+        return 0L
+    }
 }

@@ -5,19 +5,26 @@ import kotlin.math.abs
 import kotlin.math.exp
 
 /**
- * Pure-Kotlin mouse-wheel & smooth-scroll tuning helpers shared by GeckoView initialization,
- * [com.bansify.browser.ui.gecko.BansifyGeckoView], and Compose desktop wheel handlers.
+ * Pure-Kotlin GeckoView startup preference YAML builder and mouse-wheel smooth-scroll tuning
+ * helpers shared by [GeckoRuntimeProvider], [com.bansify.browser.ui.gecko.BansifyGeckoView], and
+ * Compose desktop wheel handlers.
  *
- * Uses Gecko's native Mass-Spring-Damper (MSD) APZ smooth-scroll physics (matching Firefox
- * Desktop / Android Desktop behavior) instead of cancelling and restarting UI-thread animations
- * on each wheel tick.
+ * Important: GeckoView reads the YAML file passed to `GeckoRuntimeSettings.Builder.configFilePath`
+ * **once at `GeckoRuntime.create()` time**. Updating the file on disk while a runtime is already
+ * live takes effect on the next cold process start (we intentionally avoid calling
+ * `GeckoRuntimeProvider.shutdown()` mid-session because doing so destroys every open tab).
+ *
+ * Every pref emitted by [buildGeckoPrefsConfigYaml] was verified against the exact bundled
+ * `geckoview-162.0.20261214154921.aar` (`jni/armeabi-v7a/libxul.so` and `assets/omni.ja`).
+ * Desktop-only or unverified prefs (such as `browser.tabs.unloadOnLowMemory`) are intentionally
+ * excluded; dynamic low-memory tab eviction is handled natively by `GeckoSessionRegistry`.
  */
-object MouseScrollConfig {
+object GeckoPrefsConfig {
 
     private const val MIN_WHEEL_STEP_DP = 64f
     private const val RECOMMENDED_WHEEL_STEP_DP = 104f
     private const val MAX_WHEEL_STEP_DP = 132f
-    private const val CONFIG_FILE_NAME = "geckoview-scroll-config.yaml"
+    private const val CONFIG_FILE_NAME = "geckoview-prefs.yaml"
 
     /**
      * Computes the target GeckoView `PanZoomController` scroll factor (in device pixels per
@@ -43,11 +50,19 @@ object MouseScrollConfig {
     }
 
     /**
-     * Returns the minimal GeckoView YAML configuration enabling native APZ MSD smooth scrolling
-     * for mouse wheels (zero changes to User-Agent, cookies, ETP, or web compatibility).
+     * Returns the GeckoView startup YAML configuration covering:
+     * 1. Native APZ Mass-Spring-Damper (MSD) smooth scrolling for mouse wheels.
+     * 2. Hardware video decoding (MediaCodec on Android TV / set-top boxes).
+     * 3. Memory & eMMC I/O pressure tuning for constrained 1.9–2 GB RAM devices.
+     *
+     * Intentionally omits `gfx.webrender.*` (hardware WebRender is already active by default),
+     * `gfx.canvas.accelerated` (risky GPU 2D canvas regressions on Mali-G31 MP2), and
+     * `browser.tabs.unloadOnLowMemory` (absent from GeckoView 162 `libxul.so` and `omni.ja`).
+     * Makes zero changes to User-Agent, cookies, ETP, or site-isolation (`fission.autostart`).
      */
-    fun buildGeckoSmoothScrollConfigYaml(): String = buildString {
+    fun buildGeckoPrefsConfigYaml(): String = buildString {
         appendLine("prefs:")
+        appendLine("  # --- Smooth mouse-wheel scrolling (APZ MSD physics) ---")
         appendLine("  general.smoothScroll: true")
         appendLine("  general.smoothScroll.mouseWheel: true")
         appendLine("  general.smoothScroll.mouseWheel.durationMinMS: 100")
@@ -61,16 +76,30 @@ object MouseScrollConfig {
         appendLine("  general.smoothScroll.msdPhysics.slowdownMinDeltaRatio: \"1.3\"")
         appendLine("  general.smoothScroll.currentVelocityWeighting: \"0.25\"")
         appendLine("  general.smoothScroll.stopDecelerationWeighting: \"0.4\"")
+        appendLine()
+        appendLine("  # --- Hardware video decode (MediaCodec / 4K decode silicon) ---")
+        appendLine("  media.hardware-video-decoding.enabled: true")
+        appendLine("  media.hardware-video-decoding.force-enabled: true")
+        appendLine()
+        appendLine("  # --- Memory & eMMC pressure tuning (constrained RAM / TV boxes) ---")
+        appendLine("  # Caps shared content processes from greprefs default 8 to 1; Fission origin isolation remains intact.")
+        appendLine("  dom.ipc.processCount: 1")
+        appendLine("  # Raises GeckoViewSessionStore update interval from 10s default to 60s to reduce eMMC churn.")
+        appendLine("  browser.sessionstore.interval: 60000")
+        appendLine("  # Explicit 64 MiB memory-cache ceiling (in KiB; Gecko default is -1 dynamic sizing).")
+        appendLine("  browser.cache.memory.capacity: 65536")
+        appendLine("  # Raises low-commit-space pressure signal threshold from 200 MiB default to 512 MiB.")
+        appendLine("  browser.low_commit_space_threshold_mb: 512")
     }
 
     /**
-     * Writes [buildGeckoSmoothScrollConfigYaml] into [filesDir] only when missing or outdated,
+     * Writes [buildGeckoPrefsConfigYaml] into [filesDir] only when missing or outdated,
      * returning the absolute path on success or `null` if storage is unavailable.
      */
-    fun ensureScrollConfigFile(filesDir: File): String? {
+    fun ensurePrefsConfigFile(filesDir: File): String? {
         return runCatching {
             val target = File(filesDir, CONFIG_FILE_NAME)
-            val content = buildGeckoSmoothScrollConfigYaml()
+            val content = buildGeckoPrefsConfigYaml()
             val existing = if (target.isFile) runCatching { target.readText(Charsets.UTF_8) }.getOrNull() else null
             if (existing != content) {
                 target.writeText(content, Charsets.UTF_8)
