@@ -5,6 +5,7 @@ import android.view.MotionEvent
 import com.bansify.browser.browser.gecko.GeckoMouseInputCompat
 import com.bansify.browser.browser.gecko.GeckoPrefsConfig
 import com.bansify.browser.browser.gecko.SmoothWheelAccumulator
+import com.bansify.browser.browser.gecko.WheelScrollPreset
 import com.bansify.browser.browser.gecko.session.SessionSecurityAndPolicy
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.ui.tv.shouldDefaultToDesktopSite
@@ -47,31 +48,62 @@ class MouseScrollConfigTest {
     }
 
     @Test
-    fun buildGeckoPrefsConfigYaml_includesVerifiedPrefsAndOmitsUnsafeOrDeadOnes() {
+    fun buildGeckoPrefsConfigYaml_defaultChromiumLikePresetIncludesVerifiedPrefsAndOmitsRemovedOrUnsafeOnes() {
         val yaml = GeckoPrefsConfig.buildGeckoPrefsConfigYaml()
+        val activeLines = yaml.lines().filter { it.isNotBlank() && !it.trimStart().startsWith("#") }
         assertTrue(yaml.startsWith("prefs:\n"))
-        // Smooth scroll MSD physics
-        assertTrue(yaml.contains("general.smoothScroll: true"))
-        assertTrue(yaml.contains("general.smoothScroll.mouseWheel: true"))
-        assertTrue(yaml.contains("general.smoothScroll.msdPhysics.enabled: true"))
-        assertTrue(yaml.contains("general.smoothScroll.msdPhysics.slowdownMinDeltaRatio: \"1.3\""))
-        assertTrue(yaml.contains("general.smoothScroll.currentVelocityWeighting: \"0.25\""))
-        assertTrue(yaml.contains("general.smoothScroll.stopDecelerationWeighting: \"0.4\""))
-        // Verified GeckoView 162 HW video decode & memory/eMMC tuning
-        assertTrue(yaml.contains("media.hardware-video-decoding.enabled: true"))
-        assertTrue(yaml.contains("media.hardware-video-decoding.force-enabled: true"))
-        assertTrue(yaml.contains("dom.ipc.processCount: 1"))
-        assertTrue(yaml.contains("browser.sessionstore.interval: 60000"))
-        assertTrue(yaml.contains("browser.cache.memory.capacity: 65536"))
-        assertTrue(yaml.contains("browser.low_commit_space_threshold_mb: 512"))
-        // Explicitly omitted (WebRender already on; GPU 2D canvas opt-in; desktop-only unload pref absent)
-        assertFalse(yaml.lines().any { !it.trimStart().startsWith("#") && it.contains("gfx.webrender.") })
-        assertFalse(yaml.lines().any { !it.trimStart().startsWith("#") && it.contains("gfx.canvas.accelerated") })
-        assertFalse(yaml.lines().any { !it.trimStart().startsWith("#") && it.contains("browser.tabs.unloadOnLowMemory") })
+        // CHROMIUM_LIKE default hypothesis (Bezier scroll animation, zero MSD spring overshoot)
+        assertTrue(activeLines.any { it.trim() == "general.smoothScroll: true" })
+        assertTrue(activeLines.any { it.trim() == "general.smoothScroll.mouseWheel: true" })
+        assertTrue(activeLines.any { it.trim() == "general.smoothScroll.msdPhysics.enabled: false" })
+        assertTrue(activeLines.any { it.trim() == "general.smoothScroll.mouseWheel.durationMinMS: 90" })
+        assertTrue(activeLines.any { it.trim() == "general.smoothScroll.mouseWheel.durationMaxMS: 160" })
+        assertTrue(activeLines.any { it.trim() == "general.smoothScroll.durationToIntervalRatio: 150" })
+        assertTrue(activeLines.any { it.trim() == "general.smoothScroll.currentVelocityWeighting: \"0.1\"" })
+        assertTrue(activeLines.any { it.trim() == "general.smoothScroll.stopDecelerationWeighting: \"0.5\"" })
+        // Verified GeckoView 162 HW video decode & process/eMMC tuning
+        assertTrue(activeLines.any { it.trim() == "media.hardware-video-decoding.enabled: true" })
+        assertTrue(activeLines.any { it.trim() == "media.hardware-video-decoding.force-enabled: true" })
+        assertTrue(activeLines.any { it.trim() == "dom.ipc.processCount: 1" })
+        assertTrue(activeLines.any { it.trim() == "browser.sessionstore.interval: 60000" })
+        // Removed in Part A (keep Gecko defaults) & explicitly omitted prefs
+        assertFalse(activeLines.any { it.contains("browser.low_commit_space_threshold_mb") })
+        assertFalse(activeLines.any { it.contains("browser.cache.memory.capacity") })
+        assertFalse(activeLines.any { it.contains("apz.android.chrome_fling_physics") })
+        assertFalse(activeLines.any { it.contains("gfx.webrender.") })
+        assertFalse(activeLines.any { it.contains("gfx.canvas.accelerated") })
+        assertFalse(activeLines.any { it.contains("browser.tabs.unloadOnLowMemory") })
     }
 
     @Test
-    fun ensurePrefsConfigFile_writesGeckoViewPrefsYamlIdempotently() {
+    fun buildGeckoPrefsConfigYaml_geckoMsdPresetPreservesOriginal13ScrollPrefs() {
+        val yaml = GeckoPrefsConfig.buildGeckoPrefsConfigYaml(WheelScrollPreset.GECKO_MSD)
+        val activeLines = yaml.lines().filter { it.isNotBlank() && !it.trimStart().startsWith("#") }
+        val expectedMsd = listOf(
+            "general.smoothScroll: true",
+            "general.smoothScroll.mouseWheel: true",
+            "general.smoothScroll.mouseWheel.durationMinMS: 100",
+            "general.smoothScroll.mouseWheel.durationMaxMS: 220",
+            "general.smoothScroll.msdPhysics.enabled: true",
+            "general.smoothScroll.msdPhysics.continuousMotionMaxDeltaMS: 12",
+            "general.smoothScroll.msdPhysics.motionBeginSpringConstant: 600",
+            "general.smoothScroll.msdPhysics.regularSpringConstant: 650",
+            "general.smoothScroll.msdPhysics.slowdownSpringConstant: 250",
+            "general.smoothScroll.msdPhysics.slowdownMinDeltaMS: 25",
+            "general.smoothScroll.msdPhysics.slowdownMinDeltaRatio: \"1.3\"",
+            "general.smoothScroll.currentVelocityWeighting: \"0.25\"",
+            "general.smoothScroll.stopDecelerationWeighting: \"0.4\""
+        )
+        expectedMsd.forEach { pref ->
+            assertTrue("Missing GECKO_MSD pref: $pref", activeLines.any { it.trim() == pref })
+        }
+        assertFalse(activeLines.any { it.contains("browser.low_commit_space_threshold_mb") })
+        assertFalse(activeLines.any { it.contains("browser.cache.memory.capacity") })
+        assertFalse(activeLines.any { it.contains("apz.android.chrome_fling_physics") })
+    }
+
+    @Test
+    fun ensurePrefsConfigFile_writesGeckoViewPrefsYamlIdempotentlyAndUpdatesOnPresetChange() {
         val tmpDir = Files.createTempDirectory("bansify_prefs_cfg").toFile()
         try {
             val path = GeckoPrefsConfig.ensurePrefsConfigFile(tmpDir)
@@ -86,6 +118,12 @@ class MouseScrollConfigTest {
             assertEquals(path, secondPath)
             assertEquals(firstContent, file.readText(Charsets.UTF_8))
             assertEquals(firstModified, file.lastModified())
+
+            val msdPath = GeckoPrefsConfig.ensurePrefsConfigFile(tmpDir, WheelScrollPreset.GECKO_MSD)
+            assertEquals(path, msdPath)
+            val msdContent = file.readText(Charsets.UTF_8)
+            assertTrue(msdContent.contains("general.smoothScroll.msdPhysics.enabled: true"))
+            assertFalse(firstContent == msdContent)
         } finally {
             tmpDir.deleteRecursively()
         }

@@ -180,6 +180,7 @@ Measured directly from `app/src/main/java` via `python3 scripts/check_ai_guardra
   - Renamed `MouseScrollConfig.kt` → `GeckoPrefsConfig.kt` (`geckoview-prefs.yaml`) with verified GeckoView 162 hardware video decode and memory/eMMC prefs (omitting desktop-only `browser.tabs.unloadOnLowMemory`, `gfx.webrender.*`, and `gfx.canvas.accelerated`).
   - Synchronously initialized `BrowserViewModel.isTvFormFactorActive` and aligned drifted `defaultDesktopSite` call sites (`BrowserViewModel`, `BrowserViewModelInit`, `BrowserViewModelServices`, `BrowserAppOverlaysHost`, `GeckoSessionFactory`, `BrowserAppCallbacksBinder`).
   - Added pure `SessionSecurityAndPolicy.resolvePressureAdjustedSessionCapacity(...)` with 2s TTL live `ActivityManager.MemoryInfo` polling in `GeckoSessionRegistry`, skipped unnecessary `capturePixels()` nav-bar sampling on TV/Desktop, encoded thumbnail JPEGs once per save (`ThumbnailStore`), and suppressed duplicate early disk writes on page load (`BrowserViewModelPageEvents`).
+  - Follow-up corrections & wheel-scroll A/B presets (2026-12-29): removed `browser.low_commit_space_threshold_mb: 512` (keep 200 default) and `browser.cache.memory.capacity: 65536` (keep `-1` dynamic default); added `WheelScrollPreset` (`CHROMIUM_LIKE` Bezier starting hypothesis as default, `GECKO_MSD` preserving all 13 original MSD prefs for A/B testing).
 
 ---
 

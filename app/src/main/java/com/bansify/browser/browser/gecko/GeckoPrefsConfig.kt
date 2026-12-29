@@ -19,6 +19,30 @@ import kotlin.math.exp
  * Desktop-only or unverified prefs (such as `browser.tabs.unloadOnLowMemory`) are intentionally
  * excluded; dynamic low-memory tab eviction is handled natively by `GeckoSessionRegistry`.
  */
+/**
+ * Named mouse-wheel smooth-scroll presets for A/B testing on Android TV / desktop-mode devices.
+ *
+ * Neither preset claims proven parity with Chromium or Brave — both are documented starting
+ * points meant to be evaluated on physical hardware (e.g. Jio JMSB200A, 1080p@59Hz, DPR 1.1).
+ *
+ * Intentionally orthogonal to [com.bansify.browser.data.PerformanceMode] (which manages RAM caps,
+ * tab hibernation, and ambient visual load rather than input scroll feel).
+ */
+enum class WheelScrollPreset {
+    /**
+     * Hypothesis preset: disables APZ MSD spring physics in favor of Gecko's deterministic
+     * cubic-Bezier scroll animation (`ScrollAnimationBezierPhysics`) with tighter duration bounds,
+     * lower velocity carry-over, and firmer stop deceleration for crisper, zero-overshoot stops.
+     */
+    CHROMIUM_LIKE,
+
+    /**
+     * Previous baseline preset: Gecko's Mass-Spring-Damper (`ScrollAnimationMSDPhysics`) tuning
+     * preserved intact for quick A/B comparison or instant revert.
+     */
+    GECKO_MSD
+}
+
 object GeckoPrefsConfig {
 
     private const val MIN_WHEEL_STEP_DP = 64f
@@ -51,31 +75,58 @@ object GeckoPrefsConfig {
 
     /**
      * Returns the GeckoView startup YAML configuration covering:
-     * 1. Native APZ Mass-Spring-Damper (MSD) smooth scrolling for mouse wheels.
+     * 1. Native APZ mouse-wheel smooth scrolling selected by [preset]
+     *    (defaults to [WheelScrollPreset.CHROMIUM_LIKE] as a starting hypothesis for device testing).
      * 2. Hardware video decoding (MediaCodec on Android TV / set-top boxes).
-     * 3. Memory & eMMC I/O pressure tuning for constrained 1.9–2 GB RAM devices.
+     * 3. Process & eMMC write-interval tuning for constrained 1.9–2 GB RAM devices.
      *
-     * Intentionally omits `gfx.webrender.*` (hardware WebRender is already active by default),
-     * `gfx.canvas.accelerated` (risky GPU 2D canvas regressions on Mali-G31 MP2), and
-     * `browser.tabs.unloadOnLowMemory` (absent from GeckoView 162 `libxul.so` and `omni.ja`).
+     * Intentionally omits:
+     * - `browser.low_commit_space_threshold_mb` (keeps Gecko default 200; raising to 512 fired
+     *   blunt global cache purges on 1.9 GB devices while `GeckoSessionRegistry` already scales
+     *   live tab capacity from real `ActivityManager.MemoryInfo`).
+     * - `browser.cache.memory.capacity` (keeps Gecko default -1 dynamic sizing; 65536 KiB was
+     *   approx. neutral config noise on ~1.9 GB RAM).
+     * - `apz.android.chrome_fling_physics.*` (Android touch-fling curve; no `.enabled` gate
+     *   exists in GeckoView 162 `libxul.so`).
+     * - `gfx.webrender.*` (hardware WebRender is already active by default),
+     *   `gfx.canvas.accelerated` (risky GPU 2D canvas regressions on Mali-G31 MP2), and
+     *   `browser.tabs.unloadOnLowMemory` (absent from GeckoView 162 `libxul.so` and `omni.ja`).
      * Makes zero changes to User-Agent, cookies, ETP, or site-isolation (`fission.autostart`).
      */
-    fun buildGeckoPrefsConfigYaml(): String = buildString {
+    fun buildGeckoPrefsConfigYaml(
+        preset: WheelScrollPreset = WheelScrollPreset.CHROMIUM_LIKE
+    ): String = buildString {
         appendLine("prefs:")
-        appendLine("  # --- Smooth mouse-wheel scrolling (APZ MSD physics) ---")
-        appendLine("  general.smoothScroll: true")
-        appendLine("  general.smoothScroll.mouseWheel: true")
-        appendLine("  general.smoothScroll.mouseWheel.durationMinMS: 100")
-        appendLine("  general.smoothScroll.mouseWheel.durationMaxMS: 220")
-        appendLine("  general.smoothScroll.msdPhysics.enabled: true")
-        appendLine("  general.smoothScroll.msdPhysics.continuousMotionMaxDeltaMS: 12")
-        appendLine("  general.smoothScroll.msdPhysics.motionBeginSpringConstant: 600")
-        appendLine("  general.smoothScroll.msdPhysics.regularSpringConstant: 650")
-        appendLine("  general.smoothScroll.msdPhysics.slowdownSpringConstant: 250")
-        appendLine("  general.smoothScroll.msdPhysics.slowdownMinDeltaMS: 25")
-        appendLine("  general.smoothScroll.msdPhysics.slowdownMinDeltaRatio: \"1.3\"")
-        appendLine("  general.smoothScroll.currentVelocityWeighting: \"0.25\"")
-        appendLine("  general.smoothScroll.stopDecelerationWeighting: \"0.4\"")
+        when (preset) {
+            WheelScrollPreset.CHROMIUM_LIKE -> {
+                appendLine("  # --- Smooth mouse-wheel scrolling (CHROMIUM_LIKE hypothesis: Bezier, no MSD overshoot) ---")
+                appendLine("  general.smoothScroll: true")
+                appendLine("  general.smoothScroll.mouseWheel: true")
+                appendLine("  general.smoothScroll.msdPhysics.enabled: false")
+                appendLine("  general.smoothScroll.mouseWheel.durationMinMS: 90")
+                appendLine("  general.smoothScroll.mouseWheel.durationMaxMS: 160")
+                appendLine("  general.smoothScroll.durationToIntervalRatio: 150")
+                appendLine("  general.smoothScroll.currentVelocityWeighting: \"0.1\"")
+                appendLine("  general.smoothScroll.stopDecelerationWeighting: \"0.5\"")
+            }
+
+            WheelScrollPreset.GECKO_MSD -> {
+                appendLine("  # --- Smooth mouse-wheel scrolling (GECKO_MSD baseline: APZ MSD spring physics) ---")
+                appendLine("  general.smoothScroll: true")
+                appendLine("  general.smoothScroll.mouseWheel: true")
+                appendLine("  general.smoothScroll.mouseWheel.durationMinMS: 100")
+                appendLine("  general.smoothScroll.mouseWheel.durationMaxMS: 220")
+                appendLine("  general.smoothScroll.msdPhysics.enabled: true")
+                appendLine("  general.smoothScroll.msdPhysics.continuousMotionMaxDeltaMS: 12")
+                appendLine("  general.smoothScroll.msdPhysics.motionBeginSpringConstant: 600")
+                appendLine("  general.smoothScroll.msdPhysics.regularSpringConstant: 650")
+                appendLine("  general.smoothScroll.msdPhysics.slowdownSpringConstant: 250")
+                appendLine("  general.smoothScroll.msdPhysics.slowdownMinDeltaMS: 25")
+                appendLine("  general.smoothScroll.msdPhysics.slowdownMinDeltaRatio: \"1.3\"")
+                appendLine("  general.smoothScroll.currentVelocityWeighting: \"0.25\"")
+                appendLine("  general.smoothScroll.stopDecelerationWeighting: \"0.4\"")
+            }
+        }
         appendLine()
         appendLine("  # --- Hardware video decode (MediaCodec / 4K decode silicon) ---")
         appendLine("  media.hardware-video-decoding.enabled: true")
@@ -86,20 +137,19 @@ object GeckoPrefsConfig {
         appendLine("  dom.ipc.processCount: 1")
         appendLine("  # Raises GeckoViewSessionStore update interval from 10s default to 60s to reduce eMMC churn.")
         appendLine("  browser.sessionstore.interval: 60000")
-        appendLine("  # Explicit 64 MiB memory-cache ceiling (in KiB; Gecko default is -1 dynamic sizing).")
-        appendLine("  browser.cache.memory.capacity: 65536")
-        appendLine("  # Raises low-commit-space pressure signal threshold from 200 MiB default to 512 MiB.")
-        appendLine("  browser.low_commit_space_threshold_mb: 512")
     }
 
     /**
      * Writes [buildGeckoPrefsConfigYaml] into [filesDir] only when missing or outdated,
      * returning the absolute path on success or `null` if storage is unavailable.
      */
-    fun ensurePrefsConfigFile(filesDir: File): String? {
+    fun ensurePrefsConfigFile(
+        filesDir: File,
+        preset: WheelScrollPreset = WheelScrollPreset.CHROMIUM_LIKE
+    ): String? {
         return runCatching {
             val target = File(filesDir, CONFIG_FILE_NAME)
-            val content = buildGeckoPrefsConfigYaml()
+            val content = buildGeckoPrefsConfigYaml(preset)
             val existing = if (target.isFile) runCatching { target.readText(Charsets.UTF_8) }.getOrNull() else null
             if (existing != content) {
                 target.writeText(content, Charsets.UTF_8)
