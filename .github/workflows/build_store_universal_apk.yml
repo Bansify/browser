@@ -1,0 +1,182 @@
+name: Build Store Universal APK (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Optional version name (e.g. 1.0.450). Leave blank for automatic version."
+        required: false
+        type: string
+      version_code:
+        description: "Optional numeric Android versionCode (e.g. 450). Leave blank for automatic version."
+        required: false
+        type: string
+      self_update_enabled:
+        description: "Include in-app self-updater permission (keep false for app store compliance)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build_store_apks:
+    name: Build Signed Store APKs (Universal + Per-ABI)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: AGENTS.md Safety Gate
+        run: |
+          grep -q 'namespace = "com.bansify.browser"' app/build.gradle.kts
+          grep -q 'applicationId = "com.bansify.browser"' app/build.gradle.kts
+          grep -q 'const val CLIENT_ID = "browser"' app/src/main/java/com/bansify/browser/data/BansifyOAuth.kt
+          grep -q "if (isMainFrame || level == GeckoEtpLevel.OFF) return false" app/src/main/java/com/bansify/browser/browser/GeckoEngineController.kt
+          if grep -rn "fallbackToDestructiveMigration" app/src/main/; then
+            echo "::error::fallbackToDestructiveMigration is forbidden (AGENTS.md §5)"
+            exit 1
+          fi
+          if git ls-files | grep -E '\.(jks|keystore)$'; then
+            echo "::error::A keystore file is tracked in git (AGENTS.md §6)"
+            exit 1
+          fi
+          if grep -rn "history" app/src/main/java/com/bansify/browser/sync/; then
+            echo "::error::History reference found in sync package (AGENTS.md §9)"
+            exit 1
+          fi
+
+      - name: Compute Version Numbers
+        id: version
+        env:
+          SELF_RUN_NUMBER: ${{ github.run_number }}
+          INPUT_NAME: ${{ inputs.version_name }}
+          INPUT_CODE: ${{ inputs.version_code }}
+        run: |
+          set -e
+          AUTO_CODE=$((100 + SELF_RUN_NUMBER))
+          if [ -n "$INPUT_CODE" ]; then
+            if ! echo "$INPUT_CODE" | grep -Eq '^[0-9]+$'; then
+              echo "::error::version_code must be a positive integer (got '$INPUT_CODE')"
+              exit 1
+            fi
+            V_CODE="$INPUT_CODE"
+          else
+            V_CODE="$AUTO_CODE"
+          fi
+
+          if [ -n "$INPUT_NAME" ]; then
+            V_NAME="${INPUT_NAME#v}"
+          else
+            V_NAME="1.0.${V_CODE}"
+          fi
+
+          echo "code=${V_CODE}" >> "$GITHUB_OUTPUT"
+          echo "name=${V_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Building Bansify Browser Store APKs v${V_NAME} (versionCode=${V_CODE}, selfUpdateEnabled=${{ inputs.self_update_enabled }})"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Build Universal & Per-ABI Store APKs
+        run: |
+          rm -rf app/build/outputs/apk
+          ./gradlew assembleRelease verifyReleaseApkSize \
+            -PsplitAbis=true \
+            -PuniversalApk=true \
+            -PselfUpdateEnabled=${{ inputs.self_update_enabled }} \
+            -PversionCode=${{ steps.version.outputs.code }} \
+            -PversionName=${{ steps.version.outputs.name }} \
+            --no-daemon --stacktrace
+
+      - name: Sign Store APKs, Verify Permissions & Generate Checksums
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD }}
+          V_NAME: ${{ steps.version.outputs.name }}
+          SELF_UPDATE: ${{ inputs.self_update_enabled }}
+        run: |
+          set -e
+          mkdir -p output_store_apks
+
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KS_PASS" ]; then
+            echo "::error::Release signing secrets are required to sign store APKs."
+            exit 1
+          fi
+
+          echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > release.keystore
+          KEY_PASS="${KEY_PASS:-$KS_PASS}"
+          if [ -z "$KEY_ALIAS" ]; then
+            KEY_ALIAS=$(keytool -list -keystore release.keystore -storepass "$KS_PASS" 2>/dev/null \
+              | grep -i "PrivateKeyEntry" | head -n 1 | sed 's/,.*//' | xargs)
+          fi
+          KEY_ALIAS="${KEY_ALIAS:-bansify_key}"
+          echo "Using keystore alias: $KEY_ALIAS"
+
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          echo "Using Android build-tools: $BUILD_TOOLS_DIR"
+
+          for VARIANT in universal arm64-v8a armeabi-v7a; do
+            UNSIGNED_APK=$(find app/build/outputs/apk/release -maxdepth 2 -name "*-${VARIANT}-release*.apk" | head -n 1)
+            if [ -z "$UNSIGNED_APK" ]; then
+              echo "::error::Missing Release APK for variant: ${VARIANT}"
+              ls -la app/build/outputs/apk/release
+              exit 1
+            fi
+            OUT_APK="output_store_apks/BansifyBrowser-v${V_NAME}-${VARIANT}-Store.apk"
+            "$BUILD_TOOLS_DIR/zipalign" -f -v -p 4 "$UNSIGNED_APK" "aligned-${VARIANT}.apk"
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks release.keystore \
+              --ks-pass env:KS_PASS \
+              --key-pass env:KEY_PASS \
+              --ks-key-alias "$KEY_ALIAS" \
+              --out "$OUT_APK" \
+              "aligned-${VARIANT}.apk"
+            "$BUILD_TOOLS_DIR/apksigner" verify -v "$OUT_APK"
+            rm -f "aligned-${VARIANT}.apk"
+
+            if [ "$SELF_UPDATE" = "false" ]; then
+              if "$BUILD_TOOLS_DIR/aapt" dump permissions "$OUT_APK" | grep -q "REQUEST_INSTALL_PACKAGES"; then
+                echo "::error::REQUEST_INSTALL_PACKAGES was not stripped from $OUT_APK"
+                exit 1
+              fi
+              echo "Verified REQUEST_INSTALL_PACKAGES stripped from $OUT_APK"
+            fi
+          done
+
+          (
+            cd output_store_apks
+            for f in *.apk; do
+              sha256sum "$f" > "${f}.sha256"
+            done
+          )
+
+          rm -f release.keystore output_store_apks/*.idsig
+          ls -lh output_store_apks/
+
+      - name: Upload Store APK Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BansifyBrowser-v${{ steps.version.outputs.name }}-Store-APKs
+          path: output_store_apks/*
+          if-no-files-found: error
