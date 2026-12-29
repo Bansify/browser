@@ -9,9 +9,9 @@ Operational guide for any AI coding agent or contributor working in Bansify Brow
 Every non-trivial task follows this exact loop:
 
 1. **Locate via `CODE_MAP.md`:** Read only the primary files, invariant files, and matching test classes listed for the feature area. Check **Sensitive / High-Risk Files** before editing.
-2. **Design small & cohesive:** Keep new or modified Kotlin files in the **250–500 line** sweet spot with one clear job (**800L hard ceiling**). Prefer plain classes / pure helpers over new mutable `object` singletons.
+2. **Design small & cohesive:** Aim for the **250–500 line** sweet spot with one clear job (**500–700L** is acceptable when cohesive; **700L hard ceiling**). Prefer plain classes / pure helpers over new mutable `object` singletons.
 3. **Lock existing behavior before changing core flows:** Run the relevant unit tests (or add a focused regression/contract test) before touching tabs, navigation, autofill, passkeys, sync, ETP, Room schema, or backup rules.
-4. **Implement cleanly + auto-fix minor adjacent issues:** Make the requested change, split any file that would breach 800L, and resolve safe minor issues found in the files you touch (see Section 2).
+4. **Implement cleanly + auto-fix minor adjacent issues:** Make the requested change, split any file that would breach 700L, and resolve safe minor issues found in the files you touch (see Section 2).
 5. **Verify before finishing:** Run `python3 scripts/check_ai_guardrails.py`, compile (`compile_applet` or `./gradlew :app:compileDebugKotlin`), and run matching unit tests (plus full `:app:testDebugUnitTest` when touching shared/core code or completing a refactor).
 6. **Sync docs in the same change:** Update `CODE_MAP.md` (if files/tests moved or were added), `AI_ARCHITECTURE_PLAN.md` (if architecture debt changed), `INFRASTRUCTURE.md` (if backend/Cloudflare changed), and `CHANGELOG.md` under `## [Unreleased]`.
 
@@ -22,7 +22,7 @@ Do **not** ask the user for permission on routine engineering quality decisions.
 | Situation Found While Working | Action | Examples |
 |---|---|---|
 | **Minor bug or rule violation in touched/adjacent code** | **Fix automatically** and report briefly | Dead/unused imports, unguarded `catch (Throwable)` missing `CancellationException`/`VirtualMachineError`, off-by-one/null-safety bug in edited logic, missing `contentDescription`, stale comment or doc link, missing `testTag` on new interactive control |
-| **File-size rule breach (approaching or > 800L, or > 500L growing further)** | **Split automatically** by responsibility | Extract `Dialog`/`Section`/`Card` UI files, engine helper collaborators, or codec/parser utilities — keeping public API and behavior identical |
+| **File-size rule breach (approaching or > 700L)** | **Split automatically** by responsibility | Extract `Dialog`/`Section`/`Card` UI files, engine helper collaborators, or codec/parser utilities — keeping public API and behavior identical |
 | **Missing regression test for newly fixed bug or extracted collaborator** | **Add automatically** | Add focused JVM/Robolectric test cases in the matching test suite listed in `CODE_MAP.md` |
 | **Small unrelated issue discovered outside the task** | **Fix if 1-to-5 lines & zero behavior risk; otherwise report** | Mention exact file/line, why it matters, and suggested follow-up |
 | **Serious bug, security risk, or architecture gap** | **Stop & report clearly** with impact + concrete recommendation | Auth/passkey/Keystore weakness, possible data loss, sync protocol mismatch, potential crash in critical path, missing backup exclusion for a newly noticed secret |
@@ -30,7 +30,7 @@ Do **not** ask the user for permission on routine engineering quality decisions.
 
 ## 3. Auto-Split Protocol (No Fake Splits)
 
-When a file you create or edit would exceed **800 lines** (or grows past **500 lines** with multiple distinct jobs), split it immediately without waiting for approval:
+When a file you create or edit would exceed **700 lines** (or grows past **500 lines** with multiple distinct jobs), split it immediately without waiting for approval:
 
 - **Screens / Composables:** `<Feature>Screen.kt` (shell/layout + callbacks) + `<Feature>Cards.kt` / `<Feature>Sections.kt` / `<Feature>Dialogs.kt`.
 - **ViewModel slices:** Keep same package (`com.bansify.browser.viewmodel`), group by single feature domain (tabs, downloads, updates, profiles, passwords).

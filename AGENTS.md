@@ -20,8 +20,8 @@ deploys separately through Pages.
 
 ## 2. Never edit `.github/workflows/*` without explicit permission
 
-Six workflows exist: `quality.yml`, `build_apk.yml`, `release.yml`, `build_debug_apks.yml`,
-`build_playstore_aab.yml`, and `web_server_ci.yml`. Adapt them; do not add new workflow files
+Seven workflows exist: `quality.yml`, `build_apk.yml`, `release.yml`, `build_debug_apks.yml`,
+`build_playstore_aab.yml`, `build_store_universal_apk.yml`, and `web_server_ci.yml`. Adapt them; do not add new workflow files
 and do not restructure them without being asked.
 
 ## 3. Identity is fixed
@@ -80,13 +80,13 @@ Workers Builds, root directory `server`) are self-contained subfolders.
   `https://<branch>.browserweb.pages.dev` without affecting `main` or Android. Locally, run
   `cd web && npm install && npm run dev`.
 
-## 11. Keep source files modular: 250–500 lines target, 800 hard ceiling
+## 11. Keep source files modular: 250–500 lines target, 700 hard ceiling
 
-Every new or substantially edited source file must aim for **250–500 lines** with **one clear responsibility**. **800 lines** is the hard ceiling — never the target.
+Aim for **250–500 lines** (ideally 300–500) per source file with **one clear responsibility**. Cohesive files between **500–700 lines** are acceptable when splitting would hurt readability — **700 lines** is the hard ceiling, never the target.
 
 - Split by responsibility and clean boundary (e.g. `Screen.kt` shell + `Sections.kt` + `Dialogs.kt`, engine facade + cohesive collaborators, feature controllers). Never do "fake splits" (`FooPart1.kt` / `FooPart2.kt` or extension files mutating the same giant shared state bag).
-- Do not add code that pushes an already-near-limit file past **800 lines**; extract a cohesive helper/component in the same change.
-- Pre-existing legacy files over 800 lines have all been eliminated (`0` remaining as of Phase 4); `scripts/check_ai_guardrails.py` enforces this ceiling automatically.
+- Do not add code that pushes an already-near-limit file past **700 lines**; extract a cohesive helper/component in the same change.
+- Pre-existing legacy files over 700 lines have all been eliminated (`0` remaining); `scripts/check_ai_guardrails.py` enforces this ceiling automatically.
 
 ## 12. Mandatory Read-Before-Edit Protocol (`docs/CODE_MAP.md`)
 
@@ -123,7 +123,7 @@ Whenever you complete a phase, split a monolith, add a feature folder, or add a 
 Do not operate as a blind command runner — apply senior engineering judgment on every task:
 
 - **Auto-fix minor, safe issues immediately:** When you encounter small bugs or rule violations in touched or adjacent code (unused imports, unguarded `catch (Throwable)`, minor null-safety bugs, missing `contentDescription`/`testTag`, stale docs/comments), fix them in the same change and mention them briefly instead of asking for permission on trivial decisions.
-- **Auto-split files that breach size rules:** If an edit pushes a Kotlin file past **800 lines** (or substantially grows a multi-responsibility file past **500 lines**), split it proactively into cohesive collaborators following **`docs/AI_PLAYBOOK.md`** — never leave a rule violation behind waiting for approval.
+- **Auto-split files that breach size rules:** If an edit pushes a Kotlin file past **700 lines** (or grows a multi-responsibility file needlessly past **500 lines**), split it proactively into cohesive collaborators following **`docs/AI_PLAYBOOK.md`** — never leave a rule violation behind waiting for approval.
 - **Escalate serious issues with real recommendations:** For high-risk problems (security/passkey/auth flaws, potential data loss, breaking API/UX changes, or anything touching protected files like `.github/workflows/*`, `passkey_bridge.js`, or production `server/` infrastructure), **do not** silently alter them. Report the exact impact, risk, and recommended safe option.
 - **Surface genuine improvements honestly:** If you spot a concrete design flaw or better approach beyond what was asked, call it out briefly with clear trade-offs.
 

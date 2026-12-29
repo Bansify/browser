@@ -21,10 +21,10 @@ permissions:
   contents: read
 
 jobs:
-  check_web_and_server:
-    name: Build web/ & Syntax-Check server/worker.js
+  server_check:
+    name: Syntax-Check server/ (All JS)
     runs-on: ubuntu-latest
-
+    timeout-minutes: 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -34,10 +34,33 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Syntax-check Cloudflare Worker (server/worker.js)
-        run: node --check server/worker.js
+      - name: Syntax-check all Cloudflare Worker JS files
+        run: |
+          find server -type f -name '*.js' -not -path '*/node_modules/*' -print0 | sort -z | while IFS= read -r -d '' f; do
+            echo "Checking $f"
+            node --check "$f"
+          done
+
+  web_build:
+    name: Build web/ (Vite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
 
       - name: Install web dependencies & verify Vite production build
         run: |
-          npm --prefix web install
+          if [ -f web/package-lock.json ]; then
+            npm --prefix web ci
+          else
+            npm --prefix web install
+          fi
           npm --prefix web run build

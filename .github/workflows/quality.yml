@@ -24,18 +24,26 @@ on:
       - ".github/workflows/quality.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: quality-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # Fast check of the hard rules in AGENTS.md that can be verified by grep.
-  # Runs in seconds, before spending runner minutes on Gradle.
+  # Fast check of the hard rules in AGENTS.md before spending runner minutes on Gradle.
   rules:
-    name: AGENTS.md Rules
+    name: AGENTS.md Rules & Extension JS
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
       - name: Check fixed identity (AGENTS.md §3)
         run: |
@@ -43,38 +51,76 @@ jobs:
           grep -q 'applicationId = "com.bansify.browser"' app/build.gradle.kts
           grep -q 'const val CLIENT_ID = "browser"' app/src/main/java/com/bansify/browser/data/BansifyOAuth.kt
 
-      - name: Check Room has no destructive migration fallback (AGENTS.md §5)
+      - name: Check no keystore or .env files are tracked (AGENTS.md §6)
         run: |
-          if grep -rn "fallbackToDestructiveMigration" app/src/main/; then
-            echo "::error::fallbackToDestructiveMigration is forbidden (AGENTS.md §5)"
+          if git ls-files | grep -E '(\.(jks|keystore)$|(^|/)\.env(\..+)?$)' | grep -vE '\.env\.example$'; then
+            echo "::error::Keystore or secret .env file is tracked in git (AGENTS.md §6)"
             exit 1
           fi
 
-      - name: Check no keystore or token material was committed (AGENTS.md §6)
+      - name: Syntax-check bundled extension JavaScript
         run: |
-          if git ls-files | grep -E '\.(jks|keystore)$'; then
-            echo "::error::A keystore file is tracked in git (AGENTS.md §6)"
-            exit 1
-          fi
+          find app/src/main/assets/extensions -type f -name '*.js' -print0 | sort -z | while IFS= read -r -d '' f; do
+            echo "Checking $f"
+            node --check "$f"
+          done
 
-      - name: Check ETP still skips the main frame (AGENTS.md §8)
-        run: |
-          grep -q "if (isMainFrame || level == GeckoEtpLevel.OFF) return false" app/src/main/java/com/bansify/browser/browser/GeckoEngineController.kt
-
-      - name: Check history is not in the sync payload (AGENTS.md §9)
-        run: |
-          if grep -rn "history" app/src/main/java/com/bansify/browser/sync/; then
-            echo "::error::History reference found in sync package (AGENTS.md §9)"
-            exit 1
-          fi
-
+      # Covers Room migrations, catch(Throwable), backup XML parity, sync history privacy
+      # (comment-aware), UA/ETP invariants, extension manifest JSON, and secret patterns.
       - name: Run automated AI & architecture guardrails (AGENTS.md §§11–17)
         run: python3 scripts/check_ai_guardrails.py
 
+  # Runs in parallel with rules on PRs to highlight sensitive changes and missing docs/changelog updates.
+  pr_safety_audit:
+    name: High-Risk File Audit (PR Only)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Audit sensitive files, changelog, and new singletons
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          for pattern in \
+            '^\.github/workflows/' \
+            'passkey_bridge\.js$' \
+            'backup_rules\.xml$' \
+            'data_extraction_rules\.xml$' \
+            'BrowserDatabase\.kt$' \
+            'UserAgentUtils\.kt$' \
+            'GeckoSessionSettingsMapper\.kt$' \
+            'GeckoEngineController\.kt$'; do
+            MATCHES=$(echo "$CHANGED" | grep -E "$pattern" || true)
+            if [ -n "$MATCHES" ]; then
+              echo "::warning::Sensitive file modified — review carefully: $(echo "$MATCHES" | tr '\n' ' ')"
+            fi
+          done
+
+          if echo "$CHANGED" | grep -q '^app/src/main/java/' && ! echo "$CHANGED" | grep -q '^CHANGELOG\.md$'; then
+            echo "::warning::App Kotlin code changed without updating CHANGELOG.md (AGENTS.md §15)."
+          fi
+
+          NEW_OBJECTS=$(git diff -U0 "$BASE_SHA" "$HEAD_SHA" -- 'app/src/main/java/*.kt' \
+            | grep -E '^\+[[:space:]]*(internal[[:space:]]+)?object[[:space:]]+[A-Za-z_][A-Za-z0-9_]*' || true)
+          if [ -n "$NEW_OBJECTS" ]; then
+            echo "::warning::New Kotlin object declaration detected — verify it is stateless (AGENTS.md §14):"
+            echo "$NEW_OBJECTS"
+          fi
+
   test:
-    name: Unit Tests
+    name: Unit Tests (Full Suite)
     needs: rules
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -101,6 +147,7 @@ jobs:
         with:
           name: unit-test-report
           path: app/build/reports/tests/testDebugUnitTest/
+          retention-days: 7
 
   build:
     name: Compile Debug & Release (R8 - PR Only)
@@ -108,6 +155,7 @@ jobs:
     # On push to main/master, build_apk.yml already compiles and verifies Release APKs.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -128,10 +176,63 @@ jobs:
       - name: Compile Debug & Per-ABI Release APKs (R8)
         run: ./gradlew :app:assembleDebug :app:assembleRelease :app:verifyReleaseApkSize -PsplitAbis=true --no-daemon --stacktrace
 
+      - name: Upload PR Debug APK for device testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-${{ github.event.pull_request.number }}-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+          retention-days: 7
+
+  store_permission_check:
+    name: Play Store Permission Check (PR Only)
+    needs: rules
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Verify REQUEST_INSTALL_PACKAGES is stripped when selfUpdateEnabled=false
+        run: |
+          ./gradlew :app:assembleRelease -PsplitAbis=true -PselfUpdateEnabled=false --no-daemon --stacktrace
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          FOUND=0
+          for APK in app/build/outputs/apk/release/*-release*.apk; do
+            [ -f "$APK" ] || continue
+            FOUND=1
+            if "$BUILD_TOOLS_DIR/aapt" dump permissions "$APK" | grep -q "REQUEST_INSTALL_PACKAGES"; then
+              echo "::error::REQUEST_INSTALL_PACKAGES was not stripped from $APK"
+              exit 1
+            fi
+            echo "OK: REQUEST_INSTALL_PACKAGES stripped from $APK"
+          done
+          test "$FOUND" -eq 1
+
   lint:
     name: Android Lint
     needs: rules
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -159,3 +260,4 @@ jobs:
           name: lint-report
           path: app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
+          retention-days: 7
