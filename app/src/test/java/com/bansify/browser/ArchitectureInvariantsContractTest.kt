@@ -66,6 +66,7 @@ class ArchitectureInvariantsContractTest {
             "file" to "saved_pages",
             "root" to "app_mozilla",
             "sharedpref" to "bansify_profiles_store.xml",
+            "sharedpref" to "bansify_app_lock_prefs.xml",
             "sharedpref" to "bansify_addresses_store.xml",
             "sharedpref" to "bansify_installed_webapps.xml",
             "sharedpref" to "bansify_crash_guardian_prefs.xml",

@@ -261,6 +261,7 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
     }
 
     val fallback = profileStore.deleteProfile(profileId)
+    appLockStore.removeProfile(profileId)
     if (wasActive) {
         GeckoSessionRegistry.activeProfileId = fallback.id
         repository.setActiveProfile(fallback.id)

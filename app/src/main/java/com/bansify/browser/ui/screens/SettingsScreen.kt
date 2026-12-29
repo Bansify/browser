@@ -144,6 +144,8 @@ fun SettingsScreen(
     onChangeSyncPin: (currentPin: String, newPin: String, onDone: (Boolean) -> Unit) -> Unit = { _, _, cb -> cb(false) },
     onResetSyncPinVault: (onDone: (Boolean) -> Unit) -> Unit = { cb -> cb(false) },
     onClearSyncPinError: () -> Unit = {},
+    appLockSummary: String = "Off",
+    onOpenAppLockSettings: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     translationEngineState: TranslationEngineState = TranslationEngineState(),
     activeModelOperationLangs: Set<String> = emptySet(),
@@ -433,7 +435,9 @@ fun SettingsScreen(
                 onUnlockSyncPin = onUnlockSyncPin,
                 onChangeSyncPin = onChangeSyncPin,
                 onResetSyncPinVault = onResetSyncPinVault,
-                onClearSyncPinError = onClearSyncPinError
+                onClearSyncPinError = onClearSyncPinError,
+                appLockSummary = appLockSummary,
+                onOpenAppLockSettings = onOpenAppLockSettings
             )
         }
     }

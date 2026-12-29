@@ -1358,4 +1358,37 @@
     <string name="usage_reset_done_msg">Usage report cleared</string>
     <string name="cd_usage_open_domain_fmt">Open %1$s</string>
     <string name="cd_usage_chart_bar_fmt">%1$s: %2$s</string>
+
+    <!-- Local Browser App Lock & Profile Startup -->
+    <string name="app_lock_title">Bansify locked</string>
+    <string name="app_lock_settings_title">App lock</string>
+    <string name="app_lock_enable_title">Browser App lock</string>
+    <string name="app_lock_enable_subtitle">Require a 4- or 6-digit PIN to open Bansify</string>
+    <string name="app_lock_setup_title">Set up App lock PIN</string>
+    <string name="app_lock_setup_cta">Protect profiles with a 4- or 6-digit PIN</string>
+    <string name="app_lock_change_pin">Change App lock PIN</string>
+    <string name="app_lock_pin_length_label">PIN length</string>
+    <string name="app_lock_current_pin_label">Current %1$d-digit PIN</string>
+    <string name="app_lock_new_pin_label">New %1$d-digit PIN</string>
+    <string name="app_lock_confirm_pin_label">Confirm PIN</string>
+    <string name="app_lock_verify_title">Verify App lock PIN</string>
+    <string name="app_lock_verify_subtitle">Enter your current PIN to continue.</string>
+    <string name="app_lock_enter_pin_prompt">Enter your %1$d-digit PIN</string>
+    <string name="app_lock_wrong_pin">Incorrect PIN. Try again.</string>
+    <string name="app_lock_cooldown_message">Too many attempts. Try again in %1$s.</string>
+    <string name="app_lock_biometric_toggle_title">Unlock with screen lock / biometrics</string>
+    <string name="app_lock_biometric_toggle_subtitle">Use fingerprint, face, or phone lock alongside your PIN</string>
+    <string name="app_lock_biometric_cancelled">Verification cancelled. Enter your PIN to unlock.</string>
+    <string name="app_lock_biometric_unavailable">Screen lock prompt is unavailable. Use your PIN instead.</string>
+    <string name="app_lock_device_prompt_title">Unlock Bansify Browser</string>
+    <string name="app_lock_device_prompt_subtitle">Verify your identity to continue</string>
+    <string name="app_lock_use_biometric">Unlock with device lock</string>
+    <string name="app_lock_backspace">Delete digit</string>
+    <string name="app_lock_timeout_title">Auto-lock after leaving</string>
+    <string name="app_lock_apply_all_title">Apply to all profiles</string>
+    <string name="app_lock_apply_all_subtitle">On by default so new profiles are automatically protected</string>
+    <string name="app_lock_switch_to_profile">Open unlocked profile (%1$s)</string>
+    <string name="profile_main_badge">Main</string>
+    <string name="profile_startup_title">When app reopens</string>
+    <string name="profile_startup_subtitle">Choose which profile opens after closing Bansify completely</string>
 </resources>

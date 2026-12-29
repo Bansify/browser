@@ -28,6 +28,7 @@ import com.bansify.browser.data.SettingsSubScreen
 import com.bansify.browser.data.SitePermission
 import com.bansify.browser.data.WebAppManifestInfo
 import com.bansify.browser.ui.components.AddToHomeScreenDialog
+import com.bansify.browser.ui.components.AppLockSettingsSheet
 import com.bansify.browser.ui.components.BookmarkEditDialog
 import com.bansify.browser.ui.components.DownloadConfirmDialog
 import com.bansify.browser.ui.components.ExtensionInstallDialog
@@ -381,14 +382,20 @@ internal fun BrowserAppDialogsAndSheetsHost(
     }
 
     val showProfileSwitcher = viewModel.showProfileSwitcherSheet.collectAsState().value
+    val appLockState = viewModel.appLockState.collectAsState().value
+    val startupProfileMode = viewModel.startupProfileMode.collectAsState().value
+    val profiles = viewModel.profiles.collectAsState().value
     if (showProfileSwitcher) {
-        val profiles = viewModel.profiles.collectAsState().value
         val activeProfile = viewModel.activeProfile.collectAsState().value
         val profileAccounts = viewModel.profileAccounts.collectAsState().value
         ProfileSwitcherBottomSheet(
             profiles = profiles,
             activeProfile = activeProfile,
             profileAccounts = profileAccounts,
+            appLockState = appLockState,
+            startupProfileMode = startupProfileMode,
+            onSetStartupProfileMode = { mode -> viewModel.setStartupProfileMode(mode) },
+            onOpenAppLockSettings = { viewModel.setAppLockSettingsSheetVisible(true) },
             onDismiss = { viewModel.setProfileSwitcherVisible(false) },
             onSelectProfile = { profileId -> viewModel.switchBrowserProfile(profileId) },
             onCreateProfile = { name, colorHex ->
@@ -409,6 +416,27 @@ internal fun BrowserAppDialogsAndSheetsHost(
             onOpenAccountSettings = {
                 viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.BANSIFY_ACCOUNT))
             }
+        )
+    }
+
+    val showAppLockSettings = viewModel.showAppLockSettingsSheet.collectAsState().value
+    if (showAppLockSettings) {
+        AppLockSettingsSheet(
+            lockState = appLockState,
+            profiles = profiles,
+            startupProfileMode = startupProfileMode,
+            onDismiss = { viewModel.setAppLockSettingsSheetVisible(false) },
+            onSetupPin = { pin, len -> viewModel.setupAppLockPin(pin, pinLength = len) },
+            onChangePin = { current, next, len -> viewModel.changeAppLockPin(current, next, len) },
+            onVerifyPin = { pin -> viewModel.verifyAppLockPin(pin, unlockSessionOnSuccess = true) },
+            onDisableLock = { viewModel.disableAppLock() },
+            onSetApplyToAllProfiles = { applyAll -> viewModel.setAppLockApplyToAllProfiles(applyAll) },
+            onSetProfileLocked = { profileId, locked -> viewModel.setProfileAppLockEnabled(profileId, locked) },
+            onSetBiometricEnabled = { enabled -> viewModel.setAppLockBiometricEnabled(enabled) },
+            onSetTimeout = { timeout -> viewModel.setAppLockTimeout(timeout) },
+            onSetDefaultProfile = { profileId -> viewModel.setDefaultBrowserProfile(profileId) },
+            onSetStartupProfileMode = { mode -> viewModel.setStartupProfileMode(mode) },
+            onLockNow = { viewModel.lockBrowserNow() }
         )
     }
 

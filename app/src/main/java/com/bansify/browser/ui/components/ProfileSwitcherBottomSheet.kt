@@ -53,9 +53,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bansify.browser.data.AppLockState
 import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.BrowserProfile
 import com.bansify.browser.data.BrowserProfileStore
+import com.bansify.browser.data.StartupProfileMode
 import com.bansify.browser.feedback.BansifyFeedback
 
 /**
@@ -73,6 +75,10 @@ fun ProfileSwitcherBottomSheet(
     profiles: List<BrowserProfile>,
     activeProfile: BrowserProfile,
     profileAccounts: Map<String, BansifyAccountState> = emptyMap(),
+    appLockState: AppLockState = AppLockState(),
+    startupProfileMode: StartupProfileMode = StartupProfileMode.LAST_OPENED,
+    onSetStartupProfileMode: (StartupProfileMode) -> Unit = {},
+    onOpenAppLockSettings: () -> Unit = {},
     onDismiss: () -> Unit,
     onSelectProfile: (String) -> Unit,
     onCreateProfile: (name: String, colorHex: Long) -> Unit,
@@ -175,7 +181,7 @@ fun ProfileSwitcherBottomSheet(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
                                     text = activeDisplayName,
@@ -184,6 +190,12 @@ fun ProfileSwitcherBottomSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                if (activeProfile.isDefault) {
+                                    ProfileMainBadge()
+                                }
+                                if (appLockState.isEnabled) {
+                                    ProfileLockBadge(isLocked = appLockState.isProfileProtected(activeProfile.id))
+                                }
                                 if (!activeAccount.isSignedIn) {
                                     IconButton(
                                         onClick = {
@@ -333,19 +345,33 @@ fun ProfileSwitcherBottomSheet(
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = rowName,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 15.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = rowName,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 15.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (profile.isDefault) {
+                                            ProfileMainBadge()
+                                        }
+                                    }
                                     Text(
                                         text = rowSubtitle,
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (appLockState.isEnabled) {
+                                    ProfileLockBadge(
+                                        isLocked = appLockState.isProfileProtected(profile.id),
+                                        modifier = Modifier.padding(end = if (!profile.isDefault) 6.dp else 0.dp)
                                     )
                                 }
                                 if (!profile.isDefault) {
@@ -531,6 +557,16 @@ fun ProfileSwitcherBottomSheet(
                     }
                 }
             }
+
+            ProfileLockAndStartupSection(
+                appLockState = appLockState,
+                startupProfileMode = startupProfileMode,
+                onSetStartupProfileMode = onSetStartupProfileMode,
+                onOpenAppLockSettings = {
+                    onDismiss()
+                    onOpenAppLockSettings()
+                }
+            )
 
             Spacer(modifier = Modifier.height(6.dp))
         }

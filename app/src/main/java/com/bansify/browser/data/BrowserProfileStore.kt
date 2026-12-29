@@ -20,11 +20,26 @@ data class BrowserProfile(
         get() = name.trim().take(1).uppercase().ifBlank { "P" }
 }
 
+enum class StartupProfileMode(val storageKey: String, val label: String) {
+    LAST_OPENED("last_opened", "Last opened profile"),
+    DEFAULT_MAIN("default_main", "Main profile");
+
+    companion object {
+        fun fromKey(raw: String?): StartupProfileMode =
+            entries.firstOrNull { it.storageKey == raw } ?: LAST_OPENED
+    }
+}
+
 class BrowserProfileStore(context: Context) {
 
     private val prefs = context.getSharedPreferences("bansify_profiles_store", Context.MODE_PRIVATE)
 
-    private val _profiles = MutableStateFlow(loadProfiles())
+    private val _startupProfileMode = MutableStateFlow(
+        StartupProfileMode.fromKey(prefs.getString(KEY_STARTUP_PROFILE_MODE, StartupProfileMode.LAST_OPENED.storageKey))
+    )
+    val startupProfileMode: StateFlow<StartupProfileMode> = _startupProfileMode.asStateFlow()
+
+    private val _profiles = MutableStateFlow(ensureSingleDefault(loadProfiles()))
     val profiles: StateFlow<List<BrowserProfile>> = _profiles.asStateFlow()
 
     private val _activeProfile = MutableStateFlow(resolveActiveProfile(_profiles.value))
@@ -131,9 +146,56 @@ class BrowserProfileStore(context: Context) {
         }
     }
 
+    private fun ensureSingleDefault(list: List<BrowserProfile>): List<BrowserProfile> {
+        if (list.isEmpty()) return defaultSeededProfiles()
+        val defaultIdx = list.indexOfFirst { it.isDefault }.takeIf { it >= 0 } ?: 0
+        val normalized = list.mapIndexed { idx, profile ->
+            val shouldBeDefault = idx == defaultIdx
+            if (profile.isDefault == shouldBeDefault) profile else profile.copy(isDefault = shouldBeDefault)
+        }
+        if (normalized != list) {
+            persistProfiles(normalized)
+        }
+        return normalized
+    }
+
     private fun resolveActiveProfile(list: List<BrowserProfile>): BrowserProfile {
-        val savedId = prefs.getString(KEY_ACTIVE_PROFILE_ID, DEFAULT_PROFILE_ID)
-        return list.firstOrNull { it.id == savedId } ?: list.first()
+        val resolved = if (_startupProfileMode.value == StartupProfileMode.DEFAULT_MAIN) {
+            list.firstOrNull { it.isDefault } ?: list.first()
+        } else {
+            val savedId = prefs.getString(KEY_ACTIVE_PROFILE_ID, DEFAULT_PROFILE_ID)
+            list.firstOrNull { it.id == savedId } ?: list.first()
+        }
+        // Keep KEY_ACTIVE_PROFILE_ID in sync on cold start so Autofill/Passkey services see the same profile.
+        if (prefs.getString(KEY_ACTIVE_PROFILE_ID, null) != resolved.id) {
+            prefs.edit().putString(KEY_ACTIVE_PROFILE_ID, resolved.id).apply()
+        }
+        return resolved
+    }
+
+    fun setStartupProfileMode(mode: StartupProfileMode) {
+        if (_startupProfileMode.value == mode) return
+        prefs.edit().putString(KEY_STARTUP_PROFILE_MODE, mode.storageKey).apply()
+        _startupProfileMode.value = mode
+    }
+
+    fun setDefaultProfile(profileId: String): BrowserProfile? {
+        val current = _profiles.value
+        val target = current.firstOrNull { it.id == profileId } ?: return null
+        if (target.isDefault && current.count { it.isDefault } == 1) return target
+        val updated = current.map { profile ->
+            profile.copy(isDefault = profile.id == profileId)
+        }
+        _profiles.value = updated
+        persistProfiles(updated)
+        val updatedTarget = updated.first { it.id == profileId }
+        if (_activeProfile.value.id == profileId) {
+            _activeProfile.value = updatedTarget
+        } else {
+            // Refresh active profile copy if it previously held isDefault = true.
+            _activeProfile.value = updated.firstOrNull { it.id == _activeProfile.value.id } ?: updatedTarget
+        }
+        return updatedTarget
     }
 
     fun selectProfile(profileId: String): BrowserProfile {
@@ -202,7 +264,7 @@ class BrowserProfileStore(context: Context) {
         val target = current.firstOrNull { it.id == profileId } ?: return _activeProfile.value
         if (target.isDefault || current.size <= 1) return _activeProfile.value
 
-        val updated = current.filterNot { it.id == profileId }
+        val updated = ensureSingleDefault(current.filterNot { it.id == profileId })
         _profiles.value = updated
         persistProfiles(updated)
         prefs.edit()
@@ -304,6 +366,7 @@ class BrowserProfileStore(context: Context) {
         private const val PREFS_NAME = "bansify_profiles_store"
         private const val KEY_PROFILES_JSON = "profiles_json"
         private const val KEY_ACTIVE_PROFILE_ID = "active_profile_id"
+        private const val KEY_STARTUP_PROFILE_MODE = "startup_profile_mode"
         private const val KEY_PROFILES_V2_MIGRATED = "profiles_v2_migrated"
 
         fun getActiveProfileId(context: Context): String {

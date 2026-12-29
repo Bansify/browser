@@ -11,6 +11,8 @@ import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.browser.gecko.GeckoTranslationController
 import com.bansify.browser.browser.gecko.TabTranslationState
 import com.bansify.browser.browser.gecko.TranslationEngineState
+import com.bansify.browser.data.AppLockState
+import com.bansify.browser.data.AppLockStore
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.data.BansifyAccountProvider
 import com.bansify.browser.data.BansifyAccountState
@@ -50,6 +52,7 @@ import com.bansify.browser.data.SitePermissionStore
 import com.bansify.browser.data.SiteViewOverride
 import com.bansify.browser.data.SiteViewPreferencesStore
 import com.bansify.browser.data.SnackbarEvent
+import com.bansify.browser.data.StartupProfileMode
 import com.bansify.browser.data.UsageInsightsStore
 import com.bansify.browser.data.WebAppManifestInfo
 import com.bansify.browser.sync.SyncEngine
@@ -327,6 +330,23 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal val profileStore = BrowserProfileStore(application)
     val profiles: StateFlow<List<BrowserProfile>> = profileStore.profiles
     val activeProfile: StateFlow<BrowserProfile> = profileStore.activeProfile
+    val startupProfileMode: StateFlow<StartupProfileMode> = profileStore.startupProfileMode
+
+    internal val appLockStore = AppLockStore(application)
+    val appLockState: StateFlow<AppLockState> = appLockStore.state
+    val isAppLocked: StateFlow<Boolean> = combine(
+        appLockState,
+        activeProfile
+    ) { lock, profile ->
+        lock.shouldShowLockOverlay(profile.id)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        appLockStore.state.value.shouldShowLockOverlay(profileStore.activeProfile.value.id)
+    )
+
+    internal val _showAppLockSettingsSheet = MutableStateFlow(false)
+    val showAppLockSettingsSheet: StateFlow<Boolean> = _showAppLockSettingsSheet.asStateFlow()
 
     val profileAccounts: StateFlow<Map<String, BansifyAccountState>> =
         ((accountProvider as? RealBansifyAccountProvider)?.profileAccountsFlow(profiles)

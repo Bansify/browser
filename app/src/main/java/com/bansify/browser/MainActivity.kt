@@ -197,6 +197,7 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
             GeckoSessionRegistry.bindActivity(this)
             GeckoSessionRegistry.onActivityResumed(activeId)
         }
+        runCatching { viewModel.onAppResumedForLock() }
         runCatching { viewModel.onActivityResumed() }
         runCatching { viewModel.startUsageTracking() }
     }
@@ -244,6 +245,7 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
         if (!isChangingConfigurations) {
             runCatching { GeckoSessionRegistry.onActivityStopped() }
             runCatching { ExitDataCleaner.markSessionBackgrounded() }
+            runCatching { viewModel.onAppBackgrounded() }
             runCatching { viewModel.lockIncognitoTabsIfEnabled() }
         }
     }

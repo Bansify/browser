@@ -22,6 +22,7 @@ data class SyncPinUiState(
     val attemptsRemaining: Int = 10,
     val lockedUntil: Long = 0L,
     val permanentlyLocked: Boolean = false,
+    val pepperProtected: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -60,7 +61,8 @@ fun BrowserViewModel.refreshSyncPinStatus() {
                     maxAttempts = status.maxAttempts,
                     attemptsRemaining = status.attemptsRemaining,
                     lockedUntil = status.lockedUntil,
-                    permanentlyLocked = status.permanentlyLocked
+                    permanentlyLocked = status.permanentlyLocked,
+                    pepperProtected = status.pepperProtected
                 )
             }
             .onFailure {
@@ -91,13 +93,14 @@ fun BrowserViewModel.setupSyncPin(pin: String, onDone: (Boolean) -> Unit = {}) {
             SyncPinCrypto.wrapMasterKey(masterKey, accountId, pin)
         }
         SyncKeyApi.createVault(tokenRes.accessToken, envelope)
-            .onSuccess {
+            .onSuccess { created ->
                 provider.setSyncMasterKey(masterKey)
                 runCatching { syncEngine.onPassphraseChanged(accountId, activeProfile.value.id) }
                 _syncPinUiState.value = SyncPinUiState(
                     vaultExistsOnServer = true,
                     isUnlockedLocally = true,
-                    statusChecked = true
+                    statusChecked = true,
+                    pepperProtected = created.pepperProtected
                 )
                 BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
                 showSnackbar("Sync PIN created — end-to-end encryption is active")
@@ -152,6 +155,14 @@ fun BrowserViewModel.unlockSyncPin(pin: String, onDone: (Boolean) -> Unit = {}) 
                     statusChecked = true,
                     errorMessage = "No Sync PIN found. Create a new 6-digit Sync PIN."
                 )
+            } else if (err?.statusCode == 423 || err?.statusCode == 429) {
+                _syncPinUiState.value = _syncPinUiState.value.copy(
+                    isBusy = false,
+                    attemptsRemaining = err.attemptsRemaining ?: _syncPinUiState.value.attemptsRemaining,
+                    lockedUntil = err.lockedUntil,
+                    permanentlyLocked = err.permanentlyLocked,
+                    errorMessage = err.message
+                )
             } else {
                 _syncPinUiState.value = _syncPinUiState.value.copy(
                     isBusy = false,
@@ -170,7 +181,7 @@ fun BrowserViewModel.unlockSyncPin(pin: String, onDone: (Boolean) -> Unit = {}) 
             return@launch onDone(false)
         }
         val keyPair = withContext(Dispatchers.Default) {
-            SyncPinCrypto.derivePinKeyPair(accountId, pin, params.salt)
+            SyncPinCrypto.derivePinKeyPair(accountId, pin, params.salt, params.kdfIterations)
         }
         SyncKeyApi.unlockVault(tokenRes.accessToken, keyPair.pinAuthHash)
             .onSuccess { unlocked ->
@@ -180,7 +191,8 @@ fun BrowserViewModel.unlockSyncPin(pin: String, onDone: (Boolean) -> Unit = {}) 
                         saltBase64 = unlocked.salt,
                         ivBase64 = unlocked.iv,
                         accountId = accountId,
-                        pin = pin
+                        pin = pin,
+                        kdfIterations = unlocked.kdfIterations
                     )
                 }
                 if (masterKey.isNullOrBlank()) {
@@ -196,7 +208,8 @@ fun BrowserViewModel.unlockSyncPin(pin: String, onDone: (Boolean) -> Unit = {}) 
                 _syncPinUiState.value = SyncPinUiState(
                     vaultExistsOnServer = true,
                     isUnlockedLocally = true,
-                    statusChecked = true
+                    statusChecked = true,
+                    pepperProtected = unlocked.pepperProtected
                 )
                 BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
                 showSnackbar("Passwords & autofills unlocked")
@@ -242,15 +255,16 @@ fun BrowserViewModel.changeSyncPin(currentPin: String, newPin: String, onDone: (
             return@launch onDone(false)
         }
         val (currentPair, newEnvelope) = withContext(Dispatchers.Default) {
-            SyncPinCrypto.derivePinKeyPair(accountId, currentPin, params.salt) to
+            SyncPinCrypto.derivePinKeyPair(accountId, currentPin, params.salt, params.kdfIterations) to
                 SyncPinCrypto.wrapMasterKey(masterKey, accountId, newPin)
         }
         SyncKeyApi.changePin(tokenRes.accessToken, currentPair.pinAuthHash, newEnvelope)
-            .onSuccess {
+            .onSuccess { changed ->
                 _syncPinUiState.value = SyncPinUiState(
                     vaultExistsOnServer = true,
                     isUnlockedLocally = true,
-                    statusChecked = true
+                    statusChecked = true,
+                    pepperProtected = changed.pepperProtected
                 )
                 BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
                 showSnackbar("Sync PIN updated — no passwords needed re-encryption")

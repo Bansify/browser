@@ -555,6 +555,8 @@ internal fun BrowserAppOverlaysHost(
                 onChangeSyncPin = { cur, next, onDone -> viewModel.changeSyncPin(cur, next, onDone) },
                 onResetSyncPinVault = { onDone -> viewModel.resetSyncPinVault(onDone) },
                 onClearSyncPinError = { viewModel.clearSyncPinError() },
+                appLockSummary = viewModel.appLockState.collectAsState().value.summaryLabel(),
+                onOpenAppLockSettings = { viewModel.setAppLockSettingsSheetVisible(true) },
                 onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) },
                 translationEngineState = translationEngineState,
                 activeModelOperationLangs = activeModelOpLangs,

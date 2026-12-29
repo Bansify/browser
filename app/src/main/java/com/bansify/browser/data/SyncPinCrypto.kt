@@ -26,8 +26,12 @@ object SyncPinCrypto {
     private const val IV_BYTES = 12
     private const val GCM_TAG_BITS = 128
     private const val KEY_BITS = 256
+    const val KDF_ALGO = "pbkdf2-sha256"
+    const val DEFAULT_KDF_ITERATIONS = 210_000
+    const val MIN_KDF_ITERATIONS = 100_000
+    const val MAX_KDF_ITERATIONS = 1_000_000
     private const val KDF_ALGORITHM = "PBKDF2WithHmacSHA256"
-    private const val KDF_ITERATIONS = 210_000
+    private const val KDF_ITERATIONS = DEFAULT_KDF_ITERATIONS
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     const val BACKUP_BLOB_PREFIX = "pin1:"
     private const val DOMAIN_WRAP = "bansify.sync.pin.wrap.v1"
@@ -49,7 +53,9 @@ object SyncPinCrypto {
         val wrappedKey: String,
         val salt: String,
         val iv: String,
-        val pinAuthHash: String
+        val pinAuthHash: String,
+        val kdfAlgo: String = KDF_ALGO,
+        val kdfIterations: Int = DEFAULT_KDF_ITERATIONS
     )
 
     data class PinKeyPair(
@@ -85,13 +91,24 @@ object SyncPinCrypto {
         return Base64.encodeToString(salt, Base64.NO_WRAP)
     }
 
-    fun derivePinKeyPair(accountId: String, pin: String, saltBase64: String): PinKeyPair {
+    fun normalizeIterations(raw: Int?): Int {
+        if (raw == null) return DEFAULT_KDF_ITERATIONS
+        return raw.coerceIn(MIN_KDF_ITERATIONS, MAX_KDF_ITERATIONS)
+    }
+
+    fun derivePinKeyPair(
+        accountId: String,
+        pin: String,
+        saltBase64: String,
+        kdfIterations: Int = DEFAULT_KDF_ITERATIONS
+    ): PinKeyPair {
         val cleanPin = pin.trim()
         require(isValidPinFormat(cleanPin)) { "Sync PIN must be exactly $PIN_LENGTH digits." }
         val cleanAccount = accountId.trim().ifBlank { "default" }
         val salt = Base64.decode(saltBase64, Base64.NO_WRAP)
-        val wrapBytes = pbkdf2("$DOMAIN_WRAP:$cleanAccount:$cleanPin", salt)
-        val authBytes = pbkdf2("$DOMAIN_AUTH:$cleanAccount:$cleanPin", salt)
+        val safeIterations = normalizeIterations(kdfIterations)
+        val wrapBytes = pbkdf2("$DOMAIN_WRAP:$cleanAccount:$cleanPin", salt, safeIterations)
+        val authBytes = pbkdf2("$DOMAIN_AUTH:$cleanAccount:$cleanPin", salt, safeIterations)
         val authB64 = Base64.encodeToString(authBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         return PinKeyPair(
             wrapKey = SecretKeySpec(wrapBytes, "AES"),
@@ -104,11 +121,13 @@ object SyncPinCrypto {
         masterKey: String,
         accountId: String,
         pin: String,
-        saltBase64: String = generateSaltBase64()
+        saltBase64: String = generateSaltBase64(),
+        kdfIterations: Int = DEFAULT_KDF_ITERATIONS
     ): WrappedKeyEnvelope {
         val cleanMaster = masterKey.trim()
         require(cleanMaster.length >= 32) { "Master sync key is invalid." }
-        val keyPair = derivePinKeyPair(accountId, pin, saltBase64)
+        val safeIterations = normalizeIterations(kdfIterations)
+        val keyPair = derivePinKeyPair(accountId, pin, saltBase64, safeIterations)
         val iv = ByteArray(IV_BYTES).also { secureRandom.nextBytes(it) }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, keyPair.wrapKey, GCMParameterSpec(GCM_TAG_BITS, iv))
@@ -118,7 +137,9 @@ object SyncPinCrypto {
             wrappedKey = Base64.encodeToString(encrypted, Base64.NO_WRAP),
             salt = saltBase64,
             iv = Base64.encodeToString(iv, Base64.NO_WRAP),
-            pinAuthHash = keyPair.pinAuthHash
+            pinAuthHash = keyPair.pinAuthHash,
+            kdfAlgo = KDF_ALGO,
+            kdfIterations = safeIterations
         )
     }
 
@@ -127,11 +148,12 @@ object SyncPinCrypto {
         saltBase64: String,
         ivBase64: String,
         accountId: String,
-        pin: String
+        pin: String,
+        kdfIterations: Int = DEFAULT_KDF_ITERATIONS
     ): String? {
         if (!isValidPinFormat(pin)) return null
         return runCatching {
-            val keyPair = derivePinKeyPair(accountId, pin, saltBase64)
+            val keyPair = derivePinKeyPair(accountId, pin, saltBase64, kdfIterations)
             val iv = Base64.decode(ivBase64, Base64.NO_WRAP)
             val encrypted = Base64.decode(wrappedKeyBase64, Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -185,8 +207,8 @@ object SyncPinCrypto {
         return "$AAD_PREFIX$cleanAccount".toByteArray(Charsets.UTF_8)
     }
 
-    private fun pbkdf2(secret: String, salt: ByteArray): ByteArray {
-        val spec = PBEKeySpec(secret.toCharArray(), salt, KDF_ITERATIONS, KEY_BITS)
+    private fun pbkdf2(secret: String, salt: ByteArray, iterations: Int = KDF_ITERATIONS): ByteArray {
+        val spec = PBEKeySpec(secret.toCharArray(), salt, iterations, KEY_BITS)
         return try {
             val factory = SecretKeyFactory.getInstance(KDF_ALGORITHM)
             factory.generateSecret(spec).encoded

@@ -115,7 +115,9 @@ fun SettingsSubScreenContent(
     onUnlockSyncPin: (pin: String, onDone: (Boolean) -> Unit) -> Unit = { _, cb -> cb(false) },
     onChangeSyncPin: (currentPin: String, newPin: String, onDone: (Boolean) -> Unit) -> Unit = { _, _, cb -> cb(false) },
     onResetSyncPinVault: (onDone: (Boolean) -> Unit) -> Unit = { cb -> cb(false) },
-    onClearSyncPinError: () -> Unit = {}
+    onClearSyncPinError: () -> Unit = {},
+    appLockSummary: String = "Off",
+    onOpenAppLockSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isDarkTokens = LocalIsDarkBrowserTheme.current
@@ -325,6 +327,8 @@ fun SettingsSubScreenContent(
                     SettingsSubScreen.PRIVACY_SECURITY -> {
                         settingsPrivacySecurityItems(
                             settings = settings,
+                            appLockSummary = appLockSummary,
+                            onOpenAppLockSettings = onOpenAppLockSettings,
                             onOpenDeleteBrowsingData = onOpenDeleteBrowsingData,
                             onNavigateSubScreen = onNavigateSubScreen,
                             onUpdateSettings = onUpdateSettings

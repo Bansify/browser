@@ -41,6 +41,7 @@ import com.bansify.browser.data.AddressBarPosition
 import com.bansify.browser.data.BrowserOverlay
 import com.bansify.browser.data.DeviceFormFactor
 import com.bansify.browser.feedback.BansifyFeedback
+import com.bansify.browser.ui.components.AppLockOverlay
 import com.bansify.browser.ui.components.IncognitoLockOverlay
 import com.bansify.browser.ui.components.ToolbarDownloadChipState
 import com.bansify.browser.ui.onboarding.OnboardingFlow
@@ -276,10 +277,15 @@ fun BrowserApp(viewModel: BrowserViewModel) {
     }
 
     val isIncognitoLocked by viewModel.isIncognitoLocked.collectAsStateWithLifecycle()
+    val isAppLocked by viewModel.isAppLocked.collectAsStateWithLifecycle()
+    val appLockState by viewModel.appLockState.collectAsStateWithLifecycle()
+    val allProfiles by viewModel.profiles.collectAsStateWithLifecycle()
+    val activeBrowserProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
     val hasIncognitoTab = tabs.any { it.isIncognito }
-    DisposableEffect(hasIncognitoTab) {
+    val shouldSecureWindow = hasIncognitoTab || isAppLocked
+    DisposableEffect(shouldSecureWindow) {
         val window = (context as? Activity)?.window
-        if (hasIncognitoTab) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (shouldSecureWindow) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
@@ -551,6 +557,20 @@ fun BrowserApp(viewModel: BrowserViewModel) {
                     incognitoTabCount = tabs.count { it.isIncognito },
                     onUnlocked = { viewModel.unlockIncognitoTabs() },
                     onSwitchToNormalTabs = { viewModel.switchToNormalTabFromIncognitoLock() }
+                )
+            }
+
+            if (isAppLocked) {
+                val unlockedProfiles = remember(allProfiles, appLockState) {
+                    allProfiles.filterNot { appLockState.isProfileProtected(it.id) }
+                }
+                AppLockOverlay(
+                    lockState = appLockState,
+                    activeProfile = activeBrowserProfile,
+                    unlockedProfiles = unlockedProfiles,
+                    onVerifyPin = { pin -> viewModel.verifyAppLockPin(pin) },
+                    onUnlockedByDeviceCredential = { viewModel.unlockAppLockViaDeviceCredential() },
+                    onSwitchToUnlockedProfile = { profileId -> viewModel.switchBrowserProfile(profileId) }
                 )
             }
         }

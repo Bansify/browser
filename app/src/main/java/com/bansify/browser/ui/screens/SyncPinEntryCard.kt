@@ -77,11 +77,15 @@ internal fun SyncPinEntryCard(
         inCooldown ->
             "Wait ${formatCooldownTime(cooldownSec)} before trying again (${uiState.attemptsRemaining} tries left)."
         uiState.isUnlockedLocally ->
-            "Passwords & autofills are end-to-end encrypted. Account password resets never break them."
+            if (uiState.pepperProtected) {
+                "End-to-end encrypted with server-side secret protection & 10-attempt lockout."
+            } else {
+                "Passwords & autofills are end-to-end encrypted. Account password resets never break them."
+            }
         uiState.vaultExistsOnServer ->
             "Enter your 6-digit Sync PIN once on this phone to decrypt saved logins."
         else ->
-            "Simple 6-digit PIN with true end-to-end encryption and 10-attempt lockout protection."
+            "Simple 6-digit PIN with end-to-end encryption and 10-attempt lockout protection."
     }
     val green = if (isDark) SecureGreenDark else SecureGreen
     val accentBg = when {

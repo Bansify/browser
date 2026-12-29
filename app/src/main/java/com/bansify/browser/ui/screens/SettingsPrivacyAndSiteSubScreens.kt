@@ -245,6 +245,8 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
 
 internal fun LazyListScope.settingsPrivacySecurityItems(
     settings: BrowserSettings,
+    appLockSummary: String = "Off",
+    onOpenAppLockSettings: () -> Unit = {},
     onOpenDeleteBrowsingData: () -> Unit,
     onNavigateSubScreen: (SettingsSubScreen) -> Unit,
     onUpdateSettings: ((BrowserSettings) -> BrowserSettings) -> Unit
@@ -253,7 +255,7 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
     item {
         ExpressiveSettingsCardRow(
             index = 0,
-            totalCount = 7,
+            totalCount = 8,
             title = stringResource(R.string.delete_browsing_data),
             subtitle = stringResource(R.string.privacy_delete_browsing_data_subtitle),
             icon = Icons.Outlined.DeleteOutline,
@@ -263,7 +265,7 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSettingsCardRow(
             index = 1,
-            totalCount = 7,
+            totalCount = 8,
             title = stringResource(R.string.safe_browsing_title),
             subtitle = safeBrowsingLevelLabel(settings.safeBrowsingLevel),
             icon = Icons.Outlined.Shield,
@@ -298,7 +300,7 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 4,
-            totalCount = 7,
+            totalCount = 8,
             title = stringResource(R.string.privacy_strip_tracking_title),
             subtitle = stringResource(R.string.privacy_strip_tracking_subtitle),
             checked = settings.stripTrackingParamsEnabled,
@@ -310,7 +312,7 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSettingsCardRow(
             index = 5,
-            totalCount = 7,
+            totalCount = 8,
             title = stringResource(R.string.third_party_cookies_title),
             subtitle = thirdPartyCookiePolicyLabel(settings.thirdPartyCookiePolicy),
             icon = Icons.Outlined.Cookie,
@@ -320,13 +322,24 @@ internal fun LazyListScope.settingsPrivacySecurityItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 6,
-            totalCount = 7,
+            totalCount = 8,
             title = stringResource(R.string.privacy_lock_incognito_title),
             subtitle = stringResource(R.string.privacy_lock_incognito_subtitle),
             checked = settings.lockIncognitoOnLeave,
             icon = Icons.Outlined.Key,
             pastel = BansifyPastelPair(tokens.CardCyan, tokens.OnCardCyan),
             onCheckedChange = { v -> onUpdateSettings { it.copy(lockIncognitoOnLeave = v) } }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSettingsCardRow(
+            index = 7,
+            totalCount = 8,
+            title = stringResource(R.string.app_lock_settings_title),
+            subtitle = appLockSummary,
+            icon = Icons.Outlined.Lock,
+            pastel = BansifyPastelPair(tokens.CardPurple, tokens.OnCardPurple),
+            testTag = "settings_privacy_app_lock_row",
+            onClick = onOpenAppLockSettings
         )
 
         Spacer(modifier = Modifier.height(14.dp))

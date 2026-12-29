@@ -2,7 +2,8 @@ import { ALLOWED_ORIGINS, MAX_ID_LEN } from './config.js';
 
 export function corsHeaders(request, allowPublic) {
   const headers = {
-    'Access-Control-Allow-Headers': 'authorization,content-type,x-report-follow-token,x-report-follow-tokens',
+    'Access-Control-Allow-Headers': 'authorization,content-type,x-report-follow-token,x-report-follow-tokens,x-confirm-vault-wipe',
+    'Access-Control-Expose-Headers': 'Retry-After',
     'Access-Control-Allow-Methods': 'GET,PUT,POST,PATCH,DELETE,OPTIONS',
     'Vary': 'Origin'
   };
@@ -45,6 +46,21 @@ export async function sha256Hex(text) {
   const data = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest('SHA-256', data);
   return Array.from(new Uint8Array(digest))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export async function hmacSha256Hex(secret, text) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(text));
+  return Array.from(new Uint8Array(sig))
     .map(b => b.toString(16).padStart(2, '0'))
     .join('');
 }

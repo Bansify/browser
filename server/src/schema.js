@@ -137,13 +137,46 @@ export async function ensureSyncSchema(db) {
       'iv TEXT NOT NULL,' +
       'verifier_hash TEXT NOT NULL,' +
       'version INTEGER NOT NULL DEFAULT 1,' +
+      "kdf_algo TEXT NOT NULL DEFAULT 'pbkdf2-sha256'," +
+      'kdf_iterations INTEGER NOT NULL DEFAULT 210000,' +
+      'verifier_version INTEGER NOT NULL DEFAULT 1,' +
       'failed_attempts INTEGER NOT NULL DEFAULT 0,' +
       'max_attempts INTEGER NOT NULL DEFAULT 10,' +
       'locked_until INTEGER NOT NULL DEFAULT 0,' +
       'permanently_locked INTEGER NOT NULL DEFAULT 0,' +
       'updated_at INTEGER NOT NULL DEFAULT 0)'
+    ),
+    db.prepare(
+      'CREATE TABLE IF NOT EXISTS sync_key_audit_log (' +
+      'id TEXT PRIMARY KEY,' +
+      'user_id TEXT NOT NULL,' +
+      'action TEXT NOT NULL,' +
+      "ip_hash TEXT NOT NULL DEFAULT ''," +
+      'created_at INTEGER NOT NULL)'
+    ),
+    db.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_sync_key_audit_user_created ' +
+      'ON sync_key_audit_log(user_id, created_at DESC)'
     )
   ]);
+
+  // Upgrade existing sync_key_vault tables created before migration 0008.
+  const vaultInfo = await db.prepare('PRAGMA table_info(sync_key_vault)').all();
+  const vaultCols = new Set((vaultInfo.results || []).map((col) => String(col.name)));
+  const vaultAlters = [];
+  if (!vaultCols.has('kdf_algo')) {
+    vaultAlters.push("ALTER TABLE sync_key_vault ADD COLUMN kdf_algo TEXT NOT NULL DEFAULT 'pbkdf2-sha256'");
+  }
+  if (!vaultCols.has('kdf_iterations')) {
+    vaultAlters.push('ALTER TABLE sync_key_vault ADD COLUMN kdf_iterations INTEGER NOT NULL DEFAULT 210000');
+  }
+  if (!vaultCols.has('verifier_version')) {
+    vaultAlters.push('ALTER TABLE sync_key_vault ADD COLUMN verifier_version INTEGER NOT NULL DEFAULT 1');
+  }
+  for (const sql of vaultAlters) {
+    await db.prepare(sql).run();
+  }
+
   syncSchemaReady = true;
 }
 

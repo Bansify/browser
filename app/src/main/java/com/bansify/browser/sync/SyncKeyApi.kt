@@ -14,9 +14,15 @@ import org.json.JSONObject
  */
 object SyncKeyApi {
 
+    private const val WIPE_CONFIRM_HEADER = "X-Confirm-Vault-Wipe"
+    private const val WIPE_CONFIRM_VALUE = "WIPE_MY_SYNC_VAULT"
+
     data class VaultStatus(
         val exists: Boolean,
         val version: Int = 0,
+        val kdfAlgo: String = SyncPinCrypto.KDF_ALGO,
+        val kdfIterations: Int = SyncPinCrypto.DEFAULT_KDF_ITERATIONS,
+        val pepperProtected: Boolean = false,
         val failedAttempts: Int = 0,
         val maxAttempts: Int = 10,
         val attemptsRemaining: Int = 10,
@@ -29,6 +35,9 @@ object SyncKeyApi {
     data class VaultParams(
         val salt: String,
         val version: Int,
+        val kdfAlgo: String,
+        val kdfIterations: Int,
+        val pepperProtected: Boolean,
         val failedAttempts: Int,
         val maxAttempts: Int,
         val attemptsRemaining: Int,
@@ -41,7 +50,15 @@ object SyncKeyApi {
         val wrappedKey: String,
         val salt: String,
         val iv: String,
-        val version: Int
+        val version: Int,
+        val kdfAlgo: String = SyncPinCrypto.KDF_ALGO,
+        val kdfIterations: Int = SyncPinCrypto.DEFAULT_KDF_ITERATIONS,
+        val pepperProtected: Boolean = false
+    )
+
+    data class VaultMutationResult(
+        val version: Int,
+        val pepperProtected: Boolean
     )
 
     class PinApiException(
@@ -59,6 +76,11 @@ object SyncKeyApi {
         VaultStatus(
             exists = json.optBoolean("exists", false),
             version = json.optInt("version", 0),
+            kdfAlgo = json.optString("kdfAlgo", SyncPinCrypto.KDF_ALGO),
+            kdfIterations = SyncPinCrypto.normalizeIterations(
+                json.optInt("kdfIterations", SyncPinCrypto.DEFAULT_KDF_ITERATIONS)
+            ),
+            pepperProtected = json.optBoolean("pepperProtected", false),
             failedAttempts = json.optInt("failedAttempts", 0),
             maxAttempts = json.optInt("maxAttempts", 10),
             attemptsRemaining = json.optInt("attemptsRemaining", 10),
@@ -74,6 +96,11 @@ object SyncKeyApi {
         VaultParams(
             salt = json.getString("salt"),
             version = json.optInt("version", 1),
+            kdfAlgo = json.optString("kdfAlgo", SyncPinCrypto.KDF_ALGO),
+            kdfIterations = SyncPinCrypto.normalizeIterations(
+                json.optInt("kdfIterations", SyncPinCrypto.DEFAULT_KDF_ITERATIONS)
+            ),
+            pepperProtected = json.optBoolean("pepperProtected", false),
             failedAttempts = json.optInt("failedAttempts", 0),
             maxAttempts = json.optInt("maxAttempts", 10),
             attemptsRemaining = json.optInt("attemptsRemaining", 10),
@@ -86,15 +113,20 @@ object SyncKeyApi {
     suspend fun createVault(
         token: String,
         envelope: SyncPinCrypto.WrappedKeyEnvelope
-    ): Result<Int> = suspendRunCatching {
+    ): Result<VaultMutationResult> = suspendRunCatching {
         val body = JSONObject()
             .put("wrappedKey", envelope.wrappedKey)
             .put("salt", envelope.salt)
             .put("iv", envelope.iv)
             .put("pinAuthHash", envelope.pinAuthHash)
+            .put("kdfAlgo", envelope.kdfAlgo)
+            .put("kdfIterations", envelope.kdfIterations)
             .toString()
         val json = call("${SyncApi.BASE_URL}/v1/sync/key", "PUT", token, body)
-        json.optInt("version", 1)
+        VaultMutationResult(
+            version = json.optInt("version", 1),
+            pepperProtected = json.optBoolean("pepperProtected", false)
+        )
     }
 
     suspend fun unlockVault(
@@ -107,7 +139,12 @@ object SyncKeyApi {
             wrappedKey = json.getString("wrappedKey"),
             salt = json.getString("salt"),
             iv = json.getString("iv"),
-            version = json.optInt("version", 1)
+            version = json.optInt("version", 1),
+            kdfAlgo = json.optString("kdfAlgo", SyncPinCrypto.KDF_ALGO),
+            kdfIterations = SyncPinCrypto.normalizeIterations(
+                json.optInt("kdfIterations", SyncPinCrypto.DEFAULT_KDF_ITERATIONS)
+            ),
+            pepperProtected = json.optBoolean("pepperProtected", false)
         )
     }
 
@@ -115,24 +152,40 @@ object SyncKeyApi {
         token: String,
         currentPinAuthHash: String,
         newEnvelope: SyncPinCrypto.WrappedKeyEnvelope
-    ): Result<Int> = suspendRunCatching {
+    ): Result<VaultMutationResult> = suspendRunCatching {
         val body = JSONObject()
             .put("currentPinAuthHash", currentPinAuthHash)
             .put("wrappedKey", newEnvelope.wrappedKey)
             .put("salt", newEnvelope.salt)
             .put("iv", newEnvelope.iv)
             .put("newPinAuthHash", newEnvelope.pinAuthHash)
+            .put("kdfAlgo", newEnvelope.kdfAlgo)
+            .put("kdfIterations", newEnvelope.kdfIterations)
             .toString()
         val json = call("${SyncApi.BASE_URL}/v1/sync/key/change", "POST", token, body)
-        json.optInt("version", 1)
+        VaultMutationResult(
+            version = json.optInt("version", 1),
+            pepperProtected = json.optBoolean("pepperProtected", false)
+        )
     }
 
     suspend fun resetVault(token: String, wipeRemoteVaultData: Boolean): Result<Unit> = suspendRunCatching {
         val suffix = if (wipeRemoteVaultData) "?wipeVault=1" else ""
-        call("${SyncApi.BASE_URL}/v1/sync/key$suffix", "DELETE", token, null)
+        val extraHeaders = if (wipeRemoteVaultData) {
+            mapOf(WIPE_CONFIRM_HEADER to WIPE_CONFIRM_VALUE)
+        } else {
+            emptyMap()
+        }
+        call("${SyncApi.BASE_URL}/v1/sync/key$suffix", "DELETE", token, null, extraHeaders)
     }
 
-    private suspend fun call(url: String, method: String, token: String, body: String?): JSONObject =
+    private suspend fun call(
+        url: String,
+        method: String,
+        token: String,
+        body: String?,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): JSONObject =
         withContext(Dispatchers.IO) {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
@@ -142,6 +195,7 @@ object SyncKeyApi {
                 setRequestProperty("Authorization", "Bearer $token")
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", SyncApi.USER_AGENT)
+                extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
                 if (body != null) {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
