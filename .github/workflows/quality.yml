@@ -251,7 +251,45 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Run Android Lint
-        run: ./gradlew :app:lintDebug --no-daemon --no-configuration-cache
+        # Output is teed to a file so the failure diagnostics step below can
+        # surface the real error. pipefail keeps Gradle's exit code intact.
+        run: |
+          set -o pipefail
+          ./gradlew :app:lintDebug --no-daemon --no-configuration-cache 2>&1 | tee lint-gradle.log
+
+      # Diagnostic only (no gate change): turns every lint Error into a GitHub
+      # annotation and prints the Gradle failure summary, so the cause of a red
+      # lint job is visible without downloading logs.
+      - name: Report lint errors as annotations
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          def esc(s):
+              return s.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          reports = glob.glob('app/build/reports/lint-results*.xml')
+          print('lint XML reports found:', reports)
+          count = 0
+          for path in reports:
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError as e:
+                  print('::error::could not parse', path, e)
+                  continue
+              for issue in root.iter('issue'):
+                  if issue.get('severity') != 'Error':
+                      continue
+                  loc = issue.find('location')
+                  file_ = (loc.get('file') if loc is not None else '') or ''
+                  line = (loc.get('line') if loc is not None else '') or '1'
+                  file_ = file_.replace(os.getcwd() + '/', '')
+                  msg = esc(f"[{issue.get('id')}] {issue.get('message')}")
+                  count += 1
+                  print(f"::error file={file_},line={line},title=LintError {issue.get('id')}::{msg}")
+          print('total lint errors:', count)
+          PY
+          echo "### Lint diagnostics" >> "$GITHUB_STEP_SUMMARY"
+          grep -E "What went wrong|Execution failed|error:|FAILURE|Lint found" -A3 lint-gradle.log | head -80 >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Upload Lint Report on Failure
         if: failure()

@@ -78,7 +78,10 @@ fun AppLockOverlay(
 ) {
     val context = LocalContext.current
     var enteredPin by remember(lockState.pinLength) { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var errorMessage by remember { mutableStateOf<LockMessage?>(null) }
+    // Resolved during composition so callbacks never read resources via LocalContext.
+    val deviceCredentialTitle = stringResource(R.string.app_lock_device_prompt_title)
+    val deviceCredentialSubtitle = stringResource(R.string.app_lock_device_prompt_subtitle)
 
     // Swallow back press so locked screens cannot be bypassed.
     BackHandler { /* intentionally blocked while locked */ }
@@ -107,7 +110,7 @@ fun AppLockOverlay(
             enteredPin = ""
             onUnlockedByDeviceCredential()
         } else {
-            errorMessage = context.getString(R.string.app_lock_biometric_cancelled)
+            errorMessage = LockMessage(R.string.app_lock_biometric_cancelled)
         }
     }
 
@@ -117,8 +120,8 @@ fun AppLockOverlay(
         @Suppress("DEPRECATION")
         val intent = runCatching {
             manager.createConfirmDeviceCredentialIntent(
-                context.getString(R.string.app_lock_device_prompt_title),
-                context.getString(R.string.app_lock_device_prompt_subtitle)
+                deviceCredentialTitle,
+                deviceCredentialSubtitle
             )
         }.getOrNull()
         if (intent != null) {
@@ -126,10 +129,10 @@ fun AppLockOverlay(
                 errorMessage = null
                 unlockLauncher.launch(intent)
             }.onFailure {
-                errorMessage = context.getString(R.string.app_lock_biometric_unavailable)
+                errorMessage = LockMessage(R.string.app_lock_biometric_unavailable)
             }
         } else {
-            errorMessage = context.getString(R.string.app_lock_biometric_unavailable)
+            errorMessage = LockMessage(R.string.app_lock_biometric_unavailable)
         }
     }
 
@@ -149,11 +152,11 @@ fun AppLockOverlay(
                 is PinVerifyResult.Cooldown -> {
                     enteredPin = ""
                     val secs = ((res.lockedUntilMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(1L)
-                    errorMessage = context.getString(R.string.app_lock_cooldown_message, formatLockCooldown(secs))
+                    errorMessage = LockMessage(R.string.app_lock_cooldown_message, listOf(formatLockCooldown(secs)))
                 }
                 is PinVerifyResult.WrongPin -> {
                     enteredPin = ""
-                    errorMessage = context.getString(R.string.app_lock_wrong_pin)
+                    errorMessage = LockMessage(R.string.app_lock_wrong_pin)
                 }
                 PinVerifyResult.NotConfigured -> {
                     enteredPin = ""
@@ -262,7 +265,9 @@ fun AppLockOverlay(
             // Status / Cooldown / Error line
             val helperText = when {
                 cooldownSec > 0L -> stringResource(R.string.app_lock_cooldown_message, formatLockCooldown(cooldownSec))
-                errorMessage != null -> errorMessage.orEmpty()
+                errorMessage != null -> errorMessage?.let { msg ->
+                    stringResource(msg.resId, *msg.args.toTypedArray())
+                }.orEmpty()
                 else -> stringResource(R.string.app_lock_enter_pin_prompt, lockState.pinLength)
             }
             Text(
@@ -492,3 +497,6 @@ internal fun formatLockCooldown(seconds: Long): String {
     val secs = seconds % 60L
     return if (mins > 0L) String.format("%d:%02d", mins, secs) else "${secs}s"
 }
+
+/** A status message as a resource reference, resolved with stringResource() at composition. */
+private class LockMessage(val resId: Int, val args: List<Any> = emptyList())
