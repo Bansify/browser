@@ -12,6 +12,7 @@ All notable changes to this project are recorded here. The format follows
 ## [Unreleased]
 
 ### Changed
+- **App Lock overlay (`ui/components/AppLockOverlay.kt`):** status messages are now resource references resolved with `stringResource()` during composition instead of `LocalContext.current.getString()` in callbacks. Fixes the Android Lint error `LocalContextGetResourceValueCall` that failed the Quality Gate lint job. No behaviour change.
 - **Updated file-size policy to 250–500L target / 500–700L cohesive / 700L hard ceiling (`AGENTS.md`, `docs/AI_PLAYBOOK.md`, `docs/CODE_STYLE.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `scripts/check_ai_guardrails.py`, `DevErrorLogScreen.kt`, `AppCrashLogScreen.kt`):**
   - Tightened `check_ai_guardrails.py`'s `HARD_LINE_LIMIT` from `800` to `700` while clarifying that `500–700` lines is acceptable when cohesive and `250–500` remains the preferred target.
   - Extracted `AppCrashLogScreen` (+ `CrashGuardianStatusCard` and `CrashReportItemCard`) out of `DevErrorLogScreen.kt` (`725L → 335L`) into `AppCrashLogScreen.kt` (`434L`) so zero Kotlin files exceed 700 lines.
