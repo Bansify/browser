@@ -67,7 +67,10 @@ CI passes `-PversionCode` and `-PversionName`; local builds fall back to `2` and
 ## Continuous integration
 
 `.github/workflows/quality.yml` runs on every pull request and on `main`: a fast rules gate,
-JVM unit tests, debug + release split-ABI assembly checks, and Android lint. `build_apk.yml`
+JVM unit tests, debug + release split-ABI assembly checks, and Android lint. When the lint job
+fails, the "Report lint errors as annotations" step turns every lint Error into a GitHub
+annotation (`LintError <ID>`) and writes the Gradle failure summary to the job summary, so the
+cause is visible without downloading logs. `build_apk.yml`
 (push to `main`) builds and signs the `arm64-v8a` and `armeabi-v7a` GeckoView release APKs, and
 `release.yml` (tags `v*`) publishes signed release APKs. Workflow files are owned by the
 maintainer — see [../CONTRIBUTING.md](../CONTRIBUTING.md).
