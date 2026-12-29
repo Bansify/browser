@@ -295,14 +295,24 @@ fun BrowserViewModel.resetSyncPinVault(onDone: (Boolean) -> Unit = {}) {
             return@launch onDone(false)
         }
         SyncKeyApi.resetVault(tokenRes.accessToken, wipeRemoteVaultData = true)
-            .onSuccess {
+            .onSuccess { result ->
                 provider.setSyncMasterKey(null)
+                val wipeWarning = if (!result.browserDataWiped) {
+                    "Sync PIN was reset on your account, but old encrypted browser passwords could not be cleared yet."
+                } else {
+                    null
+                }
                 _syncPinUiState.value = SyncPinUiState(
                     vaultExistsOnServer = false,
                     isUnlockedLocally = false,
-                    statusChecked = true
+                    statusChecked = true,
+                    errorMessage = wipeWarning
                 )
-                showSnackbar("Cloud sync vault reset. Set a new Sync PIN anytime.")
+                if (result.browserDataWiped) {
+                    showSnackbar("Sync PIN & encrypted cloud vault reset. Set a new Sync PIN anytime.")
+                } else {
+                    showSnackbar("Sync PIN reset on account — retry clearing cloud passwords if needed.")
+                }
                 onDone(true)
             }
             .onFailure { err ->

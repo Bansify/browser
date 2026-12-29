@@ -24,7 +24,7 @@ import {
 } from './src/reportComments.js';
 import { handleCommunityReports, isPublicReportsRoute } from './src/reports.js';
 import { ensureSyncSchema } from './src/schema.js';
-import { handleMe, handleSyncPull, handleSyncPush } from './src/sync.js';
+import { handleMe, handleSyncPull, handleSyncPush, handleSyncVaultWipe } from './src/sync.js';
 import { handleSyncKeyRoute, isSyncKeyRoute } from './src/syncKey.js';
 
 export default {
@@ -199,6 +199,10 @@ export default {
       if (url.pathname === '/v1/sync/pull' && request.method === 'GET') {
         return await handleSyncPull(request, env, url, user, now);
       }
+      if (url.pathname === '/v1/sync/vault' && request.method === 'DELETE') {
+        return await handleSyncVaultWipe(request, env, user, now);
+      }
+      // Deprecated during Option 2 cutover: account-level Sync PIN vault now lives on accounts.bansify.com/api/sync/key/*
       if (isSyncKeyRoute(url.pathname)) {
         return await handleSyncKeyRoute(request, env, url, user, now);
       }

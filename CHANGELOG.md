@@ -11,6 +11,12 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Moved Sync PIN vault target to account-level Bansify Accounts (Option 2) (`SyncKeyApi.kt`, `BrowserViewModelSyncPin.kt`, `server/src/config.js`, `server/src/sync.js`, `server/src/syncKey.js`, `server/worker.js`, `docs/INFRASTRUCTURE.md`):**
+  - Switched `SyncKeyApi` to `https://accounts.bansify.com/api/sync/key/*` as the single source of truth for the shared account-level 6-digit Sync PIN so `SYNC_PIN_PEPPER` and `sync_key_vault` live solely in the `accounts` Worker for all Bansify apps.
+  - Added rate-limited `DELETE /v1/sync/vault` (requiring `X-Confirm-Vault-Wipe: WIPE_MY_SYNC_VAULT`) on the `browser` Worker to wipe only encrypted `credentials` and `autofill_entries` during a 2-step vault reset (never history).
+  - Kept legacy `/v1/sync/key/*` routes on the `browser` Worker temporarily as deprecated during cutover so older installs continue working until retirement.
+
 ### Added
 - **Sync PIN Option A server & client hardening (`server/migrations/0008_sync_key_hardening.sql`, `server/src/syncKey.js`, `server/src/http.js`, `server/src/schema.js`, `SyncPinCrypto.kt`, `SyncKeyApi.kt`, `BrowserViewModelSyncPin.kt`, `docs/INFRASTRUCTURE.md`):**
   - Replaced non-atomic read-then-write lockout updates with atomic D1 attempt reservation (`claimAttemptAtomically`) so parallel unlock/change requests cannot race past the 10-attempt limit.

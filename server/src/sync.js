@@ -11,7 +11,12 @@ import {
   MAX_TABS_PUSH,
   MAX_TEXT_LEN,
   MAX_URL_LEN,
-  SYNC_BATCH_CHUNK_SIZE
+  SYNC_BATCH_CHUNK_SIZE,
+  VAULT_WIPE_MAX_BUCKETS,
+  VAULT_WIPE_MAX_REQUESTS,
+  VAULT_WIPE_WINDOW_MS,
+  WIPE_CONFIRM_HEADER,
+  WIPE_CONFIRM_VALUE
 } from './config.js';
 import {
   clampString,
@@ -19,6 +24,9 @@ import {
   readJsonObject,
   scopeRecordId
 } from './http.js';
+import { checkWindowBucketLimit } from './rateLimit.js';
+
+const vaultWipeBuckets = new Map();
 
 export async function handleMe(request, env, user) {
   const devices = await env.DB.prepare(
@@ -263,4 +271,43 @@ export async function handleSyncPull(request, env, url, user, now) {
     request,
     false
   );
+}
+
+/**
+ * Deletes only this user's encrypted Browser vault rows (`credentials` and
+ * `autofill_entries`) during an account-level Sync PIN vault reset.
+ * Requires explicit `X-Confirm-Vault-Wipe: WIPE_MY_SYNC_VAULT` header.
+ */
+export async function handleSyncVaultWipe(request, env, user, now) {
+  const rate = checkWindowBucketLimit(
+    vaultWipeBuckets,
+    VAULT_WIPE_MAX_BUCKETS,
+    VAULT_WIPE_MAX_REQUESTS,
+    VAULT_WIPE_WINDOW_MS,
+    user.id,
+    now
+  );
+  if (!rate.allowed) {
+    return json(
+      { error: 'rate_limited', message: 'Too many vault reset attempts. Please try again later.' },
+      429,
+      request,
+      false,
+      { 'Retry-After': String(rate.retryAfterSec) }
+    );
+  }
+  const confirmHeader = String(request.headers.get(WIPE_CONFIRM_HEADER) || '').trim();
+  if (confirmHeader !== WIPE_CONFIRM_VALUE) {
+    return json(
+      { error: 'confirmation_required', message: 'Explicit confirmation is required to wipe your encrypted browser vault.' },
+      400,
+      request,
+      false
+    );
+  }
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM credentials WHERE user_id = ?').bind(user.id),
+    env.DB.prepare('DELETE FROM autofill_entries WHERE user_id = ?').bind(user.id)
+  ]);
+  return json({ ok: true, wipedVault: true }, 200, request, false);
 }

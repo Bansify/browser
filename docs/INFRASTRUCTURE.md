@@ -78,7 +78,8 @@ Base URL: **`https://api.browser.bansify.com`** (Workers custom domain; the
 | `GET /v1/me` | Bearer | user + device list + backup metadata |
 | `POST /v1/sync/push` | Bearer | user-scoped upsert of bookmarks (max 500) / shortcuts (max 500) / tabs (max 200) / E2E-encrypted autofill (max 500) / E2E-encrypted credentials (max 500) |
 | `GET /v1/sync/pull?since=<ms>` | Bearer | changes since a cursor (bookmarks, shortcuts, tabs, autofill, credentials, devices) |
-| `GET /v1/sync/key/status` / `params` / `PUT /v1/sync/key` / `POST /v1/sync/key/unlock` / `change` / `DELETE /v1/sync/key` | Bearer | Signal-style 6-digit Sync PIN wrapped master sync key (`kSync`) vault with atomic D1 attempt reservation (5 tries → 15m, 8 → 1h, 10 → permanent lock), optional `SYNC_PIN_PEPPER` HMAC-SHA256 verifier v2 (auto-upgrades v1 on unlock), KDF versioning (`kdf_algo`/`kdf_iterations`), salt suppression during lockout, per-user/IP rate limits, explicit `X-Confirm-Vault-Wipe: WIPE_MY_SYNC_VAULT` header for `?wipeVault=1`, and hashed-IP `sync_key_audit_log` (migration `0008_sync_key_hardening.sql`) |
+| `DELETE /v1/sync/vault` | Bearer | Wipes only this user's encrypted `credentials` and `autofill_entries` during an account-level Sync PIN reset (rate-limited 3/10m per user; requires `X-Confirm-Vault-Wipe: WIPE_MY_SYNC_VAULT`; never touches history) |
+| `GET /v1/sync/key/status` / `params` / `PUT /v1/sync/key` / `POST /v1/sync/key/unlock` / `change` / `DELETE /v1/sync/key` | Bearer | *(Deprecated during Option 2 cutover)* Legacy Browser-hosted Sync PIN vault kept temporarily for older clients; account-level vault and `SYNC_PIN_PEPPER` are moving to `accounts.bansify.com/api/sync/key/*` |
 | `GET /v1/backup` | Bearer | list backup kinds (`settings`, `bookmarks`, `tabs`, `shortcuts`, plus profile-scoped `settings__<profile>` / `shortcuts__<profile>`) |
 | `GET/PUT/DELETE /v1/backup/<kind>` | Bearer | atomic chunked E2E-encrypted snapshot storage in a single D1 batch (used for profile-scoped settings sync and legacy shortcut migration) |
 
@@ -101,9 +102,11 @@ CORS to official Bansify origins; admin endpoints verify the Bansify OAuth Beare
 against explicit encrypted Worker secrets **`ADMIN_USER_IDS`** (preferred immutable IDs), **`ADMIN_EMAILS`**
 (requires `email_verified === true`), and **`ADMIN_USERNAMES`** (only when explicitly configured and paired
 with `email_verified === true`), falling back to verified default team emails (`pawan@bansify.com`,
-`admin@bansify.com`) **only** when none of those env vars are set. Optional encrypted Worker secret
-**`SYNC_PIN_PEPPER`** enables HMAC-SHA256 verifier v2 for `sync_key_vault` (protects stored PIN verifiers
-against DB-only leaks; existing v1 rows auto-upgrade transparently on next unlock). Sync pushes stamp `updated_at` with
+`admin@bansify.com`) **only** when none of those env vars are set. **Account-level Sync PIN (Option 2):**
+the authoritative `sync_key_vault`, `sync_key_audit_log`, `/api/sync/key/*` endpoints, and encrypted secret
+**`SYNC_PIN_PEPPER`** belong in the **`accounts`** Worker (`accounts.bansify.com`) so all Bansify apps share
+one PIN and `browser` D1 stores only encrypted app blobs (`credentials`, `autofill_entries`). On `browser`,
+optional `SYNC_PIN_PEPPER` only applies to the deprecated legacy `/v1/sync/key/*` routes until retired. Sync pushes stamp `updated_at` with
 server receive time and reject non-deleted credentials missing `passwordCipher`/`iv`. Bindings: `DB` →
 D1 `browser` (optional `ACCOUNTS` Service Binding → Worker `accounts` is supported by
 `server/src/auth.js` for zero-latency token checks). Compatibility date `2026-11-01`,

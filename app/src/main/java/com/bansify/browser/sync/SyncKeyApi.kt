@@ -1,5 +1,6 @@
 package com.bansify.browser.sync
 
+import com.bansify.browser.data.BansifyOAuth
 import com.bansify.browser.data.SyncPinCrypto
 import com.bansify.browser.util.suspendRunCatching
 import java.net.HttpURLConnection
@@ -9,11 +10,16 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
- * Client for `/v1/sync/key/...` endpoints on Cloudflare Worker `browser`.
+ * Client for account-level `/api/sync/key/...` endpoints on Bansify Accounts
+ * (`accounts.bansify.com`) plus Browser's encrypted cloud-vault wipe endpoint
+ * (`/v1/sync/vault` on `api.browser.bansify.com`).
+ *
  * Never transmits plaintext Sync PINs or the unwrapped Master Sync Key (`kSync`).
  */
 object SyncKeyApi {
 
+    const val ACCOUNTS_KEY_BASE_URL = "${BansifyOAuth.ACCOUNTS_BASE}/api/sync/key"
+    const val BROWSER_VAULT_URL = "${SyncApi.BASE_URL}/v1/sync/vault"
     private const val WIPE_CONFIRM_HEADER = "X-Confirm-Vault-Wipe"
     private const val WIPE_CONFIRM_VALUE = "WIPE_MY_SYNC_VAULT"
 
@@ -61,6 +67,12 @@ object SyncKeyApi {
         val pepperProtected: Boolean
     )
 
+    data class ResetVaultResult(
+        val accountKeyReset: Boolean,
+        val browserDataWiped: Boolean,
+        val browserWipeError: String? = null
+    )
+
     class PinApiException(
         val statusCode: Int,
         val errorCode: String,
@@ -72,7 +84,7 @@ object SyncKeyApi {
     ) : RuntimeException(message)
 
     suspend fun getStatus(token: String): Result<VaultStatus> = suspendRunCatching {
-        val json = call("${SyncApi.BASE_URL}/v1/sync/key/status", "GET", token, null)
+        val json = call("$ACCOUNTS_KEY_BASE_URL/status", "GET", token, null)
         VaultStatus(
             exists = json.optBoolean("exists", false),
             version = json.optInt("version", 0),
@@ -92,7 +104,7 @@ object SyncKeyApi {
     }
 
     suspend fun getParams(token: String): Result<VaultParams> = suspendRunCatching {
-        val json = call("${SyncApi.BASE_URL}/v1/sync/key/params", "GET", token, null)
+        val json = call("$ACCOUNTS_KEY_BASE_URL/params", "GET", token, null)
         VaultParams(
             salt = json.getString("salt"),
             version = json.optInt("version", 1),
@@ -122,7 +134,7 @@ object SyncKeyApi {
             .put("kdfAlgo", envelope.kdfAlgo)
             .put("kdfIterations", envelope.kdfIterations)
             .toString()
-        val json = call("${SyncApi.BASE_URL}/v1/sync/key", "PUT", token, body)
+        val json = call(ACCOUNTS_KEY_BASE_URL, "PUT", token, body)
         VaultMutationResult(
             version = json.optInt("version", 1),
             pepperProtected = json.optBoolean("pepperProtected", false)
@@ -134,7 +146,7 @@ object SyncKeyApi {
         pinAuthHash: String
     ): Result<UnlockPayload> = suspendRunCatching {
         val body = JSONObject().put("pinAuthHash", pinAuthHash).toString()
-        val json = call("${SyncApi.BASE_URL}/v1/sync/key/unlock", "POST", token, body)
+        val json = call("$ACCOUNTS_KEY_BASE_URL/unlock", "POST", token, body)
         UnlockPayload(
             wrappedKey = json.getString("wrappedKey"),
             salt = json.getString("salt"),
@@ -162,21 +174,44 @@ object SyncKeyApi {
             .put("kdfAlgo", newEnvelope.kdfAlgo)
             .put("kdfIterations", newEnvelope.kdfIterations)
             .toString()
-        val json = call("${SyncApi.BASE_URL}/v1/sync/key/change", "POST", token, body)
+        val json = call("$ACCOUNTS_KEY_BASE_URL/change", "POST", token, body)
         VaultMutationResult(
             version = json.optInt("version", 1),
             pepperProtected = json.optBoolean("pepperProtected", false)
         )
     }
 
-    suspend fun resetVault(token: String, wipeRemoteVaultData: Boolean): Result<Unit> = suspendRunCatching {
+    suspend fun resetVault(token: String, wipeRemoteVaultData: Boolean): Result<ResetVaultResult> = suspendRunCatching {
         val suffix = if (wipeRemoteVaultData) "?wipeVault=1" else ""
         val extraHeaders = if (wipeRemoteVaultData) {
             mapOf(WIPE_CONFIRM_HEADER to WIPE_CONFIRM_VALUE)
         } else {
             emptyMap()
         }
-        call("${SyncApi.BASE_URL}/v1/sync/key$suffix", "DELETE", token, null, extraHeaders)
+        call("$ACCOUNTS_KEY_BASE_URL$suffix", "DELETE", token, null, extraHeaders)
+        if (!wipeRemoteVaultData) {
+            return@suspendRunCatching ResetVaultResult(
+                accountKeyReset = true,
+                browserDataWiped = false
+            )
+        }
+        val browserWipe = wipeBrowserCloudVault(token)
+        ResetVaultResult(
+            accountKeyReset = true,
+            browserDataWiped = browserWipe.isSuccess,
+            browserWipeError = browserWipe.exceptionOrNull()?.message
+        )
+    }
+
+    /** Wipes only encrypted Browser credentials and autofill entries on `api.browser.bansify.com`. */
+    suspend fun wipeBrowserCloudVault(token: String): Result<Unit> = suspendRunCatching {
+        call(
+            url = BROWSER_VAULT_URL,
+            method = "DELETE",
+            token = token,
+            body = null,
+            extraHeaders = mapOf(WIPE_CONFIRM_HEADER to WIPE_CONFIRM_VALUE)
+        )
     }
 
     private suspend fun call(

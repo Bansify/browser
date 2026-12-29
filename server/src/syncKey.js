@@ -1,3 +1,4 @@
+import { WIPE_CONFIRM_HEADER, WIPE_CONFIRM_VALUE } from './config.js';
 import { generatePrefixedId, getClientIp, hmacSha256Hex, json, readJsonObject, sha256Hex } from './http.js';
 import { checkWindowBucketLimit } from './rateLimit.js';
 
@@ -12,8 +13,6 @@ const DEFAULT_KDF_ITERATIONS = 210_000;
 const MIN_KDF_ITERATIONS = 100_000;
 const MAX_KDF_ITERATIONS = 1_000_000;
 const ALLOWED_KDF_ALGOS = new Set([DEFAULT_KDF_ALGO]);
-const WIPE_CONFIRM_HEADER = 'X-Confirm-Vault-Wipe';
-const WIPE_CONFIRM_VALUE = 'WIPE_MY_SYNC_VAULT';
 
 const SYNC_KEY_WINDOW_MS = 60 * 1000;
 const SYNC_KEY_MAX_BUCKETS = 5_000;

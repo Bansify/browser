@@ -78,3 +78,9 @@ export const ADMIN_MUTATION_MAX_BUCKETS = 500;
 
 export const MAX_FOLLOW_TOKENS_PER_REQ = 50;
 export const MAX_NOTIF_READ_BODY_BYTES = 4 * 1024;
+
+export const WIPE_CONFIRM_HEADER = 'X-Confirm-Vault-Wipe';
+export const WIPE_CONFIRM_VALUE = 'WIPE_MY_SYNC_VAULT';
+export const VAULT_WIPE_WINDOW_MS = 10 * 60 * 1000;
+export const VAULT_WIPE_MAX_REQUESTS = 3;
+export const VAULT_WIPE_MAX_BUCKETS = 2000;
