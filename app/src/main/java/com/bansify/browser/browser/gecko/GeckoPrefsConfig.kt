@@ -123,15 +123,15 @@ object GeckoPrefsConfig {
         appendLine("prefs:")
         when (preset) {
             WheelScrollPreset.CHROMIUM_LIKE -> {
-                appendLine("  # --- Smooth mouse-wheel scrolling (CHROMIUM_LIKE hypothesis: Bezier, no MSD overshoot) ---")
+                appendLine("  # --- Smooth mouse-wheel scrolling (CHROMIUM_LIKE: Bezier glide, momentum carry-over) ---")
                 appendLine("  general.smoothScroll: true")
                 appendLine("  general.smoothScroll.mouseWheel: true")
                 appendLine("  general.smoothScroll.msdPhysics.enabled: false")
-                appendLine("  general.smoothScroll.mouseWheel.durationMinMS: 90")
-                appendLine("  general.smoothScroll.mouseWheel.durationMaxMS: 160")
-                appendLine("  general.smoothScroll.durationToIntervalRatio: 150")
-                appendLine("  general.smoothScroll.currentVelocityWeighting: \"0.1\"")
-                appendLine("  general.smoothScroll.stopDecelerationWeighting: \"0.5\"")
+                appendLine("  general.smoothScroll.mouseWheel.durationMinMS: 140")
+                appendLine("  general.smoothScroll.mouseWheel.durationMaxMS: 280")
+                appendLine("  general.smoothScroll.durationToIntervalRatio: 200")
+                appendLine("  general.smoothScroll.currentVelocityWeighting: \"0.25\"")
+                appendLine("  general.smoothScroll.stopDecelerationWeighting: \"0.4\"")
             }
 
             WheelScrollPreset.GECKO_MSD -> {
