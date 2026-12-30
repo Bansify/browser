@@ -34,14 +34,16 @@ fun BrowserViewModel.syncPerformanceConfigToEngine(config: PerformanceConfig) {
         isLowRamDevice = deviceMem.second
     )
     GeckoSessionRegistry.applyPerformanceConfig(config)
+    GeckoSessionRegistry.lowMemoryTrimEnabled = isLite
     GeckoRuntimeProvider.disableWebFontsInLite = isLite && config.disableWebFontsInLite
     BansifySimpleThemeMode.reducedAmbientEffects = PerformanceConfig.shouldReduceAmbientEffects(
         config = config,
         totalRamBytes = deviceMem.first,
         isLowRamDevice = deviceMem.second
     )
-    if (isLite && bansifyServicesConfig.value.maxCachedApps > 1) {
-        serviceSessionPool.trimTo(1)
+    serviceSessionPool.cacheDisabledByLowMemory = isLite
+    if (isLite) {
+        serviceSessionPool.trimTo(0)
     }
     refreshRamSnapshot()
 }

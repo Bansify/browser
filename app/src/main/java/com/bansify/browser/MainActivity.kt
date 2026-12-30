@@ -165,7 +165,9 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
 
         lifecycleScope.launch {
             delay(250L)
-            if (!BansifyCrashGuardian.isSafeRecoveryBoot &&
+            val skipEagerPrewarm = GeckoRuntimeProvider.shouldSkipEagerPrewarm(applicationContext)
+            if (!skipEagerPrewarm &&
+                !BansifyCrashGuardian.isSafeRecoveryBoot &&
                 !BansifyCrashGuardian.isCrashRecoveryProcess(applicationContext)
             ) {
                 runCatching {
@@ -175,7 +177,7 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
                 }
             }
             delay(1_150L)
-            if (!BansifyCrashGuardian.isSafeRecoveryBoot) {
+            if (!skipEagerPrewarm && !BansifyCrashGuardian.isSafeRecoveryBoot) {
                 runCatching {
                     ExtensionManager
                         .scheduleDefaultExtensionsWarmup(applicationContext)

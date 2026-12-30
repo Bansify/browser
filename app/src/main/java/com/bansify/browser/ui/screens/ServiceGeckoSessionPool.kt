@@ -20,6 +20,9 @@ class ServiceGeckoSessionPool {
     private val _warmCount = MutableStateFlow(0)
     val warmCount: StateFlow<Int> = _warmCount.asStateFlow()
 
+    @Volatile
+    var cacheDisabledByLowMemory: Boolean = false
+
     private fun key(profileId: String, serviceId: ServiceId): String =
         "${profileId}_${serviceId.name}"
 
@@ -53,7 +56,7 @@ class ServiceGeckoSessionPool {
         maxCached: Int
     ) {
         val session = holder.session
-        val canKeep = keepCached && !holder.disposed && session != null && session.isOpen
+        val canKeep = keepCached && !cacheDisabledByLowMemory && maxCached > 0 && !holder.disposed && session != null && session.isOpen
         if (!canKeep) {
             destroyServiceGeckoHolder(holder, layout)
             updateCountLocked()

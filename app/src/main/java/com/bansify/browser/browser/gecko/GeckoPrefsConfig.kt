@@ -51,6 +51,24 @@ object GeckoPrefsConfig {
     private const val CONFIG_FILE_NAME = "geckoview-prefs.yaml"
 
     /**
+     * Devices reporting `isLowRamDevice` or total RAM <= 2.5 GiB (such as 1.9–2 GB TV boxes and
+     * budget phones) enable the low-memory Gecko profile (`fission.autostart: false`).
+     */
+    const val LOW_MEMORY_PROFILE_THRESHOLD_BYTES = 2_684_354_560L
+
+    /**
+     * Devices reporting `isLowRamDevice` or total RAM <= 4 GiB skip eager GeckoRuntime / extension
+     * warmup while sitting on Home so cold startup memory stays minimal until a site is opened.
+     */
+    const val LAZY_PREWARM_RAM_THRESHOLD_BYTES = 4_294_967_296L
+
+    fun shouldUseLowMemoryProfile(totalRamBytes: Long, isLowRamDevice: Boolean): Boolean =
+        isLowRamDevice || totalRamBytes in 1L..LOW_MEMORY_PROFILE_THRESHOLD_BYTES
+
+    fun shouldSkipEagerPrewarm(totalRamBytes: Long, isLowRamDevice: Boolean): Boolean =
+        isLowRamDevice || totalRamBytes in 1L..LAZY_PREWARM_RAM_THRESHOLD_BYTES
+
+    /**
      * Computes the target GeckoView `PanZoomController` scroll factor (in device pixels per
      * wheel notch) from display [density], Android's [scaledVerticalScrollFactorPx], and the
      * theme's [listPreferredItemHeightPx].
@@ -80,6 +98,11 @@ object GeckoPrefsConfig {
      * 2. Hardware video decoding (MediaCodec on Android TV / set-top boxes).
      * 3. Process & eMMC write-interval tuning for constrained 1.9–2 GB RAM devices.
      *
+     * When [lowMemoryProfile] is `true`, also emits `fission.autostart: false` to collapse
+     * cross-origin iframes/tabs into the single shared content process (verified via Jio JMSB200A
+     * `about:support` showing `Fission Windows: 2/2 Enabled by default`). High-RAM devices keep
+     * default Fission site isolation untouched.
+     *
      * Intentionally omits:
      * - `browser.low_commit_space_threshold_mb` (keeps Gecko default 200; raising to 512 fired
      *   blunt global cache purges on 1.9 GB devices while `GeckoSessionRegistry` already scales
@@ -91,10 +114,11 @@ object GeckoPrefsConfig {
      * - `gfx.webrender.*` (hardware WebRender is already active by default),
      *   `gfx.canvas.accelerated` (risky GPU 2D canvas regressions on Mali-G31 MP2), and
      *   `browser.tabs.unloadOnLowMemory` (absent from GeckoView 162 `libxul.so` and `omni.ja`).
-     * Makes zero changes to User-Agent, cookies, ETP, or site-isolation (`fission.autostart`).
+     * Makes zero changes to User-Agent, cookies, or ETP.
      */
     fun buildGeckoPrefsConfigYaml(
-        preset: WheelScrollPreset = WheelScrollPreset.CHROMIUM_LIKE
+        preset: WheelScrollPreset = WheelScrollPreset.CHROMIUM_LIKE,
+        lowMemoryProfile: Boolean = false
     ): String = buildString {
         appendLine("prefs:")
         when (preset) {
@@ -133,8 +157,12 @@ object GeckoPrefsConfig {
         appendLine("  media.hardware-video-decoding.force-enabled: true")
         appendLine()
         appendLine("  # --- Memory & eMMC pressure tuning (constrained RAM / TV boxes) ---")
-        appendLine("  # Caps shared content processes from greprefs default 8 to 1; Fission origin isolation remains intact.")
+        appendLine("  # Caps shared content processes from greprefs default 8 to 1.")
         appendLine("  dom.ipc.processCount: 1")
+        if (lowMemoryProfile) {
+            appendLine("  # Low-RAM / TV profile: collapses cross-origin frames/tabs into the single content process.")
+            appendLine("  fission.autostart: false")
+        }
         appendLine("  # Raises GeckoViewSessionStore update interval from 10s default to 60s to reduce eMMC churn.")
         appendLine("  browser.sessionstore.interval: 60000")
     }
@@ -145,11 +173,12 @@ object GeckoPrefsConfig {
      */
     fun ensurePrefsConfigFile(
         filesDir: File,
-        preset: WheelScrollPreset = WheelScrollPreset.CHROMIUM_LIKE
+        preset: WheelScrollPreset = WheelScrollPreset.CHROMIUM_LIKE,
+        lowMemoryProfile: Boolean = false
     ): String? {
         return runCatching {
             val target = File(filesDir, CONFIG_FILE_NAME)
-            val content = buildGeckoPrefsConfigYaml(preset)
+            val content = buildGeckoPrefsConfigYaml(preset, lowMemoryProfile)
             val existing = if (target.isFile) runCatching { target.readText(Charsets.UTF_8) }.getOrNull() else null
             if (existing != content) {
                 target.writeText(content, Charsets.UTF_8)

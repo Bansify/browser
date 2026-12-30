@@ -185,6 +185,54 @@ class MouseScrollConfigTest {
     }
 
     @Test
+    fun lowMemoryProfile_disablesFissionOnlyOnLowRamOrSmallDevices() {
+        val twoGb = 2L * 1024L * 1024L * 1024L
+        val fourGb = 4L * 1024L * 1024L * 1024L
+        val eightGb = 8L * 1024L * 1024L * 1024L
+
+        assertTrue(GeckoPrefsConfig.shouldUseLowMemoryProfile(twoGb, isLowRamDevice = false))
+        assertTrue(GeckoPrefsConfig.shouldUseLowMemoryProfile(eightGb, isLowRamDevice = true))
+        assertFalse(GeckoPrefsConfig.shouldUseLowMemoryProfile(fourGb, isLowRamDevice = false))
+        assertFalse(GeckoPrefsConfig.shouldUseLowMemoryProfile(0L, isLowRamDevice = false))
+
+        assertTrue(GeckoPrefsConfig.shouldSkipEagerPrewarm(twoGb, isLowRamDevice = false))
+        assertTrue(GeckoPrefsConfig.shouldSkipEagerPrewarm(fourGb, isLowRamDevice = false))
+        assertTrue(GeckoPrefsConfig.shouldSkipEagerPrewarm(eightGb, isLowRamDevice = true))
+        assertFalse(GeckoPrefsConfig.shouldSkipEagerPrewarm(eightGb, isLowRamDevice = false))
+        assertFalse(GeckoPrefsConfig.shouldSkipEagerPrewarm(0L, isLowRamDevice = false))
+
+        val defaultLines = GeckoPrefsConfig.buildGeckoPrefsConfigYaml()
+            .lines()
+            .filter { it.isNotBlank() && !it.trimStart().startsWith("#") }
+        assertFalse(defaultLines.any { it.contains("fission.autostart") })
+
+        val lowRamLines = GeckoPrefsConfig.buildGeckoPrefsConfigYaml(lowMemoryProfile = true)
+            .lines()
+            .filter { it.isNotBlank() && !it.trimStart().startsWith("#") }
+        assertTrue(lowRamLines.any { it.trim() == "fission.autostart: false" })
+        assertTrue(lowRamLines.any { it.trim() == "dom.ipc.processCount: 1" })
+    }
+
+    @Test
+    fun selectBackgroundTabIdsToEvict_evictsMoreAggressivelyInLowRamMode() {
+        val candidates = listOf("old" to 100L, "mid" to 200L, "recent" to 300L)
+        // TRIM_MEMORY_RUNNING_CRITICAL = 15: default keeps 2 warm; low-RAM keeps 0 warm.
+        assertEquals(
+            listOf("old"),
+            SessionSecurityAndPolicy.selectBackgroundTabIdsToEvict(15, candidates, isLowRamMode = false)
+        )
+        assertEquals(
+            listOf("recent", "mid", "old"),
+            SessionSecurityAndPolicy.selectBackgroundTabIdsToEvict(15, candidates, isLowRamMode = true)
+        )
+        // TRIM_MEMORY_BACKGROUND = 40: default keeps 2 warm; low-RAM keeps 1 warm.
+        assertEquals(
+            listOf("mid", "old"),
+            SessionSecurityAndPolicy.selectBackgroundTabIdsToEvict(40, candidates, isLowRamMode = true)
+        )
+    }
+
+    @Test
     fun shouldDefaultToDesktopSite_defaultsTrueOnTvWithoutChangingPhoneBehavior() {
         val defaults = BrowserSettings()
         assertFalse(shouldDefaultToDesktopSite(defaults, isTvMode = false))

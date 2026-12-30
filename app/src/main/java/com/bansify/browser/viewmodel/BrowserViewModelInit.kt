@@ -28,6 +28,14 @@ internal fun BrowserViewModel.initializeBrowserViewModel(application: Applicatio
     runCatching {
         syncPerformanceConfigToEngine(performanceConfig.value)
     }
+    GeckoSessionRegistry.onMemoryTrimCallback = { level ->
+        when {
+            level == GeckoSessionRegistry.TRIM_THRESHOLD_RUNNING_CRITICAL ||
+                level >= GeckoSessionRegistry.TRIM_THRESHOLD_BACKGROUND ||
+                isEffectiveLiteModeActive() -> serviceSessionPool.clearAll()
+            level >= GeckoSessionRegistry.TRIM_THRESHOLD_RUNNING_LOW -> serviceSessionPool.trimTo(1)
+        }
+    }
     runCatching {
         if (BuildConfig.SELF_UPDATE_ENABLED) {
             shizukuInstaller.registerLifecycleListeners(
@@ -247,6 +255,7 @@ internal fun BrowserViewModel.cleanupOnCleared() {
     }
     _pendingExternalAppPrompt.value = null
     pendingExternalAppQueue.clear()
+    GeckoSessionRegistry.onMemoryTrimCallback = null
     runCatching { shizukuInstaller.unregisterListeners() }
     runCatching { serviceSessionPool.clearAll() }
     runCatching { pauseUsageTracking() }

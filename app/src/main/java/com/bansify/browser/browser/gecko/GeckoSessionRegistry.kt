@@ -183,6 +183,8 @@ object GeckoSessionRegistry {
     @Volatile private var foregroundActivityRef: WeakReference<Activity>? = null
     @Volatile private var latestSettings: BrowserSettings = BrowserSettings()
     @Volatile private var performanceConfig: PerformanceConfig = PerformanceConfig()
+    @Volatile var lowMemoryTrimEnabled: Boolean = false
+    @Volatile var onMemoryTrimCallback: ((Int) -> Unit)? = null
 
     fun applyPerformanceConfig(config: PerformanceConfig) {
         performanceConfig = config
@@ -335,8 +337,8 @@ object GeckoSessionRegistry {
         SessionSecurityAndPolicy.selectIdleTabsToHibernate(candidates, activeTabId, nowMs, idleAfterMs, minWarmBackgroundTabs)
     @VisibleForTesting internal fun shouldEvictBackgroundSessionsForTrimLevel(level: Int): Boolean =
         SessionSecurityAndPolicy.shouldEvictBackgroundSessionsForTrimLevel(level)
-    @VisibleForTesting internal fun selectBackgroundTabIdsToEvict(level: Int, candidates: List<Pair<String, Long>>): List<String> =
-        SessionSecurityAndPolicy.selectBackgroundTabIdsToEvict(level, candidates)
+    @VisibleForTesting internal fun selectBackgroundTabIdsToEvict(level: Int, candidates: List<Pair<String, Long>>, isLowRamMode: Boolean = false): List<String> =
+        SessionSecurityAndPolicy.selectBackgroundTabIdsToEvict(level, candidates, isLowRamMode)
     @VisibleForTesting internal fun shouldLoadUrlInsteadOfSessionReload(isSessionOpen: Boolean, hasCommittedDocument: Boolean, needsRecovery: Boolean, committedLocationUrl: String, targetUrl: String): Boolean =
         SessionSecurityAndPolicy.shouldLoadUrlInsteadOfSessionReload(isSessionOpen, hasCommittedDocument, needsRecovery, committedLocationUrl, targetUrl)
 
@@ -556,9 +558,10 @@ object GeckoSessionRegistry {
         idleAfterMs: Long = PerformanceConfig.resolveIdleHibernationMs(performanceConfig),
         nowMs: Long = System.currentTimeMillis()
     ) {
-        if (!performanceConfig.autoSuspendIdleTabs || managedSessions.size <= 3) return
+        val minWarm = if (lowMemoryTrimEnabled) 1 else 2
+        if (!performanceConfig.autoSuspendIdleTabs || managedSessions.size <= (if (lowMemoryTrimEnabled) 1 else 3)) return
         val snapshot = managedSessions.values.map { Triple(it.tabId, it.lastAccessedAt, it.attachedView != null || GeckoMediaSessionController.isTabPlaying(it.tabId)) }
-        selectIdleTabsToHibernate(snapshot, activeTabId, nowMs, idleAfterMs, 2).forEach { tabId ->
+        selectIdleTabsToHibernate(snapshot, activeTabId, nowMs, idleAfterMs, minWarm).forEach { tabId ->
             hibernatedTotalCounter.incrementAndGet()
             Log.i(TAG, "Auto-hibernating idle background GeckoSession tab=$tabId")
             destroy(tabId, preserveState = true)
@@ -598,9 +601,10 @@ object GeckoSessionRegistry {
     }
 
     fun onTrimMemory(level: Int) {
+        onMemoryTrimCallback?.invoke(level)
         if (managedSessions.isEmpty() || !shouldEvictBackgroundSessionsForTrimLevel(level)) return
         val candidates = managedSessions.values.filter { it.attachedView == null && (level >= TRIM_THRESHOLD_COMPLETE || !GeckoMediaSessionController.isTabPlaying(it.tabId)) }.map { it.tabId to it.lastAccessedAt }
-        selectBackgroundTabIdsToEvict(level, candidates).forEach { tabId ->
+        selectBackgroundTabIdsToEvict(level, candidates, lowMemoryTrimEnabled).forEach { tabId ->
             hibernatedTotalCounter.incrementAndGet()
             Log.i(TAG, "onTrimMemory($level): hibernating background GeckoSession tab=$tabId")
             destroy(tabId, preserveState = true)

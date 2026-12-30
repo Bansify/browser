@@ -8,6 +8,8 @@ import android.util.Log
 import com.bansify.browser.browser.gecko.ExtensionManager.DefaultExtensionPhase
 import com.bansify.browser.browser.gecko.ExtensionManager.DefaultExtensionSpec
 import com.bansify.browser.browser.gecko.ExtensionManager.DefaultExtensionStatus
+import com.bansify.browser.browser.gecko.GeckoPrefsConfig
+import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,8 +81,14 @@ internal class DefaultExtensionSeedingCoordinator(
         return null
     }
 
+    private fun isLowMemoryAutoSeedBlocked(context: Context): Boolean {
+        val (totalRamBytes, isLowRam) = GeckoRuntimeProvider.readDeviceMemory(context.applicationContext)
+        return GeckoPrefsConfig.shouldUseLowMemoryProfile(totalRamBytes, isLowRam)
+    }
+
     fun hasPendingDefaultExtensions(context: Context): Boolean {
         val appCtx = context.applicationContext
+        if (isLowMemoryAutoSeedBlocked(appCtx)) return false
         val installedIds = installedExtensions().mapTo(HashSet()) { it.id }
         return defaultExtensions.any { spec ->
             !prefsStore.isDefaultRemovedByUser(appCtx, spec.id) &&
@@ -91,6 +99,7 @@ internal class DefaultExtensionSeedingCoordinator(
 
     fun scheduleWarmup(context: Context) {
         val appCtx = context.applicationContext
+        if (GeckoRuntimeProvider.shouldSkipEagerPrewarm(appCtx)) return
         if (!hasPendingDefaultExtensions(appCtx)) return
         if (!catalogClient.isNetworkAvailable(appCtx)) {
             updatePendingStatuses(
@@ -135,6 +144,11 @@ internal class DefaultExtensionSeedingCoordinator(
 
     fun seedIfNeeded(runtime: GeckoRuntime) {
         val ctx = appContext() ?: return
+        if (isLowMemoryAutoSeedBlocked(ctx)) {
+            unregisterConnectivityRetry()
+            syncStatuses(ctx, installedExtensions())
+            return
+        }
         val specsToCheck = defaultExtensions.filter { !prefsStore.isDefaultRemovedByUser(ctx, it.id) }
         if (specsToCheck.isEmpty()) {
             unregisterConnectivityRetry()

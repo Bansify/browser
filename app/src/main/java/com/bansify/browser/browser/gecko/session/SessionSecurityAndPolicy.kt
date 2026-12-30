@@ -305,15 +305,19 @@ internal object SessionSecurityAndPolicy {
 
     fun selectBackgroundTabIdsToEvict(
         level: Int,
-        candidates: List<Pair<String, Long>>
+        candidates: List<Pair<String, Long>>,
+        isLowRamMode: Boolean = false
     ): List<String> {
         if (!shouldEvictBackgroundSessionsForTrimLevel(level) || candidates.isEmpty()) {
             return emptyList()
         }
         // Keep the most recently used background tabs warm during transient memory pressure so
         // rapid A <-> B tab switching stays instant like Firefox, evicting older tabs first.
+        // In low-RAM / Lite mode, shed warm background tabs more aggressively.
         val keepWarmCount = when {
             level >= GeckoSessionRegistry.TRIM_THRESHOLD_COMPLETE -> 0
+            isLowRamMode && (level >= GeckoSessionRegistry.TRIM_THRESHOLD_MODERATE || level == GeckoSessionRegistry.TRIM_THRESHOLD_RUNNING_CRITICAL) -> 0
+            isLowRamMode -> 1
             level >= GeckoSessionRegistry.TRIM_THRESHOLD_MODERATE -> 1
             else -> 2
         }

@@ -1,5 +1,6 @@
 package com.bansify.browser.browser.gecko
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.res.Configuration
 import android.util.Log
@@ -149,7 +150,11 @@ object GeckoRuntimeProvider {
                 } else {
                     1.0f
                 }
-                val prefsConfigPath = GeckoPrefsConfig.ensurePrefsConfigFile(appContext.filesDir)
+                val (totalRamBytes, isLowRam) = readDeviceMemory(appContext)
+                val prefsConfigPath = GeckoPrefsConfig.ensurePrefsConfigFile(
+                    filesDir = appContext.filesDir,
+                    lowMemoryProfile = GeckoPrefsConfig.shouldUseLowMemoryProfile(totalRamBytes, isLowRam)
+                )
                 val runtimeSettingsBuilder = GeckoRuntimeSettings.Builder()
                     .aboutConfigEnabled(
                         effectiveSettings.developerModeUnlocked && effectiveSettings.developerOptionsEnabled
@@ -283,13 +288,28 @@ object GeckoRuntimeProvider {
         }
     }
 
+    internal fun readDeviceMemory(context: Context): Pair<Long, Boolean> = runCatching {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(info)
+        info.totalMem to (am?.isLowRamDevice == true)
+    }.getOrDefault(0L to false)
+
+    internal fun shouldSkipEagerPrewarm(context: Context): Boolean {
+        val (totalRamBytes, isLowRam) = readDeviceMemory(context.applicationContext)
+        return GeckoPrefsConfig.shouldSkipEagerPrewarm(totalRamBytes, isLowRam)
+    }
+
     /**
      * Pre-warms [GeckoRuntime] once after initial UI frame renders when onboarding is already
      * complete so the first URL load starts instantly without cold Gecko process startup delay.
+     * Skipped on low-RAM / <= 4 GiB devices so Home stays lightweight until a site is opened.
      */
     fun prewarmIfNeeded(context: Context, settings: BrowserSettings) {
         if (instance != null || !settings.onboardingCompleted) return
-        get(context.applicationContext, settings)
+        val appCtx = context.applicationContext
+        if (shouldSkipEagerPrewarm(appCtx)) return
+        get(appCtx, settings)
     }
 
     /**
