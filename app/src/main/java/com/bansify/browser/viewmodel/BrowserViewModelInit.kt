@@ -122,6 +122,7 @@ internal fun BrowserViewModel.initializeBrowserViewModel(application: Applicatio
                 url = it.url,
                 title = it.title,
                 isIncognito = false,
+                isPinned = it.isPinned,
                 isDesktopSite = it.isDesktopSite,
                 groupName = it.groupName,
                 groupColor = it.groupColor,

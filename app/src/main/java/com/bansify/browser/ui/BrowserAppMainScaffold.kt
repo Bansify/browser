@@ -1,5 +1,8 @@
 package com.bansify.browser.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -92,10 +95,15 @@ import com.bansify.browser.viewmodel.addActiveTabToNewGroup
 import com.bansify.browser.viewmodel.addShortcut
 import com.bansify.browser.viewmodel.closeOtherTabs
 import com.bansify.browser.viewmodel.closeTab
+import com.bansify.browser.viewmodel.closeTabsToRight
 import com.bansify.browser.viewmodel.createNewTab
+import com.bansify.browser.viewmodel.createNewTabToRight
 import com.bansify.browser.viewmodel.deleteShortcut
 import com.bansify.browser.viewmodel.dismissDetectedVideoForTab
 import com.bansify.browser.viewmodel.dismissPageError
+import com.bansify.browser.viewmodel.duplicateTab
+import com.bansify.browser.viewmodel.freeUpRamNow
+import com.bansify.browser.viewmodel.hibernateTab
 import com.bansify.browser.viewmodel.hydrateDiscoverCacheIfPresent
 import com.bansify.browser.viewmodel.navigateHome
 import com.bansify.browser.viewmodel.openBansifyService
@@ -105,14 +113,20 @@ import com.bansify.browser.viewmodel.openNativeVideoPlayer
 import com.bansify.browser.viewmodel.openOverlay
 import com.bansify.browser.viewmodel.openUrlInActiveTab
 import com.bansify.browser.viewmodel.refreshDiscoverMore
+import com.bansify.browser.viewmodel.refreshRamSnapshot
+import com.bansify.browser.viewmodel.reloadTabById
 import com.bansify.browser.viewmodel.reorderShortcuts
 import com.bansify.browser.viewmodel.reorderTab
 import com.bansify.browser.viewmodel.selectTab
 import com.bansify.browser.viewmodel.setExtensionsToolbarSheetVisible
 import com.bansify.browser.viewmodel.setPageInfoVisible
 import com.bansify.browser.viewmodel.setProfileSwitcherVisible
+import com.bansify.browser.viewmodel.showSnackbar
 import com.bansify.browser.viewmodel.switchAdjacentTab
+import com.bansify.browser.viewmodel.toggleBookmarkForTab
+import com.bansify.browser.viewmodel.toggleDesktopSiteForTab
 import com.bansify.browser.viewmodel.toggleIncognitoBlockThirdPartyCookies
+import com.bansify.browser.viewmodel.togglePinTab
 import com.bansify.browser.viewmodel.updateSettings
 import com.bansify.browser.viewmodel.updateShortcut
 import kotlin.math.abs
@@ -279,6 +293,7 @@ internal fun BrowserAppMainScaffold(
         )
     }
 
+    val appMemoryBreakdown by viewModel.appMemoryBreakdown.collectAsState()
     val tabletStripComposable: @Composable () -> Unit = {
         TabletTabStrip(
             tabs = tabs,
@@ -299,6 +314,37 @@ internal fun BrowserAppMainScaffold(
             onOpenTabGroupsGrid = {
                 captureActiveTabThumbnail()
                 viewModel.openOverlay(BrowserOverlay.TabSwitcher(showIncognito = activeTab.isIncognito))
+            },
+            memoryBreakdown = appMemoryBreakdown,
+            onRefreshMemory = { viewModel.refreshRamSnapshot() },
+            onTogglePinTab = { tabId -> viewModel.togglePinTab(tabId) },
+            onDuplicateTab = { tabId ->
+                captureActiveTabThumbnail()
+                viewModel.duplicateTab(tabId)
+            },
+            onNewTabToRight = { anchorId ->
+                captureActiveTabThumbnail()
+                viewModel.createNewTabToRight(anchorId)
+            },
+            onCloseTabsToRight = { anchorId -> viewModel.closeTabsToRight(anchorId) },
+            onReloadTab = { tabId -> viewModel.reloadTabById(tabId) },
+            onBookmarkTab = { tabId -> viewModel.toggleBookmarkForTab(tabId) },
+            onCopyTabUrl = { tabId ->
+                tabs.firstOrNull { it.id == tabId }?.url?.let { url ->
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("URL", url))
+                    viewModel.showSnackbar("Link copied")
+                }
+            },
+            onToggleDesktopSiteTab = { tabId -> viewModel.toggleDesktopSiteForTab(tabId) },
+            onHibernateTab = { tabId -> viewModel.hibernateTab(tabId) },
+            onFreeUpRamNow = { viewModel.freeUpRamNow() },
+            onOpenPerformanceSettings = {
+                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.PERFORMANCE))
+            },
+            onOpenAboutMemory = {
+                captureActiveTabThumbnail()
+                viewModel.createNewTab(url = "about:memory", isIncognito = false)
             }
         )
     }

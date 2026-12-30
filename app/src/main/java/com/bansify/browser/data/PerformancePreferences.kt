@@ -33,7 +33,8 @@ data class PerformanceConfig(
     val maxLiveTabsOverride: Int = 0,
     val reducedAmbientEffects: Boolean = false,
     val disableWebFontsInLite: Boolean = false,
-    val pauseHeavyBackgroundMedia: Boolean = true
+    val pauseHeavyBackgroundMedia: Boolean = true,
+    val collapseProcessesInLite: Boolean = true
 ) {
     companion object {
         const val DEFAULT_IDLE_SUSPEND_MINUTES = 5
@@ -102,6 +103,25 @@ data class PerformanceConfig(
 }
 
 /**
+ * Real OS-reported PSS memory footprint for a single process belonging to Bansify Browser.
+ */
+data class ProcessRamInfo(
+    val pid: Int,
+    val label: String,
+    val role: String,
+    val pssMb: Int
+) {
+    companion object {
+        const val ROLE_MAIN = "main"
+        const val ROLE_CONTENT = "content"
+        const val ROLE_GPU = "gpu"
+        const val ROLE_EXTENSION = "extension"
+        const val ROLE_MEDIA = "media"
+        const val ROLE_OTHER = "other"
+    }
+}
+
+/**
  * Snapshot of current RAM and GeckoView live/hibernated tab usage for Performance settings.
  */
 data class DeviceRamSnapshot(
@@ -112,7 +132,10 @@ data class DeviceRamSnapshot(
     val liveSessionCapacity: Int = 0,
     val hibernatedStatesCount: Int = 0,
     val totalHibernations: Long = 0L,
-    val warmServiceAppsCount: Int = 0
+    val warmServiceAppsCount: Int = 0,
+    val appPssMb: Int = 0,
+    val contentProcessPssMb: Int = 0,
+    val processBreakdown: List<ProcessRamInfo> = emptyList()
 ) {
     val usedRamFraction: Float
         get() {
@@ -168,6 +191,10 @@ class PerformancePreferences(context: Context? = null) {
         it.copy(pauseHeavyBackgroundMedia = enabled)
     }
 
+    fun setCollapseProcessesInLite(enabled: Boolean) = update {
+        it.copy(collapseProcessesInLite = enabled)
+    }
+
     fun resetToDefaults() {
         val defaults = PerformanceConfig()
         _config.value = defaults
@@ -201,6 +228,7 @@ class PerformancePreferences(context: Context? = null) {
             val reducedEffects = store.getBoolean(KEY_REDUCED_AMBIENT, false)
             val disableFonts = store.getBoolean(KEY_DISABLE_WEB_FONTS, false)
             val pauseMedia = store.getBoolean(KEY_PAUSE_BG_MEDIA, true)
+            val collapseProcesses = store.getBoolean(KEY_COLLAPSE_PROCESSES_LITE, true)
             PerformanceConfig(
                 mode = mode,
                 autoSuspendIdleTabs = autoSuspend,
@@ -208,7 +236,8 @@ class PerformancePreferences(context: Context? = null) {
                 maxLiveTabsOverride = maxOverride,
                 reducedAmbientEffects = reducedEffects,
                 disableWebFontsInLite = disableFonts,
-                pauseHeavyBackgroundMedia = pauseMedia
+                pauseHeavyBackgroundMedia = pauseMedia,
+                collapseProcessesInLite = collapseProcesses
             )
         }.getOrDefault(PerformanceConfig())
     }
@@ -224,6 +253,7 @@ class PerformancePreferences(context: Context? = null) {
                 putBoolean(KEY_REDUCED_AMBIENT, config.reducedAmbientEffects)
                 putBoolean(KEY_DISABLE_WEB_FONTS, config.disableWebFontsInLite)
                 putBoolean(KEY_PAUSE_BG_MEDIA, config.pauseHeavyBackgroundMedia)
+                putBoolean(KEY_COLLAPSE_PROCESSES_LITE, config.collapseProcessesInLite)
             }.apply()
         }
     }
@@ -237,5 +267,6 @@ class PerformancePreferences(context: Context? = null) {
         private const val KEY_REDUCED_AMBIENT = "reduced_ambient_effects"
         private const val KEY_DISABLE_WEB_FONTS = "disable_web_fonts_in_lite"
         private const val KEY_PAUSE_BG_MEDIA = "pause_heavy_bg_media"
+        private const val KEY_COLLAPSE_PROCESSES_LITE = "collapse_processes_in_lite"
     }
 }

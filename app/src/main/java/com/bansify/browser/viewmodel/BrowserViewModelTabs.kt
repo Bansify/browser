@@ -273,7 +273,7 @@ fun BrowserViewModel.pruneInactiveTabsIfEnabled() {
     val activeId = _activeTabId.value
     val currentTabs = _tabs.value
     val stale = currentTabs.filter { tab ->
-        !tab.isIncognito && !tab.isNewTab && tab.id != activeId && tab.lastAccessedAt in 1L until cutoff
+        !tab.isIncognito && !tab.isPinned && !tab.isNewTab && tab.id != activeId && tab.lastAccessedAt in 1L until cutoff
     }
     if (stale.isEmpty()) return
     val staleIds = stale.map { it.id }.toSet()
@@ -400,7 +400,9 @@ fun BrowserViewModel.closeTab(tabId: String, allowUndo: Boolean = true) {
 fun BrowserViewModel.closeOtherTabs(keepTabId: String) {
     val currentList = _tabs.value
     val keeper = currentList.firstOrNull { it.id == keepTabId } ?: return
-    val toClose = currentList.filter { it.isIncognito == keeper.isIncognito && it.id != keepTabId }
+    val toClose = currentList.filter {
+        it.isIncognito == keeper.isIncognito && it.id != keepTabId && !it.isPinned
+    }
     if (toClose.isEmpty()) return
 
     toClose.forEach { tab ->

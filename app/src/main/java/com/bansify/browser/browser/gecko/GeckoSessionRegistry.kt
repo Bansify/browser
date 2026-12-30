@@ -588,6 +588,15 @@ object GeckoSessionRegistry {
         return candidates.size
     }
 
+    fun hibernateSingleTab(tabId: String, activeTabId: String? = null): Boolean {
+        val managed = managedSessions[tabId] ?: return false
+        if (tabId == activeTabId || managed.attachedView != null) return false
+        hibernatedTotalCounter.incrementAndGet()
+        Log.i(TAG, "User-triggered hibernation for tab=$tabId")
+        destroy(tabId, preserveState = true)
+        return true
+    }
+
     private fun evictLruBackgroundSessionIfNeeded(keepTabId: String) {
         val liveCapacity = currentLiveSessionCapacity()
         while (managedSessions.size >= liveCapacity) {

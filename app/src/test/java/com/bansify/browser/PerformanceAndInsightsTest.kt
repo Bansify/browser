@@ -11,10 +11,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import com.bansify.browser.browser.gecko.AppMemoryBreakdown
+import com.bansify.browser.browser.gecko.AppProcessMemoryMonitor
 import com.bansify.browser.data.DeviceRamSnapshot
 import com.bansify.browser.data.PerformanceConfig
 import com.bansify.browser.data.PerformanceMode
 import com.bansify.browser.data.PerformancePreferences
+import com.bansify.browser.data.ProcessRamInfo
 import com.bansify.browser.data.UsageInsightsStore
 import com.bansify.browser.data.UsageTimeframe
 import com.bansify.browser.ui.screens.PerformanceSettingsScreen
@@ -77,8 +80,43 @@ class PerformanceAndInsightsTest {
         prefs.setIdleSuspendMinutes(10)
         assertEquals(600_000L, PerformanceConfig.resolveIdleHibernationMs(prefs.config.value))
 
+        assertTrue(prefs.config.value.collapseProcessesInLite)
+        prefs.setCollapseProcessesInLite(false)
+        assertFalse(prefs.config.value.collapseProcessesInLite)
+
         prefs.resetToDefaults()
         assertEquals(PerformanceConfig(), prefs.config.value)
+    }
+
+    @Test
+    fun appProcessMemoryMonitor_classifiesRolesAndComputesSharedAverage() {
+        val pkg = "com.bansify.browser"
+        assertEquals(
+            "Main / UI & Gecko" to ProcessRamInfo.ROLE_MAIN,
+            AppProcessMemoryMonitor.classifyProcessLabel(pkg, pkg)
+        )
+        assertEquals(
+            "Web content #2" to ProcessRamInfo.ROLE_CONTENT,
+            AppProcessMemoryMonitor.classifyProcessLabel("$pkg:tab2", pkg)
+        )
+        assertEquals(
+            "GPU compositor" to ProcessRamInfo.ROLE_GPU,
+            AppProcessMemoryMonitor.classifyProcessLabel("$pkg:gpu", pkg)
+        )
+        assertEquals(
+            "Extensions" to ProcessRamInfo.ROLE_EXTENSION,
+            AppProcessMemoryMonitor.classifyProcessLabel("$pkg:extprocess", pkg)
+        )
+        assertEquals(
+            "Media" to ProcessRamInfo.ROLE_MEDIA,
+            AppProcessMemoryMonitor.classifyProcessLabel("$pkg:media", pkg)
+        )
+
+        val emptyBreakdown = AppMemoryBreakdown(totalAppPssMb = 180, contentProcessPssMb = 0, liveWebTabsCount = 2)
+        assertNull(emptyBreakdown.estimatedSharedMbPerLiveTab)
+
+        val activeBreakdown = AppMemoryBreakdown(totalAppPssMb = 420, contentProcessPssMb = 240, liveWebTabsCount = 3)
+        assertEquals(80, activeBreakdown.estimatedSharedMbPerLiveTab)
     }
 
     @Test

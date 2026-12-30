@@ -7,6 +7,8 @@ import android.os.PowerManager
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.R
 import com.bansify.browser.browser.UrlUtils
+import com.bansify.browser.browser.gecko.AppMemoryBreakdown
+import com.bansify.browser.browser.gecko.AppProcessMemoryMonitor
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.data.DeviceRamSnapshot
@@ -44,6 +46,13 @@ fun BrowserViewModel.syncPerformanceConfigToEngine(config: PerformanceConfig) {
     serviceSessionPool.cacheDisabledByLowMemory = isLite
     if (isLite) {
         serviceSessionPool.trimTo(0)
+    }
+    runCatching {
+        getApplication<Application>()
+            .getSharedPreferences("bansify_boot_cache", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("low_memory_fission_off", isLite && config.collapseProcessesInLite)
+            .apply()
     }
     refreshRamSnapshot()
 }
@@ -92,6 +101,12 @@ fun BrowserViewModel.setPauseHeavyBackgroundMedia(enabled: Boolean) {
     syncPerformanceConfigToEngine(performanceConfig.value)
 }
 
+fun BrowserViewModel.setCollapseProcessesInLite(enabled: Boolean) {
+    performancePreferences.setCollapseProcessesInLite(enabled)
+    syncPerformanceConfigToEngine(performanceConfig.value)
+    showSnackbar("Restart Bansify to apply process isolation change")
+}
+
 fun BrowserViewModel.resetPerformanceConfig() {
     performancePreferences.resetToDefaults()
     syncPerformanceConfigToEngine(performanceConfig.value)
@@ -123,6 +138,14 @@ fun BrowserViewModel.freeUpRamNow() {
 fun BrowserViewModel.refreshRamSnapshot() {
     val app = getApplication<Application>()
     val telemetry = GeckoSessionRegistry.getTelemetrySnapshot()
+    val breakdown = runCatching {
+        AppProcessMemoryMonitor.snapshot(
+            context = app,
+            tabs = _tabs.value,
+            activeTabId = _activeTabId.value
+        )
+    }.getOrDefault(AppMemoryBreakdown())
+    _appMemoryBreakdown.value = breakdown
     val snapshot = runCatching {
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val info = ActivityManager.MemoryInfo()
@@ -135,7 +158,10 @@ fun BrowserViewModel.refreshRamSnapshot() {
             liveSessionCapacity = telemetry.liveSessionCapacity,
             hibernatedStatesCount = telemetry.hibernatedStatesCount,
             totalHibernations = telemetry.totalHibernations,
-            warmServiceAppsCount = serviceSessionPool.warmCount.value
+            warmServiceAppsCount = serviceSessionPool.warmCount.value,
+            appPssMb = breakdown.totalAppPssMb,
+            contentProcessPssMb = breakdown.contentProcessPssMb,
+            processBreakdown = breakdown.processes
         )
     }.getOrDefault(
         DeviceRamSnapshot(
@@ -143,7 +169,10 @@ fun BrowserViewModel.refreshRamSnapshot() {
             liveSessionCapacity = telemetry.liveSessionCapacity,
             hibernatedStatesCount = telemetry.hibernatedStatesCount,
             totalHibernations = telemetry.totalHibernations,
-            warmServiceAppsCount = serviceSessionPool.warmCount.value
+            warmServiceAppsCount = serviceSessionPool.warmCount.value,
+            appPssMb = breakdown.totalAppPssMb,
+            contentProcessPssMb = breakdown.contentProcessPssMb,
+            processBreakdown = breakdown.processes
         )
     )
     _ramSnapshot.value = snapshot

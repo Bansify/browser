@@ -324,7 +324,8 @@ class BrowserRepository(
                 sortOrder = index,
                 profileId = profileId,
                 engineOverride = null,
-                sessionStateJson = boundedState
+                sessionStateJson = boundedState,
+                isPinned = it.isPinned
             )
         }
         dao.replaceSavedTabs(normalTabs, profileId)

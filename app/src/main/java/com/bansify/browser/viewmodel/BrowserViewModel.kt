@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.bansify.browser.BuildConfig
 import com.bansify.browser.browser.DeveloperModeTools
 import com.bansify.browser.browser.ThumbnailStore
+import com.bansify.browser.browser.gecko.AppMemoryBreakdown
 import com.bansify.browser.browser.gecko.EngineCookieSyncBridge
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.browser.gecko.GeckoTranslationController
@@ -507,6 +508,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     @Volatile internal var isAppResumedForUsage: Boolean = false
     internal val _ramSnapshot = MutableStateFlow(DeviceRamSnapshot())
     val ramSnapshot: StateFlow<DeviceRamSnapshot> = _ramSnapshot.asStateFlow()
+    internal val _appMemoryBreakdown = MutableStateFlow(AppMemoryBreakdown())
+    val appMemoryBreakdown: StateFlow<AppMemoryBreakdown> =
+        _appMemoryBreakdown.asStateFlow()
 
     internal val _showShareQrDialog = MutableStateFlow(false)
     val showShareQrDialog: StateFlow<Boolean> = _showShareQrDialog.asStateFlow()

@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ReadingListEntity::class,
         PasskeyEntity::class
     ],
-    version = 9,
+    version = 10,
     // Schema export needs a dedicated KSP/Room schemaLocation setup that currently
     // crashes this project's KSP runtime (ApplicationManager null). Keep false until
     // the toolchain is upgraded; migrations remain explicit in code (AGENTS.md rule 5).
@@ -135,6 +135,7 @@ abstract class BrowserDatabase : RoomDatabase() {
                     `profileId` TEXT NOT NULL DEFAULT 'profile_personal',
                     `engineOverride` TEXT DEFAULT NULL,
                     `sessionStateJson` TEXT DEFAULT NULL,
+                    `isPinned` INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY(`tabId`)
                 )
                 """.trimIndent()
@@ -156,6 +157,9 @@ abstract class BrowserDatabase : RoomDatabase() {
             }
             if (!hasColumn(db, "saved_tabs", "sessionStateJson")) {
                 db.execSQL("ALTER TABLE saved_tabs ADD COLUMN sessionStateJson TEXT DEFAULT NULL")
+            }
+            if (!hasColumn(db, "saved_tabs", "isPinned")) {
+                db.execSQL("ALTER TABLE saved_tabs ADD COLUMN isPinned INTEGER NOT NULL DEFAULT 0")
             }
 
             db.execSQL(
@@ -310,6 +314,16 @@ abstract class BrowserDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 9 -> 10 real schema migration (AGENTS.md Rule 5):
+         * - Adds `isPinned` column (default 0) to `saved_tabs` for Desktop/Tablet tab pinning.
+         */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureAllTablesAndColumns(db)
+            }
+        }
+
         fun getInstance(context: Context): BrowserDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -325,7 +339,8 @@ abstract class BrowserDatabase : RoomDatabase() {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                     MIGRATION_7_8,
-                    MIGRATION_8_9
+                    MIGRATION_8_9,
+                    MIGRATION_9_10
                 )
                     .build()
                     .also { INSTANCE = it }

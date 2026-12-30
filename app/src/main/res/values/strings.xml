@@ -1299,6 +1299,7 @@
     <string name="perf_ram_low_device_badge">Low-RAM device detected</string>
     <string name="perf_ram_tabs_fmt">%1$d / %2$d live tabs · %3$d sleeping</string>
     <string name="perf_ram_warm_services_fmt">%1$d warm Bansify apps</string>
+    <string name="perf_app_process_header">Bansify process memory (PSS)</string>
     <string name="perf_free_ram_action">Free up RAM now</string>
     <string name="perf_ram_freed_fmt">Freed %1$d background session(s)</string>
     <string name="perf_ram_already_clean">Memory is already clean</string>
@@ -1319,6 +1320,8 @@
     <string name="perf_reduced_ambient_sub">Skips ambient canvas artwork to cut GPU overdraw on slower devices</string>
     <string name="perf_pause_bg_media_title">Pause background media in Lite</string>
     <string name="perf_pause_bg_media_sub">Prevents heavy tabs from holding CPU/audio while you leave Bansify</string>
+    <string name="perf_collapse_processes_title">Single-process mode in Lite</string>
+    <string name="perf_collapse_processes_sub">Disables Fission site isolation to merge sites into one content process after restart</string>
     <string name="perf_disable_fonts_title">Skip custom web fonts in Lite</string>
     <string name="perf_disable_fonts_sub">Experimental · Speeds up heavy sites after restart (may hide icon glyphs)</string>
     <string name="perf_open_insights_title">Screen time &amp; usage report</string>

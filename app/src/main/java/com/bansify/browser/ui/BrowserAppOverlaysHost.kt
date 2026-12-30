@@ -587,6 +587,8 @@ internal fun BrowserAppOverlaysHost(
                 onSetReducedAmbientEffects = { enabled -> viewModel.setReducedAmbientEffects(enabled) },
                 onSetPauseHeavyBackgroundMedia = { enabled -> viewModel.setPauseHeavyBackgroundMedia(enabled) },
                 onSetDisableWebFontsInLite = { enabled -> viewModel.setDisableWebFontsInLite(enabled) },
+                onSetCollapseProcessesInLite = { enabled -> viewModel.setCollapseProcessesInLite(enabled) },
+                onOpenAboutMemory = { viewModel.createNewTab(url = "about:memory", isIncognito = false) },
                 onResetPerformanceConfig = { viewModel.resetPerformanceConfig() },
                 usageTrackingEnabled = usageTrackingEnabled,
                 usageInsightsVersion = usageInsightsVersion,

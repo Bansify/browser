@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
+import com.bansify.browser.browser.gecko.AppMemoryBreakdown
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
@@ -63,6 +65,7 @@ import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
 import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import com.bansify.browser.ui.theme.resolveFontFamily
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -82,8 +85,28 @@ fun TabletTabStrip(
     onNewTabClick: () -> Unit,
     onReorderTab: (fromTabId: String, toTabId: String) -> Unit,
     onOpenTabGroupsGrid: () -> Unit,
+    memoryBreakdown: AppMemoryBreakdown = AppMemoryBreakdown(),
+    onRefreshMemory: () -> Unit = {},
+    onTogglePinTab: (String) -> Unit = {},
+    onDuplicateTab: (String) -> Unit = {},
+    onNewTabToRight: (String) -> Unit = {},
+    onCloseTabsToRight: (String) -> Unit = {},
+    onReloadTab: (String) -> Unit = {},
+    onBookmarkTab: (String) -> Unit = {},
+    onCopyTabUrl: (String) -> Unit = {},
+    onToggleDesktopSiteTab: (String) -> Unit = {},
+    onHibernateTab: (String) -> Unit = {},
+    onFreeUpRamNow: () -> Unit = {},
+    onOpenPerformanceSettings: () -> Unit = {},
+    onOpenAboutMemory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    LaunchedEffect(Unit) {
+        while (true) {
+            onRefreshMemory()
+            delay(5_000L)
+        }
+    }
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimpleTheme = LocalIsSimpleTheme.current
     val isIncognito = activeTab.isIncognito
@@ -204,12 +227,24 @@ fun TabletTabStrip(
                         activeDockSurface = activeDockSurface,
                         appFont = appFont,
                         contextMenuExpanded = contextMenuTabId == tab.id,
-                        onContextMenuOpen = { contextMenuTabId = tab.id },
+                        memoryBreakdown = memoryBreakdown,
+                        onContextMenuOpen = {
+                            onRefreshMemory()
+                            contextMenuTabId = tab.id
+                        },
                         onContextMenuDismiss = { contextMenuTabId = null },
                         onSelectTab = onSelectTab,
                         onCloseTab = onCloseTab,
                         onCloseOtherTabs = onCloseOtherTabs,
-                        onNewTabClick = onNewTabClick,
+                        onCloseTabsToRight = onCloseTabsToRight,
+                        onNewTabToRight = onNewTabToRight,
+                        onDuplicateTab = onDuplicateTab,
+                        onTogglePinTab = onTogglePinTab,
+                        onReloadTab = onReloadTab,
+                        onBookmarkTab = onBookmarkTab,
+                        onCopyTabUrl = onCopyTabUrl,
+                        onToggleDesktopSiteTab = onToggleDesktopSiteTab,
+                        onHibernateTab = onHibernateTab,
                         onDragStart = {
                             draggingTabId = tab.id
                             dragOffsetX = 0f
@@ -270,6 +305,24 @@ fun TabletTabStrip(
             }
 
             Spacer(modifier = Modifier.width(6.dp))
+
+            // Live OS process RAM pill + breakdown popover
+            TabStripMemoryIndicator(
+                visibleTabs = visibleTabs,
+                activeTabId = activeTab.id,
+                memoryBreakdown = memoryBreakdown,
+                isDark = isDark,
+                isIncognito = isIncognito,
+                appFont = appFont,
+                onRefreshMemory = onRefreshMemory,
+                onSelectTab = onSelectTab,
+                onHibernateTab = onHibernateTab,
+                onFreeUpRamNow = onFreeUpRamNow,
+                onOpenPerformanceSettings = onOpenPerformanceSettings,
+                onOpenAboutMemory = onOpenAboutMemory
+            )
+
+            Spacer(modifier = Modifier.width(5.dp))
 
             // Right-pinned Tab Switcher Grid + Count Pill Button
             val gridFill = when {

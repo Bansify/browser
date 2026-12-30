@@ -326,6 +326,7 @@ data class BrowserTab(
     val url: String = NEW_TAB_URL,
     val title: String = "New tab",
     val isIncognito: Boolean = false,
+    val isPinned: Boolean = false,
     val isDesktopSite: Boolean = false,
     val openerTabId: String? = null,
     val userAgentPreset: UserAgentPreset = UserAgentPreset.DEFAULT,

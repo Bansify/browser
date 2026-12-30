@@ -175,6 +175,8 @@ fun SettingsScreen(
     onSetReducedAmbientEffects: (Boolean) -> Unit = {},
     onSetPauseHeavyBackgroundMedia: (Boolean) -> Unit = {},
     onSetDisableWebFontsInLite: (Boolean) -> Unit = {},
+    onSetCollapseProcessesInLite: (Boolean) -> Unit = {},
+    onOpenAboutMemory: () -> Unit = {},
     onResetPerformanceConfig: () -> Unit = {},
     usageTrackingEnabled: Boolean = true,
     usageInsightsVersion: Long = 0L,
@@ -260,6 +262,8 @@ fun SettingsScreen(
                 onSetReducedAmbientEffects = onSetReducedAmbientEffects,
                 onSetPauseHeavyBackgroundMedia = onSetPauseHeavyBackgroundMedia,
                 onSetDisableWebFontsInLite = onSetDisableWebFontsInLite,
+                onSetCollapseProcessesInLite = onSetCollapseProcessesInLite,
+                onOpenAboutMemory = onOpenAboutMemory,
                 onResetDefaults = onResetPerformanceConfig,
                 onOpenUsageInsights = { onNavigateSubScreen(SettingsSubScreen.USAGE_INSIGHTS) }
             )

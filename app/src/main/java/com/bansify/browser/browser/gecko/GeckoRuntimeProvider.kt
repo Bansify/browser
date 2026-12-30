@@ -151,9 +151,15 @@ object GeckoRuntimeProvider {
                     1.0f
                 }
                 val (totalRamBytes, isLowRam) = readDeviceMemory(appContext)
+                val cachedLowRamPref = runCatching {
+                    appContext.getSharedPreferences("bansify_boot_cache", Context.MODE_PRIVATE)
+                        .getBoolean("low_memory_fission_off", false)
+                }.getOrDefault(false)
+                val useLowMemoryProfile = cachedLowRamPref ||
+                    GeckoPrefsConfig.shouldUseLowMemoryProfile(totalRamBytes, isLowRam)
                 val prefsConfigPath = GeckoPrefsConfig.ensurePrefsConfigFile(
                     filesDir = appContext.filesDir,
-                    lowMemoryProfile = GeckoPrefsConfig.shouldUseLowMemoryProfile(totalRamBytes, isLowRam)
+                    lowMemoryProfile = useLowMemoryProfile
                 )
                 val runtimeSettingsBuilder = GeckoRuntimeSettings.Builder()
                     .aboutConfigEnabled(

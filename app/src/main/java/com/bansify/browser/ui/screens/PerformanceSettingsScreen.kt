@@ -86,6 +86,8 @@ fun PerformanceSettingsScreen(
     onSetReducedAmbientEffects: (Boolean) -> Unit = {},
     onSetPauseHeavyBackgroundMedia: (Boolean) -> Unit = {},
     onSetDisableWebFontsInLite: (Boolean) -> Unit = {},
+    onSetCollapseProcessesInLite: (Boolean) -> Unit = {},
+    onOpenAboutMemory: () -> Unit = {},
     onResetDefaults: () -> Unit = {},
     onOpenUsageInsights: () -> Unit = {}
 ) {
@@ -256,20 +258,90 @@ fun PerformanceSettingsScreen(
                                 }
                             }
 
-                            Button(
-                                onClick = onFreeUpRamNow,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("perf_free_ram_button")
+                            if (ramSnapshot.appPssMb > 0 || ramSnapshot.processBreakdown.isNotEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.perf_app_process_header),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "${ramSnapshot.appPssMb} MB",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        ramSnapshot.processBreakdown.take(6).forEach { proc ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = proc.label,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = "${proc.pssMb} MB",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CleaningServices,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(text = stringResource(R.string.perf_free_ram_action))
+                                Button(
+                                    onClick = onFreeUpRamNow,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("perf_free_ram_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CleaningServices,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.perf_free_ram_action),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                TextButton(
+                                    onClick = onOpenAboutMemory,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("perf_about_memory_button")
+                                ) {
+                                    Text(text = "about:memory", maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -397,6 +469,13 @@ fun PerformanceSettingsScreen(
                                 checked = config.pauseHeavyBackgroundMedia,
                                 testTag = "perf_pause_bg_media_switch",
                                 onCheckedChange = onSetPauseHeavyBackgroundMedia
+                            )
+                            PerformanceToggleRow(
+                                title = stringResource(R.string.perf_collapse_processes_title),
+                                subtitle = stringResource(R.string.perf_collapse_processes_sub),
+                                checked = config.collapseProcessesInLite,
+                                testTag = "perf_collapse_processes_switch",
+                                onCheckedChange = onSetCollapseProcessesInLite
                             )
                             PerformanceToggleRow(
                                 title = stringResource(R.string.perf_disable_fonts_title),

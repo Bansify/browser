@@ -17,10 +17,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.CloseFullscreen
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,11 +43,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.bansify.browser.R
+import com.bansify.browser.browser.gecko.AppMemoryBreakdown
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.theme.IncognitoOnSurface
 import com.bansify.browser.ui.theme.IncognitoOnSurfaceVariant
-import com.bansify.browser.ui.theme.IncognitoPrimary
 import com.bansify.browser.ui.theme.IncognitoSurface
 import kotlin.math.roundToInt
 
@@ -69,12 +67,21 @@ internal fun TabletTabStripItem(
     activeDockSurface: Color,
     appFont: FontFamily,
     contextMenuExpanded: Boolean,
+    memoryBreakdown: AppMemoryBreakdown,
     onContextMenuOpen: () -> Unit,
     onContextMenuDismiss: () -> Unit,
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
     onCloseOtherTabs: (String) -> Unit,
-    onNewTabClick: () -> Unit,
+    onCloseTabsToRight: (String) -> Unit,
+    onNewTabToRight: (String) -> Unit,
+    onDuplicateTab: (String) -> Unit,
+    onTogglePinTab: (String) -> Unit,
+    onReloadTab: (String) -> Unit,
+    onBookmarkTab: (String) -> Unit,
+    onCopyTabUrl: (String) -> Unit,
+    onToggleDesktopSiteTab: (String) -> Unit,
+    onHibernateTab: (String) -> Unit,
     onDragStart: () -> Unit,
     onDragEnd: () -> Unit,
     onDragDelta: (Float) -> Unit,
@@ -148,7 +155,10 @@ internal fun TabletTabStripItem(
                 horizontal = if (isSelected && useChromeTabs) 8.dp else 0.dp
             )
             .padding(bottom = if (isSelected || useChromeTabs) 0.dp else 3.dp)
-            .widthIn(min = 148.dp, max = 216.dp)
+            .then(
+                if (tab.isPinned) Modifier.width(46.dp)
+                else Modifier.widthIn(min = 148.dp, max = 216.dp)
+            )
             .height(if (isSelected || useChromeTabs) 36.dp else 34.dp)
             .drawBehind {
                 if (useChromeTabs && isSelected) {
@@ -260,102 +270,117 @@ internal fun TabletTabStripItem(
                     }
                 )
             }
-            .padding(start = 10.dp, end = 6.dp)
+            .padding(
+                start = if (tab.isPinned) 8.dp else 10.dp,
+                end = if (tab.isPinned) 8.dp else 6.dp
+            )
             .testTag("tablet_strip_tab_${tab.id}"),
-        contentAlignment = Alignment.CenterStart
+        contentAlignment = if (tab.isPinned) Alignment.Center else Alignment.CenterStart
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (groupColor != null) {
+        if (tab.isPinned) {
+            Box(contentAlignment = Alignment.Center) {
+                if (tab.isIncognito && tab.isNewTab) {
+                    IncognitoIcon(size = 16.dp, tint = tabTextColor)
+                } else {
+                    SiteAvatar(
+                        title = tab.title,
+                        url = tab.url,
+                        favicon = tab.favicon,
+                        size = 17.dp
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.PushPin,
+                    contentDescription = "Pinned tab",
+                    tint = if (isSelected) themeScheme.primary else tabTextColor.copy(alpha = 0.72f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 8.dp, y = (-5).dp)
+                        .size(10.dp)
+                )
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (groupColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(groupColor)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                if (tab.isIncognito && tab.isNewTab) {
+                    IncognitoIcon(
+                        size = 16.dp,
+                        tint = tabTextColor
+                    )
+                } else {
+                    SiteAvatar(
+                        title = tab.title,
+                        url = tab.url,
+                        favicon = tab.favicon,
+                        size = 16.dp
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = tab.title.ifBlank { defaultTitle },
+                    fontFamily = appFont,
+                    fontSize = 12.sp,
+                    fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                    color = tabTextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(22.dp)
                         .clip(CircleShape)
-                        .background(groupColor)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-            if (tab.isIncognito && tab.isNewTab) {
-                IncognitoIcon(
-                    size = 16.dp,
-                    tint = tabTextColor
-                )
-            } else {
-                SiteAvatar(
-                    title = tab.title,
-                    url = tab.url,
-                    favicon = tab.favicon,
-                    size = 16.dp
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = tab.title.ifBlank { defaultTitle },
-                fontFamily = appFont,
-                fontSize = 12.sp,
-                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                color = tabTextColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .desktopHoverAndFocus(shape = CircleShape)
-                    .clickable {
-                        BansifyFeedback.click()
-                        onCloseTab(tab.id)
-                    }
-                    .testTag("tablet_strip_close_${tab.id}"),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.cd_close_tab),
-                    tint = tabTextColor.copy(alpha = if (isSelected) 0.85f else 0.65f),
-                    modifier = Modifier.size(13.dp)
-                )
+                        .desktopHoverAndFocus(shape = CircleShape)
+                        .clickable {
+                            BansifyFeedback.click()
+                            onCloseTab(tab.id)
+                        }
+                        .testTag("tablet_strip_close_${tab.id}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.cd_close_tab),
+                        tint = tabTextColor.copy(alpha = if (isSelected) 0.85f else 0.65f),
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
             }
         }
 
-        DropdownMenu(
+        val hasTabsToRight = visibleTabs.drop(index + 1).any { !it.isPinned }
+        val hasOtherClosableTabs = visibleTabs.any { it.id != tab.id && !it.isPinned }
+        TabletTabContextMenu(
             expanded = contextMenuExpanded,
-            onDismissRequest = onContextMenuDismiss,
-            shape = RoundedCornerShape(16.dp),
-            containerColor = themeScheme.surfaceContainerHigh,
-            modifier = Modifier.width(200.dp)
-        ) {
-            TabStripSimpleMenuItem(
-                icon = Icons.Default.Add,
-                label = stringResource(R.string.new_tab),
-                onClick = {
-                    onContextMenuDismiss()
-                    onNewTabClick()
-                }
-            )
-            TabStripSimpleMenuItem(
-                icon = Icons.Default.Close,
-                label = stringResource(R.string.close_tab),
-                onClick = {
-                    onContextMenuDismiss()
-                    onCloseTab(tab.id)
-                }
-            )
-            if (visibleTabs.size > 1) {
-                TabStripSimpleMenuItem(
-                    icon = Icons.Outlined.CloseFullscreen,
-                    label = "Close other tabs",
-                    onClick = {
-                        onContextMenuDismiss()
-                        onCloseOtherTabs(tab.id)
-                    }
-                )
-            }
-        }
+            tab = tab,
+            isSelected = isSelected,
+            hasTabsToRight = hasTabsToRight,
+            hasOtherClosableTabs = hasOtherClosableTabs,
+            memoryBreakdown = memoryBreakdown,
+            onDismiss = onContextMenuDismiss,
+            onNewTabToRight = onNewTabToRight,
+            onDuplicateTab = onDuplicateTab,
+            onTogglePinTab = onTogglePinTab,
+            onReloadTab = onReloadTab,
+            onBookmarkTab = onBookmarkTab,
+            onCopyTabUrl = onCopyTabUrl,
+            onToggleDesktopSiteTab = onToggleDesktopSiteTab,
+            onHibernateTab = onHibernateTab,
+            onCloseTab = onCloseTab,
+            onCloseOtherTabs = onCloseOtherTabs,
+            onCloseTabsToRight = onCloseTabsToRight
+        )
     }
 }

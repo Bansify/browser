@@ -324,6 +324,7 @@ class BrowserProfileStore(context: Context) {
                         put("url", t.url)
                         put("title", t.title)
                         put("isDesktopSite", t.isDesktopSite)
+                        put("isPinned", t.isPinned)
                         put("lastAccessedAt", t.lastAccessedAt)
                         put("groupName", t.groupName ?: "")
                         if (t.groupColor != null) put("groupColor", t.groupColor)
@@ -349,6 +350,7 @@ class BrowserProfileStore(context: Context) {
                             id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
                             url = url,
                             title = obj.optString("title", "New tab"),
+                            isPinned = obj.optBoolean("isPinned", false),
                             isDesktopSite = obj.optBoolean("isDesktopSite", false),
                             isSecure = url.startsWith("https://", ignoreCase = true),
                             groupName = groupName,
