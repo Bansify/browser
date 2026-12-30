@@ -536,7 +536,8 @@ fun TabSwitcherScreen(
                                                 if (expandedGroupName == entry.groupName) expandedGroupName = null
                                                 onUngroupAll(entry.groupName, showingIncognito)
                                             },
-                                            onCloseGroupClick = { closingGroupConfirm = entry.groupName }
+                                            onCloseGroupClick = { closingGroupConfirm = entry.groupName },
+                                            modifier = Modifier.animateItem(tween(150), tween(220), tween(140))
                                         )
                                     }
 
@@ -575,7 +576,8 @@ fun TabSwitcherScreen(
                                             onClose = { onCloseTab(tab.id) },
                                             onMoveOrGroupClick = { movingTabToGroup = tab },
                                             onUngroupClick = null,
-                                            cardIndex = idx
+                                            cardIndex = idx,
+                                            modifier = Modifier.animateItem(tween(150), tween(220), tween(140))
                                         )
                                     }
                                 }

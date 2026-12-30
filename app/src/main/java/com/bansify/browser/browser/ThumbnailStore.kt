@@ -242,6 +242,11 @@ class ThumbnailStore(private val context: Context) {
         fun loadWithFallback(context: Context, tabId: String, url: String): Bitmap? =
             ThumbnailStore(context.applicationContext).loadWithFallback(tabId, url)
 
+        /** Evicts the in-memory preview cache without deleting on-disk thumbnails. */
+        fun trimMemory() {
+            memoryCache.evictAll()
+        }
+
         /** Synchronously deletes every primary and backup tab preview from disk and RAM. */
         fun clearAllSync(context: Context) {
             synchronized(ioLock) {

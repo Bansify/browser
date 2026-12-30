@@ -76,10 +76,12 @@ import com.bansify.browser.ui.components.ChromeToolbarSwipeState
 import com.bansify.browser.ui.components.EdgeSwipeTabZones
 import com.bansify.browser.ui.components.FloatingNativeVideoPill
 import com.bansify.browser.ui.components.GeckoFullscreenExitPill
+import com.bansify.browser.ui.components.HomeEntranceContainer
 import com.bansify.browser.ui.components.PasswordFillSuggestionBar
 import com.bansify.browser.ui.components.SimplifiedViewBanner
 import com.bansify.browser.ui.components.TabletTabStrip
 import com.bansify.browser.ui.components.ToolbarDownloadChipState
+import com.bansify.browser.ui.components.ViewportRevealVeil
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.gecko.GeckoViewContainer
 import com.bansify.browser.ui.screens.ChromeHomeScreen
@@ -536,6 +538,7 @@ internal fun BrowserAppMainScaffold(
                         val homeTopBar: (@Composable () -> Unit)? =
                             if (!isBottomAddressBar && !isHomeTopBarPinned) { { toolbarComposable(true) } } else null
                         val homeTopPadding = if (!isTabletLayout && !isHomeTopBarPinned) topSystemBarInsetHeight else 0.dp
+                        HomeEntranceContainer {
                         if (isDesktopMode) {
                             DesktopHomeScreen(
                                 isIncognito = activeTab.isIncognito,
@@ -563,12 +566,19 @@ internal fun BrowserAppMainScaffold(
                                 visibleServices = visibleHomeServices
                             )
                         }
+                        }
                     } else {
-                        GeckoViewContainer(
-                            activeTab = activeTab,
-                            settings = settings,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            GeckoViewContainer(
+                                activeTab = activeTab,
+                                settings = settings,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            ViewportRevealVeil(
+                                transitionKey = activeTab.id to activeTab.isNewTab,
+                                veilColor = if (activeTab.isIncognito) IncognitoBackground else MaterialTheme.colorScheme.background
+                            )
+                        }
                     }
                 }
 

@@ -51,10 +51,11 @@ object GeckoPrefsConfig {
     private const val CONFIG_FILE_NAME = "geckoview-prefs.yaml"
 
     /**
-     * Devices reporting `isLowRamDevice` or total RAM <= 2.5 GiB (such as 1.9–2 GB TV boxes and
-     * budget phones) enable the low-memory Gecko profile (`fission.autostart: false`).
+     * Devices reporting `isLowRamDevice` or total RAM <= 4 GiB (matching
+     * `PerformanceConfig.LOW_RAM_THRESHOLD_BYTES`, covering 1.9–4 GB TV boxes, budget phones,
+     * and entry tablets) enable the low-memory Gecko profile from the very first cold start.
      */
-    const val LOW_MEMORY_PROFILE_THRESHOLD_BYTES = 2_684_354_560L
+    const val LOW_MEMORY_PROFILE_THRESHOLD_BYTES = 4_294_967_296L
 
     /**
      * Devices reporting `isLowRamDevice` or total RAM <= 4 GiB skip eager GeckoRuntime / extension
@@ -98,10 +99,11 @@ object GeckoPrefsConfig {
      * 2. Hardware video decoding (MediaCodec on Android TV / set-top boxes).
      * 3. Process & eMMC write-interval tuning for constrained 1.9–2 GB RAM devices.
      *
-     * When [lowMemoryProfile] is `true`, also emits `fission.autostart: false` to collapse
-     * cross-origin iframes/tabs into the single shared content process (verified via Jio JMSB200A
-     * `about:support` showing `Fission Windows: 2/2 Enabled by default`). High-RAM devices keep
-     * default Fission site isolation untouched.
+     * When [lowMemoryProfile] is `true`, also emits GeckoView 162-verified memory-reduction prefs
+     * (`fission.autostart: false`, disabling speculative `dom.ipc.processPrelaunch.enabled` and
+     * idle `keepProcessesAlive.*` pinning, disabling BFCache `max_total_viewers`, capping decoded
+     * image surface & media caches, and enabling idle JS heap compaction). High-RAM devices keep
+     * default Fission site isolation and speculative prelaunch untouched.
      *
      * Intentionally omits:
      * - `browser.low_commit_space_threshold_mb` (keeps Gecko default 200; raising to 512 fired
@@ -160,8 +162,26 @@ object GeckoPrefsConfig {
         appendLine("  # Caps shared content processes from greprefs default 8 to 1.")
         appendLine("  dom.ipc.processCount: 1")
         if (lowMemoryProfile) {
-            appendLine("  # Low-RAM / TV profile: collapses cross-origin frames/tabs into the single content process.")
+            appendLine("  # Low-RAM / Lite profile: collapses cross-origin frames/tabs into the single content process.")
             appendLine("  fission.autostart: false")
+            appendLine("  # Stops spawning an extra idle preallocated web process (~80-130 MB RSS) in the background.")
+            appendLine("  dom.ipc.processPrelaunch.enabled: false")
+            appendLine("  dom.ipc.keepProcessesAlive.web: 0")
+            appendLine("  dom.ipc.keepProcessesAlive.privilegedabout: 0")
+            appendLine("  # Releases dead page BFCache DOM/JS trees immediately instead of holding them 6 minutes.")
+            appendLine("  browser.sessionhistory.max_total_viewers: 0")
+            appendLine("  browser.sessionhistory.contentViewerTimeout: 30")
+            appendLine("  browser.sessionhistory.max_entries: 15")
+            appendLine("  browser.sessionstore.max_tabs_undo: 3")
+            appendLine("  # Caps decoded image bitmaps, media memory buffers, and huge in-RAM cache entries.")
+            appendLine("  image.mem.surfacecache.max_size_kb: 32768")
+            appendLine("  image.mem.surfacecache.min_expiration_ms: 10000")
+            appendLine("  media.memory_cache_max_size: 4096")
+            appendLine("  media.memory_caches_combined_limit_kb: 16384")
+            appendLine("  browser.cache.memory.max_entry_size: 2048")
+            appendLine("  # Runs compacting GC after 15s of user inactivity to shrink SpiderMonkey heap.")
+            appendLine("  javascript.options.compact_on_user_inactive: true")
+            appendLine("  javascript.options.compact_on_user_inactive_delay: 15000")
         }
         appendLine("  # Raises GeckoViewSessionStore update interval from 10s default to 60s to reduce eMMC churn.")
         appendLine("  browser.sessionstore.interval: 60000")

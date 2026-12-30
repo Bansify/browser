@@ -185,14 +185,15 @@ class MouseScrollConfigTest {
     }
 
     @Test
-    fun lowMemoryProfile_disablesFissionOnlyOnLowRamOrSmallDevices() {
+    fun lowMemoryProfile_disablesFissionAndCapsCachesOnLowRamDevices() {
         val twoGb = 2L * 1024L * 1024L * 1024L
         val fourGb = 4L * 1024L * 1024L * 1024L
         val eightGb = 8L * 1024L * 1024L * 1024L
 
         assertTrue(GeckoPrefsConfig.shouldUseLowMemoryProfile(twoGb, isLowRamDevice = false))
+        assertTrue(GeckoPrefsConfig.shouldUseLowMemoryProfile(fourGb, isLowRamDevice = false))
         assertTrue(GeckoPrefsConfig.shouldUseLowMemoryProfile(eightGb, isLowRamDevice = true))
-        assertFalse(GeckoPrefsConfig.shouldUseLowMemoryProfile(fourGb, isLowRamDevice = false))
+        assertFalse(GeckoPrefsConfig.shouldUseLowMemoryProfile(eightGb, isLowRamDevice = false))
         assertFalse(GeckoPrefsConfig.shouldUseLowMemoryProfile(0L, isLowRamDevice = false))
 
         assertTrue(GeckoPrefsConfig.shouldSkipEagerPrewarm(twoGb, isLowRamDevice = false))
@@ -205,12 +206,27 @@ class MouseScrollConfigTest {
             .lines()
             .filter { it.isNotBlank() && !it.trimStart().startsWith("#") }
         assertFalse(defaultLines.any { it.contains("fission.autostart") })
+        assertFalse(defaultLines.any { it.contains("dom.ipc.processPrelaunch.enabled") })
 
         val lowRamLines = GeckoPrefsConfig.buildGeckoPrefsConfigYaml(lowMemoryProfile = true)
             .lines()
             .filter { it.isNotBlank() && !it.trimStart().startsWith("#") }
         assertTrue(lowRamLines.any { it.trim() == "fission.autostart: false" })
         assertTrue(lowRamLines.any { it.trim() == "dom.ipc.processCount: 1" })
+        assertTrue(lowRamLines.any { it.trim() == "dom.ipc.processPrelaunch.enabled: false" })
+        assertTrue(lowRamLines.any { it.trim() == "dom.ipc.keepProcessesAlive.web: 0" })
+        assertTrue(lowRamLines.any { it.trim() == "dom.ipc.keepProcessesAlive.privilegedabout: 0" })
+        assertTrue(lowRamLines.any { it.trim() == "browser.sessionhistory.max_total_viewers: 0" })
+        assertTrue(lowRamLines.any { it.trim() == "browser.sessionhistory.contentViewerTimeout: 30" })
+        assertTrue(lowRamLines.any { it.trim() == "browser.sessionhistory.max_entries: 15" })
+        assertTrue(lowRamLines.any { it.trim() == "browser.sessionstore.max_tabs_undo: 3" })
+        assertTrue(lowRamLines.any { it.trim() == "image.mem.surfacecache.max_size_kb: 32768" })
+        assertTrue(lowRamLines.any { it.trim() == "image.mem.surfacecache.min_expiration_ms: 10000" })
+        assertTrue(lowRamLines.any { it.trim() == "media.memory_cache_max_size: 4096" })
+        assertTrue(lowRamLines.any { it.trim() == "media.memory_caches_combined_limit_kb: 16384" })
+        assertTrue(lowRamLines.any { it.trim() == "browser.cache.memory.max_entry_size: 2048" })
+        assertTrue(lowRamLines.any { it.trim() == "javascript.options.compact_on_user_inactive: true" })
+        assertTrue(lowRamLines.any { it.trim() == "javascript.options.compact_on_user_inactive_delay: 15000" })
     }
 
     @Test

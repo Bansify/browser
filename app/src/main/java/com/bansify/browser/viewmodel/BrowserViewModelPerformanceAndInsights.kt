@@ -6,9 +6,11 @@ import android.content.Context
 import android.os.PowerManager
 import androidx.lifecycle.viewModelScope
 import com.bansify.browser.R
+import com.bansify.browser.browser.ThumbnailStore
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.browser.gecko.AppMemoryBreakdown
 import com.bansify.browser.browser.gecko.AppProcessMemoryMonitor
+import com.bansify.browser.browser.gecko.GeckoFaviconFetcher
 import com.bansify.browser.browser.gecko.GeckoRuntimeProvider
 import com.bansify.browser.browser.gecko.GeckoSessionRegistry
 import com.bansify.browser.data.DeviceRamSnapshot
@@ -122,6 +124,8 @@ fun BrowserViewModel.freeUpRamNow() {
     val freedTabs = GeckoSessionRegistry.trimAllBackgroundSessions(activeTabId = activeId)
     val warmBefore = serviceSessionPool.warmCount.value
     serviceSessionPool.clearAll()
+    runCatching { ThumbnailStore.trimMemory() }
+    runCatching { GeckoFaviconFetcher.clearCache() }
     val freedTotal = freedTabs + warmBefore
     refreshRamSnapshot()
     val msg = if (freedTotal > 0) {

@@ -91,7 +91,8 @@ internal fun TabGroupFolderCard(
     onRenameClick: () -> Unit,
     onRecolorClick: () -> Unit,
     onUngroupAllClick: () -> Unit,
-    onCloseGroupClick: () -> Unit
+    onCloseGroupClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimpleTheme = LocalIsSimpleTheme.current
@@ -123,7 +124,7 @@ internal fun TabGroupFolderCard(
                 else -> 1.5.dp
             }
         ),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(238.dp)
             .onGloballyPositioned { coords ->

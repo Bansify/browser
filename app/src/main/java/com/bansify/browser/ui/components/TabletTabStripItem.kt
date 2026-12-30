@@ -1,5 +1,11 @@
 package com.bansify.browser.ui.components
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +29,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +39,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -57,6 +66,7 @@ internal fun TabletTabStripItem(
     index: Int,
     visibleTabs: List<BrowserTab>,
     isSelected: Boolean,
+    isClosing: Boolean = false,
     showRightDivider: Boolean = false,
     isDragging: Boolean,
     dragOffsetX: Float,
@@ -145,19 +155,48 @@ internal fun TabletTabStripItem(
         Color.Black.copy(alpha = 0.18f)
     }
 
+    val enterProgress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enterProgress.animateTo(1f, tween(durationMillis = 155, easing = FastOutSlowInEasing))
+    }
+    val closeAlpha by animateFloatAsState(
+        targetValue = if (isClosing) 0f else 1f,
+        animationSpec = tween(durationMillis = 135, easing = FastOutSlowInEasing),
+        label = "tab_close_alpha"
+    )
+    val closeScale by animateFloatAsState(
+        targetValue = if (isClosing) 0.88f else 1f,
+        animationSpec = tween(durationMillis = 135, easing = FastOutSlowInEasing),
+        label = "tab_close_scale"
+    )
+    val animatedHorizontalPad by animateDpAsState(
+        targetValue = if (isSelected && useChromeTabs) 8.dp else 0.dp,
+        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        label = "tab_shoulder_pad"
+    )
+
     Box(
         modifier = Modifier
             .zIndex(if (isDragging) 10f else if (isSelected) 3f else 1f)
+            .graphicsLayer {
+                val p = enterProgress.value
+                alpha = p * closeAlpha
+                val s = (0.94f + 0.06f * p) * closeScale
+                scaleX = s
+                scaleY = s
+            }
             .offset {
                 IntOffset(if (isDragging) dragOffsetX.roundToInt() else 0, 0)
             }
-            .padding(
-                horizontal = if (isSelected && useChromeTabs) 8.dp else 0.dp
-            )
+            .padding(horizontal = animatedHorizontalPad)
             .padding(bottom = if (isSelected || useChromeTabs) 0.dp else 3.dp)
+            .animateContentSize(tween(durationMillis = 165, easing = FastOutSlowInEasing))
             .then(
-                if (tab.isPinned) Modifier.width(46.dp)
-                else Modifier.widthIn(min = 148.dp, max = 216.dp)
+                when {
+                    isClosing -> Modifier.width(0.dp)
+                    tab.isPinned -> Modifier.width(46.dp)
+                    else -> Modifier.widthIn(min = 148.dp, max = 216.dp)
+                }
             )
             .height(if (isSelected || useChromeTabs) 36.dp else 34.dp)
             .drawBehind {

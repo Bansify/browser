@@ -109,7 +109,8 @@ internal fun TabGridCard(
     onClose: () -> Unit,
     onMoveOrGroupClick: () -> Unit,
     onUngroupClick: (() -> Unit)?,
-    cardIndex: Int = 0
+    cardIndex: Int = 0,
+    modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimpleTheme = LocalIsSimpleTheme.current
@@ -166,6 +167,8 @@ internal fun TabGridCard(
 
     val scope = rememberCoroutineScope()
     val offsetX = remember(tab.id) { Animatable(0f) }
+    val closeScale = remember(tab.id) { Animatable(1f) }
+    val closeAlpha = remember(tab.id) { Animatable(1f) }
     var cardWidthPx by remember { mutableFloatStateOf(500f) }
     var layoutCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
@@ -187,7 +190,7 @@ internal fun TabGridCard(
                 else -> 1.5.dp
             }
         ),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(238.dp)
             .onGloballyPositioned { coords ->
@@ -206,8 +209,8 @@ internal fun TabGridCard(
                 val progress = (offsetX.value / cardWidthPx.coerceAtLeast(1f)).coerceIn(-1.2f, 1.2f)
                 rotationZ = progress * 6f
                 val baseAlpha = (1f - abs(progress) * 0.78f).coerceIn(0.14f, 1f)
-                alpha = if (isBeingDragged) 0.28f else baseAlpha
-                val s = if (isDropTargetHighlighted) 1.04f else 1f
+                alpha = (if (isBeingDragged) 0.28f else baseAlpha) * closeAlpha.value
+                val s = (if (isDropTargetHighlighted) 1.04f else 1f) * closeScale.value
                 scaleX = s
                 scaleY = s
             }
@@ -444,7 +447,11 @@ internal fun TabGridCard(
                             .clip(CircleShape)
                             .clickable {
                                 BansifyFeedback.click()
-                                onClose()
+                                scope.launch {
+                                    launch { closeScale.animateTo(0.84f, tween(145)) }
+                                    closeAlpha.animateTo(0f, tween(145))
+                                    latestOnClose()
+                                }
                             }
                             .testTag("tab_card_close_btn_${tab.id}"),
                         contentAlignment = Alignment.Center

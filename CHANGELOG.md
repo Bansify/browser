@@ -12,6 +12,11 @@ All notable changes to this project are recorded here. The format follows
 ## [Unreleased]
 
 ### Changed
+- **App-wide smooth motion, overlay transitions, tab animations & smooth tab-strip scrolling (`BrowserMotionTransitions.kt`, `BrowserAppOverlaysHost.kt`, `BrowserAppMainScaffold.kt`, `TabletTabStrip.kt`, `TabletTabStripItem.kt`, `TabSwitcherScreen.kt`, `TabSwitcherCards.kt`, `TabSwitcherGroupHeader.kt`):**
+  - Added GPU-composited Chrome-style `AnimatedContent` transitions in `BrowserAppOverlaysHost` (zoom-fade for `TabSwitcher`, crisp slide-fade for `Settings` / `Bookmarks` / `History` / `Downloads` / `ReadingList` / `RecentTabs` / `BrowserAlerts` / `DeleteBrowsingData` / `Service`, soft top-fade for `Omnibox`), keyed per overlay surface so internal sub-screen changes never double-animate.
+  - Added `HomeEntranceContainer` (soft fade + `0.985 → 1.0` scale) when returning to Home and a `SurfaceView`-safe `ViewportRevealVeil` fade-out when opening websites from Home or switching tabs (no alpha/scale directly on GeckoView's `SurfaceView`).
+  - Upgraded `TabletTabStrip` with `SmoothWheelAccumulator` + `withFrameNanos` display-synced wheel glide, `key(tab.id)` identity, `animateContentSize` reflow, animated tab entrance, animated close shrink/fade (`145ms` before removal), and smooth pin/unpin width & active shoulder padding transitions.
+  - Added `Modifier.animateItem()` reflow animations to `TabSwitcherScreen` grid cards/folders and animated close-button shrink/fade in `TabGridCard`.
 - **Desktop mouse-wheel smooth scrolling (`GeckoPrefsConfig.kt`, `MouseScrollConfigTest.kt`):**
   - Tuned the default `CHROMIUM_LIKE` Bezier smooth-scroll preset for smoother momentum carry-over across rapid wheel ticks and gentler ease-out stops (`durationMinMS`: 90 → 140, `durationMaxMS`: 160 → 280, `durationToIntervalRatio`: 150 → 200, `currentVelocityWeighting`: `"0.1"` → `"0.25"`, `stopDecelerationWeighting`: `"0.5"` → `"0.4"`).
   - Keeps `msdPhysics.enabled: false`, `SurfaceView` backend, and all verified GeckoView 162 low-RAM optimizations unchanged. (Force-stop and relaunch once after updating because `geckoview-prefs.yaml` is read at cold start.)

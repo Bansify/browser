@@ -1,5 +1,6 @@
 package com.bansify.browser.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
@@ -27,6 +28,8 @@ import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SitePermissionDecision
 import com.bansify.browser.data.UserAgentPreset
 import com.bansify.browser.ui.components.ChromeOverflowMenu
+import com.bansify.browser.ui.components.browserOverlayContentTransform
+import com.bansify.browser.ui.components.browserOverlayTransitionKey
 import com.bansify.browser.ui.screens.BookmarksScreen
 import com.bansify.browser.ui.screens.BrowserAlertsScreen
 import com.bansify.browser.ui.screens.DeleteBrowsingDataScreen
@@ -189,7 +192,13 @@ internal fun BrowserAppOverlaysHost(
 ) {
     val context = LocalContext.current
 
-    when (val currentOverlay = overlay) {
+    AnimatedContent(
+        targetState = overlay,
+        contentKey = { browserOverlayTransitionKey(it) },
+        transitionSpec = { browserOverlayContentTransform() },
+        label = "browser_overlay_transition"
+    ) { currentOverlay ->
+    when (currentOverlay) {
         BrowserOverlay.None -> Unit
 
         is BrowserOverlay.Omnibox -> {
@@ -667,5 +676,6 @@ internal fun BrowserAppOverlaysHost(
                 }
             )
         }
+    }
     }
 }

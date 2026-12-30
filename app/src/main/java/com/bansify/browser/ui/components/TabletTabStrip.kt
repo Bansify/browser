@@ -1,5 +1,8 @@
 package com.bansify.browser.ui.components
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,11 +33,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.browser.gecko.AppMemoryBreakdown
+import com.bansify.browser.browser.gecko.SmoothWheelAccumulator
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.screens.settings.BansifyTokens
@@ -127,6 +133,39 @@ fun TabletTabStrip(
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
     var tabDropdownExpanded by remember { mutableStateOf(false) }
     var contextMenuTabId by remember { mutableStateOf<String?>(null) }
+    var closingTabIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val wheelAccumulator = remember { SmoothWheelAccumulator(dampingRate = 18f) }
+    var wheelDrainActive by remember { mutableStateOf(false) }
+    val requestAnimatedCloseTab: (String) -> Unit = remember(onCloseTab) {
+        { tabId ->
+            if (tabId !in closingTabIds) {
+                closingTabIds = closingTabIds + tabId
+                scrollScope.launch {
+                    delay(145L)
+                    onCloseTab(tabId)
+                    closingTabIds = closingTabIds - tabId
+                }
+            }
+        }
+    }
+    LaunchedEffect(wheelDrainActive) {
+        if (!wheelDrainActive) return@LaunchedEffect
+        var lastFrameNanos = 0L
+        try {
+            while (wheelAccumulator.isActive) {
+                withFrameNanos { frameNanos ->
+                    val dt = if (lastFrameNanos == 0L) 1f / 60f else (frameNanos - lastFrameNanos) / 1_000_000_000f
+                    lastFrameNanos = frameNanos
+                    val step = wheelAccumulator.step(dt)
+                    if (abs(step) > 0.01f) {
+                        scrollScope.launch { scrollState.scrollBy(step) }
+                    }
+                }
+            }
+        } finally {
+            wheelDrainActive = false
+        }
+    }
 
     // Dock the active tab seamlessly into the exact toolbar surface rendered directly beneath
     val activeDockSurface = when {
@@ -196,66 +235,71 @@ fun TabletTabStrip(
                                     }
                                     if (abs(delta) > 0.001f) {
                                         change.consume()
-                                        scrollScope.launch {
-                                            scrollState.scrollBy(delta * 96f)
+                                        wheelAccumulator.addImpulse(delta * 104f)
+                                        if (!wheelDrainActive) {
+                                            wheelDrainActive = true
                                         }
                                     }
                                 }
                             }
                         }
-                    },
+                    }
+                    .animateContentSize(tween(durationMillis = 170, easing = FastOutSlowInEasing)),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(if (isSimpleTheme) 0.dp else 2.dp)
             ) {
                 visibleTabs.forEachIndexed { index, tab ->
-                    val isSelected = tab.id == activeTab.id
-                    val showRightDivider = !isSelected &&
-                        index < visibleTabs.lastIndex &&
-                        index + 1 != activeIndex
-                    TabletTabStripItem(
-                        tab = tab,
-                        index = index,
-                        visibleTabs = visibleTabs,
-                        isSelected = isSelected,
-                        showRightDivider = showRightDivider,
-                        isDragging = draggingTabId == tab.id,
-                        dragOffsetX = dragOffsetX,
-                        tabSlotWidthPx = tabSlotWidthPx,
-                        isDark = isDark,
-                        isSimpleTheme = isSimpleTheme,
-                        isIncognito = isIncognito,
-                        activeDockSurface = activeDockSurface,
-                        appFont = appFont,
-                        contextMenuExpanded = contextMenuTabId == tab.id,
-                        memoryBreakdown = memoryBreakdown,
-                        onContextMenuOpen = {
-                            onRefreshMemory()
-                            contextMenuTabId = tab.id
-                        },
-                        onContextMenuDismiss = { contextMenuTabId = null },
-                        onSelectTab = onSelectTab,
-                        onCloseTab = onCloseTab,
-                        onCloseOtherTabs = onCloseOtherTabs,
-                        onCloseTabsToRight = onCloseTabsToRight,
-                        onNewTabToRight = onNewTabToRight,
-                        onDuplicateTab = onDuplicateTab,
-                        onTogglePinTab = onTogglePinTab,
-                        onReloadTab = onReloadTab,
-                        onBookmarkTab = onBookmarkTab,
-                        onCopyTabUrl = onCopyTabUrl,
-                        onToggleDesktopSiteTab = onToggleDesktopSiteTab,
-                        onHibernateTab = onHibernateTab,
-                        onDragStart = {
-                            draggingTabId = tab.id
-                            dragOffsetX = 0f
-                        },
-                        onDragEnd = {
-                            draggingTabId = null
-                            dragOffsetX = 0f
-                        },
-                        onDragDelta = { dragOffsetX += it },
-                        onReorderTab = onReorderTab
-                    )
+                    key(tab.id) {
+                        val isSelected = tab.id == activeTab.id
+                        val showRightDivider = !isSelected &&
+                            index < visibleTabs.lastIndex &&
+                            index + 1 != activeIndex
+                        TabletTabStripItem(
+                            tab = tab,
+                            index = index,
+                            visibleTabs = visibleTabs,
+                            isSelected = isSelected,
+                            isClosing = tab.id in closingTabIds,
+                            showRightDivider = showRightDivider,
+                            isDragging = draggingTabId == tab.id,
+                            dragOffsetX = dragOffsetX,
+                            tabSlotWidthPx = tabSlotWidthPx,
+                            isDark = isDark,
+                            isSimpleTheme = isSimpleTheme,
+                            isIncognito = isIncognito,
+                            activeDockSurface = activeDockSurface,
+                            appFont = appFont,
+                            contextMenuExpanded = contextMenuTabId == tab.id,
+                            memoryBreakdown = memoryBreakdown,
+                            onContextMenuOpen = {
+                                onRefreshMemory()
+                                contextMenuTabId = tab.id
+                            },
+                            onContextMenuDismiss = { contextMenuTabId = null },
+                            onSelectTab = onSelectTab,
+                            onCloseTab = requestAnimatedCloseTab,
+                            onCloseOtherTabs = onCloseOtherTabs,
+                            onCloseTabsToRight = onCloseTabsToRight,
+                            onNewTabToRight = onNewTabToRight,
+                            onDuplicateTab = onDuplicateTab,
+                            onTogglePinTab = onTogglePinTab,
+                            onReloadTab = onReloadTab,
+                            onBookmarkTab = onBookmarkTab,
+                            onCopyTabUrl = onCopyTabUrl,
+                            onToggleDesktopSiteTab = onToggleDesktopSiteTab,
+                            onHibernateTab = onHibernateTab,
+                            onDragStart = {
+                                draggingTabId = tab.id
+                                dragOffsetX = 0f
+                            },
+                            onDragEnd = {
+                                draggingTabId = null
+                                dragOffsetX = 0f
+                            },
+                            onDragDelta = { dragOffsetX += it },
+                            onReorderTab = onReorderTab
+                        )
+                    }
                 }
 
                 // "+" button right after the last tab (clean Chrome circle in Simple mode)
