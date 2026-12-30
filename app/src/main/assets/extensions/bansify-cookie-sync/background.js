@@ -329,14 +329,18 @@
       }
       const payload =
         msg.type === "dom_video_command"
-          ? {
-              type: "dom_video_command",
-              command: String(msg.command || ""),
-              deltaMs: Number(msg.deltaMs || 0),
-              positionMs: Number(msg.positionMs || 0),
-              muted: Boolean(msg.muted),
-              speed: Number(msg.speed || 1.0)
-            }
+          ? Object.assign(
+              {
+                type: "dom_video_command",
+                command: String(msg.command || ""),
+                deltaMs: Number(msg.deltaMs || 0),
+                positionMs: Number(msg.positionMs || 0),
+                muted: Boolean(msg.muted),
+                speed: Number(msg.speed || 1.0)
+              },
+              typeof msg.volume === "number" && Number.isFinite(msg.volume) ? { volume: msg.volume } : {},
+              typeof msg.loop === "boolean" ? { loop: msg.loop } : {}
+            )
           : { type: "dom_video_query" };
       const res = await browser.tabs.sendMessage(tab.id, payload);
       port.postMessage(

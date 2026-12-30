@@ -74,7 +74,9 @@
         durationMs: 0,
         paused: true,
         muted: false,
-        playbackRate: 1.0
+        playbackRate: 1.0,
+        volume: 1.0,
+        loop: false
       };
     }
     const rawCur = Number(video.currentTime);
@@ -82,13 +84,16 @@
     const curMs = Number.isFinite(rawCur) && rawCur >= 0 ? Math.round(rawCur * 1000) : 0;
     const durMs = Number.isFinite(rawDur) && rawDur > 0 ? Math.round(rawDur * 1000) : 0;
     const rate = Number.isFinite(Number(video.playbackRate)) && video.playbackRate > 0 ? Number(video.playbackRate) : 1.0;
+    const vol = Number.isFinite(Number(video.volume)) ? Math.max(0, Math.min(1, Number(video.volume))) : 1.0;
     return {
       found: true,
       currentTimeMs: curMs,
       durationMs: durMs,
       paused: Boolean(video.paused || video.ended),
       muted: Boolean(video.muted),
-      playbackRate: rate
+      playbackRate: rate,
+      volume: vol,
+      loop: Boolean(video.loop)
     };
   }
 
@@ -124,6 +129,14 @@
         if (Number.isFinite(rate) && rate >= 0.25 && rate <= 4.0) {
           video.playbackRate = rate;
         }
+      } else if (cmd === "setVolume") {
+        const vol = Number(msg.volume);
+        if (Number.isFinite(vol)) {
+          video.volume = Math.max(0, Math.min(1, vol));
+          if (video.volume > 0 && video.muted) video.muted = false;
+        }
+      } else if (cmd === "setLoop") {
+        video.loop = Boolean(msg.loop);
       }
     } catch (_) {}
     return serializeVideoState(video);

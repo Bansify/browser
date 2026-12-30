@@ -31,7 +31,9 @@ object EngineCookieSyncBridge {
         val durationMs: Long = 0L,
         val paused: Boolean = true,
         val muted: Boolean = false,
-        val playbackRate: Float = 1f
+        val playbackRate: Float = 1f,
+        val volume: Float = 1f,
+        val loop: Boolean = false
     )
 
     data class CapturedManifestInfo(
@@ -448,7 +450,9 @@ object EngineCookieSyncBridge {
         deltaMs: Long = 0L,
         positionMs: Long = 0L,
         muted: Boolean = false,
-        speed: Float = 1f
+        speed: Float = 1f,
+        volume: Float? = null,
+        loop: Boolean? = null
     ): DomVideoState? {
         val port = activePort ?: return null
         val requestId = UUID.randomUUID().toString()
@@ -468,6 +472,8 @@ object EngineCookieSyncBridge {
                         put("positionMs", positionMs)
                         put("muted", muted)
                         put("speed", speed.toDouble())
+                        if (volume != null) put("volume", volume.coerceIn(0f, 1f).toDouble())
+                        if (loop != null) put("loop", loop)
                     }
                 )
                 true
@@ -666,7 +672,9 @@ object EngineCookieSyncBridge {
                     durationMs = json.optLong("durationMs", 0L).coerceAtLeast(0L),
                     paused = json.optBoolean("paused", true),
                     muted = json.optBoolean("muted", false),
-                    playbackRate = json.optDouble("playbackRate", 1.0).toFloat().coerceIn(0.25f, 4f)
+                    playbackRate = json.optDouble("playbackRate", 1.0).toFloat().coerceIn(0.25f, 4f),
+                    volume = json.optDouble("volume", 1.0).toFloat().coerceIn(0f, 1f),
+                    loop = json.optBoolean("loop", false)
                 )
                 deferred.complete(state)
             }

@@ -33,6 +33,7 @@ import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.BansifySounds
 import com.bansify.browser.ui.BrowserApp
 import com.bansify.browser.ui.BrowserShortcutDispatcher
+import com.bansify.browser.ui.components.activeNativeVideoKeyHandler
 import com.bansify.browser.ui.isAuthorizedStandaloneWebAppIntent
 import com.bansify.browser.ui.tv.TvRemoteInputDispatcher
 import com.bansify.browser.viewmodel.*
@@ -88,6 +89,9 @@ class MainActivity : ComponentActivity(), GeckoActivityDelegateBridge.Host {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (activeNativeVideoKeyHandler?.invoke(event) == true) {
+            return true
+        }
         val hasModifier = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
         if (hasModifier && BrowserShortcutDispatcher.activeHandler?.invoke(event) == true) {
             return true
