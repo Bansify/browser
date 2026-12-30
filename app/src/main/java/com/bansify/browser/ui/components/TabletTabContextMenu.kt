@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.TabUnselected
+import androidx.compose.material.icons.outlined.VerticalSplit
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,7 +70,9 @@ internal fun TabletTabContextMenu(
     onHibernateTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
     onCloseOtherTabs: (String) -> Unit,
-    onCloseTabsToRight: (String) -> Unit
+    onCloseTabsToRight: (String) -> Unit,
+    canOpenInSplitView: Boolean = false,
+    onOpenInSplitView: (String) -> Unit = {}
 ) {
     val themeScheme = MaterialTheme.colorScheme
     val tabMem = memoryBreakdown.tabSummaries[tab.id]
@@ -186,6 +189,16 @@ internal fun TabletTabContextMenu(
                 onTogglePinTab(tab.id)
             }
         )
+        if (canOpenInSplitView) {
+            TabStripSimpleMenuItem(
+                icon = Icons.Outlined.VerticalSplit,
+                label = "Open in split view",
+                onClick = {
+                    onDismiss()
+                    onOpenInSplitView(tab.id)
+                }
+            )
+        }
 
         if (!tab.isNewTab) {
             HorizontalDivider(

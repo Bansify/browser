@@ -19,6 +19,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -133,18 +145,44 @@ private fun SingleEdgeSwipeZone(
             .testTag(testTag),
         contentAlignment = if (edge == ScreenEdge.LEFT) Alignment.CenterStart else Alignment.CenterEnd
     ) {
-        if (pullFraction > 0.05f) {
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 3.dp)
-                    .width((4.dp + (4.dp * pullFraction)))
-                    .height(44.dp + (28.dp * pullFraction))
-                    .alpha((pullFraction * 0.9f).coerceIn(0f, 0.9f))
-                    .background(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(999.dp)
-                    )
+        if (pullFraction > 0.08f) {
+            val scale by animateFloatAsState(
+                targetValue = (0.72f + 0.34f * pullFraction),
+                animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                label = "edge_swipe_arrow_scale"
             )
+            val xOffsetDp = if (edge == ScreenEdge.LEFT) {
+                (pullFraction * 18f).dp
+            } else {
+                (-pullFraction * 18f).dp
+            }
+            Surface(
+                shape = CircleShape,
+                color = if (pullFraction >= 0.9f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .offset(x = xOffsetDp)
+                    .size(40.dp)
+                    .scale(scale)
+                    .alpha((pullFraction * 1.15f).coerceIn(0f, 1f))
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (edge == ScreenEdge.LEFT) {
+                            Icons.AutoMirrored.Rounded.ArrowForward
+                        } else {
+                            Icons.AutoMirrored.Rounded.ArrowBack
+                        },
+                        contentDescription = "Swipe to switch tabs",
+                        tint = if (pullFraction >= 0.9f) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
     }
 }

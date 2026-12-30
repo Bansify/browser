@@ -379,6 +379,20 @@ private fun handleBrowserKeyEvent(
                 false
             }
         }
+        KeyEvent.KEYCODE_K -> {
+            viewModel.setCommandPaletteVisible(true)
+            onOverflowMenuChange(false)
+            true
+        }
+        KeyEvent.KEYCODE_A -> {
+            if (isShift) {
+                viewModel.setCommandPaletteVisible(true)
+                onOverflowMenuChange(false)
+                true
+            } else {
+                false
+            }
+        }
         else -> false
     }
 }

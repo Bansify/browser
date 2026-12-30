@@ -220,6 +220,7 @@ data class BrowserSettings(
     val httpsFirstEnabled: Boolean = true,
     val doNotTrackEnabled: Boolean = true,
     val stripTrackingParamsEnabled: Boolean = false,
+    val cookieBannerAutoReject: Boolean = false,
     val thirdPartyCookiePolicy: ThirdPartyCookiePolicy = ThirdPartyCookiePolicy.BLOCK_INCOGNITO,
     val lockIncognitoOnLeave: Boolean = false,
     val saveBrowsingHistory: Boolean = true,

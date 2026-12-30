@@ -40,6 +40,7 @@ import com.bansify.browser.R
 import com.bansify.browser.data.BansifyServicesConfig
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.HomeWallpaperConfig
 import com.bansify.browser.data.SearchBarPosition
 import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.ShortcutEntity
@@ -47,6 +48,7 @@ import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.feedback.stepScrollSound
 import com.bansify.browser.ui.components.BansifyPastelPalette
 import com.bansify.browser.ui.components.HomeReportFeedbackCard
+import com.bansify.browser.ui.components.HomeWallpaperBackdrop
 import com.bansify.browser.ui.components.desktopMouseDragAndWheelScroll
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
@@ -81,7 +83,9 @@ fun ChromeHomeScreen(
     actions: HomeScreenActions,
     discover: HomeScreenDiscoverProps = HomeScreenDiscoverProps(),
     @Suppress("UNUSED_PARAMETER") hasUnreadBrowserAlerts: Boolean = false,
-    visibleServices: List<ServiceId> = BansifyServicesConfig.DEFAULT_HOME_DOCK_ORDER
+    visibleServices: List<ServiceId> = BansifyServicesConfig.DEFAULT_HOME_DOCK_ORDER,
+    wallpaperConfig: HomeWallpaperConfig = HomeWallpaperConfig(),
+    onCustomizeWallpaperClick: () -> Unit = {}
 ) {
     val discoverState = discover.state
     val dark = LocalIsDarkBrowserTheme.current
@@ -199,22 +203,31 @@ fun ChromeHomeScreen(
         onRefreshDiscoverMore = discover.onRefreshMore
     )
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(background)
-            .drawBehind {
-                if (!isIncognito) {
-                    drawAmbientSettingsCanvas(
-                        isDark = dark,
-                        primaryPastel = BansifyPastelPalette.Purple,
-                        includeTopGradientWash = true,
-                        accentContainerColor = ambientPrimaryContainer,
-                        accentCompanionColor = ambientTertiaryContainer
-                    )
-                }
-            }
     ) {
+        HomeWallpaperBackdrop(
+            config = wallpaperConfig,
+            isIncognito = isIncognito,
+            isDark = dark
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    if (!isIncognito && !wallpaperConfig.isActive) {
+                        drawAmbientSettingsCanvas(
+                            isDark = dark,
+                            primaryPastel = BansifyPastelPalette.Purple,
+                            includeTopGradientWash = true,
+                            accentContainerColor = ambientPrimaryContainer,
+                            accentCompanionColor = ambientTertiaryContainer
+                        )
+                    }
+                }
+        ) {
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
@@ -374,8 +387,8 @@ fun ChromeHomeScreen(
                         ) {
                             HomeCardSectionHeader(
                                 title = stringResource(R.string.home_quick_access_section),
-                                actionLabel = stringResource(R.string.home_settings_action),
-                                onActionClick = actions.onCustomizeHomeClick,
+                                actionLabel = if (!isIncognito) "Wallpaper" else stringResource(R.string.home_settings_action),
+                                onActionClick = if (!isIncognito) onCustomizeWallpaperClick else actions.onCustomizeHomeClick,
                                 headerTestTag = "ntp_quick_access_section_header",
                                 actionTestTag = "ntp_quick_access_home_settings"
                             )
@@ -465,6 +478,7 @@ fun ChromeHomeScreen(
                 }
             }
         }
+    }
     }
 
     if (showAddShortcutDialog) {

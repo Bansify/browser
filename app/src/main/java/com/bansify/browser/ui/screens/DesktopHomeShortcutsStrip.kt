@@ -24,6 +24,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -51,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
+import com.bansify.browser.browser.TabHygieneHelper
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.ui.components.SiteAvatar
@@ -78,6 +82,8 @@ internal fun DesktopHomeShortcutsStrip(
     onAddClick: () -> Unit,
     onEditShortcut: (ShortcutEntity) -> Unit,
     onDeleteShortcut: (Long) -> Unit,
+    onReorderShortcuts: (List<ShortcutEntity>) -> Unit = {},
+    onWallpaperClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
@@ -168,7 +174,7 @@ internal fun DesktopHomeShortcutsStrip(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    shortcuts.forEach { shortcut ->
+                    shortcuts.forEachIndexed { idx, shortcut ->
                         val rawLabel = shortcut.title.ifBlank { shortcut.url.hostLabel() }
                         val chipShape = RoundedCornerShape(10.dp)
                         Box {
@@ -228,6 +234,28 @@ internal fun DesktopHomeShortcutsStrip(
                                         onEditShortcut(shortcut)
                                     }
                                 )
+                                if (idx > 0) {
+                                    DropdownMenuItem(
+                                        text = { Text("Move left") },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            contextMenuShortcutId = null
+                                            val next = TabHygieneHelper.reorderShortcuts(shortcuts, shortcut.id, shortcuts[idx - 1].id)
+                                            onReorderShortcuts(next)
+                                        }
+                                    )
+                                }
+                                if (idx < shortcuts.lastIndex) {
+                                    DropdownMenuItem(
+                                        text = { Text("Move right") },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            contextMenuShortcutId = null
+                                            val next = TabHygieneHelper.reorderShortcuts(shortcuts, shortcut.id, shortcuts[idx + 1].id)
+                                            onReorderShortcuts(next)
+                                        }
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text("Remove", color = MaterialTheme.colorScheme.error) },
                                     leadingIcon = {
@@ -266,6 +294,26 @@ internal fun DesktopHomeShortcutsStrip(
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .desktopHoverAndFocus(shape = CircleShape)
+                        .clickable {
+                            BansifyFeedback.click()
+                            onWallpaperClick()
+                        }
+                        .testTag("desktop_strip_wallpaper_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Wallpaper,
+                        contentDescription = "Customize home wallpaper",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
+                    )
                 }
             } else {
                 Spacer(modifier = Modifier.weight(1f))

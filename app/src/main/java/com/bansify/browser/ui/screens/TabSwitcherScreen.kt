@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
+import com.bansify.browser.browser.TabHygieneHelper
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.stepScrollSound
@@ -108,49 +110,6 @@ private sealed interface TabGridEntry {
     }
 }
 
-internal fun resolveTabDropTarget(
-    draggedTab: BrowserTab,
-    pointerInRoot: Offset,
-    ungroupDropBounds: Rect?,
-    groupHeaderBounds: Map<String, Rect>,
-    tabBounds: Map<String, Rect>,
-    tabsById: Map<String, BrowserTab>
-): TabDropTarget? {
-    val draggedGroup = draggedTab.groupName?.takeIf { it.isNotBlank() }
-
-    if (draggedGroup != null && ungroupDropBounds != null && ungroupDropBounds.contains(pointerInRoot)) {
-        return TabDropTarget.RemoveFromGroup
-    }
-
-    for ((groupName, rect) in groupHeaderBounds) {
-        if (groupName != draggedGroup && rect.contains(pointerInRoot)) {
-            val color = tabsById.values.firstOrNull { it.groupName == groupName }?.groupColor
-            return TabDropTarget.AddToExistingGroup(groupName = groupName, groupColor = color)
-        }
-    }
-
-    for ((targetTabId, rect) in tabBounds) {
-        if (targetTabId != draggedTab.id && rect.contains(pointerInRoot)) {
-            val targetTab = tabsById[targetTabId] ?: continue
-            val targetGroup = targetTab.groupName?.takeIf { it.isNotBlank() }
-            return if (targetGroup != null) {
-                if (targetGroup == draggedGroup) {
-                    null
-                } else {
-                    TabDropTarget.AddToExistingGroup(
-                        groupName = targetGroup,
-                        groupColor = targetTab.groupColor
-                    )
-                }
-            } else {
-                TabDropTarget.CreateGroupWithTab(targetTabId)
-            }
-        }
-    }
-
-    return null
-}
-
 @Composable
 fun TabSwitcherScreen(
     tabs: List<BrowserTab>,
@@ -173,30 +132,45 @@ fun TabSwitcherScreen(
     onRecolorGroup: (groupName: String, newColor: Long, isIncognito: Boolean) -> Unit = { _, _, _ -> },
     onUngroupAll: (groupName: String, isIncognito: Boolean) -> Unit = { _, _ -> },
     onCloseGroup: (groupName: String, isIncognito: Boolean) -> Unit = { _, _ -> },
+    onCloseDuplicateTabs: (incognitoOnly: Boolean) -> Unit = {},
+    onCloseInactiveTabs: () -> Unit = {},
     edgeSwipeTabsEnabled: Boolean = true
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val density = LocalDensity.current
     var showingIncognito by remember(initialShowIncognito) { mutableStateOf(initialShowIncognito) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var inactiveExpanded by rememberSaveable { mutableStateOf(false) }
 
     val normalTabs = remember(tabs) { tabs.filter { !it.isIncognito } }
     val incognitoTabs = remember(tabs) { tabs.filter { it.isIncognito } }
     val displayedTabs = if (showingIncognito) incognitoTabs else normalTabs
     val displayedTabsById = remember(displayedTabs) { displayedTabs.associateBy { it.id } }
+    val duplicateIds = remember(displayedTabs, activeTabId, showingIncognito) {
+        TabHygieneHelper.findDuplicateTabIds(displayedTabs, activeTabId, showingIncognito)
+    }
+    val hygienePartition = remember(displayedTabs, activeTabId, searchQuery, showingIncognito) {
+        if (showingIncognito || searchQuery.isNotBlank()) null
+        else TabHygieneHelper.partitionInactiveTabs(displayedTabs, activeTabId)
+    }
+    val visibleForGrid = remember(displayedTabs, searchQuery, hygienePartition) {
+        val base = hygienePartition?.recentTabs ?: displayedTabs
+        TabHygieneHelper.filterTabsByQuery(base, searchQuery)
+    }
 
-    val groupedMap = remember(displayedTabs) {
-        displayedTabs
+    val groupedMap = remember(visibleForGrid) {
+        visibleForGrid
             .filter { !it.groupName.isNullOrBlank() }
             .groupBy { it.groupName.orEmpty() }
     }
     val existingGroupNames = remember(groupedMap) { groupedMap.keys.toList() }
 
     // Unified Chrome 2-column grid entries: GroupFolder cards + SingleTab cards in natural order
-    val gridEntries = remember(displayedTabs, groupedMap) {
+    val gridEntries = remember(visibleForGrid, groupedMap) {
         val seenGroups = HashSet<String>()
-        val result = ArrayList<TabGridEntry>(displayedTabs.size)
-        for (tab in displayedTabs) {
+        val result = ArrayList<TabGridEntry>(visibleForGrid.size)
+        for (tab in visibleForGrid) {
             val gName = tab.groupName?.takeIf { it.isNotBlank() }
             if (gName != null) {
                 if (seenGroups.add(gName)) {
@@ -484,6 +458,13 @@ fun TabSwitcherScreen(
                         onCreateNewTab = onCreateNewTab
                     )
                 } else {
+                    TabSwitcherSearchAndHygieneBar(
+                        query = searchQuery,
+                        duplicateCount = duplicateIds.size,
+                        showingIncognito = showingIncognito,
+                        onQueryChange = { searchQuery = it },
+                        onCloseDuplicates = { onCloseDuplicateTabs(showingIncognito) }
+                    )
                     // Authentic Chrome 2-Column Tab Grid (folders + tabs side-by-side)
                     BoxWithConstraints(
                         modifier = Modifier
@@ -580,6 +561,22 @@ fun TabSwitcherScreen(
                                             modifier = Modifier.animateItem(tween(150), tween(220), tween(140))
                                         )
                                     }
+                                }
+                            }
+                            val inactiveList = hygienePartition?.inactiveTabs.orEmpty()
+                            if (inactiveList.isNotEmpty()) {
+                                item(key = "inactive_tabs_section", span = { GridItemSpan(maxLineSpan) }) {
+                                    InactiveTabsSectionCard(
+                                        inactiveTabs = inactiveList,
+                                        expanded = inactiveExpanded,
+                                        cardBgColor = cardBgColor,
+                                        textColor = textColor,
+                                        mutedColor = mutedColor,
+                                        onToggleExpanded = { inactiveExpanded = !inactiveExpanded },
+                                        onSelectTab = onSelectTab,
+                                        onCloseTab = onCloseTab,
+                                        onCloseAllInactive = onCloseInactiveTabs
+                                    )
                                 }
                             }
                         }

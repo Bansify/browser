@@ -297,6 +297,8 @@ internal fun BrowserAppOverlaysHost(
                 onCloseGroup = { groupName, isIncognito ->
                     viewModel.closeTabGroup(groupName, isIncognito)
                 },
+                onCloseDuplicateTabs = { incognito -> viewModel.closeDuplicateTabs(incognitoOnly = incognito) },
+                onCloseInactiveTabs = { viewModel.closeInactiveTabs() },
                 edgeSwipeTabsEnabled = settings.edgeSwipeTabsEnabled
             )
         }

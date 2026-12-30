@@ -37,6 +37,7 @@ import com.bansify.browser.R
 import com.bansify.browser.data.BansifyServicesConfig
 import com.bansify.browser.data.BookmarkEntity
 import com.bansify.browser.data.BrowserSettings
+import com.bansify.browser.data.HomeWallpaperConfig
 import com.bansify.browser.data.ServiceId
 import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.ThirdPartyCookiePolicy
@@ -47,6 +48,7 @@ import com.bansify.browser.ui.components.DiscoverLoadingPlaceholderCard
 import com.bansify.browser.ui.components.DiscoverPullMoreFooterCard
 import com.bansify.browser.ui.components.DiscoverSectionHeader
 import com.bansify.browser.ui.components.HomeReportFeedbackCard
+import com.bansify.browser.ui.components.HomeWallpaperBackdrop
 import com.bansify.browser.ui.components.desktopMouseDragAndWheelScroll
 import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
@@ -72,7 +74,9 @@ fun DesktopHomeScreen(
     topHeaderBar: (@Composable () -> Unit)? = null,
     actions: HomeScreenActions,
     discover: HomeScreenDiscoverProps = HomeScreenDiscoverProps(),
-    visibleServices: List<ServiceId> = BansifyServicesConfig.DEFAULT_HOME_DOCK_ORDER
+    visibleServices: List<ServiceId> = BansifyServicesConfig.DEFAULT_HOME_DOCK_ORDER,
+    wallpaperConfig: HomeWallpaperConfig = HomeWallpaperConfig(),
+    onCustomizeWallpaperClick: () -> Unit = {}
 ) {
     val discoverState = discover.state
     val dark = LocalIsDarkBrowserTheme.current
@@ -112,7 +116,7 @@ fun DesktopHomeScreen(
             .fillMaxSize()
             .background(background)
             .drawBehind {
-                if (!isIncognito && !isSimple) {
+                if (!isIncognito && !isSimple && !wallpaperConfig.isActive) {
                     drawAmbientSettingsCanvas(
                         isDark = dark,
                         primaryPastel = BansifyPastelPalette.Purple,
@@ -124,6 +128,11 @@ fun DesktopHomeScreen(
             }
             .testTag("desktop_home_screen")
     ) {
+        HomeWallpaperBackdrop(
+            config = wallpaperConfig,
+            isIncognito = isIncognito,
+            isDark = dark
+        )
         val layoutPlan = remember(maxWidth) {
             resolveDesktopHomeLayoutPlan(maxWidth.value.toInt())
         }
@@ -177,6 +186,8 @@ fun DesktopHomeScreen(
                         onAddClick = { showAddShortcutDialog = true },
                         onEditShortcut = { editingShortcut = it },
                         onDeleteShortcut = actions.onDeleteShortcut,
+                        onReorderShortcuts = actions.onReorderShortcuts,
+                        onWallpaperClick = onCustomizeWallpaperClick,
                         modifier = Modifier.widthIn(max = layoutPlan.maxContentWidthDp.dp)
                     )
                 }

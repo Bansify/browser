@@ -66,7 +66,7 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
         ExpressiveSettingsSectionTitle("Tracker & content blocking")
         ExpressiveSwitchCard(
             index = 0,
-            totalCount = 5,
+            totalCount = 6,
             title = stringResource(R.string.blocking_etp_title),
             subtitle = if (isEtpEnabled) {
                 "${settings.geckoEtpLevel.label} • $etpBlockedCount trackers blocked"
@@ -118,7 +118,7 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 1,
-            totalCount = 5,
+            totalCount = 6,
             title = stringResource(R.string.blocking_tcp_title),
             subtitle = stringResource(R.string.blocking_tcp_subtitle),
             checked = settings.geckoTotalCookieProtection,
@@ -132,7 +132,7 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
             index = 2,
-            totalCount = 5,
+            totalCount = 6,
             title = stringResource(R.string.blocking_rfp_title),
             subtitle = stringResource(R.string.blocking_rfp_subtitle),
             checked = settings.geckoResistFingerprinting,
@@ -144,9 +144,23 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
             }
         )
         Spacer(modifier = Modifier.height(2.dp))
-        ExpressiveSettingsCardRow(
+        ExpressiveSwitchCard(
             index = 3,
-            totalCount = 5,
+            totalCount = 6,
+            title = "Safe cookie banner reject (beta)",
+            subtitle = "Auto-clicks Reject on known popups. Always skips login, OAuth, checkout & bypassed sites.",
+            checked = settings.cookieBannerAutoReject,
+            icon = Icons.Outlined.Cookie,
+            pastel = BansifyPastelPair(tokens.CardMint, tokens.OnCardMint),
+            testTag = "settings_blocking_cookie_banner_switch",
+            onCheckedChange = { enabled ->
+                onUpdateSettings { it.copy(cookieBannerAutoReject = enabled) }
+            }
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        ExpressiveSettingsCardRow(
+            index = 4,
+            totalCount = 6,
             title = stringResource(R.string.blocking_ublock_row_title),
             subtitle = stringResource(R.string.blocking_ublock_row_subtitle),
             icon = Icons.Outlined.Extension,
@@ -156,8 +170,8 @@ internal fun LazyListScope.settingsBlockingPermissionsItems(
         )
         Spacer(modifier = Modifier.height(2.dp))
         ExpressiveSwitchCard(
-            index = 4,
-            totalCount = 5,
+            index = 5,
+            totalCount = 6,
             title = stringResource(R.string.blocking_site_permissions_title),
             subtitle = stringResource(
                 if (settings.sitePermissionPromptsEnabled) {

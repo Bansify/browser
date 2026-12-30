@@ -95,7 +95,8 @@ internal fun TabletTabStripItem(
     onDragStart: () -> Unit,
     onDragEnd: () -> Unit,
     onDragDelta: (Float) -> Unit,
-    onReorderTab: (fromTabId: String, toTabId: String) -> Unit
+    onReorderTab: (fromTabId: String, toTabId: String) -> Unit,
+    onOpenInSplitView: (String) -> Unit = {}
 ) {
     val themeScheme = MaterialTheme.colorScheme
     val defaultTitle = if (tab.isIncognito) {
@@ -419,7 +420,9 @@ internal fun TabletTabStripItem(
             onHibernateTab = onHibernateTab,
             onCloseTab = onCloseTab,
             onCloseOtherTabs = onCloseOtherTabs,
-            onCloseTabsToRight = onCloseTabsToRight
+            onCloseTabsToRight = onCloseTabsToRight,
+            canOpenInSplitView = visibleTabs.size > 1,
+            onOpenInSplitView = onOpenInSplitView
         )
     }
 }

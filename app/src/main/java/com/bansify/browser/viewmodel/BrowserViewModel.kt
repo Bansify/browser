@@ -35,6 +35,8 @@ import com.bansify.browser.data.DiscoverFeedState
 import com.bansify.browser.data.DownloadEntity
 import com.bansify.browser.data.FindInPageState
 import com.bansify.browser.data.HistoryEntity
+import com.bansify.browser.data.HomeWallpaperConfig
+import com.bansify.browser.data.HomeWallpaperStore
 import com.bansify.browser.data.InAppDocumentItem
 import com.bansify.browser.data.LoginCaptureStateMachine
 import com.bansify.browser.data.DeviceRamSnapshot
@@ -60,6 +62,7 @@ import com.bansify.browser.data.WebAppManifestInfo
 import com.bansify.browser.sync.SyncEngine
 import com.bansify.browser.sync.SyncedRemoteTab
 import com.bansify.browser.ui.components.DetectedWebVideo
+import com.bansify.browser.ui.components.SplitViewState
 import com.bansify.browser.ui.screens.ServiceGeckoSessionPool
 import com.bansify.browser.ui.theme.detectAutoDeviceFormFactor
 import com.bansify.browser.ui.tv.shouldDefaultToDesktopSite
@@ -357,6 +360,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     internal val _showAppLockSettingsSheet = MutableStateFlow(false)
     val showAppLockSettingsSheet: StateFlow<Boolean> = _showAppLockSettingsSheet.asStateFlow()
+
+    internal val homeWallpaperStore = HomeWallpaperStore(application)
+    val homeWallpaperConfig: StateFlow<HomeWallpaperConfig> = homeWallpaperStore.config
+
+    internal val _showHomeWallpaperSheet = MutableStateFlow(false)
+    val showHomeWallpaperSheet: StateFlow<Boolean> = _showHomeWallpaperSheet.asStateFlow()
+
+    internal val _showCommandPalette = MutableStateFlow(false)
+    val showCommandPalette: StateFlow<Boolean> = _showCommandPalette.asStateFlow()
+
+    internal val _previewLinkUrl = MutableStateFlow<String?>(null)
+    val previewLinkUrl: StateFlow<String?> = _previewLinkUrl.asStateFlow()
+
+    internal val _splitViewState = MutableStateFlow(SplitViewState())
+    val splitViewState: StateFlow<SplitViewState> = _splitViewState.asStateFlow()
 
     val profileAccounts: StateFlow<Map<String, BansifyAccountState>> =
         ((accountProvider as? RealBansifyAccountProvider)?.profileAccountsFlow(profiles)

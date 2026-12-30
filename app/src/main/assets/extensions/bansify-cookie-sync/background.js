@@ -14,6 +14,8 @@
   let forceDarkOverrides = Object.create(null);
   const topFrameModeByTab = Object.create(null);
   let registeredUserscripts = [];
+  let cookieBannerAutoReject = false;
+  let cookieBannerBypassedHosts = [];
   const executedScriptsByTab = Object.create(null);
 
   function escapeRegexLiteral(str) {
@@ -469,6 +471,16 @@
           handleDomVideoRequest(msg);
         } else if (msg.type === "update_userscripts") {
           applyUserscriptsUpdate(msg.scripts);
+        } else if (msg.type === "update_cookie_banner_guard") {
+          cookieBannerAutoReject = Boolean(msg.enabled);
+          cookieBannerBypassedHosts = Array.isArray(msg.bypassedHosts) ? msg.bypassedHosts : [];
+          browser.tabs.query({}).then((tabs) => {
+            tabs.forEach((t) => {
+              if (t && typeof t.id === "number") {
+                browser.tabs.sendMessage(t.id, { type: "apply_cookie_banner_guard", enabled: cookieBannerAutoReject, bypassedHosts: cookieBannerBypassedHosts }).catch(() => {});
+              }
+            });
+          }).catch(() => {});
         }
       });
       port.onDisconnect.addListener(() => {
@@ -515,6 +527,9 @@
     if (!msg || typeof msg !== "object") return undefined;
     if (msg.type === "get_zoom_percent") {
       return Promise.resolve({ zoomPercent: pageZoomPercent });
+    }
+    if (msg.type === "get_cookie_banner_guard_state") {
+      return Promise.resolve({ enabled: cookieBannerAutoReject, bypassedHosts: cookieBannerBypassedHosts });
     }
     if (msg.type === "get_dark_mode_state") {
       const tabId = sender && sender.tab ? sender.tab.id : undefined;

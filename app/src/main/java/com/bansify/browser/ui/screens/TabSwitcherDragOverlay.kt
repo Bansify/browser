@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -34,6 +35,39 @@ import com.bansify.browser.R
 import com.bansify.browser.data.BrowserTab
 import com.bansify.browser.ui.components.SiteAvatar
 import kotlin.math.roundToInt
+
+internal fun resolveTabDropTarget(
+    draggedTab: BrowserTab,
+    pointerInRoot: Offset,
+    ungroupDropBounds: Rect?,
+    groupHeaderBounds: Map<String, Rect>,
+    tabBounds: Map<String, Rect>,
+    tabsById: Map<String, BrowserTab>
+): TabDropTarget? {
+    val draggedGroup = draggedTab.groupName?.takeIf { it.isNotBlank() }
+    if (draggedGroup != null && ungroupDropBounds != null && ungroupDropBounds.contains(pointerInRoot)) {
+        return TabDropTarget.RemoveFromGroup
+    }
+    for ((groupName, rect) in groupHeaderBounds) {
+        if (groupName != draggedGroup && rect.contains(pointerInRoot)) {
+            val color = tabsById.values.firstOrNull { it.groupName == groupName }?.groupColor
+            return TabDropTarget.AddToExistingGroup(groupName = groupName, groupColor = color)
+        }
+    }
+    for ((targetTabId, rect) in tabBounds) {
+        if (targetTabId != draggedTab.id && rect.contains(pointerInRoot)) {
+            val targetTab = tabsById[targetTabId] ?: continue
+            val targetGroup = targetTab.groupName?.takeIf { it.isNotBlank() }
+            return if (targetGroup != null) {
+                if (targetGroup == draggedGroup) null
+                else TabDropTarget.AddToExistingGroup(groupName = targetGroup, groupColor = targetTab.groupColor)
+            } else {
+                TabDropTarget.CreateGroupWithTab(targetTabId)
+            }
+        }
+    }
+    return null
+}
 
 /**
  * Floating miniature preview card displayed under the finger while dragging a tab card

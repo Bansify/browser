@@ -251,6 +251,10 @@ fun BrowserApp(viewModel: BrowserViewModel) {
             }.toMap()
         )
     }
+    val etpBypassedHosts by GeckoEngineController.bypassedHostsFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(settings.cookieBannerAutoReject, etpBypassedHosts) {
+        viewModel.syncCookieBannerGuardState()
+    }
 
     val pendingWidgetVoice by viewModel.pendingWidgetVoiceSearch.collectAsStateWithLifecycle()
     LaunchedEffect(pendingWidgetVoice) {

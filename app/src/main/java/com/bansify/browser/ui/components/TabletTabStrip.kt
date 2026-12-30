@@ -105,6 +105,7 @@ fun TabletTabStrip(
     onFreeUpRamNow: () -> Unit = {},
     onOpenPerformanceSettings: () -> Unit = {},
     onOpenAboutMemory: () -> Unit = {},
+    onOpenInSplitView: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     LaunchedEffect(Unit) {
@@ -297,7 +298,8 @@ fun TabletTabStrip(
                                 dragOffsetX = 0f
                             },
                             onDragDelta = { dragOffsetX += it },
-                            onReorderTab = onReorderTab
+                            onReorderTab = onReorderTab,
+                            onOpenInSplitView = onOpenInSplitView
                         )
                     }
                 }

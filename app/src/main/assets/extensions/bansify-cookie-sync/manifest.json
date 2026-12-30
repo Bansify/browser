@@ -68,6 +68,17 @@
       "run_at": "document_start",
       "all_frames": true,
       "match_about_blank": true
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "cookie_banner_guard.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ]
 }

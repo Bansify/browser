@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +57,7 @@ import com.bansify.browser.viewmodel.PendingDownloadConfirmRequest
 @Composable
 fun GeckoOverlayHosts(
     onOpenInNewTab: (url: String, isIncognito: Boolean) -> Unit,
+    onPreviewLink: (url: String) -> Unit = {},
     onCopyLink: (String) -> Unit,
     onShareLink: (title: String, url: String) -> Unit,
     onDownloadUrl: (url: String, suggestedName: String, isIncognito: Boolean) -> Unit
@@ -88,6 +90,10 @@ fun GeckoOverlayHosts(
                 GeckoContextMenuBridge.dismissContextMenu()
                 onOpenInNewTab(url, incog)
             },
+            onPreviewLink = { url ->
+                GeckoContextMenuBridge.dismissContextMenu()
+                onPreviewLink(url)
+            },
             onCopyLink = { url ->
                 GeckoContextMenuBridge.dismissContextMenu()
                 onCopyLink(url)
@@ -110,6 +116,7 @@ private fun GeckoContextMenuSheet(
     request: GeckoContextMenuRequest,
     onDismiss: () -> Unit,
     onOpenInNewTab: (String, Boolean) -> Unit,
+    onPreviewLink: (String) -> Unit,
     onCopyLink: (String) -> Unit,
     onShareLink: (String, String) -> Unit,
     onDownloadUrl: (String, String, Boolean) -> Unit
@@ -151,6 +158,12 @@ private fun GeckoContextMenuSheet(
                     label = "Open in new tab",
                     tag = "gecko_ctx_open_new_tab",
                     onClick = { onOpenInNewTab(request.linkUrl, request.isIncognito) }
+                )
+                ContextMenuRow(
+                    icon = Icons.Outlined.Visibility,
+                    label = "Preview page",
+                    tag = "gecko_ctx_preview_link",
+                    onClick = { onPreviewLink(request.linkUrl) }
                 )
                 ContextMenuRow(
                     icon = Icons.Outlined.PrivacyTip,

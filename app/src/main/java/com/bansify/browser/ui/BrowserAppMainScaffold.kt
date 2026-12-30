@@ -79,6 +79,7 @@ import com.bansify.browser.ui.components.GeckoFullscreenExitPill
 import com.bansify.browser.ui.components.HomeEntranceContainer
 import com.bansify.browser.ui.components.PasswordFillSuggestionBar
 import com.bansify.browser.ui.components.SimplifiedViewBanner
+import com.bansify.browser.ui.components.SplitViewWorkspace
 import com.bansify.browser.ui.components.TabletTabStrip
 import com.bansify.browser.ui.components.ToolbarDownloadChipState
 import com.bansify.browser.ui.components.ViewportRevealVeil
@@ -129,6 +130,12 @@ import com.bansify.browser.viewmodel.toggleBookmarkForTab
 import com.bansify.browser.viewmodel.toggleDesktopSiteForTab
 import com.bansify.browser.viewmodel.toggleIncognitoBlockThirdPartyCookies
 import com.bansify.browser.viewmodel.togglePinTab
+import com.bansify.browser.viewmodel.closeSplitView
+import com.bansify.browser.viewmodel.dragSplitDivider
+import com.bansify.browser.viewmodel.focusSplitPane
+import com.bansify.browser.viewmodel.openTabInSplitView
+import com.bansify.browser.viewmodel.setHomeWallpaperSheetVisible
+import com.bansify.browser.viewmodel.swapSplitPanes
 import com.bansify.browser.viewmodel.updateSettings
 import com.bansify.browser.viewmodel.updateShortcut
 import kotlin.math.abs
@@ -173,6 +180,8 @@ internal fun BrowserAppMainScaffold(
     val hasUnreadBrowserAlerts by viewModel.hasUnreadBrowserAlerts.collectAsState()
     val isAppLockEnabled = viewModel.appLockState.collectAsState().value.isEnabled
     val discoverState by viewModel.discoverState.collectAsState()
+    val homeWallpaperConfig by viewModel.homeWallpaperConfig.collectAsState()
+    val splitViewState by viewModel.splitViewState.collectAsState()
     val geckoFullscreenTabId = GeckoContextMenuBridge.fullscreenTabId.collectAsState().value
 
     val swipeScope = rememberCoroutineScope()
@@ -347,7 +356,8 @@ internal fun BrowserAppMainScaffold(
             onOpenAboutMemory = {
                 captureActiveTabThumbnail()
                 viewModel.createNewTab(url = "about:memory", isIncognito = false)
-            }
+            },
+            onOpenInSplitView = { tabId -> viewModel.openTabInSplitView(tabId) }
         )
     }
 
@@ -549,7 +559,9 @@ internal fun BrowserAppMainScaffold(
                                 topHeaderBar = homeTopBar,
                                 actions = homeActions,
                                 discover = homeDiscover,
-                                visibleServices = visibleHomeServices
+                                visibleServices = visibleHomeServices,
+                                wallpaperConfig = homeWallpaperConfig,
+                                onCustomizeWallpaperClick = { viewModel.setHomeWallpaperSheetVisible(true) }
                             )
                         } else {
                             ChromeHomeScreen(
@@ -563,21 +575,33 @@ internal fun BrowserAppMainScaffold(
                                 actions = homeActions,
                                 discover = homeDiscover,
                                 hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
-                                visibleServices = visibleHomeServices
+                                visibleServices = visibleHomeServices,
+                                wallpaperConfig = homeWallpaperConfig,
+                                onCustomizeWallpaperClick = { viewModel.setHomeWallpaperSheetVisible(true) }
                             )
                         }
                         }
                     } else {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            GeckoViewContainer(
-                                activeTab = activeTab,
+                        val secondaryTab = splitViewState.secondaryTabId?.let { id -> tabs.firstOrNull { it.id == id && it.id != activeTab.id } }
+                        if (splitViewState.isActive && secondaryTab != null && (isDesktopMode || isTabletLayout)) {
+                            SplitViewWorkspace(
+                                primaryTab = activeTab,
+                                secondaryTab = secondaryTab,
                                 settings = settings,
-                                modifier = Modifier.fillMaxSize()
+                                splitState = splitViewState,
+                                onFocusPane = { viewModel.focusSplitPane(it) },
+                                onDividerDragDelta = { viewModel.dragSplitDivider(it) },
+                                onSwapPanes = { viewModel.swapSplitPanes() },
+                                onCloseSplit = { viewModel.closeSplitView() }
                             )
-                            ViewportRevealVeil(
-                                transitionKey = activeTab.id to activeTab.isNewTab,
-                                veilColor = if (activeTab.isIncognito) IncognitoBackground else MaterialTheme.colorScheme.background
-                            )
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                GeckoViewContainer(activeTab = activeTab, settings = settings, modifier = Modifier.fillMaxSize())
+                                ViewportRevealVeil(
+                                    transitionKey = activeTab.id to activeTab.isNewTab,
+                                    veilColor = if (activeTab.isIncognito) IncognitoBackground else MaterialTheme.colorScheme.background
+                                )
+                            }
                         }
                     }
                 }

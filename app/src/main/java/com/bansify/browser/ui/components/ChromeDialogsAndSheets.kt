@@ -63,10 +63,14 @@ import com.bansify.browser.browser.GeckoEngineController
 fun PageInfoBottomSheet(
     tab: BrowserTab,
     cookiesAllowed: Boolean,
+    etpBlockedCount: Long = 0L,
+    cookieBannerAutoRejectEnabled: Boolean = false,
+    pageZoomPercent: Int = 100,
     siteViewOverride: SiteViewOverride = SiteViewOverride(),
     onSetSiteDesktopOverride: (Boolean?) -> Unit = {},
     onSetSiteForceDarkOverride: (Boolean?) -> Unit = {},
     onToggleSiteGeckoEtp: (Boolean) -> Unit = {},
+    onAdjustPageZoom: (Int) -> Unit = {},
     onDismiss: () -> Unit,
     onClearSiteData: () -> Unit,
     onOpenSiteSettings: () -> Unit,
@@ -190,6 +194,13 @@ fun PageInfoBottomSheet(
                     selectedValue = siteViewOverride.forceDarkOverride,
                     testTagPrefix = "page_info_dark",
                     onSelect = onSetSiteForceDarkOverride
+                )
+                PageInfoStatsAndZoomSection(
+                    etpBlockedCount = etpBlockedCount,
+                    etpEnabledOnSite = etpEnabledOnSite,
+                    cookieBannerAutoRejectEnabled = cookieBannerAutoRejectEnabled,
+                    pageZoomPercent = pageZoomPercent,
+                    onAdjustZoom = onAdjustPageZoom
                 )
             }
 

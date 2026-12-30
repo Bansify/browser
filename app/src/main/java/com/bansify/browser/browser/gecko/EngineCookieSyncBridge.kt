@@ -85,6 +85,12 @@ object EngineCookieSyncBridge {
     @Volatile
     private var activeUserscriptsJson: JSONArray = JSONArray()
 
+    @Volatile
+    private var cookieBannerAutoReject: Boolean = false
+
+    @Volatile
+    private var cookieBannerBypassedHosts: JSONArray = JSONArray()
+
     val isPortConnected: Boolean
         get() = activePort != null
 
@@ -150,6 +156,7 @@ object EngineCookieSyncBridge {
                 pushDarkModeToPort(port)
                 pushPasskeyStateToPort(port)
                 pushUserscriptsToPort(port)
+                pushCookieBannerGuardToPort(port)
             }
         }
         extension.setMessageDelegate(messageDelegate, NATIVE_APP_NAME)
@@ -228,6 +235,29 @@ object EngineCookieSyncBridge {
         }
         activeUserscriptsJson = arr
         activePort?.let { pushUserscriptsToPort(it) }
+    }
+
+    fun updateCookieBannerGuard(enabled: Boolean, bypassedHosts: Collection<String>) {
+        cookieBannerAutoReject = enabled
+        cookieBannerBypassedHosts = JSONArray().apply {
+            bypassedHosts.forEach { h ->
+                val clean = h.trim().lowercase().removePrefix("www.")
+                if (clean.isNotEmpty()) put(clean)
+            }
+        }
+        activePort?.let { pushCookieBannerGuardToPort(it) }
+    }
+
+    private fun pushCookieBannerGuardToPort(port: WebExtension.Port) {
+        runCatching {
+            port.postMessage(
+                JSONObject().apply {
+                    put("type", "update_cookie_banner_guard")
+                    put("enabled", cookieBannerAutoReject)
+                    put("bypassedHosts", cookieBannerBypassedHosts)
+                }
+            )
+        }
     }
 
     private fun pushUserscriptsToPort(port: WebExtension.Port) {

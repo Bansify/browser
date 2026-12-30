@@ -92,6 +92,7 @@ class BrowserPreferences(private val context: Context) {
         val HTTPS_FIRST = booleanPreferencesKey("https_first")
         val DO_NOT_TRACK = booleanPreferencesKey("do_not_track")
         val STRIP_TRACKING_PARAMS = booleanPreferencesKey("strip_tracking_params")
+        val COOKIE_BANNER_AUTO_REJECT = booleanPreferencesKey("cookie_banner_auto_reject")
         val THIRD_PARTY_COOKIES = stringPreferencesKey("third_party_cookies")
         val LOCK_INCOGNITO_ON_LEAVE = booleanPreferencesKey("lock_incognito_on_leave")
         val SAVE_BROWSING_HISTORY = booleanPreferencesKey("save_browsing_history")
@@ -228,6 +229,7 @@ class BrowserPreferences(private val context: Context) {
             httpsFirstEnabled = prefs[Keys.HTTPS_FIRST] ?: true,
             doNotTrackEnabled = prefs[Keys.DO_NOT_TRACK] ?: true,
             stripTrackingParamsEnabled = prefs[Keys.STRIP_TRACKING_PARAMS] ?: false,
+            cookieBannerAutoReject = prefs[Keys.COOKIE_BANNER_AUTO_REJECT] ?: false,
             thirdPartyCookiePolicy = prefs[Keys.THIRD_PARTY_COOKIES]
                 ?.let { runCatching { ThirdPartyCookiePolicy.valueOf(it) }.getOrNull() }
                 ?: ThirdPartyCookiePolicy.BLOCK_INCOGNITO,
@@ -398,6 +400,7 @@ class BrowserPreferences(private val context: Context) {
         prefs[Keys.HTTPS_FIRST] = updated.httpsFirstEnabled
         prefs[Keys.DO_NOT_TRACK] = updated.doNotTrackEnabled
         prefs[Keys.STRIP_TRACKING_PARAMS] = updated.stripTrackingParamsEnabled
+        prefs[Keys.COOKIE_BANNER_AUTO_REJECT] = updated.cookieBannerAutoReject
         prefs[Keys.THIRD_PARTY_COOKIES] = updated.thirdPartyCookiePolicy.name
         prefs[Keys.LOCK_INCOGNITO_ON_LEAVE] = updated.lockIncognitoOnLeave
         prefs[Keys.SAVE_BROWSING_HISTORY] = updated.saveBrowsingHistory

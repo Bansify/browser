@@ -42,9 +42,15 @@ import com.bansify.browser.ui.components.NativeVideoPlayerOverlay
 import com.bansify.browser.ui.components.PageInfoBottomSheet
 import com.bansify.browser.ui.components.PasskeyPromptSheet
 import com.bansify.browser.ui.components.ProfileSwitcherBottomSheet
+import com.bansify.browser.browser.TabHygieneHelper
 import com.bansify.browser.browser.UrlUtils
 import com.bansify.browser.data.SiteViewOverride
 import com.bansify.browser.data.SiteViewPreferencesStore
+import com.bansify.browser.ui.components.CommandPaletteCategory
+import com.bansify.browser.ui.components.CommandPaletteDialog
+import com.bansify.browser.ui.components.CommandPaletteItem
+import com.bansify.browser.ui.components.HomeWallpaperPickerSheet
+import com.bansify.browser.ui.components.LinkPreviewSheet
 import com.bansify.browser.ui.components.ReadingModeOverlay
 import com.bansify.browser.ui.components.SavePasswordBottomSheet
 import com.bansify.browser.ui.components.ShareQrDialog
@@ -52,6 +58,7 @@ import com.bansify.browser.ui.components.SitePermissionDialog
 import com.bansify.browser.ui.components.TranslatePageSheet
 import com.bansify.browser.ui.components.UpdateAvailableSheet
 import com.bansify.browser.ui.components.UserscriptInstallDialog
+import com.bansify.browser.ui.components.buildCommandPaletteItems
 import com.bansify.browser.viewmodel.*
 
 @Composable
@@ -153,12 +160,16 @@ internal fun BrowserAppDialogsAndSheetsHost(
     }
 
     val siteViewOverrides = viewModel.siteViewOverrides.collectAsState().value
+    val etpBlockedCount = GeckoEngineController.etpBlockedCount.collectAsState().value
     if (showPageInfo && !activeTab.isNewTab) {
         val hostKey = SiteViewPreferencesStore.normalizeHostKey(activeTab.url)
         val currentSiteOverride = siteViewOverrides[hostKey] ?: SiteViewOverride()
         PageInfoBottomSheet(
             tab = activeTab,
             cookiesAllowed = settings.cookiesEnabled,
+            etpBlockedCount = etpBlockedCount,
+            cookieBannerAutoRejectEnabled = settings.cookieBannerAutoReject,
+            pageZoomPercent = settings.textZoomPercent,
             siteViewOverride = currentSiteOverride,
             onSetSiteDesktopOverride = { value ->
                 viewModel.setSiteDesktopOverride(activeTab.url, value)
@@ -175,6 +186,14 @@ internal fun BrowserAppDialogsAndSheetsHost(
                 )
                 viewModel.showSnackbar(
                     if (enabled) "Gecko ETP enabled for this site" else "Gecko ETP bypassed for this site"
+                )
+            },
+            onAdjustPageZoom = { target ->
+                val clamped = target.coerceIn(50, 200)
+                viewModel.updateSettings { it.copy(textZoomPercent = clamped) }
+                GeckoSessionRegistry.setPageZoomPercent(
+                    zoomPercent = clamped,
+                    settings = settings.copy(textZoomPercent = clamped)
                 )
             },
             onDismiss = { viewModel.setPageInfoVisible(false) },
@@ -490,6 +509,94 @@ internal fun BrowserAppDialogsAndSheetsHost(
         )
     }
 
+    val previewLinkUrl = viewModel.previewLinkUrl.collectAsState().value
+    if (!previewLinkUrl.isNullOrBlank()) {
+        LinkPreviewSheet(
+            url = previewLinkUrl,
+            isIncognito = activeTab.isIncognito,
+            onDismiss = { viewModel.closeLinkPreview() },
+            onOpenInNewTab = { url, incog ->
+                viewModel.createNewTab(url = url, isIncognito = incog, openerTabId = activeTab.id)
+            },
+            onCopyLink = { url -> copyBrowserUrlToClipboard(context, viewModel, url) },
+            onShareLink = { title, url -> shareBrowserText(context, title, url) }
+        )
+    }
+
+    val showHomeWallpaperSheet = viewModel.showHomeWallpaperSheet.collectAsState().value
+    if (showHomeWallpaperSheet) {
+        val wallpaperConfig = viewModel.homeWallpaperConfig.collectAsState().value
+        HomeWallpaperPickerSheet(
+            config = wallpaperConfig,
+            isDark = isDarkNow,
+            onSelectPreset = { preset -> viewModel.selectHomeWallpaperPreset(preset) },
+            onImportCustomUri = { uri -> viewModel.importHomeWallpaperUri(uri) },
+            onDimPercentChange = { percent -> viewModel.setHomeWallpaperDimPercent(percent) },
+            onReset = { viewModel.resetHomeWallpaper() },
+            onDismiss = { viewModel.setHomeWallpaperSheetVisible(false) }
+        )
+    }
+
+    val showCommandPalette = viewModel.showCommandPalette.collectAsState().value
+    if (showCommandPalette) {
+        val allTabs = viewModel.tabs.collectAsState().value
+        val bookmarks = viewModel.bookmarks.collectAsState().value
+        val recentlyClosed = viewModel.recentlyClosedTabs.collectAsState().value
+        val paletteActions = listOf(
+            CommandPaletteItem("act_new_tab", "New tab", "Open a normal tab", CommandPaletteCategory.ACTION, "Ctrl+T") {
+                viewModel.createNewTab(isIncognito = false)
+            },
+            CommandPaletteItem("act_incognito", "New Incognito tab", "Browse privately", CommandPaletteCategory.ACTION, "Ctrl+Shift+N") {
+                viewModel.createNewTab(isIncognito = true)
+            },
+            CommandPaletteItem("act_split", "Toggle split view", "View two tabs side by side", CommandPaletteCategory.ACTION) {
+                if (viewModel.splitViewState.value.isActive) viewModel.closeSplitView()
+                else viewModel.openTabInSplitView(activeTab.id)
+            },
+            CommandPaletteItem("act_dupes", "Close duplicate tabs", "Clean up repeated open URLs", CommandPaletteCategory.ACTION) {
+                viewModel.closeDuplicateTabs()
+            },
+            CommandPaletteItem("act_inactive", "Close inactive tabs (7+ days)", "Free RAM from old untouched tabs", CommandPaletteCategory.ACTION) {
+                val count = viewModel.closeInactiveTabs(TabHygieneHelper.DEFAULT_INACTIVE_THRESHOLD_MS)
+                if (count == 0) viewModel.showSnackbar("No inactive tabs found")
+            },
+            CommandPaletteItem("act_ram", "Free up RAM", "Suspend idle background tabs", CommandPaletteCategory.ACTION) {
+                viewModel.freeUpRamNow()
+            },
+            CommandPaletteItem("act_desktop", if (activeTab.isDesktopSite) "Switch to mobile site" else "Switch to desktop site", "Toggle active tab site mode", CommandPaletteCategory.ACTION) {
+                val enabled = viewModel.toggleDesktopSiteForActiveTab()
+                GeckoSessionRegistry.setDesktopSite(activeTab.id, enabled)
+            },
+            CommandPaletteItem("act_wallpaper", "Customize home wallpaper", "Choose gradient or photo", CommandPaletteCategory.ACTION) {
+                viewModel.setHomeWallpaperSheetVisible(true)
+            },
+            CommandPaletteItem("act_downloads", "Downloads", "View downloaded files", CommandPaletteCategory.ACTION, "Ctrl+J") {
+                viewModel.openOverlay(BrowserOverlay.Downloads)
+            },
+            CommandPaletteItem("act_history", "History", "Browse visit history", CommandPaletteCategory.ACTION, "Ctrl+H") {
+                viewModel.openOverlay(BrowserOverlay.History)
+            },
+            CommandPaletteItem("act_extensions", "Extensions", "Manage browser add-ons", CommandPaletteCategory.ACTION, "Ctrl+Shift+E") {
+                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.EXTENSIONS))
+            },
+            CommandPaletteItem("act_settings", "Settings", "Preferences, privacy, and sync", CommandPaletteCategory.ACTION, "Ctrl+,") {
+                viewModel.openOverlay(BrowserOverlay.Settings(SettingsSubScreen.MAIN))
+            }
+        )
+        CommandPaletteDialog(
+            items = buildCommandPaletteItems(
+                tabs = allTabs,
+                activeTabId = activeTab.id,
+                bookmarks = bookmarks,
+                recentlyClosed = recentlyClosed,
+                actions = paletteActions,
+                onSelectTab = { tabId -> viewModel.selectTab(tabId) },
+                onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) }
+            ),
+            onDismiss = { viewModel.setCommandPaletteVisible(false) }
+        )
+    }
+
     GeckoOverlayHosts(
         onOpenInNewTab = { url, incog ->
             viewModel.createNewTab(
@@ -498,6 +605,7 @@ internal fun BrowserAppDialogsAndSheetsHost(
                 openerTabId = activeTab.id
             )
         },
+        onPreviewLink = { url -> viewModel.openLinkPreview(url) },
         onCopyLink = { url -> copyBrowserUrlToClipboard(context, viewModel, url) },
         onShareLink = { title, url -> shareBrowserText(context, title, url) },
         onDownloadUrl = { url, suggestedName, incog ->
