@@ -558,16 +558,6 @@ fun ProfileSwitcherBottomSheet(
                 }
             }
 
-            ProfileLockAndStartupSection(
-                appLockState = appLockState,
-                startupProfileMode = startupProfileMode,
-                onSetStartupProfileMode = onSetStartupProfileMode,
-                onOpenAppLockSettings = {
-                    onDismiss()
-                    onOpenAppLockSettings()
-                }
-            )
-
             Spacer(modifier = Modifier.height(6.dp))
         }
     }

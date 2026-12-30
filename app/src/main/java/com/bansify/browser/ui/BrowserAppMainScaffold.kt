@@ -155,6 +155,7 @@ internal fun BrowserAppMainScaffold(
 
     val activeProfile by viewModel.activeProfile.collectAsState()
     val hasUnreadBrowserAlerts by viewModel.hasUnreadBrowserAlerts.collectAsState()
+    val isAppLockEnabled = viewModel.appLockState.collectAsState().value.isEnabled
     val discoverState by viewModel.discoverState.collectAsState()
     val geckoFullscreenTabId = GeckoContextMenuBridge.fullscreenTabId.collectAsState().value
 
@@ -253,6 +254,7 @@ internal fun BrowserAppMainScaffold(
                 isTvMode = isTvMode,
                 activeProfile = activeProfile,
                 hasUnreadBrowserAlerts = hasUnreadBrowserAlerts,
+                isAppLockEnabled = isAppLockEnabled,
                 downloadChipState = downloadChipState,
                 headerFocusRequester = headerFocusRequester
             ),
@@ -368,7 +370,9 @@ internal fun BrowserAppMainScaffold(
                 if (!hideChromeForWebApp && isTabletLayout) {
                     tabletStripComposable()
                 }
-                if (!hideChromeForWebApp && !isBottomAddressBar && !activeTab.isNewTab) {
+                val pinTopToolbar = !hideChromeForWebApp && !isBottomAddressBar &&
+                    (!activeTab.isNewTab || isDesktopMode || isTabletLayout)
+                if (pinTopToolbar) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -482,9 +486,10 @@ internal fun BrowserAppMainScaffold(
                             onVisible = { viewModel.onDiscoverVisible() },
                             onRefreshMore = { scrollBack -> viewModel.refreshDiscoverMore(scrollBack) }
                         )
+                        val isHomeTopBarPinned = !isBottomAddressBar && (isDesktopMode || isTabletLayout)
                         val homeTopBar: (@Composable () -> Unit)? =
-                            if (!isBottomAddressBar) { { toolbarComposable(true) } } else null
-                        val homeTopPadding = if (!isTabletLayout) topSystemBarInsetHeight else 0.dp
+                            if (!isBottomAddressBar && !isHomeTopBarPinned) { { toolbarComposable(true) } } else null
+                        val homeTopPadding = if (!isTabletLayout && !isHomeTopBarPinned) topSystemBarInsetHeight else 0.dp
                         if (isDesktopMode) {
                             DesktopHomeScreen(
                                 isIncognito = activeTab.isIncognito,

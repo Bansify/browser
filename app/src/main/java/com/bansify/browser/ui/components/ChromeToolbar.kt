@@ -80,8 +80,8 @@ fun ChromeToolbar(
     val toolbarBg = when {
         inScrollableHome -> Color.Transparent
         activeTab.isIncognito -> if (activeTab.isNewTab) IncognitoBackground else IncognitoSurface
+        isSimple -> if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface
         activeTab.isNewTab -> expressiveCanvasColor()
-        isSimple -> if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
         isBottomPlacement -> if (isDark) BansifyTokens.DarkSurfaceContainerLow else BansifyTokens.LightSurfaceContainerLow
         else -> expressiveCanvasColor()
     }
@@ -93,22 +93,16 @@ fun ChromeToolbar(
     }
 
     val urlPillBg = when {
-        isSimple && isDark -> MaterialTheme.colorScheme.surfaceContainerHigh
+        isSimple && isDark -> MaterialTheme.colorScheme.background
         isSimple -> MaterialTheme.colorScheme.surfaceContainerLow
         isDark -> BansifyTokens.DarkContainerHigh
         else -> BansifyTokens.LightContainer
     }
     val simpleOutlineVariant = MaterialTheme.colorScheme.outlineVariant
-    val simplePrimaryTint = MaterialTheme.colorScheme.primary
-    val urlPillBorderBrush = remember(isDark, isSimple, activeTab.isIncognito, simpleOutlineVariant, simplePrimaryTint) {
+    val urlPillBorderBrush = remember(isDark, isSimple, activeTab.isIncognito, simpleOutlineVariant) {
         if (isSimple) {
-            Brush.horizontalGradient(
-                listOf(
-                    simpleOutlineVariant.copy(alpha = if (isDark) 0.9f else 0.95f),
-                    simplePrimaryTint.copy(alpha = if (isDark) 0.28f else 0.22f),
-                    simpleOutlineVariant.copy(alpha = if (isDark) 0.9f else 0.95f)
-                )
-            )
+            val border = if (isDark) Color.Transparent else simpleOutlineVariant.copy(alpha = 0.45f)
+            Brush.horizontalGradient(listOf(border, border))
         } else {
             val alpha = if (isDark) 0.28f else 0.18f
             if (activeTab.isIncognito) {
@@ -140,8 +134,8 @@ fun ChromeToolbar(
 
     Surface(
         color = toolbarBg,
-        tonalElevation = if (isSimple && !inScrollableHome && !activeTab.isNewTab) 1.dp else 0.dp,
-        shadowElevation = if (isSimple && !inScrollableHome && !activeTab.isNewTab) 2.dp else 0.dp,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -181,12 +175,13 @@ fun ChromeToolbar(
                 )
             } else {
                 val barHeight = when {
+                    isTabletTabStripVisible -> 52.dp
                     activeTab.isNewTab && isBottomPlacement -> 56.dp
                     activeTab.isNewTab -> 60.dp
                     isBottomPlacement -> 48.dp
                     else -> 56.dp
                 }
-                val barPadding = if (activeTab.isNewTab) 16.dp else 10.dp
+                val barPadding = if (isTabletTabStripVisible) 10.dp else if (activeTab.isNewTab) 16.dp else 10.dp
 
                 BoxWithConstraints(
                     modifier = Modifier

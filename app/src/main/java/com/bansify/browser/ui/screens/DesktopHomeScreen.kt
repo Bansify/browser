@@ -52,14 +52,15 @@ import com.bansify.browser.ui.components.drawAmbientSettingsCanvas
 import com.bansify.browser.ui.components.expressiveCanvasColor
 import com.bansify.browser.ui.theme.IncognitoBackground
 import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 
 /**
  * Dedicated Android Desktop New Tab / Home dashboard.
  *
- * Keeps Bansify's existing header bar, Material 3 tokens, cards, and Discover feed,
- * while reorganizing the body into a centered desktop search hero, a two-column bento
- * workspace (Shortcuts & Bookmarks on the left; Bansify Services & Quick Access on the right),
- * and a multi-column Daily Discover news grid below.
+ * Uses the same pinned header/omnibox bar as active webpages (provided by the scaffold),
+ * opens with a single full-width `"Bansify Browser"` + inline shortcuts strip, followed by a
+ * two-column workspace (Bansify Services & Bookmarks on the left; Quick Shortcuts & Quick Access
+ * on the right) and the multi-column Daily Discover feed below.
  */
 @Composable
 fun DesktopHomeScreen(
@@ -75,7 +76,12 @@ fun DesktopHomeScreen(
 ) {
     val discoverState = discover.state
     val dark = LocalIsDarkBrowserTheme.current
-    val background = if (isIncognito) IncognitoBackground else expressiveCanvasColor()
+    val isSimple = LocalIsSimpleTheme.current
+    val background = when {
+        isIncognito -> IncognitoBackground
+        isSimple -> MaterialTheme.colorScheme.background
+        else -> expressiveCanvasColor()
+    }
     val ambientPrimaryContainer = MaterialTheme.colorScheme.primaryContainer
     val ambientTertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
     val showDiscoverSection = !isIncognito && settings.showNtpDiscover
@@ -106,7 +112,7 @@ fun DesktopHomeScreen(
             .fillMaxSize()
             .background(background)
             .drawBehind {
-                if (!isIncognito) {
+                if (!isIncognito && !isSimple) {
                     drawAmbientSettingsCanvas(
                         isDark = dark,
                         primaryPastel = BansifyPastelPalette.Purple,
@@ -129,8 +135,8 @@ fun DesktopHomeScreen(
             }
         }
 
-        val hasLeftColumn = settings.showNtpShortcuts || settings.showNtpBookmarks
-        val hasRightColumn = true // Quick Access card is always shown alongside optional Services
+        val hasLeftColumn = settings.showNtpBansifyServices || settings.showNtpBookmarks
+        val hasRightColumn = true // Quick Access card is always shown alongside optional Quick Shortcuts
 
         LazyColumn(
             state = listState,
@@ -152,39 +158,27 @@ fun DesktopHomeScreen(
                 }
             } else {
                 item(key = "desktop_ntp_top_spacer", contentType = "spacer") {
-                    Spacer(Modifier.height(topSystemBarPadding + 16.dp))
+                    Spacer(Modifier.height(topSystemBarPadding + 14.dp))
                 }
             }
 
-            // Centered desktop hero brand + constrained search pill
-            item(key = "desktop_ntp_hero", contentType = "hero") {
-                Column(
+            // Single full-width top line: "Bansify Browser" followed inline by all shortcuts
+            item(key = "desktop_ntp_shortcuts_strip", contentType = "shortcuts_strip") {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 18.dp, bottom = 26.dp, start = 24.dp, end = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(start = 24.dp, end = 24.dp, bottom = 20.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Wordmark(
+                    DesktopHomeShortcutsStrip(
+                        shortcuts = shortcuts,
                         isIncognito = isIncognito,
-                        currentSearchEngine = settings.searchEngine,
-                        onSelectSearchEngine = actions.onSelectSearchEngine,
-                        onVoiceSearchClick = actions.onVoiceSearchClick
+                        onOpenUrl = actions.onOpenUrl,
+                        onAddClick = { showAddShortcutDialog = true },
+                        onEditShortcut = { editingShortcut = it },
+                        onDeleteShortcut = actions.onDeleteShortcut,
+                        modifier = Modifier.widthIn(max = layoutPlan.maxContentWidthDp.dp)
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = layoutPlan.maxSearchBarWidthDp.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        SearchPill(
-                            isIncognito = isIncognito,
-                            currentSearchEngine = settings.searchEngine,
-                            onSelectSearchEngine = actions.onSelectSearchEngine,
-                            onSearchClick = actions.onSearchClick,
-                            onVoiceSearchClick = actions.onVoiceSearchClick
-                        )
-                    }
                 }
             }
 
@@ -228,23 +222,18 @@ fun DesktopHomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
-                            if (settings.showNtpShortcuts) {
+                            if (settings.showNtpBansifyServices) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     HomeCardSectionHeader(
-                                        title = stringResource(R.string.home_shortcuts_section),
-                                        actionLabel = stringResource(R.string.home_add_shortcut_action),
-                                        onActionClick = { showAddShortcutDialog = true },
-                                        headerTestTag = "ntp_shortcuts_section_header",
-                                        actionTestTag = "ntp_shortcuts_add_action"
+                                        title = stringResource(R.string.home_bansify_services_section),
+                                        actionLabel = stringResource(R.string.home_service_settings_action),
+                                        onActionClick = actions.onOpenServiceSettings,
+                                        headerTestTag = "ntp_bansify_services_section_header",
+                                        actionTestTag = "ntp_bansify_services_settings"
                                     )
-                                    HomeShortcutsDockCard(
-                                        shortcuts = shortcuts,
-                                        onOpenUrl = actions.onOpenUrl,
+                                    BansifyWorkspaceSuiteSection(
                                         onOpenService = actions.onOpenService,
-                                        onAddClick = { showAddShortcutDialog = true },
-                                        onEditShortcut = { editingShortcut = it },
-                                        onDeleteShortcut = actions.onDeleteShortcut,
-                                        onReorderShortcuts = actions.onReorderShortcuts
+                                        visibleServices = visibleServices
                                     )
                                 }
                             }
@@ -271,18 +260,23 @@ fun DesktopHomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
-                            if (settings.showNtpBansifyServices) {
+                            if (settings.showNtpShortcuts) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     HomeCardSectionHeader(
-                                        title = stringResource(R.string.home_bansify_services_section),
-                                        actionLabel = stringResource(R.string.home_service_settings_action),
-                                        onActionClick = actions.onOpenServiceSettings,
-                                        headerTestTag = "ntp_bansify_services_section_header",
-                                        actionTestTag = "ntp_bansify_services_settings"
+                                        title = stringResource(R.string.home_shortcuts_section),
+                                        actionLabel = stringResource(R.string.home_add_shortcut_action),
+                                        onActionClick = { showAddShortcutDialog = true },
+                                        headerTestTag = "ntp_shortcuts_section_header",
+                                        actionTestTag = "ntp_shortcuts_add_action"
                                     )
-                                    BansifyWorkspaceSuiteSection(
+                                    HomeShortcutsDockCard(
+                                        shortcuts = shortcuts,
+                                        onOpenUrl = actions.onOpenUrl,
                                         onOpenService = actions.onOpenService,
-                                        visibleServices = visibleServices
+                                        onAddClick = { showAddShortcutDialog = true },
+                                        onEditShortcut = { editingShortcut = it },
+                                        onDeleteShortcut = actions.onDeleteShortcut,
+                                        onReorderShortcuts = actions.onReorderShortcuts
                                     )
                                 }
                             }
@@ -312,7 +306,7 @@ fun DesktopHomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.Top
                         ) {
-                            Box(modifier = Modifier.weight(1.3f)) { leftColumnContent() }
+                            Box(modifier = Modifier.weight(1f)) { leftColumnContent() }
                             Box(modifier = Modifier.weight(1f)) { rightColumnContent() }
                         }
                     } else {

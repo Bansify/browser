@@ -34,6 +34,7 @@ data class ChromeToolbarState(
     val isTvMode: Boolean = false,
     val activeProfile: BrowserProfile? = null,
     val hasUnreadBrowserAlerts: Boolean = false,
+    val isAppLockEnabled: Boolean = false,
     val downloadChipState: ToolbarDownloadChipState = ToolbarDownloadChipState.Hidden,
     val headerFocusRequester: FocusRequester? = null
 )
@@ -91,7 +92,8 @@ data class ChromeToolbarActions(
     val onReaderModeClick: () -> Unit = {},
     val onToggleDesktopSiteClick: () -> Unit = {},
     val onShowSnackbar: (String) -> Unit = {},
-    val onOpenBrowserAlerts: () -> Unit = {}
+    val onOpenBrowserAlerts: () -> Unit = {},
+    val onAppLockClick: () -> Unit = {}
 )
 
 /**

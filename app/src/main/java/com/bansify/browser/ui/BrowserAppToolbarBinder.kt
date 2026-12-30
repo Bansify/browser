@@ -16,6 +16,8 @@ import com.bansify.browser.viewmodel.navigateHome
 import com.bansify.browser.viewmodel.onThumbnailCaptured
 import com.bansify.browser.viewmodel.openOverlay
 import com.bansify.browser.viewmodel.openUrlInActiveTab
+import com.bansify.browser.viewmodel.lockBrowserNow
+import com.bansify.browser.viewmodel.setAppLockSettingsSheetVisible
 import com.bansify.browser.viewmodel.setExtensionsToolbarSheetVisible
 import com.bansify.browser.viewmodel.setFindInPageActive
 import com.bansify.browser.viewmodel.setPageInfoVisible
@@ -148,5 +150,12 @@ internal fun buildChromeToolbarActions(
     onShowSnackbar = { msg -> viewModel.showSnackbar(msg) },
     onOpenBrowserAlerts = {
         viewModel.openOverlay(BrowserOverlay.BrowserAlerts())
+    },
+    onAppLockClick = {
+        if (viewModel.appLockState.value.isEnabled) {
+            viewModel.lockBrowserNow()
+        } else {
+            viewModel.setAppLockSettingsSheetVisible(true)
+        }
     }
 )

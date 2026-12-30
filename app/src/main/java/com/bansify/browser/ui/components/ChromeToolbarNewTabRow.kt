@@ -15,8 +15,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
@@ -43,11 +48,16 @@ import androidx.compose.ui.unit.sp
 import com.bansify.browser.R
 import com.bansify.browser.data.BrowserSettings
 import com.bansify.browser.data.SearchBarPosition
+import com.bansify.browser.ui.theme.LocalIsDarkBrowserTheme
+import com.bansify.browser.ui.theme.LocalIsSimpleTheme
 import com.bansify.browser.ui.tv.tvFocusRing
 
 /**
  * Home / New Tab header row extracted from [ChromeToolbar] to keep each toolbar mode focused
  * and well below the 500-line target (`AGENTS.md` §11).
+ *
+ * On Desktop/Tablet (`isTabletTabStripVisible`), renders the exact same persistent header bar
+ * with navigation controls and address/search omnibox pill as active webpages.
  */
 @Composable
 internal fun ChromeToolbarNewTabRow(
@@ -60,18 +70,30 @@ internal fun ChromeToolbarNewTabRow(
     val hostView = LocalView.current
     val activeTab = state.activeTab
     val headerFocusRequester = state.headerFocusRequester
+    val isDark = LocalIsDarkBrowserTheme.current
+    val isSimple = LocalIsSimpleTheme.current
+    val showDesktopHeader = state.isTabletTabStripVisible
+    val showHeaderOmnibox = state.isTvMode || showDesktopHeader
     val separateHomeHeaderIcons = !state.isTvMode &&
-        !state.isTabletTabStripVisible &&
+        !showDesktopHeader &&
         settings.searchBarPosition == SearchBarPosition.BOTTOM
+    val btnSize = if (showDesktopHeader && chrome.desktopPlan.compactNavButtons) 34.dp else 38.dp
+    val iconSize = if (showDesktopHeader && chrome.desktopPlan.compactNavButtons) 16.dp else 18.dp
+    val rowSpacing = if (showDesktopHeader && chrome.desktopPlan.compactNavButtons) 4.dp else 8.dp
+    val homeBtnSize = if (showDesktopHeader) btnSize else 44.dp
+    val homeIconSize = if (showDesktopHeader) iconSize else 20.dp
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = chrome.barHeight)
             .graphicsLayer { translationX = chrome.activeTranslationX }
-            .padding(horizontal = chrome.barPadding, vertical = 4.dp),
+            .padding(
+                horizontal = chrome.barPadding,
+                vertical = if (showDesktopHeader) 5.dp else 4.dp
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(rowSpacing)
     ) {
         if (separateHomeHeaderIcons) {
             if (!activeTab.isIncognito) {
@@ -135,13 +157,13 @@ internal fun ChromeToolbarNewTabRow(
                 pastel = BansifyPastelPalette.Purple,
                 onClick = actions.onHomeClick,
                 testTag = "toolbar_home_button",
-                size = 44.dp
+                size = homeBtnSize
             ) { tint ->
                 Icon(
                     imageVector = Icons.Outlined.Home,
                     contentDescription = stringResource(R.string.cd_home),
                     tint = tint,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(homeIconSize)
                 )
             }
         } else if (activeTab.isIncognito) {
@@ -149,25 +171,83 @@ internal fun ChromeToolbarNewTabRow(
                 pastel = BansifyPastelPalette.Purple,
                 onClick = null,
                 testTag = "toolbar_incognito_badge",
-                size = 44.dp
+                size = homeBtnSize
             ) { tint ->
-                IncognitoIcon(size = 20.dp, tint = tint)
+                IncognitoIcon(size = homeIconSize, tint = tint)
             }
         }
 
-        if (state.isTvMode) {
-            val pillShape = RoundedCornerShape(24.dp)
+        if (showDesktopHeader && chrome.desktopPlan.showLeftNavControls) {
+            HomeFlowerToolbarButton(
+                pastel = BansifyPastelPalette.Blue,
+                onClick = actions.onBackClick,
+                enabled = activeTab.canGoBack,
+                testTag = "desktop_toolbar_back_button",
+                size = btnSize
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = stringResource(R.string.cd_back),
+                    tint = tint,
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+            HomeFlowerToolbarButton(
+                pastel = BansifyPastelPalette.Mint,
+                onClick = actions.onReloadOrStopClick,
+                enabled = false,
+                testTag = "desktop_toolbar_reload_button",
+                size = btnSize
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = stringResource(R.string.cd_reload),
+                    tint = tint,
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+            HomeFlowerToolbarButton(
+                pastel = BansifyPastelPalette.Cyan,
+                onClick = actions.onForwardClick,
+                enabled = activeTab.canGoForward,
+                testTag = "desktop_toolbar_forward_button",
+                size = btnSize
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                    contentDescription = stringResource(R.string.cd_forward),
+                    tint = tint,
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+        }
+
+        if (showHeaderOmnibox) {
+            val pillShape = RoundedCornerShape(22.dp)
+            val pillFill = when {
+                isSimple && isDark -> MaterialTheme.colorScheme.background
+                isSimple -> MaterialTheme.colorScheme.surfaceContainerLow
+                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+            }
+            val pillBorder = when {
+                isSimple && isDark -> Color.Transparent
+                isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+            }
+            val pillTag = if (state.isTvMode) "tv_header_search_pill" else "omnibox_bar"
+            val voiceTag = if (state.isTvMode) "tv_header_voice_search_button" else "desktop_header_voice_search_button"
+
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = if (showDesktopHeader) 40.dp else 44.dp)
                     .then(if (headerFocusRequester != null) Modifier.focusRequester(headerFocusRequester) else Modifier)
-                    .tvFocusRing(shape = pillShape)
+                    .then(if (state.isTvMode) Modifier.tvFocusRing(shape = pillShape) else Modifier.desktopHoverAndFocus(shape = pillShape))
                     .clip(pillShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), pillShape)
+                    .background(pillFill)
+                    .border(1.dp, pillBorder, pillShape)
                     .clickable(onClick = actions.onOmniboxClick)
-                    .testTag("tv_header_search_pill")
+                    .testTag(pillTag)
                     .padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -191,12 +271,12 @@ internal fun ChromeToolbarNewTabRow(
                 )
                 IconButton(
                     onClick = actions.onVoiceSearchClick,
-                    modifier = Modifier.testTag("tv_header_voice_search_button")
+                    modifier = Modifier.testTag(voiceTag)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Mic,
                         contentDescription = stringResource(R.string.cd_voice_search),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = if (isSimple) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -211,13 +291,13 @@ internal fun ChromeToolbarNewTabRow(
                 onClick = actions.onProfileSwitcherClick,
                 onLongClick = actions.onProfileLongClick,
                 testTag = "toolbar_profile_switcher_button",
-                size = 44.dp
+                size = homeBtnSize
             ) { tint ->
                 Icon(
                     imageVector = Icons.Outlined.ManageAccounts,
                     contentDescription = state.activeProfile?.name ?: "Browser profile",
                     tint = tint,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(homeIconSize)
                 )
             }
 
@@ -226,13 +306,13 @@ internal fun ChromeToolbarNewTabRow(
                     pastel = BansifyPastelPalette.Mint,
                     onClick = actions.onOpenBrowserAlerts,
                     testTag = "toolbar_browser_notifications_button",
-                    size = 44.dp
+                    size = homeBtnSize
                 ) { tint ->
                     Icon(
                         imageVector = Icons.Outlined.Notifications,
                         contentDescription = stringResource(R.string.cd_browser_alerts),
                         tint = tint,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(homeIconSize)
                     )
                 }
                 if (state.hasUnreadBrowserAlerts) {
@@ -254,17 +334,33 @@ internal fun ChromeToolbarNewTabRow(
             }
         }
 
-        if (state.isTabletTabStripVisible) {
+        if (showDesktopHeader) {
             DesktopInlineExtensionsRow(
                 activeTabId = activeTab.id,
                 maxInlineActions = chrome.desktopPlan.maxInlineExtensions,
-                buttonSize = 40.dp,
+                buttonSize = btnSize,
                 onOpenExtensionsManager = actions.onOpenExtensionsManager,
                 onShowSnackbar = actions.onShowSnackbar
             )
         }
 
-        if (!state.isTabletTabStripVisible) {
+        // App Lock quick button positioned on Home immediately to the left of the Tab icon
+        HomeFlowerToolbarButton(
+            pastel = BansifyPastelPalette.Purple,
+            onClick = actions.onAppLockClick,
+            activeHighlight = state.isAppLockEnabled,
+            testTag = "toolbar_app_lock_button",
+            size = homeBtnSize
+        ) { tint ->
+            Icon(
+                imageVector = if (state.isAppLockEnabled) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                contentDescription = stringResource(R.string.app_lock_settings_title),
+                tint = tint,
+                modifier = Modifier.size(homeIconSize)
+            )
+        }
+
+        if (!showDesktopHeader) {
             Box(
                 modifier = Modifier.onGloballyPositioned { coords ->
                     chrome.onTabButtonScreenOriginChange(coords.originOnScreen(hostView))
@@ -321,13 +417,13 @@ internal fun ChromeToolbarNewTabRow(
                     onSelectKey = { key -> OverflowMenuDragCoordinator.triggerKey(key) }
                 ),
                 testTag = "overflow_menu_button",
-                size = 44.dp
+                size = homeBtnSize
             ) { tint ->
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = stringResource(R.string.cd_more_options),
                     tint = tint,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(homeIconSize)
                 )
             }
             overflowMenuContent()

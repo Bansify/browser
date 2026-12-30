@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
@@ -99,7 +100,9 @@ fun BansifySettingsHome(
     preferenceCount: Int,
     onBack: () -> Unit,
     onNavigate: (SettingsSubScreen) -> Unit,
-    onReplayOnboarding: () -> Unit = {}
+    onReplayOnboarding: () -> Unit = {},
+    appLockSummary: String = "Off",
+    onOpenAppLockSettings: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkBrowserTheme.current
     val isSimple = LocalIsSimpleTheme.current
@@ -144,7 +147,7 @@ fun BansifySettingsHome(
         }
     }
 
-    val sections = remember(settings, addressBarSub, appVersion, deviceSummary, soundVibrationSub) {
+    val sections = remember(settings, addressBarSub, appVersion, deviceSummary, soundVibrationSub, appLockSummary) {
         listOf(
             SettingsSection(
                 label = "Account",
@@ -194,6 +197,7 @@ fun BansifySettingsHome(
                 artSeed = 2,
                 rows = listOf(
                     SettingsRow("Privacy and security", "Cookies, data and safe browsing", SettingsSubScreen.PRIVACY_SECURITY, Icons.Outlined.Shield, BansifyTokens.CardBlue, BansifyTokens.OnCardBlue, "settings_privacy"),
+                    SettingsRow("App lock", appLockSummary, SettingsSubScreen.PRIVACY_SECURITY, Icons.Outlined.Lock, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_home_app_lock"),
                     SettingsRow("Safety check", "Review what needs attention", SettingsSubScreen.SAFETY_CHECK, Icons.Outlined.CheckCircle, BansifyTokens.CardMint, BansifyTokens.OnCardMint, "settings_safety_check"),
                     SettingsRow("Blocking & permissions", "Ads, trackers and site access", SettingsSubScreen.BLOCKING_PERMISSIONS, Icons.Outlined.Block, BansifyTokens.CardPurple, BansifyTokens.OnCardPurple, "settings_blocking_permissions"),
                     SettingsRow("Site settings", "Content and per-site rules", SettingsSubScreen.SITE_SETTINGS, Icons.Outlined.Tune, BansifyTokens.CardCyan, BansifyTokens.OnCardCyan, "settings_site_settings")
@@ -370,10 +374,10 @@ fun BansifySettingsHome(
                     onSurface = onSurface,
                     onVariant = onVariant,
                     onClick = {
-                        if (row.testTag == "settings_show_onboarding_again") {
-                            onReplayOnboarding()
-                        } else {
-                            onNavigate(row.target)
+                        when (row.testTag) {
+                            "settings_show_onboarding_again" -> onReplayOnboarding()
+                            "settings_home_app_lock" -> onOpenAppLockSettings()
+                            else -> onNavigate(row.target)
                         }
                     }
                 )

@@ -4,7 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.GridView
@@ -69,10 +68,9 @@ import kotlinx.coroutines.launch
 /**
  * Desktop & Tablet Chrome-style horizontal top tab strip (`screenWidthDp >= 600` or Desktop mode).
  *
- * Designed so the active tab docks flush at the bottom of the strip (`bottomStart = 0.dp, bottomEnd = 0.dp`)
- * and shares the exact background color of the toolbar below it (zero cut-off seam), while each tab
- * is infused with Bansify's colorful Material 3 Expressive pastel palette, subtle floral & fluid
- * watermarks, real website favicons, and a clean 12-lobe scallop flower "+" button right after the tabs.
+ * The active tab docks flush at the bottom of the strip with smooth concave shoulder fillets
+ * matching the exact toolbar surface directly underneath (zero cut-off seam). Inactive tabs sit
+ * cleanly on the strip backdrop separated by subtle vertical hairlines, matching Desktop Chrome.
  */
 @Composable
 fun TabletTabStrip(
@@ -94,6 +92,9 @@ fun TabletTabStrip(
     val visibleTabs = remember(tabs, activeTab.isIncognito) {
         tabs.filter { it.isIncognito == activeTab.isIncognito }
     }
+    val activeIndex = remember(visibleTabs, activeTab.id) {
+        visibleTabs.indexOfFirst { it.id == activeTab.id }
+    }
     val scrollState = rememberScrollState()
     val scrollScope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -104,21 +105,17 @@ fun TabletTabStrip(
     var tabDropdownExpanded by remember { mutableStateOf(false) }
     var contextMenuTabId by remember { mutableStateOf<String?>(null) }
 
-    // Dock the active tab seamlessly into the exact surface rendered directly beneath the strip
+    // Dock the active tab seamlessly into the exact toolbar surface rendered directly beneath
     val activeDockSurface = when {
         isIncognito && activeTab.isNewTab -> IncognitoBackground
         isIncognito -> IncognitoSurface
+        isSimpleTheme -> if (isDark) themeScheme.surfaceContainer else themeScheme.surface
         activeTab.isNewTab -> expressiveCanvasColor()
-        isSimpleTheme -> if (isDark) themeScheme.surfaceContainerLow else themeScheme.surface
         else -> expressiveCanvasColor()
     }
     val stripBackdrop = when {
         isIncognito -> IncognitoSurfaceContainerHigh
-        isSimpleTheme -> lerp(
-            if (isDark) themeScheme.surfaceContainerLowest else themeScheme.surfaceContainerHigh,
-            themeScheme.primary,
-            if (isDark) 0.08f else 0.06f
-        )
+        isSimpleTheme -> if (isDark) themeScheme.background else themeScheme.surfaceContainerHigh
         else -> lerp(
             themeScheme.surfaceContainerHigh,
             themeScheme.primary,
@@ -137,11 +134,10 @@ fun TabletTabStrip(
             modifier = Modifier
                 .statusBarsPadding()
                 .fillMaxWidth()
-                .height(46.dp)
+                .height(42.dp)
                 .then(
                     if (!isSimpleTheme && !isIncognito) {
                         Modifier.drawBehind {
-                            // Subtle ambient fluid wave tinted with the active theme primary
                             drawPath(
                                 path = buildWaveRibbonPath(
                                     width = size.width,
@@ -156,10 +152,10 @@ fun TabletTabStrip(
                         Modifier
                     }
                 )
-                .padding(start = 8.dp, end = 8.dp, top = 6.dp),
+                .padding(start = 8.dp, end = 8.dp, top = 5.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-            // Scrollable row of tabs + "+" button right after the last tab (authentic Desktop Chrome layout)
+            // Scrollable row of Chrome-style connected tabs + "+" button right after the last tab
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -178,7 +174,7 @@ fun TabletTabStrip(
                                     if (abs(delta) > 0.001f) {
                                         change.consume()
                                         scrollScope.launch {
-                                            scrollState.animateScrollBy(delta * 120f)
+                                            scrollState.scrollBy(delta * 96f)
                                         }
                                     }
                                 }
@@ -186,14 +182,19 @@ fun TabletTabStrip(
                         }
                     },
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isSimpleTheme) 0.dp else 2.dp)
             ) {
                 visibleTabs.forEachIndexed { index, tab ->
+                    val isSelected = tab.id == activeTab.id
+                    val showRightDivider = !isSelected &&
+                        index < visibleTabs.lastIndex &&
+                        index + 1 != activeIndex
                     TabletTabStripItem(
                         tab = tab,
                         index = index,
                         visibleTabs = visibleTabs,
-                        isSelected = tab.id == activeTab.id,
+                        isSelected = isSelected,
+                        showRightDivider = showRightDivider,
                         isDragging = draggingTabId == tab.id,
                         dragOffsetX = dragOffsetX,
                         tabSlotWidthPx = tabSlotWidthPx,
@@ -222,37 +223,29 @@ fun TabletTabStrip(
                     )
                 }
 
-                // "+" button right after the last tab
+                // "+" button right after the last tab (clean Chrome circle in Simple mode)
                 val addFill = when {
-                    isIncognito -> IncognitoSurface
-                    isSimpleTheme -> themeScheme.surfaceContainerHigh
+                    isIncognito -> Color.Transparent
+                    isSimpleTheme -> Color.Transparent
                     else -> themeScheme.primaryContainer
                 }
                 val addStroke = when {
-                    isIncognito -> Color.White.copy(alpha = 0.14f)
-                    isSimpleTheme -> themeScheme.outlineVariant
+                    isIncognito -> Color.Transparent
+                    isSimpleTheme -> Color.Transparent
                     else -> themeScheme.primary.copy(alpha = if (isDark) 0.34f else 0.18f)
                 }
                 val addTint = when {
                     isIncognito -> IncognitoOnSurface
-                    isSimpleTheme -> themeScheme.primary
+                    isSimpleTheme -> themeScheme.onSurfaceVariant
                     else -> themeScheme.onPrimaryContainer
                 }
 
                 Box(
                     modifier = Modifier
-                        .padding(start = 2.dp, bottom = 3.dp)
-                        .size(34.dp)
-                        .then(
-                            if (isSimpleTheme || isIncognito) {
-                                Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(addFill, RoundedCornerShape(10.dp))
-                                    .border(1.dp, addStroke, RoundedCornerShape(10.dp))
-                            } else {
-                                Modifier
-                            }
-                        )
+                        .padding(start = 6.dp, bottom = 4.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .desktopHoverAndFocus(shape = CircleShape)
                         .clickable {
                             BansifyFeedback.click()
                             onNewTabClick()
@@ -276,67 +269,69 @@ fun TabletTabStrip(
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
 
             // Right-pinned Tab Switcher Grid + Count Pill Button
             val gridFill = when {
                 isIncognito -> IncognitoSurface
-                isSimpleTheme -> themeScheme.surfaceContainerHigh
+                isSimpleTheme -> if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
                 else -> themeScheme.secondaryContainer
             }
             val gridStroke = when {
                 isIncognito -> Color.White.copy(alpha = 0.14f)
-                isSimpleTheme -> themeScheme.outlineVariant
+                isSimpleTheme -> Color.Transparent
                 else -> themeScheme.primary.copy(alpha = if (isDark) 0.28f else 0.16f)
             }
             val gridTint = when {
                 isIncognito -> IncognitoOnSurface
-                isSimpleTheme -> themeScheme.primary
+                isSimpleTheme -> themeScheme.onSurfaceVariant
                 else -> themeScheme.onSecondaryContainer
             }
 
             Row(
                 modifier = Modifier
                     .padding(bottom = 4.dp)
-                    .height(32.dp)
+                    .height(28.dp)
                     .clip(BansifyTokens.FullShape)
                     .background(gridFill)
-                    .border(1.dp, gridStroke, BansifyTokens.FullShape)
+                    .then(
+                        if (!isSimpleTheme) Modifier.border(1.dp, gridStroke, BansifyTokens.FullShape)
+                        else Modifier
+                    )
+                    .desktopHoverAndFocus(shape = BansifyTokens.FullShape)
                     .clickable {
                         BansifyFeedback.click()
                         onOpenTabGroupsGrid()
                     }
-                    .padding(horizontal = 10.dp)
+                    .padding(horizontal = 9.dp)
                     .testTag("tablet_strip_grid_button"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.GridView,
                     contentDescription = stringResource(R.string.cd_tabs),
                     tint = gridTint,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = visibleTabs.size.toString(),
                     fontFamily = appFont,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = gridTint
                 )
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
 
             // Far-right Chrome-style grouped Tab Strip Dropdown
             Box {
                 Box(
                     modifier = Modifier
                         .padding(bottom = 4.dp)
-                        .size(32.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
-                        .background(gridFill)
-                        .border(1.dp, gridStroke, CircleShape)
                         .desktopHoverAndFocus(shape = CircleShape)
                         .clickable {
                             BansifyFeedback.click()

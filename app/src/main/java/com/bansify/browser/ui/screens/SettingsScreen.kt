@@ -374,7 +374,9 @@ fun SettingsScreen(
                 onNavigate = onNavigateSubScreen,
                 onReplayOnboarding = {
                     onUpdateSettings { it.copy(onboardingCompleted = false) }
-                }
+                },
+                appLockSummary = appLockSummary,
+                onOpenAppLockSettings = onOpenAppLockSettings
             )
         }
 

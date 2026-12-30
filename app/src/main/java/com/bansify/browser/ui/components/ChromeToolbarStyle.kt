@@ -53,30 +53,26 @@ internal fun HomeFlowerToolbarButton(
     val isSimple = LocalIsSimpleTheme.current
     val fill = when {
         activeHighlight -> MaterialTheme.colorScheme.primaryContainer
-        isSimple -> if (isDark) {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
-        } else {
-            Color.White.copy(alpha = 0.92f)
-        }
+        isSimple -> Color.Transparent
         isDark -> BansifyTokens.DarkContainerHighest
         else -> pastel.container.copy(alpha = 0.86f)
     }
     val stroke = when {
-        activeHighlight -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.55f else 0.45f)
-        isSimple -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.72f else 0.88f)
+        activeHighlight -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.45f else 0.35f)
+        isSimple -> Color.Transparent
         isDark -> pastel.container.copy(alpha = 0.28f)
         else -> pastel.onContainer.copy(alpha = 0.14f)
     }
     val baseTint = when {
         activeHighlight -> MaterialTheme.colorScheme.onPrimaryContainer
-        isSimple -> MaterialTheme.colorScheme.onSurface
+        isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
         isDark -> pastel.container
         else -> pastel.onContainer
     }
-    val tint = if (enabled) baseTint else baseTint.copy(alpha = 0.34f)
+    val tint = if (enabled) baseTint else baseTint.copy(alpha = 0.36f)
     val effectiveFill = if (enabled) fill else fill.copy(alpha = fill.alpha * 0.55f)
     val effectiveStroke = if (enabled) stroke else stroke.copy(alpha = stroke.alpha * 0.45f)
-    val buttonShape = if (isSimple) RoundedCornerShape((size.value * 0.34f).dp) else CircleShape
+    val buttonShape = CircleShape
 
     Box(
         modifier = Modifier
@@ -84,9 +80,7 @@ internal fun HomeFlowerToolbarButton(
             .clip(buttonShape)
             .then(
                 if (isSimple) {
-                    Modifier
-                        .background(effectiveFill, buttonShape)
-                        .border(0.9.dp, effectiveStroke, buttonShape)
+                    Modifier.background(effectiveFill, buttonShape)
                 } else Modifier
             )
             .then(
@@ -237,11 +231,12 @@ internal fun ScallopSecurityBadge(
     val simpleFill = when {
         isIncognito -> Color(0xFF3A3550)
         !isSecure -> MaterialTheme.colorScheme.errorContainer
-        else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.72f)
+        isDark -> Color(0xFF35363A)
+        else -> Color(0xFFFFFFFF)
     }
     val tint = when {
         isSimple && !isSecure -> MaterialTheme.colorScheme.error
-        isSimple -> MaterialTheme.colorScheme.primary
+        isSimple -> MaterialTheme.colorScheme.onSurfaceVariant
         isIncognito -> if (isDark) BansifyPastelPalette.Purple.container else BansifyPastelPalette.Purple.onContainer
         !isSecure -> MaterialTheme.colorScheme.error
         else -> if (isDark) BansifyPastelPalette.Mint.container else BansifyPastelPalette.Mint.onContainer
