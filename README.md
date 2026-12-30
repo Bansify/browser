@@ -1,167 +1,276 @@
-> [!IMPORTANT]
-> ### 📢 Notice for Users — Why the WebView Engine Was Removed
->
-> The **Chromium WebView engine has been fully removed** from **Bansify Browser**. Running two separate browser engines side-by-side caused recurring **cookie synchronization mismatches, Google & third-party login failures (including Sign in with Google and OAuth popups), cross-engine session inconsistencies, and heavy code complexity** that slowed down overall stability and development.
->
-> #### Looking for the Lightweight WebView Edition?
-> For users who still specifically want the WebView-based experience, a separate lightweight edition is available as **Bansify Browser Lite** at **[`Bansify/BrowserLite`](https://github.com/Bansify/BrowserLite)**.
->
-> Please keep in mind before choosing **Bansify Browser Lite**:
-> - **Lower Development Priority:** Compared to the main **Bansify Browser**, `BrowserLite` receives far less active development.
-> - **Slower Updates & Bug Fixes:** Issues, regressions, and quality improvements will **not** be fixed quickly.
-> - **Limited Support & Lower Polish:** Expect minimal maintenance, fewer quality refinements, and limited support.
->
-> #### ✅ Our Recommendation
-> For **both normal everyday browsing and advanced/power-user needs**, we strongly recommend using **this main Bansify Browser** — it delivers reliable website logins & cookies, consistent session behavior, full Firefox extension support, faster bug fixes, and active ongoing maintenance.
-
 <p align="center">
   <img src="docs/assets/hero.png" alt="Bansify Browser" width="100%">
 </p>
 
 <p align="center">
   <a href="https://github.com/Bansify/browser/stargazers">
-    <img src="docs/assets/badges/trending-repo-9.svg" alt="#9 Repository of the Day on GitHub Trending" height="52">
+    <img src="docs/assets/badges/trending-repo-9.svg" alt="#9 Repository of the Day on GitHub Trending" height="48">
   </a>
 </p>
 
-<h1 align="center">Mozilla GeckoView. Privacy-first. Extensions included.</h1>
+<h1 align="center">Bansify Browser</h1>
 
 <p align="center">
-  <b>🦊 Pure Mozilla GeckoView engine with real Firefox add-ons, Expressive Material 3 UI, and Encrypted Bansify Sync.</b><br>
-  A privacy-first Android browser for Phones, Tablets &amp; Android TV.<br>
-  No trackers • No analytics • No account needed to browse • Made in India ❤️ Made for the World
+  <b>Privacy-first Android browser powered by Mozilla GeckoView — with real Firefox extensions, Material 3 UI, and encrypted Bansify Sync.</b><br>
+  Built for Phones, Tablets &amp; Android TV • Zero trackers • Zero telemetry • No account required to browse
 </p>
 
 <p align="center">
-  <a href="https://github.com/Bansify/browser/stargazers">
-    <img alt="GitHub Stars" src="https://img.shields.io/github/stars/Bansify/browser?style=for-the-badge&logo=github&label=STARS&color=FFB300&labelColor=1A162B">
-  </a>
-  <a href="https://github.com/Bansify/browser/releases/latest">
-    <img alt="Latest Release" src="https://img.shields.io/github/v/release/Bansify/browser?style=for-the-badge&logo=android&label=RELEASE&color=4B46C8&labelColor=1A162B">
-  </a>
-  <a href="https://github.com/Bansify/browser/issues">
-    <img alt="Open Issues" src="https://img.shields.io/github/issues/Bansify/browser?style=for-the-badge&logo=github&label=ISSUES&color=00ACC1&labelColor=1A162B">
-  </a>
-  <a href="CONTRIBUTING.md">
-    <img alt="Contributions Welcome" src="https://img.shields.io/badge/CONTRIBUTIONS-WELCOME-2E7D32?style=for-the-badge&logo=git&logoColor=white&labelColor=1A162B">
-  </a>
-  <a href="LICENSE">
-    <img alt="License GPL-3.0" src="https://img.shields.io/badge/LICENSE-GPL--3.0-5E35B1?style=for-the-badge&labelColor=1A162B">
-  </a>
+  <a href="https://github.com/Bansify/browser/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/Bansify/browser?style=for-the-badge&logo=github&label=STARS&color=FFB300&labelColor=1A162B"></a>
+  <a href="https://github.com/Bansify/browser/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/Bansify/browser?style=for-the-badge&logo=android&label=RELEASE&color=4B46C8&labelColor=1A162B"></a>
+  <a href="https://github.com/Bansify/browser/issues"><img alt="Open Issues" src="https://img.shields.io/github/issues/Bansify/browser?style=for-the-badge&logo=github&label=ISSUES&color=00ACC1&labelColor=1A162B"></a>
+  <img alt="Android 8.0+" src="https://img.shields.io/badge/ANDROID-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=1A162B">
+  <a href="LICENSE"><img alt="License GPL-3.0-only" src="https://img.shields.io/badge/LICENSE-GPL--3.0-5E35B1?style=for-the-badge&labelColor=1A162B"></a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/🧩%20EXTENSIONS-Firefox%20AMO%20%2B%20.xpi-D81B60?style=for-the-badge">
-  <img src="https://img.shields.io/badge/🦊%20ENGINE-Mozilla%20GeckoView-E65100?style=for-the-badge">
-  <img src="https://img.shields.io/badge/🛡️%20TRACKERS-ZERO%20Telemetry-2E7D32?style=for-the-badge">
-  <img src="https://img.shields.io/badge/📺%20DEVICES-Phone%20%7C%20Tablet%20%7C%20TV-1E88E5?style=for-the-badge">
+  <a href="#-download">Download</a> ·
+  <a href="#-screenshots">Screenshots</a> ·
+  <a href="#-features">Features</a> ·
+  <a href="#-bansify-ecosystem">Ecosystem</a> ·
+  <a href="#-for-developers">Developers</a> ·
+  <a href="#-documentation">Docs</a> ·
+  <a href="#-contributing">Contributing</a> ·
+  <a href="#-license--trademark">License</a>
 </p>
 
 ---
 
-<h2 align="center">🦊 Powered Exclusively by Mozilla GeckoView</h2>
+## Why Bansify Browser?
 
-<p align="center">
-  <b>Install real Firefox add-ons inside Bansify Browser with consistent cookies, sessions, and tracking protection.</b><br>
-  Ad blockers, password managers, dark-mode enforcers, translators, media tweaks — the full Firefox add-on ecosystem, running natively on Mozilla GeckoView.
-</p>
-
-<table align="center" width="100%">
-  <tr>
-    <td align="center" width="33%" valign="top">
-      <img src="https://img.shields.io/badge/1-BROWSE%20AMO-E65100?style=for-the-badge" alt="Browse AMO"><br><br>
-      <b>Browse addons.mozilla.org</b><br>
-      <sub>Open the Extensions screen and explore the Firefox store right inside the app.</sub>
-    </td>
-    <td align="center" width="33%" valign="top">
-      <img src="https://img.shields.io/badge/2-IMPORT%20.XPI-4B46C8?style=for-the-badge" alt="Import XPI"><br><br>
-      <b>Import any .xpi file</b><br>
-      <sub>Got an add-on saved on your phone? Install it directly — no store needed.</sub>
-    </td>
-    <td align="center" width="33%" valign="top">
-      <img src="https://img.shields.io/badge/3-MANAGE%20%26%20CONTROL-00897B?style=for-the-badge" alt="Manage Extensions"><br><br>
-      <b>Manage, disable, remove</b><br>
-      <sub>One screen for every installed add-on, with per-extension permissions and clear error details.</sub>
-    </td>
-  </tr>
-</table>
+Most mobile browsers force a trade-off between **privacy**, **real extension support**, and **modern polish**. Bansify Browser brings them together on a pure **Mozilla GeckoView** engine — delivering consistent logins and cookies, full Firefox add-on compatibility, built-in tracking protection, and a smooth Material 3 experience across **phones, tablets, and Android TV**.
 
 ---
 
-<h2 align="center">🧩 One App, The Whole Bansify Ecosystem</h2>
-
-<p align="center">
-  Your Bansify account unlocks the services you already use — <b>without leaving the browser</b>.
-</p>
-
-<table align="center" width="100%">
-  <tr>
-    <td align="center" width="25%" valign="top">
-      <img src="https://img.shields.io/badge/📧%20BANSIFY%20MAIL-Your%20Own%20Email-4B46C8?style=for-the-badge" alt="Bansify Mail"><br><br>
-      <b>Custom email address</b><br>
-      <sub>Get your own Bansify mail address and open your inbox in one tap.</sub><br><br>
-      <a href="https://mail.bansify.com"><img src="https://img.shields.io/badge/OPEN-mail.bansify.com-0C5166?style=flat-square" alt="Open Mail"></a>
-    </td>
-    <td align="center" width="25%" valign="top">
-      <img src="https://img.shields.io/badge/☁️%20BANSIFY%20DRIVE-Unlimited%20Storage-00897B?style=for-the-badge" alt="Bansify Drive"><br><br>
-      <b>Unlimited cloud storage</b><br>
-      <sub>Back up files, photos and downloads — no storage quota to worry about.</sub><br><br>
-      <a href="https://drive.bansify.com"><img src="https://img.shields.io/badge/OPEN-drive.bansify.com-0C5166?style=flat-square" alt="Open Drive"></a>
-    </td>
-    <td align="center" width="25%" valign="top">
-      <img src="https://img.shields.io/badge/📝%20BANSIFY%20NOTES-Built%20In-D81B60?style=for-the-badge" alt="Bansify Notes"><br><br>
-      <b>Notes app included</b><br>
-      <sub>Jot something while browsing and it is already there — no extra install.</sub><br><br>
-      <a href="https://notes.bansify.com"><img src="https://img.shields.io/badge/OPEN-notes.bansify.com-0C5166?style=flat-square" alt="Open Notes"></a>
-    </td>
-    <td align="center" width="25%" valign="top">
-      <img src="https://img.shields.io/badge/🔄%20CLOUD%20SYNC-Encrypted-5E35B1?style=for-the-badge" alt="Cloud Sync"><br><br>
-      <b>Sync across devices</b><br>
-      <sub>Bookmarks, tabs and passwords follow you — AES-GCM encrypted, history never leaves the device.</sub><br><br>
-      <a href="https://accounts.bansify.com"><img src="https://img.shields.io/badge/OPEN-accounts.bansify.com-0C5166?style=flat-square" alt="Open Accounts"></a>
-    </td>
-  </tr>
-</table>
-
-<p align="center">
-  <a href="https://bansify.com">
-    <img src="https://img.shields.io/badge/ALL%20BANSIFY%20SERVICES-bansify.com-4B46C8?style=for-the-badge&logo=googlechrome&logoColor=white" alt="All Bansify Services">
-  </a>
-</p>
-
----
-
-<h2 align="center">📲 Download Bansify Browser for Android</h2>
+## 📲 Download
 
 <p align="center">
   <a href="https://github.com/Bansify/browser/releases/latest">
-    <img src="docs/assets/badges/badge-direct-apk.svg" alt="Instant Install Direct APK" height="54">
+    <img src="docs/assets/badges/badge-direct-apk.svg" alt="Instant Install Direct APK" height="52">
   </a>
   &nbsp;
   <a href="https://github.com/Bansify/browser/releases/latest">
-    <img src="docs/assets/badges/badge-github-release.svg" alt="Get it on GitHub Releases" height="54">
+    <img src="docs/assets/badges/badge-github-release.svg" alt="Get it on GitHub Releases" height="52">
   </a>
   &nbsp;
   <a href="https://rookieenough.github.io/Orion-Data/app/?id=com.bansify.browser">
-    <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" alt="Get it on Orion Store" height="54">
+    <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" alt="Get it on Orion Store" height="52">
   </a>
   &nbsp;
   <a href="https://apps.obtainium.imranr.dev/redirect?r=https://github.com/Bansify/browser">
-    <img src="docs/assets/badges/badge-obtainium.svg" alt="Auto-Updates via Obtainium" height="54">
+    <img src="docs/assets/badges/badge-obtainium.svg" alt="Auto-Updates via Obtainium" height="52">
   </a>
 </p>
 
 <p align="center">
-  <a href="https://browser.bansify.com">
-    <img src="https://img.shields.io/badge/Official%20Website-browser.bansify.com-0C5166?style=for-the-badge&logo=googlechrome&logoColor=white" height="36">
-  </a>
-  &nbsp;
-  <a href="docs/FOSS_STORES.md">
-    <img src="https://img.shields.io/badge/Same%20Signing%20Key-Switch%20Stores%20Without%20Uninstall-388E3C?style=for-the-badge&logo=android&logoColor=white" height="36">
-  </a>
+  <b>Website:</b> <a href="https://browser.bansify.com">browser.bansify.com</a> &nbsp;•&nbsp;
+  <b>Same Signing Key:</b> Switch between GitHub, Orion, and Obtainium without uninstalling &nbsp;•&nbsp;
+  <b>Store details:</b> <a href="docs/FOSS_STORES.md">FOSS Stores Guide</a>
+</p>
+
+<p align="center">
+  <sub>Requires Android 8.0 (API 26) or newer · Per-ABI builds (<code>arm64-v8a</code>, <code>armeabi-v7a</code>) · Looking for the legacy lightweight WebView edition? See <a href="https://github.com/Bansify/BrowserLite">Bansify Browser Lite</a> (minimal maintenance).</sub>
 </p>
 
 ---
+
+## 📸 Screenshots
+
+<table align="center">
+  <tr>
+    <td align="center" width="33%">
+      <img src="https://img.shields.io/badge/01-Expressive%20Home-4B46C8?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" alt="Expressive Home Screen" width="240"><br>
+      <sub><b>Custom header, quick cards &amp; search</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="https://img.shields.io/badge/02-Toolbar%20%26%20Gestures-00897B?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" alt="Webpage Toolbar and Gestures" width="240"><br>
+      <sub><b>Swipe to switch tabs &amp; quick URL actions</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="https://img.shields.io/badge/03-Tabs%20%26%20Groups-5E35B1?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" alt="Tab Switcher and Tab Groups" width="240"><br>
+      <sub><b>Live previews, groups &amp; Incognito vault</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="https://img.shields.io/badge/04-Single--Swipe%20Menu-E65100?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" alt="Unified Overflow Menu" width="240"><br>
+      <sub><b>Drag-to-select 3-dot menu with live zoom</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="https://img.shields.io/badge/05-Ecosystem%20%26%20Settings-1E88E5?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" alt="Settings and Bansify Services" width="240"><br>
+      <sub><b>Profiles, Bansify Hub, display &amp; TV mode</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="https://img.shields.io/badge/06-Privacy%20%26%20Security-2E7D32?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.jpg" alt="Privacy and Security Controls" width="240"><br>
+      <sub><b>Safe Browsing, HTTPS-Only &amp; biometric lock</b></sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## ✨ Features
+
+| Area | Highlights |
+|---|---|
+| **🦊 Mozilla GeckoView 162** | Pure Gecko runtime across every tab with reliable cookie handling, OAuth popups, hardware-accelerated video decoding, and tuned smooth wheel scrolling. |
+| **🧩 Real Firefox Extensions** | **uBlock Origin pre-installed by default**. Browse `addons.mozilla.org`, sideload any `.xpi` file, toggle Private Browsing access, inspect permissions, enable/disable, or remove add-ons from one screen. |
+| **🛡️ Privacy & Zero Telemetry** | Zero analytics or trackers. Enhanced Tracking Protection (`Standard` / `Strict`), Total Cookie Protection (dFPI), Resist Fingerprinting (RFP), HTTPS-Only mode, `Sec-GPC`, and Do Not Track. |
+| **🔒 App Lock & E2EE Sync Vault** | Built-in **App Lock** & Incognito lock with biometric/PIN protection. OAuth 2.0 + PKCE sign-in syncs bookmarks, open tabs, and passwords encrypted with your account-level **6-digit Sync PIN** (AES-GCM). **Browsing history never leaves your device.** |
+| **📌 Tabs, Profiles & Gestures** | **Pinned tabs**, tab groups, live thumbnails, and isolated **Multi-Profiles** (Personal, Work, Study). Swipe the address bar to switch tabs, swipe up/down for All Tabs, hold for Copy Clean Link / Paste & Go, and use single-stroke drag-to-select menus. |
+| **⚡ Performance & RAM Monitor** | Live **RAM Monitor**, Low-RAM memory optimizations with lazy warmups, pressure-adjusted session capacity, and usage insights so older phones and TV boxes stay responsive. |
+| **🎨 Themes & Dark Mode** | Switch between **Bansify Expressive** and **Bansify Simple** across Light, Dark, and System modes — with automatic native dark mode (`prefers-color-scheme: dark`) plus optional forced dark mode for light-only sites. |
+| **📺 Desktop, Tablet & Android TV** | Auto-detected form-factor layout, native hardware mouse support (selection, scrollbar drag, hover, right-click), D-Pad spatial navigation, and a customizable **Virtual Pointer Cursor** for TV remotes. |
+| **🛠️ Built-in Developer Tools** | **JS Console**, **Live Page Source**, **User-Agent Switcher**, **Site Storage Inspector**, and **Remote Debugging** (`about:debugging`) directly from the overflow menu. |
+
+### 🦊 Extensions Workflow in 3 Steps
+
+| 1. Browse AMO | 2. Import `.xpi` | 3. Manage & Control |
+|---|---|---|
+| Explore [addons.mozilla.org](https://addons.mozilla.org) directly from the in-app Extensions screen. | Sideload any `.xpi` add-on file saved on your device — no store required. | View permissions, toggle Private Browsing access, disable, or uninstall cleanly. |
+
+---
+
+## 🌐 Bansify Ecosystem
+
+One optional Bansify account connects your browser to the rest of the Bansify suite — **no account is needed to browse**.
+
+<table align="center" width="100%">
+  <tr>
+    <td align="center" width="20%" valign="top">
+      <b>📧 Mail</b><br>
+      <sub>Custom Bansify email inbox in one tap.</sub><br><br>
+      <a href="https://mail.bansify.com"><img src="https://img.shields.io/badge/mail.bansify.com-4B46C8?style=flat-square" alt="Bansify Mail"></a>
+    </td>
+    <td align="center" width="20%" valign="top">
+      <b>☁️ Drive</b><br>
+      <sub>Cloud storage for files, photos &amp; downloads.</sub><br><br>
+      <a href="https://drive.bansify.com"><img src="https://img.shields.io/badge/drive.bansify.com-00897B?style=flat-square" alt="Bansify Drive"></a>
+    </td>
+    <td align="center" width="20%" valign="top">
+      <b>🤖 AI</b><br>
+      <sub>Built-in Bansify AI assistant access.</sub><br><br>
+      <a href="https://ai.bansify.com"><img src="https://img.shields.io/badge/ai.bansify.com-E65100?style=flat-square" alt="Bansify AI"></a>
+    </td>
+    <td align="center" width="20%" valign="top">
+      <b>📝 Notes</b><br>
+      <sub>Capture notes right while browsing.</sub><br><br>
+      <a href="https://notes.bansify.com"><img src="https://img.shields.io/badge/notes.bansify.com-D81B60?style=flat-square" alt="Bansify Notes"></a>
+    </td>
+    <td align="center" width="20%" valign="top">
+      <b>🔄 Accounts &amp; Sync</b><br>
+      <sub>Encrypted cross-device sync &amp; 6-digit PIN.</sub><br><br>
+      <a href="https://accounts.bansify.com"><img src="https://img.shields.io/badge/accounts.bansify.com-5E35B1?style=flat-square" alt="Bansify Accounts"></a>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="https://bansify.com">Explore all services at <b>bansify.com</b></a> ·
+  <a href="docs/ECOSYSTEM.md">Ecosystem Overview</a> ·
+  <a href="https://browser.bansify.com/reports">Public Community Reports</a>
+</p>
+
+---
+
+## ⚡ For Developers
+
+### Monorepo Layout
+
+```text
+browser/
+├── app/        # Android app (Kotlin, Jetpack Compose, Material 3, GeckoView 162, Room)
+├── web/        # Web portal & public reports site (Cloudflare Pages: browser.bansify.com)
+├── server/     # Encrypted sync API Worker (Cloudflare Workers: api.browser.bansify.com)
+├── scripts/    # Automated repo guardrails & CI helper scripts
+├── fastlane/   # Store metadata, icons & screenshots
+└── docs/       # Architecture, build, infra, roadmap & AI contributor guides
+```
+
+### Requirements
+
+| Tool | Version | Notes |
+|---|---|---|
+| **JDK** | 17+ | CI uses Temurin 21 |
+| **Android SDK** | `compileSdk 37` · `targetSdk 36` · `minSdk 26` | Android 8.0+ (GeckoView 162) |
+| **Gradle** | `9.3.1` (committed wrapper) | Do not install Gradle globally |
+| **Kotlin** | `2.4.21` | Managed by the version catalog |
+| **Keystore / `.env`** | Optional | Not required for debug builds (`google-services.json` is optional) |
+
+### Build, Test & Verify
+
+```bash
+git clone https://github.com/Bansify/browser.git
+cd browser
+
+# Android app
+./gradlew :app:assembleDebug          # Build debug APK → app/build/outputs/apk/debug/
+./gradlew :app:installDebug           # Install on a connected device or emulator
+./gradlew :app:testDebugUnitTest      # Run JVM unit tests
+./gradlew :app:lintDebug              # Run Android Lint
+
+# Repository guardrails (< 1s)
+python3 scripts/check_ai_guardrails.py
+
+# Web & Worker subfolders (independent of Gradle)
+npm --prefix web run build
+node --check server/worker.js
+```
+
+> **Note for contributors:** Read [AGENTS.md](AGENTS.md) and [docs/CODE_MAP.md](docs/CODE_MAP.md) before modifying core files. Worker code in `server/` deploys automatically via Cloudflare Workers Builds on push to `main`.
+
+---
+
+## 📚 Documentation
+
+| Document | Description |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | App layers, data flow, Room schema & GeckoView runtime design |
+| [docs/CODE_MAP.md](docs/CODE_MAP.md) | Feature-to-file routing table, high-risk files & test commands |
+| [docs/BUILD.md](docs/BUILD.md) | Prerequisites, Gradle commands, build variants & signing |
+| [docs/TESTING.md](docs/TESTING.md) | Unit/Robolectric test layers & manual QA checklist |
+| [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md) | Cloudflare Workers, Pages, endpoints & OAuth client layout |
+| [docs/RELEASING.md](docs/RELEASING.md) | Versioning, signing secrets & release pipeline checklist |
+| [docs/FOSS_STORES.md](docs/FOSS_STORES.md) | Obtainium, Zapstore (`zapstore.yaml`) & IzzyOnDroid setup |
+| [docs/BRANDING.md](docs/BRANDING.md) | Color tokens, launcher icon & typography |
+| [docs/CODE_STYLE.md](docs/CODE_STYLE.md) | Kotlin, Compose & file-size conventions (700L hard ceiling) |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | What is shipped, next and planned |
+| [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) | How Bansify Browser integrates across Bansify services |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Common build and runtime issues |
+| [docs/FAQ.md](docs/FAQ.md) | Product and contributor FAQs |
+| [ACCESSIBILITY.md](ACCESSIBILITY.md) | Accessibility standards and TV/D-Pad support |
+| [CHANGELOG.md](CHANGELOG.md) | Full release history |
+| [AGENTS.md](AGENTS.md) | Hard engineering rules for contributors and AI agents |
+
+---
+
+## 🤝 Contributing
+
+Contributions, bug reports, translations, and feature ideas are welcome!
+
+<p align="center">
+  <a href="https://github.com/Bansify/browser/issues/new">
+    <img src="docs/assets/badges/badge-report-bug.svg" alt="Report a Bug" height="44">
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/Bansify/browser/issues/new">
+    <img src="docs/assets/badges/badge-request-feature.svg" alt="Request a Feature" height="44">
+  </a>
+  &nbsp;&nbsp;
+  <a href="CONTRIBUTING.md">
+    <img src="docs/assets/badges/badge-open-contribution.svg" alt="Contribute Code or Testing" height="44">
+  </a>
+</p>
+
+- **Report bugs & vote on requests:** [GitHub Issues](https://github.com/Bansify/browser/issues) or [browser.bansify.com/reports](https://browser.bansify.com/reports) (no sign-in required)
+- **Pull requests & guidelines:** [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- **Security disclosures:** [SECURITY.md](SECURITY.md)
 
 <p align="center">
   <a href="https://github.com/Bansify/browser">
@@ -171,153 +280,16 @@
 
 ---
 
-<h2 align="center">📸 App Screenshots</h2>
+## 📜 License & Trademark
 
-<table align="center">
-  <tr>
-    <td align="center" width="33%">
-      <img src="https://img.shields.io/badge/01-Expressive%20Home%20(NTP)-4B46C8?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" alt="Expressive Home Screen" width="250"><br>
-      <sub><b>12-Petal Scallop Header, Quick Cards &amp; Search</b></sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="https://img.shields.io/badge/02-Clean%20Toolbar%20%26%20Gestures-00897B?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" alt="Webpage Toolbar and Gestures" width="250"><br>
-      <sub><b>Swipe to Switch Tabs • Hold URL Bar for Quick Actions</b></sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="https://img.shields.io/badge/03-Real%20Tab%20Previews%20%26%20Groups-5E35B1?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" alt="Tab Switcher and Tab Groups" width="250"><br>
-      <sub><b>Live Tab Thumbnails, Tab Groups &amp; Incognito Vault</b></sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="33%">
-      <img src="https://img.shields.io/badge/04-Single--Swipe%203--Dot%20Menu-E65100?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" alt="Unified Scallop Overflow Menu" width="250"><br>
-      <sub><b>Drag-to-Open &amp; Drag-to-Select Menu with Live Zoom</b></sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="https://img.shields.io/badge/05-Bansify%20Ecosystem%20%26%20Settings-1E88E5?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" alt="Expressive Settings and Bansify Services" width="250"><br>
-      <sub><b>Profiles, Bansify Services Hub, Display &amp; TV Mode</b></sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="https://img.shields.io/badge/06-Zero--Telemetry%20Privacy-2E7D32?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.jpg" alt="Privacy and Security Controls" width="250"><br>
-      <sub><b>Safe Browsing, HTTPS-First &amp; Incognito Biometric Lock</b></sub>
-    </td>
-  </tr>
-</table>
+Bansify Browser is free and open-source software licensed under the **GNU General Public License v3.0** (`GPL-3.0-only`). See [LICENSE](LICENSE) for full terms.
 
----
+- You may **use, study, modify, and redistribute** this source code under GPL-3.0.
+- Any distributed modified version must remain **GPL-3.0** with its full source code available.
+- **No closed-source or paid forks are permitted.**
 
-<h2 align="center">✨ Feature Highlights</h2>
+**Trademark:** The **Bansify** name, Bansify Browser logo, and app icon are **not** covered by the GPL and remain the property of the project owner. Forks may exist under GPL-3.0, but must use a distinct name and icon.
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Extensions-AMO%20%2B%20.xpi%20%2B%20Manager-D81B60?style=for-the-badge">
-  <img src="https://img.shields.io/badge/Engine-Mozilla%20GeckoView-E65100?style=for-the-badge">
-  <img src="https://img.shields.io/badge/Gestures-Swipe%20Address%20Bar%20%26%20Drag%20Menus-00897B?style=for-the-badge">
-  <img src="https://img.shields.io/badge/Profiles-Multi--Profile%20Isolation-1E88E5?style=for-the-badge">
-  <img src="https://img.shields.io/badge/Themes-Bansify%20%E2%80%A2%20Chrome%20%E2%80%A2%20Firefox%20%E2%80%A2%20OLED-E65100?style=for-the-badge">
-  <img src="https://img.shields.io/badge/Android%20TV-D--Pad%20%26%20Virtual%20Cursor-5E35B1?style=for-the-badge">
+  <sub>Made in India ❤️ Made for the World</sub>
 </p>
-
-| Pillar | What You Get |
-|---|---|
-| 🧩 **Firefox Extensions** | **uBlock Origin pre-installed by default**, plus **browse AMO**, **import .xpi files**, and **manage every add-on** from one screen — enable, disable, toggle Private Browsing access, remove, and inspect permissions. |
-| 🦊 **Mozilla GeckoView Engine** | Native Gecko runtime across every tab with reliable cookie sync, OAuth popups, Enhanced Tracking Protection (Strict/Standard/Off), Total Cookie Protection, and site container isolation. |
-| 🖐️ **Chrome Gesture Suite** | **Swipe Left/Right** on the address bar to switch tabs, **Swipe Up/Down** to open All Tabs, **Hold Address Bar** for Copy Link / Copy Clean Link (no trackers) / Paste & Go / 1-Tap Bottom Bar toggle, plus **Single-Stroke Drag-to-Open & Drag-to-Select** on both the **Tab button** and **3-dot menu**. |
-| 👥 **Multiple Profiles** | Separate **Personal**, **Work**, **Study** or custom profiles—each with isolated containers, tabs, history, bookmarks and themes. Switch in one tap from the toolbar avatar. |
-| 🎨 **Expressive Themes & Website Dark Mode** | Choose **Bansify Expressive** or **Bansify Simple** across Light, Dark, and System modes — websites automatically open in native dark theme (`prefers-color-scheme: dark`) when Dark Mode is active, with an optional **Force dark theme on websites** toggle for light-only pages. |
-| 📺 **Full Android TV Mode** | Auto-detected D-Pad spatial navigation + customizable **Virtual Pointer Cursor** (speed, size & acceleration) so every webpage and browser control works effortlessly with a TV remote. |
-| 🛡️ **Enhanced Tracking Protection & uBlock Origin** | Ships with **uBlock Origin** active by default alongside Firefox ETP (`Standard` / `Strict`), Total Cookie Protection (dFPI), Resist Fingerprinting (RFP), HTTPS-Only mode, `Sec-GPC`, and Do Not Track. |
-| 🛠️ **Built-in Developer Tools** | Access **JS Console**, **Live Page Source**, **User-Agent Switcher**, **Site Storage Inspector**, and **Remote Debugging (`about:debugging`)** directly from the 3-dot menu. |
-| 🔐 **Encrypted Bansify Sync** | OAuth 2.0 + PKCE sign-in with `accounts.bansify.com` syncs bookmarks, open tabs and AES-GCM encrypted passwords — **browsing history never leaves your device**. |
-| 🧩 **Bansify Services Hub** | **Mail** with your own Bansify address, **Drive** with unlimited storage, and **Notes** built in — all reachable from the app, all on the same account. |
-
----
-
-<h2 align="center">🤝 Report Bugs, Request Features &amp; Contribute</h2>
-
-<p align="center">
-  <a href="https://github.com/Bansify/browser/issues/new">
-    <img src="docs/assets/badges/community-contribute-banner.svg" alt="Report Bugs, Suggest Features & Get Credited by Name" width="100%">
-  </a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/Bansify/browser/issues/new">
-    <img src="docs/assets/badges/badge-report-bug.svg" alt="Report a Bug" height="48">
-  </a>
-  &nbsp;&nbsp;
-  <a href="https://github.com/Bansify/browser/issues/new">
-    <img src="docs/assets/badges/badge-request-feature.svg" alt="Request a Feature" height="48">
-  </a>
-  &nbsp;&nbsp;
-  <a href="CONTRIBUTING.md">
-    <img src="docs/assets/badges/badge-open-contribution.svg" alt="Contribute Code or Testing" height="48">
-  </a>
-</p>
-
----
-
-<h2 align="center">⚡ Quick Start for Developers</h2>
-
-```bash
-git clone https://github.com/Bansify/browser.git
-cd browser
-./gradlew :app:assembleDebug          # Debug APK in app/build/outputs/apk/debug/
-./gradlew :app:installDebug           # Install on a connected device or emulator
-```
-
-<p align="center">
-  <img src="https://img.shields.io/badge/JDK-17%2B%20(CI%20uses%2021)-4B46C8?style=flat-square">
-  <img src="https://img.shields.io/badge/Android%20SDK-Platform%2036%20(Min%2024)-3DDC84?style=flat-square">
-  <img src="https://img.shields.io/badge/Gradle-9.3.1%20Wrapper-02303A?style=flat-square">
-  <img src="https://img.shields.io/badge/Keystore-Not%20Required%20for%20Debug-FFB300?style=flat-square">
-</p>
-
----
-
-<h2 align="center">📚 Documentation &amp; Guides</h2>
-
-<p align="center">
-  <a href="docs/ARCHITECTURE.md"><img src="https://img.shields.io/badge/📐%20Architecture-Layers%20%26%20Room%20Schema-4B46C8?style=for-the-badge"></a>
-  <a href="docs/BUILD.md"><img src="https://img.shields.io/badge/🔨%20Build%20Guide-Commands%20%26%20Variants-00897B?style=for-the-badge"></a>
-  <a href="docs/ROADMAP.md"><img src="https://img.shields.io/badge/🗺️%20Roadmap-Done%20%E2%80%A2%20Next%20%E2%80%A2%20Later-1E88E5?style=for-the-badge"></a>
-  <a href="docs/TESTING.md"><img src="https://img.shields.io/badge/🧪%20Testing-Unit%20%26%20QA%20Checklist-5E35B1?style=for-the-badge"></a>
-  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/🤝%20Contributing-PR%20Rules%20%26%20Credits-2E7D32?style=for-the-badge"></a>
-  <a href="SECURITY.md"><img src="https://img.shields.io/badge/🛡️%20Security-Vulnerability%20Policy-C62828?style=for-the-badge"></a>
-</p>
-
-| Document | What is inside |
-|---|---|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, data flow, Room schema, tab/GeckoView engine model |
-| [docs/BUILD.md](docs/BUILD.md) | Prerequisites, build commands, variants, troubleshooting |
-| [docs/RELEASING.md](docs/RELEASING.md) | Versioning, signing secrets, store checklist |
-| [docs/BRANDING.md](docs/BRANDING.md) | Colour tokens, launcher icon, typography |
-| [docs/CODE_STYLE.md](docs/CODE_STYLE.md) | Kotlin/Compose conventions for this repo |
-| [docs/TESTING.md](docs/TESTING.md) | Test layers and the manual QA checklist |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | What is done, next and later |
-| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Common build and runtime problems |
-| [docs/FAQ.md](docs/FAQ.md) | Product and contributor questions |
-| [CHANGELOG.md](CHANGELOG.md) | Release history |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | How to propose and land a change |
-| [SECURITY.md](SECURITY.md) | How to report a vulnerability |
-
----
-
-## 📜 License &amp; Trademark
-
-<p>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/GNU%20GPL%20v3.0-Free%20%26%20Open%20Source-4B46C8?style=for-the-badge&logo=gnu&logoColor=white"></a>
-  <img src="https://img.shields.io/badge/Closed%20or%20Paid%20Forks-Strictly%20Prohibited-C62828?style=for-the-badge">
-</p>
-
-Bansify Browser is free software under the **GNU General Public License, version 3** (`GPL-3.0-only`). See [LICENSE](LICENSE) for the full text:
-- You may use, study, modify and redistribute this code.
-- If you distribute a modified version, it must stay under the GPL and you must make the full source code available.
-- **No closed or paid fork is permitted.**
-
-**Trademark:** The **Bansify** name, the Bansify Browser logo and the app icon are **not** covered by the GPL and remain the property of the owner. A fork may exist under the GPL, but it must use a different name and a different icon.
