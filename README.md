@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/Bansify/browser/stargazers">
-    <img src="docs/assets/badges/trending-repo-9.svg" alt="#9 Repository of the Day on GitHub Trending" height="48">
+    <img src="docs/assets/badges/trending-repo-9.svg" alt="#9 Repository of the Day on GitHub Trending" height="54">
   </a>
 </p>
 
@@ -21,6 +21,16 @@
   <a href="https://github.com/Bansify/browser/issues"><img alt="Open Issues" src="https://img.shields.io/github/issues/Bansify/browser?style=for-the-badge&logo=github&label=ISSUES&color=00ACC1&labelColor=1A162B"></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/ANDROID-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=1A162B">
   <a href="LICENSE"><img alt="License GPL-3.0-only" src="https://img.shields.io/badge/LICENSE-GPL--3.0-5E35B1?style=for-the-badge&labelColor=1A162B"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Bansify/browser/stargazers">
+    <img src="docs/assets/badges/star-us-banner.svg" alt="Star Bansify Browser on GitHub to keep this project alive" width="100%">
+  </a>
+</p>
+
+<p align="center">
+  <sub>Thousands of people visit and use Bansify Browser, yet only a few dozen leave a ⭐ star. Maintaining a full GeckoView browser independently takes real time and effort — <b>if stars and community support don't grow, I may have to discontinue this project.</b> Giving a star takes 1 second and is completely free.</sub>
 </p>
 
 <p align="center">
@@ -271,12 +281,6 @@ Contributions, bug reports, translations, and feature ideas are welcome!
 - **Report bugs & vote on requests:** [GitHub Issues](https://github.com/Bansify/browser/issues) or [browser.bansify.com/reports](https://browser.bansify.com/reports) (no sign-in required)
 - **Pull requests & guidelines:** [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 - **Security disclosures:** [SECURITY.md](SECURITY.md)
-
-<p align="center">
-  <a href="https://github.com/Bansify/browser">
-    <img src="docs/assets/badges/star-us-banner.svg" alt="Drop a Star on GitHub to Support Bansify Browser" width="100%">
-  </a>
-</p>
 
 ---
 
