@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ReadingListEntity::class,
         PasskeyEntity::class
     ],
-    version = 10,
+    version = 11,
     // Schema export needs a dedicated KSP/Room schemaLocation setup that currently
     // crashes this project's KSP runtime (ApplicationManager null). Keep false until
     // the toolchain is upgraded; migrations remain explicit in code (AGENTS.md rule 5).
@@ -54,12 +54,17 @@ abstract class BrowserDatabase : RoomDatabase() {
                     `url` TEXT NOT NULL,
                     `folder` TEXT NOT NULL,
                     `createdAt` INTEGER NOT NULL,
-                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal'
+                    `profileId` TEXT NOT NULL DEFAULT 'profile_personal',
+                    `updatedAt` INTEGER NOT NULL DEFAULT 0
                 )
                 """.trimIndent()
             )
             if (!hasColumn(db, "bookmarks", "profileId")) {
                 db.execSQL("ALTER TABLE bookmarks ADD COLUMN profileId TEXT NOT NULL DEFAULT 'profile_personal'")
+            }
+            if (!hasColumn(db, "bookmarks", "updatedAt")) {
+                db.execSQL("ALTER TABLE bookmarks ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE bookmarks SET updatedAt = createdAt WHERE updatedAt = 0")
             }
 
             db.execSQL(
@@ -324,6 +329,21 @@ abstract class BrowserDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 10 -> 11 real schema migration (AGENTS.md Rule 5):
+         * - Adds `updatedAt` column (default 0, backfilled from `createdAt`) to `bookmarks`
+         *   so edits and folder moves push reliably without changing `createdAt` display order.
+         */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                if (!hasColumn(db, "bookmarks", "updatedAt")) {
+                    db.execSQL("ALTER TABLE bookmarks ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("UPDATE bookmarks SET updatedAt = createdAt WHERE updatedAt = 0")
+                }
+                ensureAllTablesAndColumns(db)
+            }
+        }
+
         fun getInstance(context: Context): BrowserDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -340,7 +360,8 @@ abstract class BrowserDatabase : RoomDatabase() {
                     MIGRATION_6_7,
                     MIGRATION_7_8,
                     MIGRATION_8_9,
-                    MIGRATION_9_10
+                    MIGRATION_9_10,
+                    MIGRATION_10_11
                 )
                     .build()
                     .also { INSTANCE = it }

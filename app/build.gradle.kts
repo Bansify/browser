@@ -155,10 +155,19 @@ abstract class StripInstallPackagesPermissionTask : DefaultTask() {
   @TaskAction
   fun stripPermission() {
     val content = mergedManifest.get().asFile.readText(Charsets.UTF_8)
-    val stripped = content.replace(
-      Regex("""\s*<uses-permission\s+android:name="android\.permission\.REQUEST_INSTALL_PACKAGES"\s*/>"""),
-      ""
-    )
+    val stripped = content
+      .replace(
+        Regex("""\s*<uses-permission\s+android:name="android\.permission\.REQUEST_INSTALL_PACKAGES"\s*/>"""),
+        ""
+      )
+      .replace(
+        Regex("""\s*<package\s+android:name="moe\.shizuku\.privileged\.api"\s*/>"""),
+        ""
+      )
+      .replace(
+        Regex("""\s*<provider\b[^>]*android:name="rikka\.shizuku\.ShizukuProvider"[^>]*/>""", RegexOption.DOT_MATCHES_ALL),
+        ""
+      )
     updatedManifest.get().asFile.writeText(stripped, Charsets.UTF_8)
   }
 }

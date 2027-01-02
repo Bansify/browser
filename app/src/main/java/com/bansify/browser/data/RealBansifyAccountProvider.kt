@@ -8,6 +8,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.bansify.browser.sync.CategorySyncState
+import com.bansify.browser.sync.SyncCategory
+import com.bansify.browser.sync.SyncStatusCodec
 import com.bansify.browser.util.suspendRunCatching
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +56,27 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
     private val refreshMutex = Mutex()
     private val _activeProfileId = MutableStateFlow(BrowserProfileStore.DEFAULT_PROFILE_ID)
 
+    private data class KeyVerifyCache(val cipher: String, val iv: String, val decryptable: Boolean)
+
+    @Volatile private var masterKeyVerifyCache: KeyVerifyCache? = null
+    @Volatile private var passphraseVerifyCache: KeyVerifyCache? = null
+
+    private fun isKeyMaterialDecryptable(
+        cipher: String?,
+        iv: String?,
+        isMaster: Boolean
+    ): Boolean {
+        if (cipher.isNullOrBlank() || iv.isNullOrBlank()) return false
+        val cached = if (isMaster) masterKeyVerifyCache else passphraseVerifyCache
+        if (cached != null && cached.cipher == cipher && cached.iv == iv) {
+            return cached.decryptable
+        }
+        val ok = runCatching { !PasswordCrypto.decrypt(cipher, iv).isNullOrBlank() }.getOrDefault(false)
+        val next = KeyVerifyCache(cipher, iv, ok)
+        if (isMaster) masterKeyVerifyCache = next else passphraseVerifyCache = next
+        return ok
+    }
+
     fun setActiveProfile(profileId: String) {
         _activeProfileId.value = profileId.ifBlank { BrowserProfileStore.DEFAULT_PROFILE_ID }
     }
@@ -90,6 +114,7 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         val SYNC_SETTINGS = booleanPreferencesKey("${prefix}sync_settings")
         val SYNC_AUTOFILL = booleanPreferencesKey("${prefix}sync_autofill")
         val SYNC_PASSWORDS = booleanPreferencesKey("${prefix}sync_passwords")
+        val SYNC_OPEN_TABS = booleanPreferencesKey("${prefix}sync_open_tabs")
         val AUTOCOMPLETE_SEARCHES = booleanPreferencesKey("${prefix}autocomplete_searches")
         val IMPROVE_SUGGESTIONS = booleanPreferencesKey("${prefix}improve_suggestions")
         val USAGE_REPORTS = booleanPreferencesKey("${prefix}usage_reports")
@@ -99,6 +124,8 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         val LAST_SYNCED_SETTINGS_AT = longPreferencesKey("${prefix}last_synced_settings_at")
         val LAST_SYNCED_AUTOFILL_AT = longPreferencesKey("${prefix}last_synced_autofill_at")
         val LAST_SYNCED_PASSWORDS_AT = longPreferencesKey("${prefix}last_synced_passwords_at")
+        val LAST_SYNCED_TABS_AT = longPreferencesKey("${prefix}last_synced_tabs_at")
+        val CATEGORY_STATUSES_JSON = stringPreferencesKey("${prefix}category_statuses_json")
         val SYNC_PASSPHRASE_CIPHER = stringPreferencesKey("${prefix}sync_passphrase_cipher")
         val SYNC_PASSPHRASE_IV = stringPreferencesKey("${prefix}sync_passphrase_iv")
         val SYNC_MASTER_KEY_CIPHER = stringPreferencesKey("${prefix}sync_master_key_cipher")
@@ -113,8 +140,9 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             val settings = prefs[keys.SYNC_SETTINGS] ?: true
             val autofill = prefs[keys.SYNC_AUTOFILL] ?: false
             val passwords = prefs[keys.SYNC_PASSWORDS] ?: true
-            // Master switch is ON strictly when all five individual categories are ON.
-            val allOn = shortcuts && bookmarks && settings && autofill && passwords
+            val openTabs = prefs[keys.SYNC_OPEN_TABS] ?: false
+            // Master switch is ON strictly when all six individual categories are ON.
+            val allOn = shortcuts && bookmarks && settings && autofill && passwords && openTabs
             BansifyAccountState(
                 isSignedIn = prefs[keys.IS_SIGNED_IN] ?: false,
                 userId = prefs[keys.USER_ID] ?: "",
@@ -129,6 +157,7 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
                 syncSettings = settings,
                 syncAutofill = autofill,
                 syncPasswords = passwords,
+                syncOpenTabs = openTabs,
                 autocompleteSearches = prefs[keys.AUTOCOMPLETE_SEARCHES] ?: true,
                 improveSearchSuggestions = prefs[keys.IMPROVE_SUGGESTIONS] ?: true,
                 usageReportsEnabled = prefs[keys.USAGE_REPORTS] ?: false,
@@ -138,6 +167,8 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
                 lastSyncedSettingsAt = prefs[keys.LAST_SYNCED_SETTINGS_AT] ?: 0L,
                 lastSyncedAutofillAt = prefs[keys.LAST_SYNCED_AUTOFILL_AT] ?: 0L,
                 lastSyncedPasswordsAt = prefs[keys.LAST_SYNCED_PASSWORDS_AT] ?: 0L,
+                lastSyncedTabsAt = prefs[keys.LAST_SYNCED_TABS_AT] ?: 0L,
+                categoryStatuses = SyncStatusCodec.decodeCategoryStates(prefs[keys.CATEGORY_STATUSES_JSON]),
                 isSyncing = false
             )
         }.getOrDefault(BansifyAccountState())
@@ -148,8 +179,7 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         context.bansifyAccountDataStore.data.catch { emit(emptyPreferences()) }
     ) { profileId, prefs ->
         val keys = ScopedKeys(profileId)
-        !prefs[keys.SYNC_MASTER_KEY_CIPHER].isNullOrBlank() &&
-            !prefs[keys.SYNC_MASTER_KEY_IV].isNullOrBlank()
+        isKeyMaterialDecryptable(prefs[keys.SYNC_MASTER_KEY_CIPHER], prefs[keys.SYNC_MASTER_KEY_IV], isMaster = true)
     }
 
     val hasSyncPassphrase: Flow<Boolean> = combine(
@@ -157,11 +187,25 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         context.bansifyAccountDataStore.data.catch { emit(emptyPreferences()) }
     ) { profileId, prefs ->
         val keys = ScopedKeys(profileId)
-        val hasPhrase = !prefs[keys.SYNC_PASSPHRASE_CIPHER].isNullOrBlank() &&
-            !prefs[keys.SYNC_PASSPHRASE_IV].isNullOrBlank()
-        val hasMaster = !prefs[keys.SYNC_MASTER_KEY_CIPHER].isNullOrBlank() &&
+        val masterOk = isKeyMaterialDecryptable(prefs[keys.SYNC_MASTER_KEY_CIPHER], prefs[keys.SYNC_MASTER_KEY_IV], isMaster = true)
+        val phraseOk = isKeyMaterialDecryptable(prefs[keys.SYNC_PASSPHRASE_CIPHER], prefs[keys.SYNC_PASSPHRASE_IV], isMaster = false)
+        masterOk || phraseOk
+    }
+
+    /** Emits true when encrypted sync key material exists on disk but Android Keystore cannot decrypt it. */
+    val syncKeyUnreadable: Flow<Boolean> = combine(
+        _activeProfileId,
+        context.bansifyAccountDataStore.data.catch { emit(emptyPreferences()) }
+    ) { profileId, prefs ->
+        val keys = ScopedKeys(profileId)
+        val hasMasterRaw = !prefs[keys.SYNC_MASTER_KEY_CIPHER].isNullOrBlank() &&
             !prefs[keys.SYNC_MASTER_KEY_IV].isNullOrBlank()
-        hasPhrase || hasMaster
+        val hasPhraseRaw = !prefs[keys.SYNC_PASSPHRASE_CIPHER].isNullOrBlank() &&
+            !prefs[keys.SYNC_PASSPHRASE_IV].isNullOrBlank()
+        if (!hasMasterRaw && !hasPhraseRaw) return@combine false
+        val masterOk = hasMasterRaw && isKeyMaterialDecryptable(prefs[keys.SYNC_MASTER_KEY_CIPHER], prefs[keys.SYNC_MASTER_KEY_IV], isMaster = true)
+        val phraseOk = hasPhraseRaw && isKeyMaterialDecryptable(prefs[keys.SYNC_PASSPHRASE_CIPHER], prefs[keys.SYNC_PASSPHRASE_IV], isMaster = false)
+        !masterOk && !phraseOk
     }
 
     suspend fun getSyncMasterKey(): String? {
@@ -289,6 +333,8 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             prefs[keys.LAST_SYNCED_SETTINGS_AT] = 0L
             prefs[keys.LAST_SYNCED_AUTOFILL_AT] = 0L
             prefs[keys.LAST_SYNCED_PASSWORDS_AT] = 0L
+            prefs[keys.LAST_SYNCED_TABS_AT] = 0L
+            prefs.remove(keys.CATEGORY_STATUSES_JSON)
             if (clearPendingFlow || prefs[FlowKeys.PENDING_PROFILE_ID] == profileId) {
                 prefs.remove(FlowKeys.PENDING_VERIFIER)
                 prefs.remove(FlowKeys.PENDING_STATE)
@@ -317,6 +363,7 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             prefs[keys.SYNC_SETTINGS] = updated.syncSettings
             prefs[keys.SYNC_AUTOFILL] = updated.syncAutofill
             prefs[keys.SYNC_PASSWORDS] = updated.syncPasswords
+            prefs[keys.SYNC_OPEN_TABS] = updated.syncOpenTabs
             prefs[keys.AUTOCOMPLETE_SEARCHES] = updated.autocompleteSearches
             prefs[keys.IMPROVE_SUGGESTIONS] = updated.improveSearchSuggestions
             prefs[keys.USAGE_REPORTS] = updated.usageReportsEnabled
@@ -347,6 +394,7 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
         settings: Boolean,
         autofill: Boolean,
         passwords: Boolean,
+        openTabs: Boolean = false,
         timestamp: Long = System.currentTimeMillis()
     ): Long {
         val profileId = _activeProfileId.value
@@ -360,8 +408,20 @@ class RealBansifyAccountProvider(private val context: Context) : BansifyAccountP
             if (settings) prefs[keys.LAST_SYNCED_SETTINGS_AT] = timestamp
             if (autofill) prefs[keys.LAST_SYNCED_AUTOFILL_AT] = timestamp
             if (passwords) prefs[keys.LAST_SYNCED_PASSWORDS_AT] = timestamp
+            if (openTabs) prefs[keys.LAST_SYNCED_TABS_AT] = timestamp
         }
         return timestamp
+    }
+
+    suspend fun recordCategoryStatuses(updates: Map<SyncCategory, CategorySyncState>) {
+        if (updates.isEmpty()) return
+        val profileId = _activeProfileId.value
+        val keys = ScopedKeys(profileId)
+        context.bansifyAccountDataStore.edit { prefs ->
+            val current = SyncStatusCodec.decodeCategoryStates(prefs[keys.CATEGORY_STATUSES_JSON]).toMutableMap()
+            updates.forEach { (category, state) -> current[category] = state }
+            prefs[keys.CATEGORY_STATUSES_JSON] = SyncStatusCodec.encodeCategoryStates(current)
+        }
     }
 
     /**

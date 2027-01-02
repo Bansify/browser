@@ -5,7 +5,7 @@ import {
   ScallopWatermark
 } from '../components/BansifyPrimitives.jsx'
 
-const UPDATED = '17 December 2026'
+const UPDATED = '30 December 2026'
 const CONTACT = 'gothwadtech@gmail.com'
 
 function Section({ title, children }) {
@@ -80,6 +80,34 @@ function PrivacyPolicy() {
               <strong>Zero telemetry:</strong> No hidden usage analytics or automatic tracking SDKs are bundled.
             </li>
           </ul>
+        </Section>
+
+        <Section title="Deleting your account & data">
+          <div id="account-deletion">
+            <p>
+              Signing in with a Bansify account is completely optional. If you created an account or enabled
+              cloud sync, you can permanently delete your account and all synced data at any time:
+            </p>
+            <ul>
+              <li>
+                <strong>In the app:</strong> Open <em>Bansify Account</em> (or <em>Settings → About Bansify</em>)
+                → <em>Delete account &amp; synced data</em> to open this deletion guide and your account portal.
+              </li>
+              <li>
+                <strong>Via web / email:</strong> Manage or remove your account at{' '}
+                <a href="https://accounts.bansify.com" target="_blank" rel="noopener">accounts.bansify.com</a>,
+                or email <a href={`mailto:${CONTACT}?subject=Bansify%20Browser%20Account%20Deletion`}>{CONTACT}</a>{' '}
+                from your registered address with the subject <em>&ldquo;Bansify Browser Account Deletion&rdquo;</em>.
+              </li>
+              <li>
+                <strong>What gets deleted:</strong> Your account profile, active OAuth sessions, and all
+                end-to-end encrypted synced data (bookmarks, shortcuts, open tabs, saved addresses, and
+                credentials) are permanently deleted within <strong>30 days</strong> (immediately for active sync tokens).
+                Browsing history and downloaded files are never uploaded and can be erased locally via{' '}
+                <em>Settings → Privacy &amp; security → Delete browsing data</em>.
+              </li>
+            </ul>
+          </div>
         </Section>
 
         <Section title="Your choices & contact">

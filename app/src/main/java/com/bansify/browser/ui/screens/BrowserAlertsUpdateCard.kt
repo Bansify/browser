@@ -351,14 +351,20 @@ internal fun BrowserUpdateNotificationCard(
                         is UpdateState.Failed -> "Update check failed"
                         UpdateState.Idle -> "App update channel"
                     }
+                    val isPlayManaged = !BuildConfig.SELF_UPDATE_ENABLED ||
+                        (updateState as? UpdateState.Available)?.fromPlay == true
                     val detail = when (updateState) {
                         is UpdateState.Available -> {
-                            val sizeLabel = if (updateState.release.sizeBytes > 0L) {
-                                UrlUtils.formatFileSize(updateState.release.sizeBytes)
+                            if (isPlayManaged) {
+                                stringResource(R.string.update_sub_play_store)
                             } else {
-                                "Signed APK"
+                                val sizeLabel = if (updateState.release.sizeBytes > 0L) {
+                                    UrlUtils.formatFileSize(updateState.release.sizeBytes)
+                                } else {
+                                    "Signed APK"
+                                }
+                                "Version v${updateState.release.versionName.removePrefix("v")} ($sizeLabel) • Review full catalog below"
                             }
-                            "Version v${updateState.release.versionName.removePrefix("v")} ($sizeLabel) • Review full catalog below"
                         }
                         is UpdateState.Downloading -> {
                             if (updateState.totalBytes > 0L) {
@@ -368,10 +374,16 @@ internal fun BrowserUpdateNotificationCard(
                             }
                         }
                         is UpdateState.ReadyToInstall -> "Verified APK is downloaded and ready to install."
-                        is UpdateState.Checking -> "Contacting Bansify GitHub Releases…"
+                        is UpdateState.Checking -> if (isPlayManaged) "Checking Google Play…" else "Contacting Bansify GitHub Releases…"
                         is UpdateState.UpToDate -> "Running latest build v${updateState.currentVersion.removePrefix("v")}"
                         is UpdateState.Failed -> updateState.message
-                        UpdateState.Idle -> "Installed v${BuildConfig.VERSION_NAME} (${BuildConfig.ENGINE_VARIANT})"
+                        UpdateState.Idle -> {
+                            if (isPlayManaged) {
+                                "Installed v${BuildConfig.VERSION_NAME} • Updates managed by Google Play"
+                            } else {
+                                "Installed v${BuildConfig.VERSION_NAME} (${BuildConfig.ENGINE_VARIANT})"
+                            }
+                        }
                     }
                     Text(
                         text = heading,
@@ -403,12 +415,18 @@ internal fun BrowserUpdateNotificationCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val isPlayManaged = !BuildConfig.SELF_UPDATE_ENABLED ||
+                    (updateState as? UpdateState.Available)?.fromPlay == true
                 when (updateState) {
                     is UpdateState.Available -> {
                         AlertsPillButton(
-                            label = stringResource(R.string.update_sheet_download_install),
+                            label = if (isPlayManaged) {
+                                stringResource(R.string.update_action_open_play)
+                            } else {
+                                stringResource(R.string.update_sheet_download_install)
+                            },
                             isPrimary = true,
-                            icon = Icons.Outlined.Download,
+                            icon = if (isPlayManaged) Icons.Outlined.SystemUpdate else Icons.Outlined.Download,
                             onClick = onDownloadUpdate,
                             modifier = Modifier.weight(1f)
                         )
@@ -452,9 +470,13 @@ internal fun BrowserUpdateNotificationCard(
 
                     else -> {
                         AlertsPillButton(
-                            label = stringResource(R.string.browser_alerts_check_now),
-                            isPrimary = false,
-                            icon = Icons.Outlined.Refresh,
+                            label = if (isPlayManaged) {
+                                stringResource(R.string.update_action_open_play)
+                            } else {
+                                stringResource(R.string.browser_alerts_check_now)
+                            },
+                            isPrimary = isPlayManaged,
+                            icon = if (isPlayManaged) Icons.Outlined.SystemUpdate else Icons.Outlined.Refresh,
                             onClick = onCheckForUpdates,
                             modifier = Modifier.fillMaxWidth()
                         )

@@ -24,6 +24,9 @@ export const MAX_TEXT_LEN = 512;
 export const MAX_AUTOFILL_LABEL_LEN = 120;
 export const MAX_CIPHER_LEN = 8192;
 export const AUTOFILL_KINDS = new Set(['name', 'address', 'phone', 'email']);
+export const DEFAULT_PULL_LIMIT = 500;
+export const MAX_PULL_LIMIT = 1000;
+export const TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
 export const WHOAMI_CACHE_TTL_MS = 15 * 1000;
 export const WHOAMI_NEG_CACHE_TTL_MS = 5 * 1000;

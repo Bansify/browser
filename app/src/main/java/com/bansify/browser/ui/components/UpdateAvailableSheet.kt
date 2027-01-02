@@ -93,10 +93,17 @@ fun UpdateAvailableSheet(
 
     val cleanCurrent = currentVersionName.removePrefix("v").trim()
     val cleanNew = release.versionName.removePrefix("v").trim()
-    val formattedSize = if (release.sizeBytes > 0L) {
-        UrlUtils.formatFileSize(release.sizeBytes)
+    val isPlayManaged = !BuildConfig.SELF_UPDATE_ENABLED ||
+        (updateState as? UpdateState.Available)?.fromPlay == true
+    val subtitleText = if (isPlayManaged) {
+        stringResource(R.string.update_sub_play_store)
     } else {
-        stringResource(R.string.update_sheet_signed_apk)
+        val formattedSize = if (release.sizeBytes > 0L) {
+            UrlUtils.formatFileSize(release.sizeBytes)
+        } else {
+            stringResource(R.string.update_sheet_signed_apk)
+        }
+        stringResource(R.string.update_sheet_subtitle_fmt, formattedSize)
     }
 
     ModalBottomSheet(
@@ -173,7 +180,7 @@ fun UpdateAvailableSheet(
                         }
                     }
                     Text(
-                        text = stringResource(R.string.update_sheet_subtitle_fmt, formattedSize),
+                        text = subtitleText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -389,6 +396,7 @@ fun UpdateAvailableSheet(
                 val isFailed = updateState is UpdateState.Failed
 
                 val primaryLabel = when {
+                    isPlayManaged -> stringResource(R.string.update_action_open_play)
                     isInstallingWithShizuku -> stringResource(R.string.update_action_installing_shizuku)
                     isDownloading -> stringResource(R.string.update_sheet_cancel_download)
                     isReadyToInstall && installMethod == UpdateInstallMethod.SHIZUKU ->
@@ -398,17 +406,18 @@ fun UpdateAvailableSheet(
                     else -> stringResource(R.string.update_sheet_download_install)
                 }
                 val primaryIcon = when {
+                    isPlayManaged -> Icons.Outlined.SystemUpdate
                     isDownloading -> Icons.Outlined.Close
                     isReadyToInstall -> Icons.Outlined.SystemUpdate
                     isFailed -> Icons.Outlined.Refresh
                     else -> Icons.Outlined.Download
                 }
-                val primaryContainer = if (isDownloading) {
+                val primaryContainer = if (isDownloading && !isPlayManaged) {
                     MaterialTheme.colorScheme.errorContainer
                 } else {
                     MaterialTheme.colorScheme.primary
                 }
-                val primaryContent = if (isDownloading) {
+                val primaryContent = if (isDownloading && !isPlayManaged) {
                     MaterialTheme.colorScheme.onErrorContainer
                 } else {
                     MaterialTheme.colorScheme.onPrimary
@@ -418,6 +427,7 @@ fun UpdateAvailableSheet(
                     onClick = {
                         BansifyFeedback.click()
                         when {
+                            isPlayManaged -> onDownloadAndInstall()
                             isDownloading -> onCancelDownload()
                             isReadyToInstall -> onInstallReady()
                             else -> onDownloadAndInstall()

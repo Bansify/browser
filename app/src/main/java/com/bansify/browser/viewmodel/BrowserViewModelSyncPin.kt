@@ -258,6 +258,7 @@ fun BrowserViewModel.unlockSyncPin(pin: String, onDone: (Boolean) -> Unit = {}) 
                     return@onSuccess
                 }
                 provider.setSyncMasterKey(masterKey)
+                runCatching { syncEngine.onVaultUnlocked(accountId, activeProfile.value.id) }
                 _syncPinUiState.value = SyncPinUiState(
                     vaultExistsOnServer = true,
                     isUnlockedLocally = true,
@@ -369,7 +370,9 @@ fun BrowserViewModel.resetSyncPinVault(onDone: (Boolean) -> Unit = {}) {
         }
         resetRes
             .onSuccess { result ->
+                val accountId = accountState.value.userId.ifBlank { accountState.value.email }
                 provider.setSyncMasterKey(null)
+                runCatching { syncEngine.resetVaultCursors(accountId, activeProfile.value.id) }
                 val wipeWarning = if (!result.browserDataWiped) {
                     "Sync PIN was reset on your account, but old encrypted browser passwords could not be cleared yet."
                 } else {

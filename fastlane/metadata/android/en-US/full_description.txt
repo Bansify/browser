@@ -1,15 +1,18 @@
-Bansify Browser is a fast, private Android browser built for everyday use.
+Bansify Browser is a fast, private web browser powered by Mozilla GeckoView, designed for phones, tablets, desktops, and Android TV.
 
-Ad blocking and tracker protection work out of the box, with a per-site allowlist when a page needs to load everything.
+Built-in privacy and tracking protection block third-party trackers out of the box, with per-site controls whenever a website needs full access. HTTPS-First mode upgrades connections automatically, and browsing history never leaves your device.
 
-Tabs, bookmarks and passwords can sync across your devices through your Bansify account. Passwords are encrypted on the device before they leave it, and browsing history is never synced at all.
+Optional encrypted sync keeps your bookmarks, shortcuts, open tabs, saved addresses, and encrypted credentials in sync across your devices through your Bansify account. Passwords and autofill data are protected with client-side encryption and a 6-digit Sync PIN. History is never synced.
 
-Other things it does:
-- Download manager with progress, cancel, retry and share
-- Per-site permission controls
-- Safe Browsing warnings
-- Desktop site mode and reader mode
-- Custom search engines
-- Light and dark themes
+Key features:
+- Mozilla GeckoView engine with Firefox add-on (WebExtension) and uBlock Origin support
+- Built-in ad and tracker blocking with per-site exceptions and safe cookie banner auto-reject (opt-in)
+- Tab search, duplicate cleanup, pinned tabs, tab groups, and tablet/desktop split view
+- Command Palette keyboard shortcuts, mouse-wheel smooth scrolling, and desktop site mode
+- Built-in on-device page translation and reader mode with text-to-speech
+- Enhanced native video player with touch gestures, speed control, audio boost, A-B repeat, sleep timer, screen lock, PiP, and Android TV D-pad controls
+- Passkeys (WebAuthn), system-wide Android Autofill, and local App Lock protection
+- Download manager with progress notifications, cancel, retry, share, and in-app viewers
+- Custom home wallpapers, light and dark themes, and a low-RAM performance mode
 
-Bansify Browser does not include trackers, advertising libraries or analytics.
+Bansify Browser contains no ads, no third-party analytics SDKs, and no tracking telemetry.

@@ -10,6 +10,22 @@ function chunkify(payload) {
   return chunks;
 }
 
+function parseExpectedUpdatedAt(body, request) {
+  if (body && body.expectedUpdatedAt !== undefined && body.expectedUpdatedAt !== null) {
+    const num = Number(body.expectedUpdatedAt);
+    if (Number.isFinite(num) && num >= 0) return Math.trunc(num);
+  }
+  const header = request.headers.get('If-Unmodified-Since');
+  if (!header) return null;
+  const trimmed = header.trim();
+  if (/^\d+$/.test(trimmed)) {
+    const ms = Number(trimmed);
+    if (Number.isFinite(ms) && ms >= 0) return Math.trunc(ms);
+  }
+  const parsedDate = Date.parse(trimmed);
+  return Number.isFinite(parsedDate) && parsedDate >= 0 ? parsedDate : null;
+}
+
 export async function handleBackupList(request, env, user) {
   const rows = await env.DB.prepare(
     'SELECT kind,version,chunks,bytes,updated_at FROM backup_meta WHERE user_id=? ORDER BY kind'
@@ -34,6 +50,26 @@ export async function handleBackupItem(request, env, user, kind, now) {
     }
     if (data.length > MAX_BACKUP_BYTES) {
       return json({ error: 'backup_too_large', message: 'Backup payload exceeds the maximum size.' }, 413, request, false);
+    }
+
+    const expectedUpdatedAt = parseExpectedUpdatedAt(body, request);
+    if (expectedUpdatedAt !== null) {
+      const existing = await env.DB.prepare(
+        'SELECT updated_at FROM backup_meta WHERE user_id=? AND kind=?'
+      ).bind(user.id, kind).first();
+      const currentUpdatedAt = existing ? Number(existing.updated_at) || 0 : 0;
+      if (currentUpdatedAt !== expectedUpdatedAt) {
+        return json(
+          {
+            error: 'conflict',
+            message: 'Backup was modified by another device.',
+            currentUpdatedAt
+          },
+          409,
+          request,
+          false
+        );
+      }
     }
 
     const version = Number(body.version) || 1;

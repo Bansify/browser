@@ -83,6 +83,7 @@ fun BrowserViewModel.requestShizukuUpdatePermission(installWhenGranted: Boolean 
 }
 
 fun BrowserViewModel.setIncludeBetaUpdates(enabled: Boolean) {
+    if (isPlayManagedUpdates()) return
     viewModelScope.launch {
         updatePrefs.setIncludeBetaUpdates(enabled)
         val currentState = _updateState.value
@@ -122,6 +123,14 @@ fun BrowserViewModel.activeUpdateRelease(): RemoteRelease? = when (val s = _upda
 
 fun BrowserViewModel.checkForUpdatesOnLaunch() {
     registerConnectivityUpdateRetryIfNeeded()
+    if (isPlayManagedUpdates()) {
+        viewModelScope.launch {
+            lastForegroundUpdateCheckMs = System.currentTimeMillis()
+            updatePrefs.recordFirstInstallIfNeeded(lastForegroundUpdateCheckMs)
+            loadBrowserAnnouncements(forceRefresh = false)
+        }
+        return
+    }
     viewModelScope.launch {
         val currentName = appVersionName()
         val currentCode = installedVersionCode().toInt()
@@ -206,6 +215,12 @@ fun BrowserViewModel.onActivityResumed() {
 }
 
 fun BrowserViewModel.checkForUpdates(silent: Boolean = false) {
+    if (isPlayManagedUpdates()) {
+        _updateState.value = UpdateState.Idle
+        _showUpdateSheet.value = false
+        if (!silent) openPlayListing()
+        return
+    }
     if (_updateState.value is UpdateState.Checking || _updateState.value is UpdateState.Downloading) return
     if (!updateCheckMutex.tryLock()) return
     viewModelScope.launch {
@@ -270,14 +285,18 @@ fun BrowserViewModel.checkForUpdates(silent: Boolean = false) {
 }
 
 fun BrowserViewModel.downloadUpdate() {
+    if (isPlayManagedUpdates()) {
+        _showUpdateSheet.value = false
+        openPlayListing()
+        return
+    }
     val targetRelease = when (val s = _updateState.value) {
         is UpdateState.Available -> s.release
         is UpdateState.Failed -> s.release
         else -> null
     } ?: return
 
-    if (!BuildConfig.SELF_UPDATE_ENABLED ||
-        targetRelease.apkUrl.isBlank() ||
+    if (targetRelease.apkUrl.isBlank() ||
         updateInstallMethod.value == UpdateInstallMethod.RELEASE_PAGE
     ) {
         openUpdateOnGitHub(targetRelease.releasePageUrl)
@@ -372,7 +391,11 @@ fun BrowserViewModel.installPendingUpdate() {
     )
     when (action) {
         ResolvedInstallAction.OpenReleasePage -> {
-            openUpdateOnGitHub(ready.release?.releasePageUrl.orEmpty())
+            if (isPlayManagedUpdates()) {
+                openPlayListing()
+            } else {
+                openUpdateOnGitHub(ready.release?.releasePageUrl.orEmpty())
+            }
         }
 
         ResolvedInstallAction.RequestShizukuPermission -> {
@@ -494,6 +517,8 @@ private fun BrowserViewModel.registerConnectivityUpdateRetryIfNeeded() {
     val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
     val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
+            runCatching { retrySyncIfNeeded() }
+            if (isPlayManagedUpdates()) return
             viewModelScope.launch {
                 val meta = updatePrefs.readMeta()
                 if (autoCheckUpdates.value && !meta.isRateLimited(System.currentTimeMillis()) && _updateState.value is UpdateState.Idle) {
@@ -524,3 +549,6 @@ internal fun BrowserViewModel.installedVersionCode(): Long = runCatching {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
     else @Suppress("DEPRECATION") info.versionCode.toLong()
 }.getOrDefault(BuildConfig.VERSION_CODE.toLong())
+
+internal fun BrowserViewModel.isPlayManagedUpdates(): Boolean =
+    !BuildConfig.SELF_UPDATE_ENABLED || UpdateInstaller.isInstalledFromPlay(getApplication())

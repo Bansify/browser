@@ -212,17 +212,19 @@ fun BrowserViewModel.removeNeverSaveOrigin(origin: String) {
 fun BrowserViewModel.importCredentialsBatch(rows: List<CredentialCsvCodec.PlainCredentialRow>) {
     if (rows.isEmpty()) return
     viewModelScope.launch(Dispatchers.IO) {
+        val importNow = System.currentTimeMillis()
         rows.forEach { row ->
             val cleanOrigin = PasswordCrypto.extractOrigin(row.origin)
             if (cleanOrigin.isBlank() || row.password.isBlank()) return@forEach
             val encrypted = runCatching { PasswordCrypto.encrypt(row.password) }.getOrNull() ?: return@forEach
+            val syncTimestamp = maxOf(row.updatedAtMs, importNow)
             val existing = repository.getCredentialByOriginAndUsername(cleanOrigin, row.username)
             if (existing != null) {
                 repository.updateCredential(
                     existing.copy(
                         passwordCipher = encrypted.cipherBase64,
                         iv = encrypted.ivBase64,
-                        createdAt = row.updatedAtMs
+                        createdAt = syncTimestamp
                     )
                 )
             } else {
@@ -232,7 +234,7 @@ fun BrowserViewModel.importCredentialsBatch(rows: List<CredentialCsvCodec.PlainC
                         username = row.username,
                         passwordCipher = encrypted.cipherBase64,
                         iv = encrypted.ivBase64,
-                        createdAt = row.updatedAtMs
+                        createdAt = syncTimestamp
                     )
                 )
             }

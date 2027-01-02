@@ -1,17 +1,20 @@
 import {
   AUTOFILL_KINDS,
+  DEFAULT_PULL_LIMIT,
   MAX_AUTOFILL_LABEL_LEN,
   MAX_AUTOFILL_PUSH,
   MAX_BOOKMARKS_PUSH,
   MAX_CIPHER_LEN,
   MAX_CREDENTIALS_PUSH,
   MAX_ID_LEN,
+  MAX_PULL_LIMIT,
   MAX_SHORTCUTS_PUSH,
   MAX_SYNC_BODY_BYTES,
   MAX_TABS_PUSH,
   MAX_TEXT_LEN,
   MAX_URL_LEN,
   SYNC_BATCH_CHUNK_SIZE,
+  TOMBSTONE_TTL_MS,
   VAULT_WIPE_MAX_BUCKETS,
   VAULT_WIPE_MAX_REQUESTS,
   VAULT_WIPE_WINDOW_MS,
@@ -27,6 +30,19 @@ import {
 import { checkWindowBucketLimit } from './rateLimit.js';
 
 const vaultWipeBuckets = new Map();
+
+function recordRejected(rejected, category, reason) {
+  rejected.total += 1;
+  rejected[category] += 1;
+  rejected.reasons[reason] = (rejected.reasons[reason] || 0) + 1;
+}
+
+function parseSinceParam(url, name, fallback) {
+  const raw = url.searchParams.get(name);
+  if (raw === null || raw === '') return fallback;
+  const parsed = parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
 
 export async function handleMe(request, env, user) {
   const devices = await env.DB.prepare(
@@ -84,6 +100,15 @@ export async function handleSyncPush(request, env, user, now) {
   const cleanDeviceId = clampString(device.id, MAX_ID_LEN).trim();
   const scopedDeviceId = cleanDeviceId ? scopeRecordId(user.id, cleanDeviceId) : '';
   const stmts = [];
+  const rejected = {
+    total: 0,
+    bookmarks: 0,
+    tabs: 0,
+    credentials: 0,
+    shortcuts: 0,
+    autofill: 0,
+    reasons: {}
+  };
 
   if (scopedDeviceId) {
     stmts.push(
@@ -102,9 +127,15 @@ export async function handleSyncPush(request, env, user, now) {
   }
 
   for (const b of bookmarks) {
-    if (!b || typeof b !== 'object') continue;
+    if (!b || typeof b !== 'object') {
+      recordRejected(rejected, 'bookmarks', 'invalid_item');
+      continue;
+    }
     const scopedId = scopeRecordId(user.id, b.id);
-    if (!scopedId) continue;
+    if (!scopedId) {
+      recordRejected(rejected, 'bookmarks', 'missing_id');
+      continue;
+    }
     // Stamp with server receive time so slow client clocks can never fall behind another device's pull cursor.
     const itemTs = now;
     stmts.push(
@@ -127,12 +158,18 @@ export async function handleSyncPush(request, env, user, now) {
   }
 
   for (const t of tabs) {
-    if (!t || typeof t !== 'object') continue;
+    if (!t || typeof t !== 'object') {
+      recordRejected(rejected, 'tabs', 'invalid_item');
+      continue;
+    }
     const rawTabId = clampString(t.id, MAX_ID_LEN).trim();
     const scopedTabId = rawTabId
       ? scopeRecordId(user.id, (cleanDeviceId ? cleanDeviceId + ':' : '') + rawTabId)
       : '';
-    if (!scopedTabId) continue;
+    if (!scopedTabId) {
+      recordRejected(rejected, 'tabs', 'missing_id');
+      continue;
+    }
     const itemTs = now;
     stmts.push(
       env.DB.prepare(
@@ -154,14 +191,23 @@ export async function handleSyncPush(request, env, user, now) {
   }
 
   for (const c of credentials) {
-    if (!c || typeof c !== 'object') continue;
+    if (!c || typeof c !== 'object') {
+      recordRejected(rejected, 'credentials', 'invalid_item');
+      continue;
+    }
     const scopedCredId = scopeRecordId(user.id, c.id);
-    if (!scopedCredId) continue;
+    if (!scopedCredId) {
+      recordRejected(rejected, 'credentials', 'missing_id');
+      continue;
+    }
     const itemTs = now;
     const passwordCipher = clampString(c.passwordCipher, MAX_CIPHER_LEN);
     const iv = clampString(c.iv, 256);
     const deleted = c.deleted ? 1 : 0;
-    if (!deleted && (!passwordCipher || !iv)) continue;
+    if (!deleted && (!passwordCipher || !iv)) {
+      recordRejected(rejected, 'credentials', 'missing_cipher_or_iv');
+      continue;
+    }
     stmts.push(
       env.DB.prepare(
         'INSERT INTO credentials (id,user_id,origin,username,password_cipher,iv,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?) ' +
@@ -182,9 +228,15 @@ export async function handleSyncPush(request, env, user, now) {
   }
 
   for (const s of shortcuts) {
-    if (!s || typeof s !== 'object') continue;
+    if (!s || typeof s !== 'object') {
+      recordRejected(rejected, 'shortcuts', 'invalid_item');
+      continue;
+    }
     const scopedShortcutId = scopeRecordId(user.id, s.id);
-    if (!scopedShortcutId) continue;
+    if (!scopedShortcutId) {
+      recordRejected(rejected, 'shortcuts', 'missing_id');
+      continue;
+    }
     const itemTs = now;
     const accentColor = Number.isFinite(Number(s.accentColor)) ? Math.trunc(Number(s.accentColor)) : 0;
     stmts.push(
@@ -207,9 +259,15 @@ export async function handleSyncPush(request, env, user, now) {
   }
 
   for (const a of autofill) {
-    if (!a || typeof a !== 'object') continue;
+    if (!a || typeof a !== 'object') {
+      recordRejected(rejected, 'autofill', 'invalid_item');
+      continue;
+    }
     const scopedAutofillId = scopeRecordId(user.id, a.id);
-    if (!scopedAutofillId) continue;
+    if (!scopedAutofillId) {
+      recordRejected(rejected, 'autofill', 'missing_id');
+      continue;
+    }
     const rawKind = clampString(a.kind, 32).trim().toLowerCase();
     const kind = AUTOFILL_KINDS.has(rawKind) ? rawKind : 'address';
     const itemTs = now;
@@ -217,7 +275,10 @@ export async function handleSyncPush(request, env, user, now) {
     const valueCipher = clampString(a.valueCipher, MAX_CIPHER_LEN);
     const iv = clampString(a.iv, 256);
     const deleted = a.deleted ? 1 : 0;
-    if (!deleted && (!valueCipher || !iv)) continue;
+    if (!deleted && (!valueCipher || !iv)) {
+      recordRejected(rejected, 'autofill', 'missing_cipher_or_iv');
+      continue;
+    }
     stmts.push(
       env.DB.prepare(
         'INSERT INTO autofill_entries (id,user_id,label,value_cipher,iv,kind,updated_at,deleted) VALUES (?,?,?,?,?,?,?,?) ' +
@@ -237,35 +298,86 @@ export async function handleSyncPush(request, env, user, now) {
     );
   }
 
+  const pushedItems = Math.max(0, stmts.length - (scopedDeviceId ? 1 : 0));
   if (stmts.length) {
     for (let i = 0; i < stmts.length; i += SYNC_BATCH_CHUNK_SIZE) {
       await env.DB.batch(stmts.slice(i, i + SYNC_BATCH_CHUNK_SIZE));
     }
   }
-  const pushedItems = Math.max(0, stmts.length - (scopedDeviceId ? 1 : 0));
-  return json({ ok: true, pushed: pushedItems, at: now }, 200, request, false);
+
+  // Opportunistically prune tombstones older than 90 days for this user without blocking every push.
+  if (pushedItems > 0 && Math.floor(now / 1000) % 20 === 0) {
+    const cutoff = now - TOMBSTONE_TTL_MS;
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM bookmarks WHERE user_id=? AND deleted=1 AND updated_at<?').bind(user.id, cutoff),
+      env.DB.prepare('DELETE FROM tab_sessions WHERE user_id=? AND deleted=1 AND updated_at<?').bind(user.id, cutoff),
+      env.DB.prepare('DELETE FROM credentials WHERE user_id=? AND deleted=1 AND updated_at<?').bind(user.id, cutoff),
+      env.DB.prepare('DELETE FROM shortcut_entries WHERE user_id=? AND deleted=1 AND updated_at<?').bind(user.id, cutoff),
+      env.DB.prepare('DELETE FROM autofill_entries WHERE user_id=? AND deleted=1 AND updated_at<?').bind(user.id, cutoff)
+    ]);
+  }
+
+  return json({ ok: true, pushed: pushedItems, rejected, at: now }, 200, request, false);
 }
 
 export async function handleSyncPull(request, env, url, user, now) {
   const since = Math.max(0, parseInt(url.searchParams.get('since') || '0', 10) || 0);
+  const sinceBookmarks = parseSinceParam(url, 'since_bookmarks', since);
+  const sinceTabs = parseSinceParam(url, 'since_tabs', since);
+  const sinceCredentials = parseSinceParam(url, 'since_credentials', since);
+  const sinceShortcuts = parseSinceParam(url, 'since_shortcuts', since);
+  const sinceAutofill = parseSinceParam(url, 'since_autofill', since);
+  const rawLimit = parseInt(url.searchParams.get('limit') || String(DEFAULT_PULL_LIMIT), 10);
+  const limit = Math.min(MAX_PULL_LIMIT, Math.max(1, Number.isFinite(rawLimit) ? rawLimit : DEFAULT_PULL_LIMIT));
+  const fetchLimit = limit + 1;
+
   // Inclusive >= prevents dropping records pushed in the exact same millisecond as the previous cursor.
   const [b, t, c, s, a, d] = await env.DB.batch([
-    env.DB.prepare('SELECT * FROM bookmarks WHERE user_id=? AND updated_at>=? ORDER BY updated_at').bind(user.id, since),
-    env.DB.prepare('SELECT * FROM tab_sessions WHERE user_id=? AND updated_at>=? ORDER BY updated_at').bind(user.id, since),
-    env.DB.prepare('SELECT * FROM credentials WHERE user_id=? AND updated_at>=? ORDER BY updated_at').bind(user.id, since),
-    env.DB.prepare('SELECT * FROM shortcut_entries WHERE user_id=? AND updated_at>=? ORDER BY updated_at').bind(user.id, since),
-    env.DB.prepare('SELECT * FROM autofill_entries WHERE user_id=? AND updated_at>=? ORDER BY updated_at').bind(user.id, since),
+    env.DB.prepare('SELECT * FROM bookmarks WHERE user_id=? AND updated_at>=? ORDER BY updated_at ASC, id ASC LIMIT ?')
+      .bind(user.id, sinceBookmarks, fetchLimit),
+    env.DB.prepare('SELECT * FROM tab_sessions WHERE user_id=? AND updated_at>=? ORDER BY updated_at ASC, id ASC LIMIT ?')
+      .bind(user.id, sinceTabs, fetchLimit),
+    env.DB.prepare('SELECT * FROM credentials WHERE user_id=? AND updated_at>=? ORDER BY updated_at ASC, id ASC LIMIT ?')
+      .bind(user.id, sinceCredentials, fetchLimit),
+    env.DB.prepare('SELECT * FROM shortcut_entries WHERE user_id=? AND updated_at>=? ORDER BY updated_at ASC, id ASC LIMIT ?')
+      .bind(user.id, sinceShortcuts, fetchLimit),
+    env.DB.prepare('SELECT * FROM autofill_entries WHERE user_id=? AND updated_at>=? ORDER BY updated_at ASC, id ASC LIMIT ?')
+      .bind(user.id, sinceAutofill, fetchLimit),
     env.DB.prepare('SELECT id,name,platform,last_seen FROM devices WHERE user_id=? ORDER BY last_seen DESC').bind(user.id)
   ]);
+
+  const slicePage = (res) => {
+    const rows = res.results || [];
+    const more = rows.length > limit;
+    const page = more ? rows.slice(0, limit) : rows;
+    const nextCursor = more && page.length > 0 ? Number(page[page.length - 1].updated_at) || now : now;
+    return { page, more, nextCursor };
+  };
+
+  const bPage = slicePage(b);
+  const tPage = slicePage(t);
+  const cPage = slicePage(c);
+  const sPage = slicePage(s);
+  const aPage = slicePage(a);
+  const hasMore = bPage.more || tPage.more || cPage.more || sPage.more || aPage.more;
+
   return json(
     {
-      bookmarks: b.results || [],
-      tabs: t.results || [],
-      credentials: c.results || [],
-      shortcuts: s.results || [],
-      autofill: a.results || [],
+      bookmarks: bPage.page,
+      tabs: tPage.page,
+      credentials: cPage.page,
+      shortcuts: sPage.page,
+      autofill: aPage.page,
       devices: d.results || [],
-      cursor: now
+      cursor: now,
+      hasMore,
+      nextCursors: {
+        bookmarks: bPage.nextCursor,
+        tabs: tPage.nextCursor,
+        credentials: cPage.nextCursor,
+        shortcuts: sPage.nextCursor,
+        autofill: aPage.nextCursor
+      }
     },
     200,
     request,

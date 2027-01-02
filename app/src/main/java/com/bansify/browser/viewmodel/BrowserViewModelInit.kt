@@ -56,6 +56,7 @@ internal fun BrowserViewModel.initializeBrowserViewModel(application: Applicatio
         }
     }
     repository.setActiveProfile(activeProfile.value.id)
+    addressStore.setActiveProfile(activeProfile.value.id)
     GeckoSessionRegistry.activeProfileId = activeProfile.value.id
     (accountProvider as? RealBansifyAccountProvider)?.setActiveProfile(activeProfile.value.id)
     viewModelScope.launch {

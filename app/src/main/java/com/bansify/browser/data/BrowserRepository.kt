@@ -107,7 +107,8 @@ class BrowserRepository(
         url: String,
         folder: String = "Mobile bookmarks",
         profileId: String = activeProfileId(),
-        createdAt: Long = System.currentTimeMillis()
+        createdAt: Long = System.currentTimeMillis(),
+        updatedAt: Long = createdAt
     ): Long {
         val pid = profileId.trim().ifBlank { activeProfileId() }
         val normalized = UrlUtils.normalizeBookmarkUrl(url).ifBlank { url.trim() }
@@ -117,15 +118,24 @@ class BrowserRepository(
                 url = normalized,
                 folder = folder,
                 createdAt = createdAt,
-                profileId = pid
+                profileId = pid,
+                updatedAt = updatedAt
             )
         )
     }
 
-    suspend fun updateBookmark(bookmark: BookmarkEntity) = dao.updateBookmark(
+    suspend fun updateBookmark(
+        bookmark: BookmarkEntity,
+        preserveUpdatedAt: Boolean = false
+    ) = dao.updateBookmark(
         bookmark.copy(
             url = UrlUtils.normalizeBookmarkUrl(bookmark.url).ifBlank { bookmark.url.trim() },
-            profileId = bookmark.profileId.ifBlank { activeProfileId() }
+            profileId = bookmark.profileId.ifBlank { activeProfileId() },
+            updatedAt = if (preserveUpdatedAt && bookmark.updatedAt > 0L) {
+                bookmark.updatedAt
+            } else {
+                System.currentTimeMillis()
+            }
         )
     )
 
@@ -140,40 +150,47 @@ class BrowserRepository(
         }
     }
 
-    suspend fun moveBookmarkToFolder(bookmarkId: Long, targetFolder: String) {
+    suspend fun moveBookmarkToFolder(bookmarkId: Long, targetFolder: String): Boolean {
         val cleanFolder = targetFolder.trim().ifBlank { "Mobile bookmarks" }
-        val target = bookmarks.first().firstOrNull { it.id == bookmarkId } ?: return
-        if (target.folder == cleanFolder) return
+        val target = bookmarks.first().firstOrNull { it.id == bookmarkId } ?: return false
+        if (target.folder == cleanFolder) return false
         updateBookmark(target.copy(folder = cleanFolder))
+        return true
     }
 
     suspend fun createFolderFromBookmarks(
         firstBookmarkId: Long,
         secondBookmarkId: Long,
         folderName: String
-    ) {
+    ): Boolean {
         val cleanFolder = folderName.trim().ifBlank { "New folder" }
         val all = bookmarks.first()
         val first = all.firstOrNull { it.id == firstBookmarkId }
         val second = all.firstOrNull { it.id == secondBookmarkId }
+        var changed = false
         if (first != null) {
             updateBookmark(first.copy(folder = cleanFolder))
+            changed = true
         }
         if (second != null && second.id != first?.id) {
             updateBookmark(second.copy(folder = cleanFolder))
+            changed = true
         }
+        return changed
     }
 
-    suspend fun renameBookmarkFolder(oldFolder: String, newFolder: String) {
+    suspend fun renameBookmarkFolder(oldFolder: String, newFolder: String): Boolean {
         val cleanOld = oldFolder.trim().ifBlank { "Mobile bookmarks" }
         val cleanNew = newFolder.trim().ifBlank { "Mobile bookmarks" }
-        if (cleanOld == cleanNew) return
+        if (cleanOld == cleanNew) return false
         val matching = bookmarks.first().filter {
             it.folder.ifBlank { "Mobile bookmarks" } == cleanOld
         }
+        if (matching.isEmpty()) return false
         matching.forEach { bm ->
             updateBookmark(bm.copy(folder = cleanNew))
         }
+        return true
     }
 
     // History — one row per URL per profile (latest visit wins) and a hard cap.

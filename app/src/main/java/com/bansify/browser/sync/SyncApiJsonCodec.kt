@@ -211,6 +211,16 @@ internal fun parseSyncPulledJson(json: JSONObject): SyncApi.Pulled {
         json.has("cursor") -> json.optLong("cursor", 0L)
         else -> System.currentTimeMillis()
     }
+    val hasMore = json.optBoolean("hasMore", false)
+    val nextCursors = json.optJSONObject("nextCursors")?.let { nc ->
+        SyncApi.PerCategoryCursors(
+            bookmarks = nc.optLong("bookmarks", cursor),
+            tabs = nc.optLong("tabs", cursor),
+            credentials = nc.optLong("credentials", cursor),
+            shortcuts = nc.optLong("shortcuts", cursor),
+            autofill = nc.optLong("autofill", cursor)
+        )
+    }
     return SyncApi.Pulled(
         bookmarks = bookmarks,
         tabs = tabs,
@@ -218,6 +228,8 @@ internal fun parseSyncPulledJson(json: JSONObject): SyncApi.Pulled {
         shortcuts = shortcuts,
         autofill = autofill,
         devices = devices,
-        cursor = cursor
+        cursor = cursor,
+        hasMore = hasMore,
+        nextCursors = nextCursors
     )
 }

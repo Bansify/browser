@@ -247,9 +247,10 @@ class SyncMergeTest {
     }
 
     @Test
-    fun `master switch is ON only when all five categories are ON and autofill defaults OFF`() {
+    fun `master switch is ON only when all six categories are ON and autofill and openTabs default OFF`() {
         val initial = com.bansify.browser.data.BansifyAccountState(isSignedIn = true)
         assertFalse(initial.syncAutofill)
+        assertFalse(initial.syncOpenTabs)
         assertFalse(initial.effectiveSyncEverything)
         assertEquals(4, initial.activeSyncCategoriesCount)
 
@@ -259,19 +260,25 @@ class SyncMergeTest {
         assertTrue(allOn.syncSettings)
         assertTrue(allOn.syncAutofill)
         assertTrue(allOn.syncPasswords)
+        assertTrue(allOn.syncOpenTabs)
         assertTrue(allOn.effectiveSyncEverything)
-        assertEquals(5, allOn.activeSyncCategoriesCount)
+        assertEquals(6, allOn.activeSyncCategoriesCount)
 
         val oneOff = allOn.withCategorySync(autofill = false)
         assertFalse(oneOff.syncAutofill)
         assertFalse(oneOff.syncEverything)
         assertFalse(oneOff.effectiveSyncEverything)
-        assertEquals(4, oneOff.activeSyncCategoriesCount)
+        assertEquals(5, oneOff.activeSyncCategoriesCount)
+
+        val tabsOff = allOn.withCategorySync(openTabs = false)
+        assertFalse(tabsOff.syncOpenTabs)
+        assertFalse(tabsOff.effectiveSyncEverything)
+        assertEquals(5, tabsOff.activeSyncCategoriesCount)
 
         val turnedBackOn = oneOff.withCategorySync(autofill = true)
         assertTrue(turnedBackOn.syncEverything)
         assertTrue(turnedBackOn.effectiveSyncEverything)
-        assertEquals(5, turnedBackOn.activeSyncCategoriesCount)
+        assertEquals(6, turnedBackOn.activeSyncCategoriesCount)
 
         val allOff = allOn.withMasterSync(false)
         assertFalse(allOff.effectiveSyncEverything)

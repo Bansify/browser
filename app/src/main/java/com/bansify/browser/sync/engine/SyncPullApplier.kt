@@ -11,12 +11,14 @@ import com.bansify.browser.data.ShortcutEntity
 import com.bansify.browser.data.SyncCrypto
 import com.bansify.browser.sync.SyncApi
 import com.bansify.browser.sync.SyncEngine.SyncOptions
+import com.bansify.browser.sync.SyncQuarantineEntry
+import com.bansify.browser.sync.SyncStatusCodec
 import com.bansify.browser.sync.SyncedRemoteTab
 import com.bansify.browser.sync.engine.SyncCategoryCodecs.canonicalBookmarkUrl
 import com.bansify.browser.sync.engine.SyncCategoryCodecs.canonicalShortcutUrl
 import com.bansify.browser.sync.engine.SyncCategoryCodecs.decodeRemoteTabs
 
-/** Applies pulled server records into local repositories and merges remote open tabs. */
+/** Applies pulled server records into local repositories, quarantines undecryptable rows, and merges open tabs. */
 internal class SyncPullApplier(
     private val repository: BrowserRepository,
     private val settingsBackup: SyncSettingsBackupCoordinator
@@ -28,6 +30,10 @@ internal class SyncPullApplier(
         val newAutofillCount: Int,
         val undecryptableCredentials: Int,
         val undecryptableAutofill: Int,
+        val newlyQuarantinedCredentials: Int,
+        val newlyQuarantinedAutofill: Int,
+        val nextQuarantinedCredentials: Map<String, SyncQuarantineEntry>,
+        val nextQuarantinedAutofill: Map<String, SyncQuarantineEntry>,
         val markShortcutsMigrated: Boolean,
         val justPulledBookmarkUrls: Set<String>,
         val justPulledShortcutUrls: Set<String>,
@@ -54,12 +60,14 @@ internal class SyncPullApplier(
         pendingDeletedBookmarks: Set<String>,
         pendingDeletedShortcuts: Set<String>,
         pendingDeletedCredentials: Set<Pair<String, String>>,
-        pendingDeletedAutofill: Set<String>
+        pendingDeletedAutofill: Set<String>,
+        quarantinedCredentials: Map<String, SyncQuarantineEntry> = emptyMap(),
+        quarantinedAutofill: Map<String, SyncQuarantineEntry> = emptyMap()
     ): PullApplyResult {
         val localBookmarks = if (options.bookmarks) repository.getBookmarksForProfile(cleanProfileId) else emptyList()
         val localShortcuts = if (options.shortcuts) repository.getShortcutsForProfile(cleanProfileId) else emptyList()
         val localCredentials = if (options.passwords) repository.getCredentialsForProfile(cleanProfileId) else emptyList()
-        val localAddresses = if (autofillActive) addressStore!!.getAddressesSnapshot() else emptyList()
+        val localAddresses = if (autofillActive) addressStore!!.getAddressesSnapshot(cleanProfileId) else emptyList()
 
         val pulledBookmarks = pulled.bookmarks.filter { SyncApi.belongsToProfile(it.id, cleanProfileId) }
         val pulledShortcuts = pulled.shortcuts.filter { SyncApi.belongsToProfile(it.id, cleanProfileId) }
@@ -73,11 +81,11 @@ internal class SyncPullApplier(
         )
         val credRes = applyCredentials(
             accountId, syncPassphrase, accountEmail, options, cleanProfileId,
-            localCredentials, pulledCredentials, pendingDeletedCredentials
+            localCredentials, pulledCredentials, pendingDeletedCredentials, quarantinedCredentials
         )
         val afRes = applyAutofill(
             accountId, syncPassphrase, accountEmail, autofillActive, cleanProfileId,
-            addressStore, localAddresses, pulledAutofill, pendingDeletedAutofill
+            addressStore, localAddresses, pulledAutofill, pendingDeletedAutofill, quarantinedAutofill
         )
         val mergedTabs = if (options.openTabs) {
             mergeRemoteTabs(pulled, cleanProfileId, deviceId, existingRemoteTabsRaw)
@@ -90,6 +98,10 @@ internal class SyncPullApplier(
             newAutofillCount = afRes.inserted,
             undecryptableCredentials = credRes.undecryptable,
             undecryptableAutofill = afRes.undecryptable,
+            newlyQuarantinedCredentials = credRes.newlyQuarantined,
+            newlyQuarantinedAutofill = afRes.newlyQuarantined,
+            nextQuarantinedCredentials = credRes.nextQuarantine,
+            nextQuarantinedAutofill = afRes.nextQuarantine,
             markShortcutsMigrated = migrated,
             justPulledBookmarkUrls = justBm,
             justPulledShortcutUrls = justSc,
@@ -113,23 +125,28 @@ internal class SyncPullApplier(
         val justPulled = mutableSetOf<String>()
         plan.idsToDeleteLocally.forEach { repository.deleteBookmark(it) }
         plan.toInsert.forEach { remote ->
+            val remoteTs = remote.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
             repository.addBookmark(
                 title = remote.title.ifBlank { remote.url },
                 url = remote.url,
                 folder = remote.folder.ifBlank { "Mobile bookmarks" },
                 profileId = profileId,
-                createdAt = remote.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+                createdAt = remoteTs,
+                updatedAt = remoteTs
             )
             justPulled.add(canonicalBookmarkUrl(remote.url))
         }
         plan.toUpdate.forEach { (item, remote) ->
+            val remoteTs = remote.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
             repository.updateBookmark(
                 item.copy(
                     title = remote.title.ifBlank { item.title },
                     folder = remote.folder.ifBlank { item.folder },
-                    createdAt = remote.updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                    createdAt = item.createdAt.takeIf { it > 0L } ?: remoteTs,
+                    updatedAt = remoteTs,
                     profileId = profileId
-                )
+                ),
+                preserveUpdatedAt = true
             )
             justPulled.add(canonicalBookmarkUrl(remote.url))
         }
@@ -154,10 +171,23 @@ internal class SyncPullApplier(
         if (pulled.isNotEmpty()) {
             migrated = true
         } else if (!alreadyMigrated) {
-            inserted += settingsBackup.migrateLegacyShortcutsBackup(
-                token, accountId, syncPassphrase, accountEmail, profileId, local, deleted
-            )
-            migrated = true
+            when (
+                val res = settingsBackup.migrateLegacyShortcutsBackup(
+                    token, accountId, syncPassphrase, accountEmail, profileId, local, deleted
+                )
+            ) {
+                is SyncSettingsBackupCoordinator.LegacyMigrationResult.NoBackup -> {
+                    migrated = true
+                }
+                is SyncSettingsBackupCoordinator.LegacyMigrationResult.Migrated -> {
+                    inserted += res.inserted
+                    migrated = true
+                }
+                is SyncSettingsBackupCoordinator.LegacyMigrationResult.Failed -> {
+                    // Never mark migrated on decrypt/network failure; retry on the next sync.
+                    migrated = false
+                }
+            }
         }
         val refreshedLocal = if (migrated && !alreadyMigrated) repository.getShortcutsForProfile(profileId) else local
         val plan = SyncMergePlanner.planShortcutEntryMerge(refreshedLocal, pulled, deleted)
@@ -194,6 +224,8 @@ internal class SyncPullApplier(
     private data class CredentialApplyRes(
         val inserted: Int = 0,
         val undecryptable: Int = 0,
+        val newlyQuarantined: Int = 0,
+        val nextQuarantine: Map<String, SyncQuarantineEntry> = emptyMap(),
         val justPulledKeys: Set<Pair<String, String>> = emptySet(),
         val failedKeys: Set<Pair<String, String>> = emptySet()
     )
@@ -206,25 +238,56 @@ internal class SyncPullApplier(
         profileId: String,
         local: List<CredentialEntity>,
         pulled: List<SyncApi.RemoteCredential>,
-        deleted: Set<Pair<String, String>>
+        deleted: Set<Pair<String, String>>,
+        existingQuarantine: Map<String, SyncQuarantineEntry>
     ): CredentialApplyRes {
-        if (!options.passwords) return CredentialApplyRes()
+        if (!options.passwords) return CredentialApplyRes(nextQuarantine = existingQuarantine)
+        val nextQuarantine = existingQuarantine.toMutableMap()
+        // Drop quarantine entries for tombstoned rows.
+        pulled.filter { it.deleted }.forEach { nextQuarantine.remove(it.id) }
+
         val plan = SyncMergePlanner.planCredentialMerge(local, pulled, deleted)
         plan.idsToDeleteLocally.forEach { repository.deleteCredential(it) }
         val justPulled = mutableSetOf<Pair<String, String>>()
         val failed = mutableSetOf<Pair<String, String>>()
         var inserted = 0
         var undecryptable = 0
+        var newlyQuarantined = 0
 
-        fun decrypt(remote: SyncApi.RemoteCredential): String? =
-            if (SyncCrypto.isPortableEnvelope(remote.passwordCipher)) {
-                SyncCrypto.decryptFromSync(remote.passwordCipher, accountId, syncPassphrase, accountEmail)
-            } else {
-                PasswordCrypto.decrypt(remote.passwordCipher, remote.iv)
+        fun decryptPortableOrQuarantine(remote: SyncApi.RemoteCredential): String? {
+            val cipherHash = SyncStatusCodec.cipherShortHash(remote.passwordCipher)
+            val prev = existingQuarantine[remote.id]
+            if (isSameQuarantinedVersion(prev, remote.updatedAt, cipherHash)) {
+                return null
             }
+            // Never fall back to device-local Android Keystore decrypt for remote rows.
+            if (!SyncCrypto.isPortableEnvelope(remote.passwordCipher)) {
+                nextQuarantine[remote.id] = SyncQuarantineEntry(
+                    id = remote.id,
+                    updatedAt = remote.updatedAt,
+                    cipherHash = cipherHash,
+                    reason = "non_portable_cipher"
+                )
+                newlyQuarantined++
+                return null
+            }
+            val plain = SyncCrypto.decryptFromSync(remote.passwordCipher, accountId, syncPassphrase, accountEmail)
+            if (plain.isNullOrEmpty()) {
+                nextQuarantine[remote.id] = SyncQuarantineEntry(
+                    id = remote.id,
+                    updatedAt = remote.updatedAt,
+                    cipherHash = cipherHash,
+                    reason = "decrypt_failed"
+                )
+                newlyQuarantined++
+                return null
+            }
+            nextQuarantine.remove(remote.id)
+            return plain
+        }
 
         plan.toInsert.forEach { remote ->
-            val plain = decrypt(remote)
+            val plain = decryptPortableOrQuarantine(remote)
             if (!plain.isNullOrEmpty()) {
                 val enc = runCatching { PasswordCrypto.encrypt(plain) }.getOrNull()
                 if (enc != null) {
@@ -248,7 +311,7 @@ internal class SyncPullApplier(
             }
         }
         plan.toUpdate.forEach { (item, remote) ->
-            val plain = decrypt(remote)
+            val plain = decryptPortableOrQuarantine(remote)
             if (!plain.isNullOrEmpty()) {
                 if (PasswordCrypto.decrypt(item.passwordCipher, item.iv) != plain) {
                     runCatching { PasswordCrypto.encrypt(plain) }.getOrNull()?.let { enc ->
@@ -267,12 +330,14 @@ internal class SyncPullApplier(
                 failed.add(remote.origin.trim() to remote.username.trim())
             }
         }
-        return CredentialApplyRes(inserted, undecryptable, justPulled, failed)
+        return CredentialApplyRes(inserted, undecryptable, newlyQuarantined, nextQuarantine, justPulled, failed)
     }
 
     private data class AutofillApplyRes(
         val inserted: Int = 0,
         val undecryptable: Int = 0,
+        val newlyQuarantined: Int = 0,
+        val nextQuarantine: Map<String, SyncQuarantineEntry> = emptyMap(),
         val justPulledIds: Set<String> = emptySet(),
         val failedIds: Set<String> = emptySet()
     )
@@ -286,19 +351,55 @@ internal class SyncPullApplier(
         addressStore: SavedAddressStore?,
         local: List<SavedAddress>,
         pulled: List<SyncApi.RemoteAutofill>,
-        deleted: Set<String>
+        deleted: Set<String>,
+        existingQuarantine: Map<String, SyncQuarantineEntry>
     ): AutofillApplyRes {
-        if (!autofillActive || addressStore == null) return AutofillApplyRes()
+        if (!autofillActive || addressStore == null) return AutofillApplyRes(nextQuarantine = existingQuarantine)
+        val nextQuarantine = existingQuarantine.toMutableMap()
+        pulled.filter { it.deleted }.forEach { nextQuarantine.remove(it.id) }
+
         val plan = SyncMergePlanner.planAutofillMerge(local, pulled, deleted, profileId)
         plan.idsToDeleteLocally.forEach { addressStore.deleteAddress(it) }
         val justPulled = mutableSetOf<String>()
         val failed = mutableSetOf<String>()
         var inserted = 0
         var undecryptable = 0
+        var newlyQuarantined = 0
+
+        fun decryptAndDecode(remote: SyncApi.RemoteAutofill, targetLocalId: String): SavedAddress? {
+            val cipherHash = SyncStatusCodec.cipherShortHash(remote.valueCipher)
+            val prev = existingQuarantine[remote.id]
+            if (isSameQuarantinedVersion(prev, remote.updatedAt, cipherHash)) {
+                return null
+            }
+            if (!SyncCrypto.isPortableEnvelope(remote.valueCipher)) {
+                nextQuarantine[remote.id] = SyncQuarantineEntry(
+                    id = remote.id,
+                    updatedAt = remote.updatedAt,
+                    cipherHash = cipherHash,
+                    reason = "non_portable_cipher"
+                )
+                newlyQuarantined++
+                return null
+            }
+            val decoded = SyncCrypto.decryptFromSync(remote.valueCipher, accountId, syncPassphrase, accountEmail)
+                ?.let { SavedAddressStore.decodeFromSync(it, targetLocalId, remote.updatedAt) }
+            if (decoded == null) {
+                nextQuarantine[remote.id] = SyncQuarantineEntry(
+                    id = remote.id,
+                    updatedAt = remote.updatedAt,
+                    cipherHash = cipherHash,
+                    reason = "decrypt_failed"
+                )
+                newlyQuarantined++
+                return null
+            }
+            nextQuarantine.remove(remote.id)
+            return decoded
+        }
 
         plan.toInsert.forEach { remote ->
-            val decoded = SyncCrypto.decryptFromSync(remote.valueCipher, accountId, syncPassphrase, accountEmail)
-                ?.let { SavedAddressStore.decodeFromSync(it, remote.id, remote.updatedAt) }
+            val decoded = decryptAndDecode(remote, remote.id)
             if (decoded != null) {
                 addressStore.upsertFromSync(decoded)
                 justPulled.add(decoded.id)
@@ -309,8 +410,7 @@ internal class SyncPullApplier(
             }
         }
         plan.toUpdate.forEach { (item, remote) ->
-            val decoded = SyncCrypto.decryptFromSync(remote.valueCipher, accountId, syncPassphrase, accountEmail)
-                ?.let { SavedAddressStore.decodeFromSync(it, item.id, remote.updatedAt) }
+            val decoded = decryptAndDecode(remote, item.id)
             if (decoded != null) {
                 addressStore.upsertFromSync(decoded.copy(id = item.id))
                 justPulled.add(item.id)
@@ -319,7 +419,7 @@ internal class SyncPullApplier(
                 failed.add(remote.id)
             }
         }
-        return AutofillApplyRes(inserted, undecryptable, justPulled, failed)
+        return AutofillApplyRes(inserted, undecryptable, newlyQuarantined, nextQuarantine, justPulled, failed)
     }
 
     private fun mergeRemoteTabs(
@@ -360,5 +460,13 @@ internal class SyncPullApplier(
         } else {
             remoteDeviceId.endsWith("_$cleanProfile")
         }
+    }
+
+    companion object {
+        internal fun isSameQuarantinedVersion(
+            entry: SyncQuarantineEntry?,
+            remoteUpdatedAt: Long,
+            cipherHash: String
+        ): Boolean = entry != null && entry.updatedAt == remoteUpdatedAt && entry.cipherHash == cipherHash
     }
 }

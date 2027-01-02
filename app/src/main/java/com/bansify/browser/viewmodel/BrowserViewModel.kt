@@ -223,6 +223,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     internal var lastAuthExpiredNoticeMs: Long = 0L
 
     @Volatile
+    internal var pendingSyncResync: Boolean = false
+
+    @Volatile
+    internal var pendingSyncManual: Boolean = false
+
+    @Volatile
+    internal var pendingSyncForceReuploadSettings: Boolean = false
+
+    @Volatile
+    internal var lastSyncFailed: Boolean = false
+
+    @Volatile
     internal var isTvFormFactorActive: Boolean =
         detectAutoDeviceFormFactor(application, application.resources.configuration) ==
             DeviceFormFactor.ANDROID_TV
@@ -245,6 +257,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     val hasSyncPassphrase: StateFlow<Boolean> =
         ((accountProvider as? RealBansifyAccountProvider)?.hasSyncPassphrase
+            ?: kotlinx.coroutines.flow.flowOf(false))
+            .catch { emit(false) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val syncKeyUnreadable: StateFlow<Boolean> =
+        ((accountProvider as? RealBansifyAccountProvider)?.syncKeyUnreadable
             ?: kotlinx.coroutines.flow.flowOf(false))
             .catch { emit(false) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)

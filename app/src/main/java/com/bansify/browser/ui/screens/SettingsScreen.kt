@@ -137,6 +137,7 @@ fun SettingsScreen(
     onOpenExtensionPage: (url: String, title: String) -> Unit = { url, _ -> onBrowseAmoInGeckoTab(url) },
     onOpenExtensionPopupById: (String) -> Unit = {},
     hasSyncPassphrase: Boolean = false,
+    syncKeyUnreadable: Boolean = false,
     syncPinUiState: SyncPinUiState = SyncPinUiState(),
     onRefreshSyncPinStatus: () -> Unit = {},
     onSetupSyncPin: (pin: String, onDone: (Boolean) -> Unit) -> Unit = { _, cb -> cb(false) },
@@ -144,6 +145,7 @@ fun SettingsScreen(
     onChangeSyncPin: (currentPin: String, newPin: String, onDone: (Boolean) -> Unit) -> Unit = { _, _, cb -> cb(false) },
     onResetSyncPinVault: (onDone: (Boolean) -> Unit) -> Unit = { cb -> cb(false) },
     onClearSyncPinError: () -> Unit = {},
+    onReuploadSettings: () -> Unit = {},
     appLockSummary: String = "Off",
     onOpenAppLockSettings: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
@@ -214,13 +216,15 @@ fun SettingsScreen(
                 onUpdateSync = onUpdateBansifySync,
                 onSyncNow = onSyncNow,
                 hasSyncPassphrase = hasSyncPassphrase,
+                syncKeyUnreadable = syncKeyUnreadable,
                 syncPinUiState = syncPinUiState,
                 onRefreshSyncPinStatus = onRefreshSyncPinStatus,
                 onSetupSyncPin = onSetupSyncPin,
                 onUnlockSyncPin = onUnlockSyncPin,
                 onChangeSyncPin = onChangeSyncPin,
                 onResetSyncPinVault = onResetSyncPinVault,
-                onClearSyncPinError = onClearSyncPinError
+                onClearSyncPinError = onClearSyncPinError,
+                onReuploadSettings = onReuploadSettings
             )
         }
 

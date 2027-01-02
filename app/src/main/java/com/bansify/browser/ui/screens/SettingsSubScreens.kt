@@ -405,7 +405,8 @@ fun SettingsSubScreenContent(
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText("About Bansify", summary))
                                 Toast.makeText(context, "Build info copied", Toast.LENGTH_SHORT).show()
-                            }
+                            },
+                            onOpenUrl = onOpenUrl
                         )
                     }
 

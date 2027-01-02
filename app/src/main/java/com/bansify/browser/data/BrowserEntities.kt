@@ -12,7 +12,9 @@ data class BookmarkEntity(
     val folder: String = "Mobile bookmarks",
     val createdAt: Long = System.currentTimeMillis(),
     @ColumnInfo(defaultValue = "'profile_personal'")
-    val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+    val profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID,
+    @ColumnInfo(defaultValue = "0")
+    val updatedAt: Long = 0L
 )
 
 @Entity(tableName = "history")

@@ -20,6 +20,7 @@ import com.bansify.browser.data.ThirdPartyCookiePolicy
 import com.bansify.browser.data.TimeRange
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
+import com.bansify.browser.sync.engine.SyncSettingsCodec
 import com.bansify.browser.ui.tv.shouldDefaultToDesktopSite
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -149,14 +150,16 @@ fun BrowserViewModel.saveBookmark(id: Long, title: String, url: String, folder: 
         } else {
             val previous = bookmarks.value.firstOrNull { it.id == id }
             val resolvedProfileId = previous?.profileId?.ifBlank { profileId } ?: profileId
+            val now = System.currentTimeMillis()
             repository.updateBookmark(
                 BookmarkEntity(
                     id = id,
                     title = title,
                     url = normalizedUrl,
                     folder = folder,
-                    createdAt = previous?.createdAt ?: System.currentTimeMillis(),
-                    profileId = resolvedProfileId
+                    createdAt = previous?.createdAt ?: now,
+                    profileId = resolvedProfileId,
+                    updatedAt = now
                 )
             )
             if (previous != null && UrlUtils.normalizeBookmarkUrl(previous.url) != normalizedUrl) {
@@ -186,9 +189,10 @@ fun BrowserViewModel.deleteBookmark(id: Long) {
 fun BrowserViewModel.moveBookmarkToFolder(bookmarkId: Long, targetFolder: String) {
     val cleanFolder = targetFolder.trim().ifBlank { "Mobile bookmarks" }
     viewModelScope.launch {
-        repository.moveBookmarkToFolder(bookmarkId, cleanFolder)
+        val changed = repository.moveBookmarkToFolder(bookmarkId, cleanFolder)
         BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
         showSnackbar(getString(R.string.snackbar_bookmark_moved_to_folder_fmt, cleanFolder))
+        if (changed) scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
     }
 }
 
@@ -199,9 +203,10 @@ fun BrowserViewModel.createFolderFromBookmarks(
 ) {
     val cleanFolder = folderName.trim().ifBlank { getString(R.string.bookmark_new_folder_default) }
     viewModelScope.launch {
-        repository.createFolderFromBookmarks(firstBookmarkId, secondBookmarkId, cleanFolder)
+        val changed = repository.createFolderFromBookmarks(firstBookmarkId, secondBookmarkId, cleanFolder)
         BansifyFeedback.event(SoundEvent.BOOKMARK_ADD)
         showSnackbar(getString(R.string.snackbar_bookmark_folder_created_fmt, cleanFolder))
+        if (changed) scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
     }
 }
 
@@ -210,8 +215,9 @@ fun BrowserViewModel.renameBookmarkFolder(oldFolder: String, newFolder: String) 
     val cleanNew = newFolder.trim()
     if (cleanOld.isBlank() || cleanNew.isBlank() || cleanOld == cleanNew) return
     viewModelScope.launch {
-        repository.renameBookmarkFolder(cleanOld, cleanNew)
+        val changed = repository.renameBookmarkFolder(cleanOld, cleanNew)
         showSnackbar(getString(R.string.snackbar_bookmark_folder_renamed_fmt, cleanNew))
+        if (changed) scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 20_000L)
     }
 }
 
@@ -307,8 +313,18 @@ fun BrowserViewModel.updateSettings(transform: (BrowserSettings) -> BrowserSetti
         }
         persistNormalTabs()
     }
-    viewModelScope.launch { repository.updateSettings(transform) }
-    scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 25_000L)
+    val syncedChanged = runCatching {
+        SyncSettingsCodec.encode(previous).toString() != SyncSettingsCodec.encode(preview).toString()
+    }.getOrDefault(true)
+    viewModelScope.launch {
+        repository.updateSettings(transform)
+        if (syncedChanged) {
+            runCatching { syncEngine.markSettingsModified(accountState.value.userId, activeProfile.value.id) }
+        }
+    }
+    if (syncedChanged) {
+        scheduleAutoSync(debounceMs = 4_000L, minIntervalMs = 25_000L)
+    }
 }
 
 fun BrowserViewModel.onExitDataCleared(clearHistory: Boolean, clearTabs: Boolean) {

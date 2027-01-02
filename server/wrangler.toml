@@ -11,3 +11,6 @@ compatibility_flags = ["global_fetch_strictly_public"]
 binding = "DB"
 database_name = "browser"
 database_id = "9fdaa39c-e02b-4987-95b8-4be8d68b2e32"
+
+[observability]
+enabled = true

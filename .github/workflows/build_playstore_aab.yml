@@ -1,33 +1,30 @@
-name: Build Play Store AAB (Manual)
+name: Build Play Store Bundle (Manual)
 
 on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: "Optional version name (e.g. 1.0.250). Leave blank for automatic version."
+        description: "Optional version name (e.g. 1.1.0). Leave blank for automatic version."
         required: false
         type: string
       version_code:
-        description: "Optional numeric Android versionCode (e.g. 250). Leave blank for automatic version."
+        description: "Optional numeric Android versionCode (must be higher than previous Play upload). Leave blank for automatic version."
         required: false
         type: string
-      self_update_enabled:
-        description: "Include in-app self-updater permission (keep false for Google Play compliance)"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  build_playstore_aab:
-    name: Build Multi-ABI Play Store AAB
+  build_playstore_bundle:
+    name: Build Play Store 1 AAB + 2 APKs (Tag Only, No Release)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: AGENTS.md Safety Gate
         run: |
@@ -48,7 +45,7 @@ jobs:
             exit 1
           fi
 
-      - name: Compute Version Numbers
+      - name: Compute Version Numbers & Play Tag
         id: version
         env:
           SELF_RUN_NUMBER: ${{ github.run_number }}
@@ -57,25 +54,47 @@ jobs:
         run: |
           set -e
           AUTO_CODE=$((100 + SELF_RUN_NUMBER))
+          LAST_PLAY_CODE=$(git tag --list "play-v*" --format='%(contents)' \
+            | grep -oE 'versionCode=[0-9]+' | cut -d= -f2 | sort -n | tail -n 1 || true)
+          LAST_PLAY_CODE="${LAST_PLAY_CODE:-0}"
+          LAST_GH_CODE=$(git tag --list "v1.0.*" \
+            | sed 's/^v1\.0\.//' | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)
+          LAST_GH_CODE="${LAST_GH_CODE:-0}"
+
           if [ -n "$INPUT_CODE" ]; then
-            if ! echo "$INPUT_CODE" | grep -Eq '^[0-9]+$'; then
+            TRIM_CODE="$(echo "$INPUT_CODE" | xargs)"
+            if ! echo "$TRIM_CODE" | grep -Eq '^[0-9]+$' || [ "$TRIM_CODE" -le 0 ]; then
               echo "::error::version_code must be a positive integer (got '$INPUT_CODE')"
               exit 1
             fi
-            V_CODE="$INPUT_CODE"
+            if [ "$LAST_PLAY_CODE" -gt 0 ] && [ "$TRIM_CODE" -le "$LAST_PLAY_CODE" ]; then
+              echo "::error::version_code ($TRIM_CODE) must be strictly greater than the latest play-v* tag versionCode ($LAST_PLAY_CODE) so Google Play accepts the upload."
+              exit 1
+            fi
+            V_CODE="$TRIM_CODE"
           else
             V_CODE="$AUTO_CODE"
+            if [ "$LAST_PLAY_CODE" -ge "$V_CODE" ]; then
+              V_CODE=$((LAST_PLAY_CODE + 1))
+            fi
+            if [ "$LAST_GH_CODE" -ge "$V_CODE" ]; then
+              V_CODE=$((LAST_GH_CODE + 1))
+            fi
           fi
 
           if [ -n "$INPUT_NAME" ]; then
-            V_NAME="${INPUT_NAME#v}"
+            CLEAN_NAME="$(echo "$INPUT_NAME" | xargs)"
+            V_NAME="${CLEAN_NAME#v}"
           else
             V_NAME="1.0.${V_CODE}"
           fi
 
+          TAG_NAME="play-v${V_NAME}"
           echo "code=${V_CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${V_NAME}" >> "$GITHUB_OUTPUT"
-          echo "Building Bansify Browser Play Store AAB v${V_NAME} (versionCode=${V_CODE})"
+          echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Detected last play-v* versionCode=${LAST_PLAY_CODE}, last v1.0.* patch=${LAST_GH_CODE}"
+          echo "Building Google Play bundle v${V_NAME} (versionCode=${V_CODE}, tag=${TAG_NAME}, selfUpdateEnabled=false)"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -101,12 +120,23 @@ jobs:
           rm -rf app/build/outputs/bundle
           ./gradlew bundleRelease \
             -PallAbis=true \
-            -PselfUpdateEnabled=${{ inputs.self_update_enabled }} \
+            -PselfUpdateEnabled=false \
             -PversionCode=${{ steps.version.outputs.code }} \
             -PversionName=${{ steps.version.outputs.name }} \
             --no-daemon --stacktrace
 
-      - name: Sign Play Store AAB & Generate Checksum
+      - name: Build Per-ABI Play Store APKs (arm64-v8a + armeabi-v7a)
+        run: |
+          rm -rf app/build/outputs/apk
+          ./gradlew assembleRelease verifyReleaseApkSize \
+            -PsplitAbis=true \
+            -PuniversalApk=false \
+            -PselfUpdateEnabled=false \
+            -PversionCode=${{ steps.version.outputs.code }} \
+            -PversionName=${{ steps.version.outputs.name }} \
+            --no-daemon --stacktrace
+
+      - name: Sign 1 AAB + 2 APKs, Verify Play Policy Stripping & Generate Checksums
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -115,10 +145,12 @@ jobs:
           V_NAME: ${{ steps.version.outputs.name }}
         run: |
           set -e
-          mkdir -p output_aab
+          trap 'rm -f release.keystore aligned-*.apk output_playstore/*.idsig' EXIT
+          rm -rf output_playstore
+          mkdir -p output_playstore
 
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KS_PASS" ]; then
-            echo "::error::Release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) are required to sign a Play Store AAB."
+            echo "::error::Release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) are required to sign Play Store artifacts."
             exit 1
           fi
 
@@ -131,13 +163,16 @@ jobs:
           KEY_ALIAS="${KEY_ALIAS:-bansify_key}"
           echo "Using keystore alias: $KEY_ALIAS"
 
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          echo "Using Android build-tools: $BUILD_TOOLS_DIR"
+
+          # 1) Sign and verify Multi-ABI AAB
           UNSIGNED_AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1)
           if [ -z "$UNSIGNED_AAB" ]; then
             echo "::error::Missing Release AAB"
             exit 1
           fi
-
-          AAB_OUT="output_aab/BansifyBrowser-v${V_NAME}-PlayStore.aab"
+          AAB_OUT="output_playstore/BansifyBrowser-v${V_NAME}-PlayStore.aab"
           cp "$UNSIGNED_AAB" "$AAB_OUT"
           jarsigner -verbose \
             -sigalg SHA256withRSA \
@@ -147,18 +182,107 @@ jobs:
             -keypass "$KEY_PASS" \
             "$AAB_OUT" \
             "$KEY_ALIAS"
+          jarsigner -verify "$AAB_OUT"
+
+          python3 -c '
+          import sys, zipfile
+          path = sys.argv[1]
+          with zipfile.ZipFile(path) as z:
+              data = z.read("base/manifest/AndroidManifest.xml")
+          for forbidden in (
+              b"REQUEST_INSTALL_PACKAGES",
+              b"moe.shizuku.privileged.api",
+              b"rikka.shizuku.ShizukuProvider",
+              b"INTERACT_ACROSS_USERS_FULL",
+          ):
+              if forbidden in data:
+                  print(f"::error::{forbidden.decode()} was not stripped from {path}")
+                  sys.exit(1)
+          print(f"Verified Play Store manifest stripping in {path}")
+          ' "$AAB_OUT"
+
+          # 2) Sign and verify 2 Per-ABI APKs (arm64-v8a + armeabi-v7a)
+          for ABI in arm64-v8a armeabi-v7a; do
+            UNSIGNED_APK=$(find app/build/outputs/apk/release -maxdepth 2 -name "*-${ABI}-release*.apk" | head -n 1)
+            if [ -z "$UNSIGNED_APK" ]; then
+              echo "::error::Missing Release APK for ABI: ${ABI}"
+              ls -la app/build/outputs/apk/release
+              exit 1
+            fi
+            OUT_APK="output_playstore/BansifyBrowser-v${V_NAME}-${ABI}-PlayStore.apk"
+            "$BUILD_TOOLS_DIR/zipalign" -f -v -p 4 "$UNSIGNED_APK" "aligned-${ABI}.apk"
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks release.keystore \
+              --ks-pass env:KS_PASS \
+              --key-pass env:KEY_PASS \
+              --ks-key-alias "$KEY_ALIAS" \
+              --out "$OUT_APK" \
+              "aligned-${ABI}.apk"
+            "$BUILD_TOOLS_DIR/apksigner" verify -v "$OUT_APK"
+            rm -f "aligned-${ABI}.apk"
+
+            PERMS=$("$BUILD_TOOLS_DIR/aapt" dump permissions "$OUT_APK")
+            TREE=$("$BUILD_TOOLS_DIR/aapt" dump xmltree "$OUT_APK" AndroidManifest.xml)
+            for FORBIDDEN in "REQUEST_INSTALL_PACKAGES" "moe.shizuku.privileged.api" "rikka.shizuku.ShizukuProvider" "INTERACT_ACROSS_USERS_FULL"; do
+              if echo "$PERMS" | grep -q "$FORBIDDEN" || echo "$TREE" | grep -q "$FORBIDDEN"; then
+                echo "::error::${FORBIDDEN} was not stripped from ${OUT_APK}"
+                exit 1
+              fi
+            done
+            echo "Verified Play Store manifest stripping in ${OUT_APK}"
+          done
 
           (
-            cd output_aab
-            sha256sum "BansifyBrowser-v${V_NAME}-PlayStore.aab" > "BansifyBrowser-v${V_NAME}-PlayStore.aab.sha256"
+            cd output_playstore
+            for f in *.aab *.apk; do
+              sha256sum "$f" > "${f}.sha256"
+            done
           )
 
-          rm -f release.keystore
-          ls -lh output_aab/
+          AAB_COUNT=$(find output_playstore -maxdepth 1 -name "*.aab" | wc -l)
+          APK_COUNT=$(find output_playstore -maxdepth 1 -name "*.apk" | wc -l)
+          if [ "$AAB_COUNT" -ne 1 ] || [ "$APK_COUNT" -ne 2 ]; then
+            echo "::error::Expected exactly 1 AAB and 2 APKs (got AAB=${AAB_COUNT}, APK=${APK_COUNT})"
+            exit 1
+          fi
+          ls -lh output_playstore/
 
-      - name: Upload Play Store AAB Artifact
+      - name: Upload Play Store Bundle Artifacts (1 AAB + 2 APKs)
         uses: actions/upload-artifact@v4
         with:
-          name: BansifyBrowser-v${{ steps.version.outputs.name }}-PlayStore-AAB
-          path: output_aab/*
+          name: BansifyBrowser-v${{ steps.version.outputs.name }}-PlayStore
+          path: output_playstore/*
           if-no-files-found: error
+
+      - name: Create & Push Play Store Git Tag (No GitHub Release)
+        env:
+          TAG_NAME: ${{ steps.version.outputs.tag }}
+          V_NAME: ${{ steps.version.outputs.name }}
+          V_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git rev-parse "refs/tags/${TAG_NAME}" >/dev/null 2>&1; then
+            TAG_STATUS="Already existed (kept untouched)"
+            echo "::warning::Tag ${TAG_NAME} already exists; keeping existing tag untouched (no GitHub Release created)."
+          else
+            git tag -a "$TAG_NAME" -m "Google Play Store build ${TAG_NAME} (versionCode=${V_CODE})"
+            git push origin "refs/tags/${TAG_NAME}"
+            TAG_STATUS="Created & pushed"
+            echo "Created and pushed git tag ${TAG_NAME} (no GitHub Release created)."
+          fi
+
+          {
+            echo "### Google Play Store Bundle Ready"
+            echo ""
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| **Version** | \`v${V_NAME}\` (\`versionCode=${V_CODE}\`) |"
+            echo "| **Git Tag** | \`${TAG_NAME}\` — ${TAG_STATUS} |"
+            echo "| **GitHub Release** | Not created (artifacts only) |"
+            echo "| **Self-updater** | Disabled (\`-PselfUpdateEnabled=false\`) |"
+            echo "| **Outputs** | 1 AAB + 2 APKs (\`arm64-v8a\`, \`armeabi-v7a\`) + 3 SHA-256 |"
+            echo ""
+            echo "Upload \`BansifyBrowser-v${V_NAME}-PlayStore.aab\` to Google Play Console. Use the same \`version_name\` and \`version_code\` when matching a stable GitHub Release."
+          } >> "$GITHUB_STEP_SUMMARY"

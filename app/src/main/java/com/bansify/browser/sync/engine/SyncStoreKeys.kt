@@ -85,4 +85,16 @@ internal object SyncStoreKeys {
 
     fun passphraseChangedAtKey(scope: String) =
         longPreferencesKey("passphrase_changed_at_${normalizeScope(scope)}")
+
+    fun quarantinedCredentialsKey(scope: String) =
+        stringPreferencesKey("quarantined_credentials_${normalizeScope(scope)}")
+
+    fun quarantinedAutofillKey(scope: String) =
+        stringPreferencesKey("quarantined_autofill_${normalizeScope(scope)}")
+
+    fun settingsLocalModifiedAtKey(scope: String) =
+        longPreferencesKey("settings_local_modified_at_${normalizeScope(scope)}")
+
+    fun settingsRemoteDecryptedAtKey(scope: String) =
+        longPreferencesKey("settings_remote_decrypted_at_${normalizeScope(scope)}")
 }

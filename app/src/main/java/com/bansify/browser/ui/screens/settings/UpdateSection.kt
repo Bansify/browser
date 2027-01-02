@@ -72,6 +72,7 @@ fun BansifyUpdateCard(
 
     val fromPlay = (state as? UpdateState.Available)?.fromPlay == true
     val selfUpdateEnabled = BuildConfig.SELF_UPDATE_ENABLED
+    val isPlayManaged = fromPlay || !selfUpdateEnabled
     val activeRelease = when (state) {
         is UpdateState.Available -> state.release
         is UpdateState.Downloading -> state.release
@@ -90,8 +91,7 @@ fun BansifyUpdateCard(
         else -> stringResource(R.string.update_title_default)
     }
     val subtitle = when {
-        fromPlay -> stringResource(R.string.update_sub_play_store)
-        !selfUpdateEnabled && state is UpdateState.Available -> stringResource(R.string.update_sub_release_page)
+        isPlayManaged -> stringResource(R.string.update_sub_play_store)
         state is UpdateState.ReadyToInstall -> stringResource(R.string.update_sub_ready)
         state is UpdateState.Failed -> state.message
         state is UpdateState.Available -> {
@@ -125,7 +125,7 @@ fun BansifyUpdateCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (activeRelease?.isPrerelease == true || includeBetaUpdates) {
+                if (!isPlayManaged && (activeRelease?.isPrerelease == true || includeBetaUpdates)) {
                     Surface(
                         shape = BansifyTokens.FullShape,
                         color = BansifyTokens.CardPurple
@@ -145,7 +145,11 @@ fun BansifyUpdateCard(
                     color = if (BuildConfig.DEBUG) BansifyTokens.CardPeach else BansifyTokens.CardMint
                 ) {
                     Text(
-                        text = if (BuildConfig.DEBUG) "DEBUG CHANNEL" else "RELEASE CHANNEL",
+                        text = when {
+                            BuildConfig.DEBUG -> "DEBUG CHANNEL"
+                            isPlayManaged -> "PLAY STORE"
+                            else -> "RELEASE CHANNEL"
+                        },
                         color = if (BuildConfig.DEBUG) BansifyTokens.OnCardPeach else BansifyTokens.OnCardMint,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
@@ -175,9 +179,8 @@ fun BansifyUpdateCard(
 
         val actionLabel = when {
             isInstallingWithShizuku -> stringResource(R.string.update_action_installing_shizuku)
+            isPlayManaged -> stringResource(R.string.update_action_open_play)
             state is UpdateState.ReadyToInstall -> stringResource(R.string.update_action_install)
-            fromPlay -> stringResource(R.string.update_action_open_play)
-            !selfUpdateEnabled && state is UpdateState.Available -> stringResource(R.string.update_action_open_release_page)
             state is UpdateState.Downloading -> "Cancel download"
             state is UpdateState.Failed && state.release != null -> "Retry download"
             state is UpdateState.Available -> stringResource(R.string.update_action_download)
@@ -195,8 +198,8 @@ fun BansifyUpdateCard(
                     .background(containerHigh)
                     .clickable(enabled = !isInstallingWithShizuku) {
                         when {
+                            isPlayManaged -> onOpenPlay()
                             state is UpdateState.ReadyToInstall -> onInstall()
-                            fromPlay -> onOpenPlay()
                             state is UpdateState.Downloading -> onCancelDownload()
                             state is UpdateState.Failed && state.release != null -> onDownload()
                             state is UpdateState.Available -> onDownload()
@@ -236,36 +239,36 @@ fun BansifyUpdateCard(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        if (!isPlayManaged) {
+            Spacer(Modifier.height(12.dp))
 
-        UpdateSwitchRow(
-            title = stringResource(R.string.update_switch_auto_title),
-            subtitle = stringResource(R.string.update_switch_auto_sub),
-            checked = autoCheck,
-            onSurface = onSurface,
-            onVariant = onVariant,
-            onCheckedChange = onSetAutoCheck
-        )
-        UpdateSwitchRow(
-            title = stringResource(R.string.update_switch_popup_title),
-            subtitle = stringResource(R.string.update_switch_popup_sub),
-            checked = showPopup,
-            onSurface = onSurface,
-            onVariant = onVariant,
-            onCheckedChange = onSetShowPopup,
-            switchTestTag = "settings_update_popup_switch"
-        )
-        UpdateSwitchRow(
-            title = stringResource(R.string.update_switch_beta_title),
-            subtitle = stringResource(R.string.update_switch_beta_sub),
-            checked = includeBetaUpdates,
-            onSurface = onSurface,
-            onVariant = onVariant,
-            onCheckedChange = onSetIncludeBetaUpdates,
-            switchTestTag = "settings_update_beta_switch"
-        )
+            UpdateSwitchRow(
+                title = stringResource(R.string.update_switch_auto_title),
+                subtitle = stringResource(R.string.update_switch_auto_sub),
+                checked = autoCheck,
+                onSurface = onSurface,
+                onVariant = onVariant,
+                onCheckedChange = onSetAutoCheck
+            )
+            UpdateSwitchRow(
+                title = stringResource(R.string.update_switch_popup_title),
+                subtitle = stringResource(R.string.update_switch_popup_sub),
+                checked = showPopup,
+                onSurface = onSurface,
+                onVariant = onVariant,
+                onCheckedChange = onSetShowPopup,
+                switchTestTag = "settings_update_popup_switch"
+            )
+            UpdateSwitchRow(
+                title = stringResource(R.string.update_switch_beta_title),
+                subtitle = stringResource(R.string.update_switch_beta_sub),
+                checked = includeBetaUpdates,
+                onSurface = onSurface,
+                onVariant = onVariant,
+                onCheckedChange = onSetIncludeBetaUpdates,
+                switchTestTag = "settings_update_beta_switch"
+            )
 
-        if (selfUpdateEnabled) {
             Spacer(Modifier.height(12.dp))
             UpdateInstallMethodSelector(
                 selectedMethod = installMethod,

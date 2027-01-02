@@ -204,6 +204,7 @@ fun BrowserViewModel.switchBrowserProfile(
     val target = profileStore.selectProfile(profileId)
     GeckoSessionRegistry.activeProfileId = target.id
     repository.setActiveProfile(target.id)
+    addressStore.setActiveProfile(target.id)
     (accountProvider as? RealBansifyAccountProvider)?.setActiveProfile(target.id)
 
     profileSwitchJob = viewModelScope.launch {
@@ -265,6 +266,7 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
     if (wasActive) {
         GeckoSessionRegistry.activeProfileId = fallback.id
         repository.setActiveProfile(fallback.id)
+        addressStore.setActiveProfile(fallback.id)
         provider?.setActiveProfile(fallback.id)
     }
     GeckoRuntimeProvider.clearDataForSessionContext(profileId)
@@ -273,6 +275,7 @@ fun BrowserViewModel.deleteBrowserProfile(profileId: String) {
         try {
             runCatching { provider?.clearProfileAccount(profileId) }
             runCatching { repository.clearProfileData(profileId) }
+            runCatching { addressStore.clearProfile(profileId) }
             runCatching { syncEngine.clearProfileSyncData(profileId) }
             if (wasActive) {
                 profileStore.swapCookieJarToProfile(

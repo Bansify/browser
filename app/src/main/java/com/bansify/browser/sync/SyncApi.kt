@@ -5,6 +5,7 @@ import com.bansify.browser.data.BrowserProfileStore
 import com.bansify.browser.data.CredentialEntity
 import com.bansify.browser.data.SavedTabEntity
 import com.bansify.browser.data.SyncCrypto
+import com.bansify.browser.sync.engine.SyncCategoryCodecs
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -107,6 +108,14 @@ object SyncApi {
         val deleted: Boolean
     )
 
+    data class PerCategoryCursors(
+        val bookmarks: Long = 0L,
+        val tabs: Long = 0L,
+        val credentials: Long = 0L,
+        val shortcuts: Long = 0L,
+        val autofill: Long = 0L
+    )
+
     data class Pulled(
         val bookmarks: List<RemoteBookmark>,
         val tabs: List<RemoteTab> = emptyList(),
@@ -114,7 +123,22 @@ object SyncApi {
         val shortcuts: List<RemoteShortcut> = emptyList(),
         val autofill: List<RemoteAutofill> = emptyList(),
         val devices: List<RemoteDevice> = emptyList(),
-        val cursor: Long
+        val cursor: Long,
+        val hasMore: Boolean = false,
+        val nextCursors: PerCategoryCursors? = null
+    )
+
+    data class PushResult(
+        val pushed: Int,
+        val rejectedTotal: Int = 0,
+        val rejectedCredentials: Int = 0,
+        val rejectedAutofill: Int = 0
+    )
+
+    data class PutBackupResult(
+        val updatedAt: Long,
+        val conflict: Boolean = false,
+        val currentUpdatedAt: Long = 0L
     )
 
     data class RemoteBackup(
@@ -221,7 +245,10 @@ object SyncApi {
     fun bookmarkSyncId(
         url: String,
         profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
-    ): String = profileTag(profileId) + SyncCrypto.stableHashId("bm", url.trim())
+    ): String {
+        val canonical = SyncCategoryCodecs.canonicalBookmarkUrl(url)
+        return profileTag(profileId) + SyncCrypto.stableHashId("bm", canonical)
+    }
 
     fun credentialSyncId(
         origin: String,
@@ -244,13 +271,14 @@ object SyncApi {
         profileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
     ): List<PushBookmark> =
         bookmarks.map {
+            val canonical = SyncCategoryCodecs.canonicalBookmarkUrl(it.url)
             PushBookmark(
-                id = bookmarkSyncId(it.url, profileId),
-                url = it.url,
+                id = bookmarkSyncId(canonical, profileId),
+                url = canonical,
                 title = it.title,
                 folder = it.folder,
                 deleted = false,
-                updatedAt = it.createdAt
+                updatedAt = maxOf(it.updatedAt, it.createdAt)
             )
         }
 
@@ -415,20 +443,114 @@ object SyncApi {
         credentials: List<PushCredential>,
         shortcuts: List<PushShortcut> = emptyList(),
         autofill: List<PushAutofill> = emptyList()
-    ): Result<Int> = runCatching {
+    ): Result<Int> = pushEntriesWithMeta(
+        token, deviceId, deviceName, bookmarks, tabs, credentials, shortcuts, autofill
+    ).map { it.pushed }
+
+    fun pushEntriesWithMeta(
+        token: String,
+        deviceId: String,
+        deviceName: String,
+        bookmarks: List<PushBookmark>,
+        tabs: List<PushTab>,
+        credentials: List<PushCredential>,
+        shortcuts: List<PushShortcut> = emptyList(),
+        autofill: List<PushAutofill> = emptyList()
+    ): Result<PushResult> = runCatching {
         val chunks = chunkPushPayloads(bookmarks, tabs, credentials, shortcuts, autofill)
         var totalPushed = 0
+        var totalRejected = 0
+        var rejectedCreds = 0
+        var rejectedAf = 0
         for (chunk in chunks) {
             val body = buildSyncPushBodyJson(deviceId, deviceName, chunk)
             val json = request("$BASE_URL/v1/sync/push", "POST", token, body.toString())
             totalPushed += json.optInt("pushed", 0)
+            val rejectedObj = json.optJSONObject("rejected")
+            if (rejectedObj != null) {
+                totalRejected += rejectedObj.optInt("total", 0)
+                rejectedCreds += rejectedObj.optInt("credentials", 0)
+                rejectedAf += rejectedObj.optInt("autofill", 0)
+            }
         }
-        totalPushed
+        PushResult(
+            pushed = totalPushed,
+            rejectedTotal = totalRejected,
+            rejectedCredentials = rejectedCreds,
+            rejectedAutofill = rejectedAf
+        )
     }
 
-    fun pull(token: String, since: Long): Result<Pulled> = runCatching {
-        val json = request("$BASE_URL/v1/sync/pull?since=$since", "GET", token, null)
-        parseSyncPulledJson(json)
+    fun pull(token: String, since: Long): Result<Pulled> = pullPerCategory(
+        token = token,
+        since = PerCategoryCursors(since, since, since, since, since)
+    )
+
+    /** Pulls changes across all pages with optional per-category `since_*` cursors. */
+    fun pullPerCategory(
+        token: String,
+        since: PerCategoryCursors,
+        limit: Int = 500,
+        maxPages: Int = 10
+    ): Result<Pulled> = runCatching {
+        var cur = since
+        val bookmarks = LinkedHashMap<String, RemoteBookmark>()
+        val tabs = LinkedHashMap<String, RemoteTab>()
+        val credentials = LinkedHashMap<String, RemoteCredential>()
+        val shortcuts = LinkedHashMap<String, RemoteShortcut>()
+        val autofill = LinkedHashMap<String, RemoteAutofill>()
+        val devices = LinkedHashMap<String, RemoteDevice>()
+        var finalCursor = 0L
+        var finalNextCursors: PerCategoryCursors? = null
+
+        var page = 0
+        while (page < maxPages) {
+            val minSince = minOf(cur.bookmarks, cur.tabs, cur.credentials, cur.shortcuts, cur.autofill)
+            val query = buildString {
+                append("since=").append(minSince)
+                append("&since_bookmarks=").append(cur.bookmarks)
+                append("&since_tabs=").append(cur.tabs)
+                append("&since_credentials=").append(cur.credentials)
+                append("&since_shortcuts=").append(cur.shortcuts)
+                append("&since_autofill=").append(cur.autofill)
+                append("&limit=").append(limit.coerceIn(1, 1000))
+            }
+            val json = request("$BASE_URL/v1/sync/pull?$query", "GET", token, null)
+            val pulled = parseSyncPulledJson(json)
+            pulled.bookmarks.forEach { bookmarks[it.id] = it }
+            pulled.tabs.forEach { tabs[it.id] = it }
+            pulled.credentials.forEach { credentials[it.id] = it }
+            pulled.shortcuts.forEach { shortcuts[it.id] = it }
+            pulled.autofill.forEach { autofill[it.id] = it }
+            pulled.devices.forEach { devices[it.id] = it }
+            finalCursor = pulled.cursor
+            val next = pulled.nextCursors
+            if (next != null) {
+                // Guard against non-advancing pagination loops if every row shares one millisecond.
+                val advanced = next.bookmarks > cur.bookmarks ||
+                    next.tabs > cur.tabs ||
+                    next.credentials > cur.credentials ||
+                    next.shortcuts > cur.shortcuts ||
+                    next.autofill > cur.autofill
+                finalNextCursors = next
+                if (!pulled.hasMore || !advanced) break
+                cur = next
+            } else {
+                break
+            }
+            page++
+        }
+        Pulled(
+            bookmarks = bookmarks.values.toList(),
+            tabs = tabs.values.toList(),
+            credentials = credentials.values.toList(),
+            shortcuts = shortcuts.values.toList(),
+            autofill = autofill.values.toList(),
+            devices = devices.values.toList(),
+            cursor = finalCursor,
+            hasMore = false,
+            nextCursors = finalNextCursors
+        )
     }
 
     /** Uploads an encrypted snapshot for `kind` (`shortcuts` or `settings`) to `/v1/backup/<kind>`. */
@@ -437,13 +559,28 @@ object SyncApi {
         kind: String,
         encryptedPayload: String,
         version: Int = 1
-    ): Result<Long> = runCatching {
+    ): Result<Long> = putBackupWithMeta(token, kind, encryptedPayload, version, null).map { it.updatedAt }
+
+    fun putBackupWithMeta(
+        token: String,
+        kind: String,
+        encryptedPayload: String,
+        version: Int = 1,
+        expectedUpdatedAt: Long? = null
+    ): Result<PutBackupResult> = runCatching {
         val body = JSONObject().apply {
             put("data", encryptedPayload)
             put("version", version)
+            if (expectedUpdatedAt != null) put("expectedUpdatedAt", expectedUpdatedAt)
         }
-        val json = request("$BASE_URL/v1/backup/$kind", "PUT", token, body.toString())
-        json.optLong("at", System.currentTimeMillis())
+        val (code, text) = rawRequest("$BASE_URL/v1/backup/$kind", "PUT", token, body.toString())
+        if (code == 409) {
+            val currentAt = runCatching { JSONObject(text).optLong("currentUpdatedAt", 0L) }.getOrDefault(0L)
+            return@runCatching PutBackupResult(updatedAt = currentAt, conflict = true, currentUpdatedAt = currentAt)
+        }
+        if (code !in 200..299) throw parseErrorPayload(code, text, "Backup API")
+        val json = JSONObject(text)
+        PutBackupResult(updatedAt = json.optLong("at", System.currentTimeMillis()), conflict = false)
     }
 
     /** Downloads an encrypted snapshot for `kind`. Returns `null` when none exists yet (404). */

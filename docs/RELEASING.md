@@ -27,12 +27,13 @@ The CI/CD pipeline under `.github/workflows/` is split into focused workflows wi
      - `notes`: Markdown release notes for the GitHub Release body (optional; if blank, `scripts/extract_release_notes.py` automatically pulls the matching version heading or `## [Unreleased]` from `CHANGELOG.md`)
    - Runs the `AGENTS.md` gate and `./gradlew :app:testDebugUnitTest`, creates and pushes git tag `v{version_name}`, extracts release notes via `scripts/extract_release_notes.py`, and publishes the **4 signed Release APK + `.apk.sha256` assets** (`arm64-v8a` and `armeabi-v7a`) as a stable GitHub Release (`prerelease: false`).
 
-4. **`build_playstore_aab.yml` (Manual Play Store AAB — `workflow_dispatch` Only)**
+4. **`build_playstore_aab.yml` (Manual Play Store Bundle — `workflow_dispatch` Only)**
    - Triggered manually when preparing a Google Play upload.
    - Inputs (all optional):
-     - `version_name` & `version_code`: pass the matching release version/code (or leave blank for automatic `100 + run_number` / `1.0.<code>`).
-     - `self_update_enabled`: defaults to `false`, stripping `REQUEST_INSTALL_PACKAGES` for Google Play policy compliance.
-   - Builds and signs **one** Multi-ABI `BansifyBrowser-v{version}-PlayStore.aab` (+ `.sha256`) and uploads it as a **GitHub Actions artifact only** (never attached to public GitHub Releases).
+     - `version_name` & `version_code`: pass the matching release version/code (must be higher than previous Play uploads; blank uses automatic `100 + run_number` / `1.0.<code>`).
+   - Strictly enforces `-PselfUpdateEnabled=false` (no toggle to enable self-updater).
+   - Builds, signs, verifies signatures, and asserts manifest stripping (`REQUEST_INSTALL_PACKAGES`, `moe.shizuku.privileged.api`, `rikka.shizuku.ShizukuProvider`, `INTERACT_ACROSS_USERS_FULL`) for **1 Multi-ABI AAB** (`BansifyBrowser-v{version}-PlayStore.aab`) and **2 Per-ABI APKs** (`arm64-v8a` & `armeabi-v7a`, no universal APK) plus `.sha256` checksums.
+   - Uploads all 6 files as a **GitHub Actions artifact only** and pushes an annotated git tag `play-v{version}` (**no** GitHub Release is created, so `v*` release tags and end-user `UpdateChecker` are untouched).
 
 5. **`build_debug_apks.yml` (Manual Debug APKs — `workflow_dispatch` Only)**
    - Triggered manually when debug builds are needed for testing.
@@ -80,10 +81,11 @@ Never commit `release.keystore` or `release.keystore.b64` (`AGENTS.md` §6).
 2. Open **Actions → Publish Release (Manual Dispatch) → Run workflow**.
 3. Enter `version_name`, `version_code`, and optional `notes`, then click **Run workflow**.
 
-**Uploading to Google Play:**
-1. Open **Actions → Build Play Store AAB (Manual) → Run workflow**.
-2. Enter the matching `version_name` and `version_code` (keep `self_update_enabled` unchecked/`false`).
-3. Download the signed `.aab` from the workflow run's **Artifacts** and upload it to Play Console.
+**Uploading to Google Play (Play + GitHub + FOSS Checklist):**
+1. **One-time signing setup:** During Play App Signing setup, choose *"Upload your own existing app signing key"* and upload the same `release.keystore` used by GitHub Actions so users can cleanly switch between Play Store and GitHub APKs (same key + higher `versionCode`).
+2. **Release a stable version on GitHub first (optional):** Run **Actions → Publish Release (Manual Dispatch)** with e.g. `version_name = 1.1.0` and `version_code = 300` (must be higher than the latest Play upload and GitHub pre-release).
+3. **Build the matching Play Store bundle on the same commit:** Run **Actions → Build Play Store Bundle (Manual)** with the exact same `version_name` and `version_code` (or leave blank to auto-pick higher than existing `play-v*` and `v1.0.*` tags; explicit `version_code <= last play-v*` fails fast).
+4. **Upload & distribute:** Download the artifact (`1 AAB + 2 APKs + 3 SHA-256`). Upload `.aab` to Play Console; use the 2 Play-compliant APKs (`selfUpdateEnabled=false`) for testing or FOSS channels. An annotated `play-v{version}` git tag is pushed automatically with **no** GitHub Release created.
 
 ---
 

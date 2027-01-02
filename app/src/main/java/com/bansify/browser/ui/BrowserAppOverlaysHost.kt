@@ -412,6 +412,7 @@ internal fun BrowserAppOverlaysHost(
 
         is BrowserOverlay.Settings -> {
             val hasSyncPassphrase = viewModel.hasSyncPassphrase.collectAsState().value
+            val syncKeyUnreadable = viewModel.syncKeyUnreadable.collectAsState().value
             val syncPinUiState = viewModel.syncPinUiState.collectAsState().value
             val savedAddresses = viewModel.savedAddresses.collectAsState().value
             val updateInstallMethod = viewModel.updateInstallMethod.collectAsState().value
@@ -560,6 +561,7 @@ internal fun BrowserAppOverlaysHost(
                     }
                 },
                 hasSyncPassphrase = hasSyncPassphrase,
+                syncKeyUnreadable = syncKeyUnreadable,
                 syncPinUiState = syncPinUiState,
                 onRefreshSyncPinStatus = { viewModel.refreshSyncPinStatus() },
                 onSetupSyncPin = { pin, onDone -> viewModel.setupSyncPin(pin, onDone) },
@@ -567,6 +569,7 @@ internal fun BrowserAppOverlaysHost(
                 onChangeSyncPin = { cur, next, onDone -> viewModel.changeSyncPin(cur, next, onDone) },
                 onResetSyncPinVault = { onDone -> viewModel.resetSyncPinVault(onDone) },
                 onClearSyncPinError = { viewModel.clearSyncPinError() },
+                onReuploadSettings = { viewModel.reuploadLocalSettings() },
                 appLockSummary = viewModel.appLockState.collectAsState().value.summaryLabel(),
                 onOpenAppLockSettings = { viewModel.setAppLockSettingsSheetVisible(true) },
                 onOpenUrl = { url -> viewModel.openUrlInActiveTab(url) },

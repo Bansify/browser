@@ -76,12 +76,12 @@ Base URL: **`https://api.browser.bansify.com`** (Workers custom domain; the
 | `DELETE /v1/admin/reports/:id/comments/:commentId` | Admin Bearer | Delete a comment and update `comment_count` (audited) |
 | `DELETE /v1/admin/reports/:id` | Admin Bearer | Delete a report and its thread/notifications (audited) |
 | `GET /v1/me` | Bearer | user + device list + backup metadata |
-| `POST /v1/sync/push` | Bearer | user-scoped upsert of bookmarks (max 500) / shortcuts (max 500) / tabs (max 200) / E2E-encrypted autofill (max 500) / E2E-encrypted credentials (max 500) |
-| `GET /v1/sync/pull?since=<ms>` | Bearer | changes since a cursor (bookmarks, shortcuts, tabs, autofill, credentials, devices) |
+| `POST /v1/sync/push` | Bearer | user-scoped upsert of bookmarks (max 500) / shortcuts (max 500) / tabs (max 200) / E2E-encrypted autofill (max 500) / E2E-encrypted credentials (max 500); returns `{ok, pushed, rejected: {total, bookmarks, tabs, credentials, shortcuts, autofill, reasons}, at}` and opportunistically prunes tombstones older than 90 days |
+| `GET /v1/sync/pull?since=<ms>` | Bearer | paginated changes (`limit` default 500, max 1000) with optional per-category `since_bookmarks`, `since_tabs`, `since_credentials`, `since_shortcuts`, `since_autofill`; returns `hasMore` and `nextCursors` |
 | `DELETE /v1/sync/vault` | Bearer | Wipes only this user's encrypted `credentials` and `autofill_entries` during an account-level Sync PIN reset (rate-limited 3/10m per user; requires `X-Confirm-Vault-Wipe: WIPE_MY_SYNC_VAULT`; never touches history) |
 | `GET /v1/sync/key/status` / `params` / `PUT /v1/sync/key` / `POST /v1/sync/key/unlock` / `change` / `DELETE /v1/sync/key` | Bearer | *(Deprecated during Option 2 cutover)* Legacy Browser-hosted Sync PIN vault kept temporarily for older clients; account-level vault and `SYNC_PIN_PEPPER` are moving to `accounts.bansify.com/api/sync/key/*` |
 | `GET /v1/backup` | Bearer | list backup kinds (`settings`, `bookmarks`, `tabs`, `shortcuts`, plus profile-scoped `settings__<profile>` / `shortcuts__<profile>`) |
-| `GET/PUT/DELETE /v1/backup/<kind>` | Bearer | atomic chunked E2E-encrypted snapshot storage in a single D1 batch (used for profile-scoped settings sync and legacy shortcut migration) |
+| `GET/PUT/DELETE /v1/backup/<kind>` | Bearer | atomic chunked E2E-encrypted snapshot storage in a single D1 batch; `PUT` accepts optional `expectedUpdatedAt` / `If-Unmodified-Since` for optimistic concurrency (`409` `{error:'conflict', currentUpdatedAt}`) |
 
 Every authenticated request verifies the bearer token against
 `https://accounts.bansify.com/api/oauth/userinfo` (cached for 15s in isolate memory keyed by
@@ -111,7 +111,8 @@ server receive time and reject non-deleted credentials missing `passwordCipher`/
 D1 `browser` (optional `ACCOUNTS` Service Binding → Worker `accounts` is supported by
 `server/src/auth.js` for zero-latency token checks). Compatibility date `2026-11-01`,
 compatibility flags `["global_fetch_strictly_public"]` (required so same-zone `fetch()`
-from `browser` to `accounts.bansify.com` does not fail with Cloudflare Error 1042).
+from `browser` to `accounts.bansify.com` does not fail with Cloudflare Error 1042), and
+`[observability] enabled = true` in `server/wrangler.toml` for live sync/API diagnostics.
 
 ## OAuth client
 

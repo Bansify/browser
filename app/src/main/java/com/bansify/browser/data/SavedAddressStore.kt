@@ -1,7 +1,9 @@
 package com.bansify.browser.data
 
 import android.content.Context
+import android.util.Log
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,22 +29,79 @@ data class SavedAddress(
 }
 
 /**
- * Local Android Keystore AES-GCM encrypted store for user autofill addresses.
+ * Local Android Keystore AES-GCM encrypted store for user autofill addresses,
+ * isolated per browser profile (`DEFAULT_PROFILE_ID` reads/migrates legacy keys).
+ *
+ * Fails closed when Keystore decryption fails so unreadable ciphertext is NEVER
+ * silently overwritten or wiped by a subsequent save.
+ *
  * Excluded from Android Auto Backup (`bansify_addresses_store.xml`).
  */
-class SavedAddressStore(context: Context) {
-
+class SavedAddressStore(
+    context: Context,
+    initialProfileId: String = BrowserProfileStore.DEFAULT_PROFILE_ID
+) {
     private val prefs = context.getSharedPreferences("bansify_addresses_store", Context.MODE_PRIVATE)
-    private val _addresses = MutableStateFlow(loadAddresses())
+
+    @Volatile
+    private var activeProfileId: String = normalizeProfileId(initialProfileId)
+
+    private val _isDecryptFailed = MutableStateFlow(false)
+    val isDecryptFailed: StateFlow<Boolean> = _isDecryptFailed.asStateFlow()
+
+    private val _addresses = MutableStateFlow(loadAddresses(activeProfileId))
     val addresses: StateFlow<List<SavedAddress>> = _addresses.asStateFlow()
 
-    private fun loadAddresses(): List<SavedAddress> {
-        val cipher = prefs.getString(KEY_CIPHER, null) ?: return emptyList()
-        val iv = prefs.getString(KEY_IV, null) ?: return emptyList()
-        val raw = runCatching { PasswordCrypto.decrypt(cipher, iv) }.getOrNull() ?: return emptyList()
+    private fun cipherKey(profileId: String): String =
+        if (profileId == BrowserProfileStore.DEFAULT_PROFILE_ID) KEY_CIPHER else "p_${profileId}_$KEY_CIPHER"
+
+    private fun ivKey(profileId: String): String =
+        if (profileId == BrowserProfileStore.DEFAULT_PROFILE_ID) KEY_IV else "p_${profileId}_$KEY_IV"
+
+    private fun normalizeProfileId(raw: String): String =
+        raw.trim().ifBlank { BrowserProfileStore.DEFAULT_PROFILE_ID }
+
+    fun activeProfileId(): String = activeProfileId
+
+    fun setActiveProfile(profileId: String) {
+        val clean = normalizeProfileId(profileId)
+        if (activeProfileId == clean) return
+        activeProfileId = clean
+        _addresses.value = loadAddresses(clean)
+    }
+
+    fun clearProfile(profileId: String) {
+        val clean = normalizeProfileId(profileId)
+        prefs.edit().remove(cipherKey(clean)).remove(ivKey(clean)).apply()
+        if (activeProfileId == clean) {
+            _isDecryptFailed.value = false
+            _addresses.value = emptyList()
+        }
+    }
+
+    private fun loadAddresses(profileId: String): List<SavedAddress> {
+        val cipher = prefs.getString(cipherKey(profileId), null)
+        val iv = prefs.getString(ivKey(profileId), null)
+        if (cipher.isNullOrBlank() || iv.isNullOrBlank()) {
+            _isDecryptFailed.value = false
+            return emptyList()
+        }
+        val raw = try {
+            PasswordCrypto.decrypt(cipher, iv)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            if (t is VirtualMachineError) throw t
+            Log.w(TAG, "Failed decrypting saved addresses for profile; preserving ciphertext", t)
+            null
+        }
+        if (raw == null) {
+            Log.w(TAG, "Saved addresses ciphertext unreadable for active profile; failing closed")
+            _isDecryptFailed.value = true
+            return emptyList()
+        }
         return runCatching {
             val arr = JSONArray(raw)
-            buildList {
+            val parsed = buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
                     val fullName = obj.optString("fullName").trim()
@@ -63,14 +122,23 @@ class SavedAddressStore(context: Context) {
                     )
                 }
             }
+            _isDecryptFailed.value = false
+            parsed
+        }.onFailure { err ->
+            Log.w(TAG, "Saved addresses JSON corrupt; preserving ciphertext", err)
+            _isDecryptFailed.value = true
         }.getOrDefault(emptyList())
     }
 
-    private fun persist(list: List<SavedAddress>) {
-        runCatching {
+    private fun persist(profileId: String, list: List<SavedAddress>): Boolean {
+        if (_isDecryptFailed.value && profileId == activeProfileId) {
+            Log.w(TAG, "Refusing to overwrite unreadable saved addresses ciphertext")
+            return false
+        }
+        return try {
             if (list.isEmpty()) {
-                prefs.edit().remove(KEY_CIPHER).remove(KEY_IV).apply()
-                return
+                prefs.edit().remove(cipherKey(profileId)).remove(ivKey(profileId)).apply()
+                return true
             }
             val arr = JSONArray()
             list.forEach { a ->
@@ -90,15 +158,28 @@ class SavedAddressStore(context: Context) {
             }
             val enc = PasswordCrypto.encrypt(arr.toString())
             prefs.edit()
-                .putString(KEY_CIPHER, enc.cipherBase64)
-                .putString(KEY_IV, enc.ivBase64)
+                .putString(cipherKey(profileId), enc.cipherBase64)
+                .putString(ivKey(profileId), enc.ivBase64)
                 .apply()
+            true
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            if (t is VirtualMachineError) throw t
+            Log.w(TAG, "Failed encrypting saved addresses", t)
+            false
         }
     }
 
-    fun getAddressesSnapshot(): List<SavedAddress> = _addresses.value
+    fun getAddressesSnapshot(profileId: String = activeProfileId): List<SavedAddress> {
+        val clean = normalizeProfileId(profileId)
+        return if (clean == activeProfileId) _addresses.value else loadAddresses(clean)
+    }
 
-    fun saveAddress(address: SavedAddress, preserveUpdatedAt: Boolean = false) {
+    fun saveAddress(address: SavedAddress, preserveUpdatedAt: Boolean = false): Boolean {
+        if (_isDecryptFailed.value) {
+            Log.w(TAG, "Cannot save address while existing encrypted store is unreadable")
+            return false
+        }
         val clean = address.copy(
             fullName = address.fullName.trim().take(80),
             street = address.street.trim().take(160),
@@ -115,21 +196,24 @@ class SavedAddressStore(context: Context) {
         } else {
             listOf(clean) + current
         }
+        if (!persist(activeProfileId, updated)) return false
         _addresses.value = updated
-        persist(updated)
+        return true
     }
 
-    fun upsertFromSync(address: SavedAddress) {
+    fun upsertFromSync(address: SavedAddress): Boolean =
         saveAddress(address, preserveUpdatedAt = true)
-    }
 
-    fun deleteAddress(id: String) {
+    fun deleteAddress(id: String): Boolean {
+        if (_isDecryptFailed.value) return false
         val updated = _addresses.value.filterNot { it.id == id }
+        if (!persist(activeProfileId, updated)) return false
         _addresses.value = updated
-        persist(updated)
+        return true
     }
 
     companion object {
+        private const val TAG = "SavedAddressStore"
         private const val KEY_CIPHER = "addresses_cipher"
         private const val KEY_IV = "addresses_iv"
 

@@ -3,15 +3,10 @@ package com.bansify.browser.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.longPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import kotlinx.coroutines.delay
+import com.bansify.browser.sync.CategorySyncState
+import com.bansify.browser.sync.SyncCategory
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
-import java.util.UUID
 
 internal val Context.bansifyAccountDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "bansify_account_store"
@@ -34,6 +29,8 @@ data class BansifyAccountState(
     val syncAutofill: Boolean = false,
     /** Saved passwords encrypted on the device before leaving the phone. */
     val syncPasswords: Boolean = true,
+    /** Open tabs synced across devices. Default off until explicitly enabled by the user. */
+    val syncOpenTabs: Boolean = false,
     val autocompleteSearches: Boolean = true,
     val improveSearchSuggestions: Boolean = true,
     val usageReportsEnabled: Boolean = false,
@@ -43,12 +40,14 @@ data class BansifyAccountState(
     val lastSyncedSettingsAt: Long = 0L,
     val lastSyncedAutofillAt: Long = 0L,
     val lastSyncedPasswordsAt: Long = 0L,
+    val lastSyncedTabsAt: Long = 0L,
+    val categoryStatuses: Map<SyncCategory, CategorySyncState> = emptyMap(),
     val isSyncing: Boolean = false
 ) {
     val allCategoriesOn: Boolean
-        get() = syncShortcuts && syncBookmarks && syncSettings && syncAutofill && syncPasswords
+        get() = syncShortcuts && syncBookmarks && syncSettings && syncAutofill && syncPasswords && syncOpenTabs
 
-    /** Master switch shows ON only when all five individual categories are ON. */
+    /** Master switch shows ON only when all six individual categories are ON. */
     val effectiveSyncEverything: Boolean get() = allCategoriesOn
 
     val effectiveShortcutsSync: Boolean get() = isSignedIn && syncShortcuts
@@ -56,31 +55,35 @@ data class BansifyAccountState(
     val effectiveSettingsSync: Boolean get() = isSignedIn && syncSettings
     val effectiveAutofillSync: Boolean get() = isSignedIn && syncAutofill
     val effectivePasswordsSync: Boolean get() = isSignedIn && syncPasswords
+    val effectiveTabsSync: Boolean get() = isSignedIn && syncOpenTabs
 
-    /** Turns all five categories ON when [enabled] is true, or all five OFF when false. */
+    /** Turns all six categories ON when [enabled] is true, or all six OFF when false. */
     fun withMasterSync(enabled: Boolean): BansifyAccountState = copy(
         syncEverything = enabled,
         syncShortcuts = enabled,
         syncBookmarks = enabled,
         syncSettings = enabled,
         syncAutofill = enabled,
-        syncPasswords = enabled
+        syncPasswords = enabled,
+        syncOpenTabs = enabled
     )
 
-    /** Applies an individual category change and keeps [syncEverything] equal to all-five-on. */
+    /** Applies an individual category change and keeps [syncEverything] equal to all-six-on. */
     fun withCategorySync(
         shortcuts: Boolean = syncShortcuts,
         bookmarks: Boolean = syncBookmarks,
         settings: Boolean = syncSettings,
         autofill: Boolean = syncAutofill,
-        passwords: Boolean = syncPasswords
+        passwords: Boolean = syncPasswords,
+        openTabs: Boolean = syncOpenTabs
     ): BansifyAccountState = copy(
         syncShortcuts = shortcuts,
         syncBookmarks = bookmarks,
         syncSettings = settings,
         syncAutofill = autofill,
         syncPasswords = passwords,
-        syncEverything = shortcuts && bookmarks && settings && autofill && passwords
+        syncOpenTabs = openTabs,
+        syncEverything = shortcuts && bookmarks && settings && autofill && passwords && openTabs
     )
 
     val activeSyncCategoriesCount: Int
@@ -89,7 +92,8 @@ data class BansifyAccountState(
             effectiveBookmarksSync,
             effectiveSettingsSync,
             effectiveAutofillSync,
-            effectivePasswordsSync
+            effectivePasswordsSync,
+            effectiveTabsSync
         ).count { it }
 
     val initialLetter: String

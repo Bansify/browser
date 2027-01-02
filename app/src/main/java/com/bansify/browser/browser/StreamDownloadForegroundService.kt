@@ -67,6 +67,23 @@ class StreamDownloadForegroundService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "dataSync foreground service timed out (startId=$startId, type=$fgsType); stopping gracefully")
+        synchronized(serviceStartLock) {
+            pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
+            pendingStartRunnable = null
+            serviceStartRequested = false
+        }
+        pendingStartCount.set(0)
+        val entries = activeDownloads.values.toList()
+        activeDownloads.clear()
+        entries.forEach { entry ->
+            onCancelDownloadHandler?.invoke(entry.id)
+        }
+        stopForegroundCompat()
+        stopSelf(startId)
+    }
+
     private fun refreshForegroundOrStop() {
         val entries = activeDownloads.values.toList()
         if (entries.isEmpty()) {

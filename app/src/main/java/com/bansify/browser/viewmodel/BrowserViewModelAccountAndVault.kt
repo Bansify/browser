@@ -10,10 +10,14 @@ import com.bansify.browser.data.BansifyAccountState
 import com.bansify.browser.data.RealBansifyAccountProvider
 import com.bansify.browser.feedback.BansifyFeedback
 import com.bansify.browser.feedback.SoundEvent
+import com.bansify.browser.sync.CategorySyncState
 import com.bansify.browser.sync.SyncApi
+import com.bansify.browser.sync.SyncCategory
+import com.bansify.browser.sync.SyncCategoryStatus
 import com.bansify.browser.sync.SyncEngine
 import com.bansify.browser.sync.SyncErrorInfo
 import com.bansify.browser.sync.SyncErrorKind
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -75,11 +79,6 @@ fun BrowserViewModel.handleBansifyAuthCallback(uri: android.net.Uri) {
     }
 }
 
-/**
- * Local demo path only. The production flow is [startBansifySignIn] (real OAuth).
- * Kept so tests and the offline demo provider still compile; never reports success
- * for the real provider.
- */
 fun BrowserViewModel.signInBansifyAccount(displayName: String, email: String, avatarColorHex: Long = 0xFF1A73E8L) {
     viewModelScope.launch {
         val provider = accountProvider
@@ -109,6 +108,10 @@ fun BrowserViewModel.signOutBansifyAccount() {
     autoSyncJob?.cancel()
     lastAuthExpiredNoticeMs = 0L
     lastAutoSyncAttemptMs = 0L
+    pendingSyncResync = false
+    pendingSyncManual = false
+    pendingSyncForceReuploadSettings = false
+    lastSyncFailed = false
     viewModelScope.launch {
         val pid = activeProfile.value.id
         accountProvider.signOut()
@@ -148,7 +151,8 @@ fun BrowserViewModel.updateBansifySync(transform: (BansifyAccountState) -> Bansi
                 after.effectiveBookmarksSync != before.effectiveBookmarksSync ||
                 after.effectiveSettingsSync != before.effectiveSettingsSync ||
                 after.effectiveAutofillSync != before.effectiveAutofillSync ||
-                after.effectivePasswordsSync != before.effectivePasswordsSync
+                after.effectivePasswordsSync != before.effectivePasswordsSync ||
+                after.effectiveTabsSync != before.effectiveTabsSync
             if (enabledMore) {
                 scheduleAutoSync(debounceMs = 700L, minIntervalMs = 5_000L, force = true)
             }
@@ -164,54 +168,185 @@ fun BrowserViewModel.scheduleAutoSync(
 ) {
     val state = accountState.value
     if (!state.isSignedIn || state.activeSyncCategoriesCount == 0) return
+    if (_isSyncing.value) {
+        pendingSyncResync = true
+        if (announceOnResult) pendingSyncManual = true
+        return
+    }
     val now = System.currentTimeMillis()
-    if (!force && (now - lastAutoSyncAttemptMs) < minIntervalMs) return
+    if (!force && !lastSyncFailed && (now - lastAutoSyncAttemptMs) < minIntervalMs) return
     autoSyncJob?.cancel()
     autoSyncJob = viewModelScope.launch {
         if (debounceMs > 0L) delay(debounceMs)
         val latest = accountState.value
         if (!latest.isSignedIn || latest.activeSyncCategoriesCount == 0) return@launch
         val runAt = System.currentTimeMillis()
-        if (!force && (runAt - lastAutoSyncAttemptMs) < minIntervalMs) return@launch
-        performSyncInternal(isManual = announceOnResult)
+        if (!force && !lastSyncFailed && (runAt - lastAutoSyncAttemptMs) < minIntervalMs) return@launch
+        performSyncInternal(isManual = announceOnResult, forceReuploadSettings = false)
+    }
+}
+
+fun BrowserViewModel.retrySyncIfNeeded() {
+    val state = accountState.value
+    if (!state.isSignedIn || state.activeSyncCategoriesCount == 0) return
+    if (!lastSyncFailed && !pendingSyncResync) return
+    scheduleAutoSync(debounceMs = 1_200L, minIntervalMs = 10_000L, force = true)
+}
+
+fun BrowserViewModel.reuploadLocalSettings() {
+    if (!accountState.value.isSignedIn) return
+    autoSyncJob?.cancel()
+    if (_isSyncing.value) {
+        pendingSyncResync = true
+        pendingSyncManual = true
+        pendingSyncForceReuploadSettings = true
+        return
+    }
+    viewModelScope.launch {
+        performSyncInternal(isManual = true, forceReuploadSettings = true)
     }
 }
 
 fun BrowserViewModel.triggerManualSync() {
-    if (!accountState.value.isSignedIn || _isSyncing.value) return
+    if (!accountState.value.isSignedIn) return
+    if (_isSyncing.value) {
+        pendingSyncResync = true
+        pendingSyncManual = true
+        return
+    }
     autoSyncJob?.cancel()
-    viewModelScope.launch { performSyncInternal(isManual = true) }
+    viewModelScope.launch { performSyncInternal(isManual = true, forceReuploadSettings = false) }
 }
 
-private suspend fun BrowserViewModel.performSyncInternal(isManual: Boolean) {
-    if (!accountState.value.isSignedIn || _isSyncing.value) return
+private suspend fun BrowserViewModel.performSyncInternal(
+    isManual: Boolean,
+    forceReuploadSettings: Boolean
+) {
+    if (!accountState.value.isSignedIn || _isSyncing.value) {
+        if (accountState.value.isSignedIn) {
+            pendingSyncResync = true
+            if (isManual) pendingSyncManual = true
+            if (forceReuploadSettings) pendingSyncForceReuploadSettings = true
+        }
+        return
+    }
     _isSyncing.value = true
-    lastAutoSyncAttemptMs = System.currentTimeMillis()
+    var runManual = isManual
+    var runForceSettings = forceReuploadSettings
     try {
-        val provider = accountProvider as? RealBansifyAccountProvider
-        val state = accountState.value
-        val options = SyncEngine.SyncOptions(
-            shortcuts = state.effectiveShortcutsSync,
-            bookmarks = state.effectiveBookmarksSync,
-            settings = state.effectiveSettingsSync,
-            autofill = state.effectiveAutofillSync,
-            passwords = state.effectivePasswordsSync,
-            openTabs = false
-        )
-        if (!options.anyEnabled) {
-            if (isManual) showSnackbar(getString(R.string.snackbar_sync_no_categories))
+        while (true) {
+            pendingSyncResync = false
+            pendingSyncManual = false
+            pendingSyncForceReuploadSettings = false
+            lastAutoSyncAttemptMs = System.currentTimeMillis()
+            executeSingleSyncPass(runManual, runForceSettings)
+            if (!pendingSyncResync || !accountState.value.isSignedIn || accountState.value.activeSyncCategoriesCount == 0) {
+                break
+            }
+            runManual = pendingSyncManual
+            runForceSettings = pendingSyncForceReuploadSettings
+        }
+    } finally {
+        _isSyncing.value = false
+    }
+}
+
+private suspend fun BrowserViewModel.executeSingleSyncPass(
+    isManual: Boolean,
+    forceReuploadSettings: Boolean
+) {
+    val provider = accountProvider as? RealBansifyAccountProvider
+    val state = accountState.value
+    val options = SyncEngine.SyncOptions(
+        shortcuts = state.effectiveShortcutsSync,
+        bookmarks = state.effectiveBookmarksSync,
+        settings = state.effectiveSettingsSync,
+        autofill = state.effectiveAutofillSync,
+        passwords = state.effectivePasswordsSync,
+        openTabs = state.effectiveTabsSync
+    )
+    if (!options.anyEnabled) {
+        if (isManual) showSnackbar(getString(R.string.snackbar_sync_no_categories))
+        return
+    }
+
+    val initialTokenResult = try {
+        provider?.resolveAccessToken() ?: RealBansifyAccountProvider.TokenResult.AuthRequired("no_provider")
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        if (t is VirtualMachineError) throw t
+        Log.w("BansifySync", "Token lookup failed", t)
+        RealBansifyAccountProvider.TokenResult.ServerError(0, t::class.java.simpleName)
+    }
+
+    var token = when (initialTokenResult) {
+        is RealBansifyAccountProvider.TokenResult.Success -> initialTokenResult.accessToken
+        is RealBansifyAccountProvider.TokenResult.AuthRequired -> {
+            lastSyncFailed = true
+            persistUniformFailureStatus(provider, state, options, SyncCategoryStatus.AUTH_EXPIRED, "sign_in_required")
+            maybeNotifySyncAuthExpired(isManual)
             return
         }
-        val initialTokenResult = provider?.resolveAccessToken()
-            ?: RealBansifyAccountProvider.TokenResult.AuthRequired("no_provider")
-        var token = when (initialTokenResult) {
-            is RealBansifyAccountProvider.TokenResult.Success -> initialTokenResult.accessToken
+        is RealBansifyAccountProvider.TokenResult.NetworkError -> {
+            lastSyncFailed = true
+            persistUniformFailureStatus(provider, state, options, SyncCategoryStatus.OFFLINE, "offline")
+            if (isManual) {
+                BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
+                showSnackbar(getString(R.string.snackbar_sync_failed))
+            }
+            return
+        }
+        is RealBansifyAccountProvider.TokenResult.ServerError -> {
+            lastSyncFailed = true
+            persistUniformFailureStatus(provider, state, options, SyncCategoryStatus.SERVER_ERROR, "auth_unavailable")
+            if (isManual) {
+                BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
+                showSnackbar(
+                    if (initialTokenResult.statusCode in 500..599) getString(R.string.snackbar_sync_auth_unavailable)
+                    else getString(R.string.snackbar_sync_unknown_error)
+                )
+            }
+            return
+        }
+    }
+
+    val accountId = state.userId.ifBlank { state.email }
+    val profileId = activeProfile.value.id
+    val passphrase = provider?.getEffectiveSyncSecret()
+    val keyUnreadable = syncKeyUnreadable.value
+    val deviceName = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Bansify Browser"
+
+    var syncResult = syncEngine.sync(
+        token = token,
+        deviceName = deviceName,
+        options = options,
+        accountId = accountId,
+        syncPassphrase = passphrase,
+        accountEmail = state.email,
+        profileId = profileId,
+        addressStore = addressStore,
+        forceReuploadSettings = forceReuploadSettings
+    )
+
+    val firstError = syncResult.exceptionOrNull()
+    if (firstError != null && provider != null && SyncApi.classifySyncError(firstError).kind == SyncErrorKind.AUTH_EXPIRED) {
+        when (val refreshed = provider.resolveAccessToken(failedToken = token)) {
+            is RealBansifyAccountProvider.TokenResult.Success -> {
+                token = refreshed.accessToken
+                syncResult = syncEngine.sync(
+                    token, deviceName, options, accountId, passphrase, state.email, profileId, addressStore, forceReuploadSettings
+                )
+            }
             is RealBansifyAccountProvider.TokenResult.AuthRequired -> {
-                Log.w("BansifySync", "Token resolution requires sign-in (${initialTokenResult.reason})")
+                lastSyncFailed = true
+                persistUniformFailureStatus(provider, state, options, SyncCategoryStatus.AUTH_EXPIRED, "sign_in_required")
                 maybeNotifySyncAuthExpired(isManual)
                 return
             }
             is RealBansifyAccountProvider.TokenResult.NetworkError -> {
+                lastSyncFailed = true
+                persistUniformFailureStatus(provider, state, options, SyncCategoryStatus.OFFLINE, "offline")
                 if (isManual) {
                     BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
                     showSnackbar(getString(R.string.snackbar_sync_failed))
@@ -219,104 +354,184 @@ private suspend fun BrowserViewModel.performSyncInternal(isManual: Boolean) {
                 return
             }
             is RealBansifyAccountProvider.TokenResult.ServerError -> {
+                lastSyncFailed = true
+                persistUniformFailureStatus(provider, state, options, SyncCategoryStatus.SERVER_ERROR, "auth_unavailable")
                 if (isManual) {
                     BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
-                    showSnackbar(
-                        if (initialTokenResult.statusCode in 500..599) getString(R.string.snackbar_sync_auth_unavailable)
-                        else getString(R.string.snackbar_sync_unknown_error)
-                    )
+                    showSnackbar(getString(R.string.snackbar_sync_auth_unavailable))
                 }
                 return
             }
         }
+    }
 
-        val accountId = state.userId.ifBlank { state.email }
-        val profileId = activeProfile.value.id
-        val passphrase = provider?.getEffectiveSyncSecret()
-        val deviceName = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Bansify Browser"
-
-        var syncResult = syncEngine.sync(
-            token = token,
-            deviceName = deviceName,
-            options = options,
-            accountId = accountId,
-            syncPassphrase = passphrase,
-            accountEmail = state.email,
-            profileId = profileId,
-            addressStore = addressStore
-        )
-
-        val firstError = syncResult.exceptionOrNull()
-        if (firstError != null && provider != null && SyncApi.classifySyncError(firstError).kind == SyncErrorKind.AUTH_EXPIRED) {
-            when (val refreshed = provider.resolveAccessToken(failedToken = token)) {
-                is RealBansifyAccountProvider.TokenResult.Success -> {
-                    token = refreshed.accessToken
-                    syncResult = syncEngine.sync(token, deviceName, options, accountId, passphrase, state.email, profileId, addressStore)
-                }
-                is RealBansifyAccountProvider.TokenResult.AuthRequired -> {
-                    maybeNotifySyncAuthExpired(isManual)
-                    return
-                }
-                is RealBansifyAccountProvider.TokenResult.NetworkError -> {
-                    if (isManual) {
-                        BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
-                        showSnackbar(getString(R.string.snackbar_sync_failed))
-                    }
-                    return
-                }
-                is RealBansifyAccountProvider.TokenResult.ServerError -> {
-                    if (isManual) {
-                        BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
-                        showSnackbar(getString(R.string.snackbar_sync_auth_unavailable))
-                    }
-                    return
-                }
-            }
+    val summary = syncResult.getOrNull()
+    if (summary == null) {
+        lastSyncFailed = true
+        val err = syncResult.exceptionOrNull() ?: IllegalStateException("Unknown sync error")
+        val info = SyncApi.classifySyncError(err)
+        Log.w("BansifySync", "Sync failed: kind=${info.kind} status=${info.statusCode ?: -1} detail=${info.detail.take(120)}")
+        val status = when (info.kind) {
+            SyncErrorKind.AUTH_EXPIRED -> SyncCategoryStatus.AUTH_EXPIRED
+            SyncErrorKind.RATE_LIMITED -> SyncCategoryStatus.RATE_LIMITED
+            SyncErrorKind.NETWORK_ERROR -> SyncCategoryStatus.OFFLINE
+            else -> SyncCategoryStatus.SERVER_ERROR
         }
+        persistUniformFailureStatus(provider, state, options, status, info.errorCode ?: info.kind.name.lowercase())
+        handleSyncErrorSnackbar(info, isManual)
+        return
+    }
 
-        val summary = syncResult.getOrNull()
-        if (summary == null) {
-            val err = syncResult.exceptionOrNull() ?: IllegalStateException("Unknown sync error")
-            val info = SyncApi.classifySyncError(err)
-            Log.w("BansifySync", "Sync failed: kind=${info.kind} status=${info.statusCode ?: -1} detail=${info.detail.take(120)}")
-            handleSyncErrorSnackbar(info, isManual)
-        } else {
-            lastAuthExpiredNoticeMs = 0L
-            provider?.recordCategorySyncTimestamps(
-                shortcuts = summary.shortcutsSynced,
-                bookmarks = summary.bookmarksSynced,
-                settings = summary.settingsSynced,
-                autofill = summary.autofillSynced,
-                passwords = summary.passwordsSynced
+    lastSyncFailed = false
+    lastAuthExpiredNoticeMs = 0L
+    val now = System.currentTimeMillis()
+    provider?.recordCategorySyncTimestamps(
+        shortcuts = summary.shortcutsSynced,
+        bookmarks = summary.bookmarksSynced,
+        settings = summary.settingsSynced,
+        autofill = summary.autofillSynced,
+        passwords = summary.passwordsSynced,
+        openTabs = summary.tabsSynced,
+        timestamp = now
+    )
+    provider?.recordCategoryStatuses(buildCategoryStatuses(state, options, summary, keyUnreadable, now))
+
+    if (summary.settingsUpdated) {
+        val refreshedSettings = repository.settings.first()
+        ExitDataCleaner.syncWithSettings(getApplication(), refreshedSettings)
+        GeckoSessionRegistry.updateSettingsForAll(_tabs.value, refreshedSettings)
+    }
+
+    showSyncOutcomeSnackbar(summary, keyUnreadable, isManual)
+}
+
+private fun buildCategoryStatuses(
+    state: BansifyAccountState,
+    options: SyncEngine.SyncOptions,
+    summary: SyncEngine.Summary,
+    keyUnreadable: Boolean,
+    now: Long
+): Map<SyncCategory, CategorySyncState> = buildMap {
+    if (options.shortcuts) put(SyncCategory.SHORTCUTS, CategorySyncState(SyncCategoryStatus.SYNCED, lastSyncedAt = now))
+    if (options.bookmarks) put(SyncCategory.BOOKMARKS, CategorySyncState(SyncCategoryStatus.SYNCED, lastSyncedAt = now))
+    if (options.openTabs) put(SyncCategory.OPEN_TABS, CategorySyncState(SyncCategoryStatus.SYNCED, lastSyncedAt = now))
+    if (options.settings) {
+        val st = when {
+            summary.settingsUnrecoverableLegacyBackup -> CategorySyncState(
+                status = SyncCategoryStatus.DECRYPT_ERROR,
+                reason = "unrecoverable_legacy_backup",
+                lastSyncedAt = state.lastSyncedSettingsAt,
+                canReuploadSettings = true
             )
-            if (summary.settingsUpdated) {
-                val refreshedSettings = repository.settings.first()
-                ExitDataCleaner.syncWithSettings(getApplication(), refreshedSettings)
-                GeckoSessionRegistry.updateSettingsForAll(_tabs.value, refreshedSettings)
-            }
-            if (summary.passwordsSkippedMissingPassphrase && summary.autofillSkippedMissingPassphrase) {
-                if (isManual) showSnackbar(getString(R.string.snackbar_sync_vault_needs_passphrase))
-            } else if (summary.passwordsSkippedMissingPassphrase) {
-                if (isManual) showSnackbar(getString(R.string.snackbar_sync_passwords_needs_passphrase))
-            } else if (summary.autofillSkippedMissingPassphrase) {
-                if (isManual) showSnackbar(getString(R.string.snackbar_sync_autofill_needs_passphrase))
-            } else if (summary.undecryptableCredentials > 0 || summary.undecryptableAutofillEntries > 0 || summary.backupDecryptionError) {
-                if (isManual) {
-                    BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
-                    val detail = when {
-                        summary.undecryptableCredentials > 0 -> "${summary.undecryptableCredentials} encrypted password(s)"
-                        summary.undecryptableAutofillEntries > 0 -> "${summary.undecryptableAutofillEntries} encrypted autofill entry(ies)"
-                        else -> "encrypted settings"
-                    }
-                    showSnackbar("Sync warning: enter your 6-digit Sync PIN to unlock $detail")
-                }
-            } else if (isManual) {
-                BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
-                showSnackbar(getString(R.string.snackbar_sync_complete_fmt, accountState.value.activeSyncCategoriesCount))
-            }
+            summary.settingsNeedsPinUnlock -> CategorySyncState(
+                status = SyncCategoryStatus.NEEDS_PIN_UNLOCK,
+                reason = "needs_pin_unlock",
+                lastSyncedAt = state.lastSyncedSettingsAt
+            )
+            summary.backupDecryptionError -> CategorySyncState(
+                status = SyncCategoryStatus.DECRYPT_ERROR,
+                reason = "decrypt_failed",
+                lastSyncedAt = state.lastSyncedSettingsAt,
+                canReuploadSettings = true
+            )
+            else -> CategorySyncState(SyncCategoryStatus.SYNCED, lastSyncedAt = now)
         }
-    } finally {
-        _isSyncing.value = false
+        put(SyncCategory.SETTINGS, st)
+    }
+    if (options.passwords) {
+        val credIssues = summary.quarantinedCredentials + summary.localCredentialDecryptFailures + summary.rejectedCredentials
+        val st = when {
+            summary.passwordsSkippedMissingPassphrase && keyUnreadable -> CategorySyncState(
+                SyncCategoryStatus.DECRYPT_ERROR, "key_unreadable", state.lastSyncedPasswordsAt
+            )
+            summary.passwordsSkippedMissingPassphrase -> CategorySyncState(
+                SyncCategoryStatus.NEEDS_PIN_UNLOCK, "needs_pin_unlock", state.lastSyncedPasswordsAt
+            )
+            credIssues > 0 -> CategorySyncState(
+                SyncCategoryStatus.DECRYPT_ERROR,
+                if (summary.localCredentialDecryptFailures > 0) "local_decrypt_failed" else "partial_decrypt",
+                if (summary.passwordsSynced) now else state.lastSyncedPasswordsAt,
+                warningCount = credIssues
+            )
+            else -> CategorySyncState(SyncCategoryStatus.SYNCED, lastSyncedAt = now)
+        }
+        put(SyncCategory.PASSWORDS, st)
+    }
+    if (options.autofill) {
+        val afIssues = summary.quarantinedAutofillEntries + summary.rejectedAutofill
+        val st = when {
+            summary.autofillSkippedMissingPassphrase && keyUnreadable -> CategorySyncState(
+                SyncCategoryStatus.DECRYPT_ERROR, "key_unreadable", state.lastSyncedAutofillAt
+            )
+            summary.autofillSkippedMissingPassphrase -> CategorySyncState(
+                SyncCategoryStatus.NEEDS_PIN_UNLOCK, "needs_pin_unlock", state.lastSyncedAutofillAt
+            )
+            afIssues > 0 -> CategorySyncState(
+                SyncCategoryStatus.DECRYPT_ERROR, "partial_decrypt",
+                if (summary.autofillSynced) now else state.lastSyncedAutofillAt,
+                warningCount = afIssues
+            )
+            else -> CategorySyncState(SyncCategoryStatus.SYNCED, lastSyncedAt = now)
+        }
+        put(SyncCategory.AUTOFILL, st)
+    }
+}
+
+private suspend fun persistUniformFailureStatus(
+    provider: RealBansifyAccountProvider?,
+    state: BansifyAccountState,
+    options: SyncEngine.SyncOptions,
+    status: SyncCategoryStatus,
+    reason: String
+) {
+    if (provider == null) return
+    val updates = buildMap {
+        if (options.shortcuts) put(SyncCategory.SHORTCUTS, CategorySyncState(status, reason, state.lastSyncedShortcutsAt))
+        if (options.bookmarks) put(SyncCategory.BOOKMARKS, CategorySyncState(status, reason, state.lastSyncedBookmarksAt))
+        if (options.settings) put(SyncCategory.SETTINGS, CategorySyncState(status, reason, state.lastSyncedSettingsAt))
+        if (options.autofill) put(SyncCategory.AUTOFILL, CategorySyncState(status, reason, state.lastSyncedAutofillAt))
+        if (options.passwords) put(SyncCategory.PASSWORDS, CategorySyncState(status, reason, state.lastSyncedPasswordsAt))
+        if (options.openTabs) put(SyncCategory.OPEN_TABS, CategorySyncState(status, reason, state.lastSyncedTabsAt))
+    }
+    provider.recordCategoryStatuses(updates)
+}
+
+private fun BrowserViewModel.showSyncOutcomeSnackbar(
+    summary: SyncEngine.Summary,
+    keyUnreadable: Boolean,
+    isManual: Boolean
+) {
+    if (!isManual) return
+    when {
+        keyUnreadable && (summary.passwordsSkippedMissingPassphrase || summary.autofillSkippedMissingPassphrase) -> {
+            BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
+            showSnackbar("Sync key couldn't be unlocked on this device — re-enter your Sync PIN")
+        }
+        summary.passwordsSkippedMissingPassphrase && summary.autofillSkippedMissingPassphrase ->
+            showSnackbar(getString(R.string.snackbar_sync_vault_needs_passphrase))
+        summary.passwordsSkippedMissingPassphrase ->
+            showSnackbar(getString(R.string.snackbar_sync_passwords_needs_passphrase))
+        summary.autofillSkippedMissingPassphrase ->
+            showSnackbar(getString(R.string.snackbar_sync_autofill_needs_passphrase))
+        summary.settingsUnrecoverableLegacyBackup -> {
+            BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
+            showSnackbar("Older settings backup couldn't be unlocked — use Re-upload settings")
+        }
+        summary.quarantinedCredentials > 0 || summary.quarantinedAutofillEntries > 0 ||
+            summary.localCredentialDecryptFailures > 0 || summary.backupDecryptionError -> {
+            BansifyFeedback.event(SoundEvent.SIGN_IN_FAIL)
+            val detail = when {
+                summary.quarantinedCredentials > 0 -> "${summary.quarantinedCredentials} password(s) couldn't decrypt"
+                summary.localCredentialDecryptFailures > 0 -> "${summary.localCredentialDecryptFailures} local password(s) couldn't decrypt"
+                summary.quarantinedAutofillEntries > 0 -> "${summary.quarantinedAutofillEntries} autofill item(s) couldn't decrypt"
+                else -> "encrypted settings"
+            }
+            showSnackbar("Sync warning: $detail")
+        }
+        else -> {
+            BansifyFeedback.event(SoundEvent.SIGN_IN_OK)
+            showSnackbar(getString(R.string.snackbar_sync_complete_fmt, accountState.value.activeSyncCategoriesCount))
+        }
     }
 }
 

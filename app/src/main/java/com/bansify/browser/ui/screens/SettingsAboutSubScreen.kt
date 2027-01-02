@@ -73,7 +73,8 @@ internal fun LazyListScope.settingsAboutItems(
     onReplayOnboarding: () -> Unit = {},
     onCancelUpdateDownload: () -> Unit = {},
     onOpenUpdateSheet: () -> Unit = {},
-    onCopyBuildInfo: () -> Unit = {}
+    onCopyBuildInfo: () -> Unit = {},
+    onOpenUrl: (String) -> Unit = {}
 ) {
     val tokens = BansifyTokens
     // 1. Orion-style Hero Identity Card (CardBlue to CardPurple gradient)
@@ -341,6 +342,12 @@ internal fun LazyListScope.settingsAboutItems(
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        AccountLegalSection(
+            showDeleteAccount = true,
+            onOpenExternalUrl = onOpenUrl
+        )
 
         Spacer(modifier = Modifier.height(18.dp))
         Text(

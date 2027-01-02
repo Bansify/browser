@@ -344,12 +344,14 @@ fun BrowserAlertsScreen(
                                     onClick = onRefresh,
                                     modifier = Modifier.weight(1f)
                                 )
-                                AlertsPillButton(
-                                    label = "Open Releases",
-                                    isPrimary = false,
-                                    onClick = { onOpenUrl("https://github.com/Bansify/browser/releases") },
-                                    modifier = Modifier.weight(1f)
-                                )
+                                if (BuildConfig.SELF_UPDATE_ENABLED) {
+                                    AlertsPillButton(
+                                        label = "Open Releases",
+                                        isPrimary = false,
+                                        onClick = { onOpenUrl("https://github.com/Bansify/browser/releases") },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
                     }

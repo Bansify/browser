@@ -344,7 +344,8 @@ class Phase2FeaturesTest {
                 BrowserDatabase.MIGRATION_6_7,
                 BrowserDatabase.MIGRATION_7_8,
                 BrowserDatabase.MIGRATION_8_9,
-                BrowserDatabase.MIGRATION_9_10
+                BrowserDatabase.MIGRATION_9_10,
+                BrowserDatabase.MIGRATION_10_11
             )
             .allowMainThreadQueries()
             .build()

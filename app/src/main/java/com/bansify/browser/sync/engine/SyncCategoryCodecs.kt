@@ -106,7 +106,7 @@ internal object SyncCategoryCodecs {
     }
 
     fun filterDeltaBookmarks(items: List<BookmarkEntity>, lastPushAt: Long): List<BookmarkEntity> =
-        if (lastPushAt <= 0L) items else items.filter { it.createdAt > lastPushAt }
+        if (lastPushAt <= 0L) items else items.filter { maxOf(it.updatedAt, it.createdAt) > lastPushAt }
 
     fun filterDeltaShortcuts(items: List<ShortcutEntity>, lastPushAt: Long): List<ShortcutEntity> =
         if (lastPushAt <= 0L) items else items.filter { it.updatedAt > lastPushAt }

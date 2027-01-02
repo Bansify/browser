@@ -1,5 +1,6 @@
 package com.bansify.browser.sync.engine
 
+import android.util.Log
 import com.bansify.browser.data.BrowserRepository
 import com.bansify.browser.data.PasswordCrypto
 import com.bansify.browser.data.SavedAddressStore
@@ -23,7 +24,8 @@ internal class SyncPushPayloadBuilder(
         val tabs: List<SyncApi.PushTab>,
         val credentials: List<SyncApi.PushCredential>,
         val autofill: List<SyncApi.PushAutofill>,
-        val nextSyncedTabIds: Set<String>?
+        val nextSyncedTabIds: Set<String>?,
+        val localDecryptFailures: Int = 0
     ) {
         val hasAny: Boolean
             get() = bookmarks.isNotEmpty() || shortcuts.isNotEmpty() || tabs.isNotEmpty() ||
@@ -57,7 +59,7 @@ internal class SyncPushPayloadBuilder(
         val shortcutsAfter = if (options.shortcuts) repository.getShortcutsForProfile(cleanProfileId) else emptyList()
         val tabsAfter = if (options.openTabs) repository.loadSavedTabs(cleanProfileId) else emptyList()
         val credsAfter = if (options.passwords) repository.getCredentialsForProfile(cleanProfileId) else emptyList()
-        val addressesAfter = if (autofillActive) addressStore!!.getAddressesSnapshot() else emptyList()
+        val addressesAfter = if (autofillActive) addressStore!!.getAddressesSnapshot(cleanProfileId) else emptyList()
 
         val effBmAt = if (bookmarksPushedAt > 0L) bookmarksPushedAt else 0L
         val effScAt = if (!shortcutsAlreadyMigrated && markShortcutsMigrated) 0L else shortcutsPushedAt
@@ -112,6 +114,7 @@ internal class SyncPushPayloadBuilder(
             }
         } else emptyList()
 
+        var localDecryptFailures = 0
         val pushCredentials = buildList {
             if (options.passwords) {
                 filterDeltaCredentials(credsAfter, effCredAt)
@@ -133,8 +136,13 @@ internal class SyncPushPayloadBuilder(
                                     updatedAt = maxOf(cred.createdAt, passphraseChangedAt)
                                 )
                             )
+                        } else {
+                            localDecryptFailures++
                         }
                     }
+                if (localDecryptFailures > 0) {
+                    Log.w("SyncEngine", "Skipped $localDecryptFailures local credential(s) due to keystore decrypt failure")
+                }
                 pendingDeletedCredentials.forEach { (origin, username) ->
                     if ((origin to username) in applyRes.failedCredentialKeys) return@forEach
                     add(
@@ -185,6 +193,6 @@ internal class SyncPushPayloadBuilder(
             }
         }
 
-        return PushBundle(pushBookmarks, pushShortcuts, pushTabs, pushCredentials, pushAutofill, nextTabIds)
+        return PushBundle(pushBookmarks, pushShortcuts, pushTabs, pushCredentials, pushAutofill, nextTabIds, localDecryptFailures)
     }
 }
