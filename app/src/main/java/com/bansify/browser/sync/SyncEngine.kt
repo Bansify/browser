@@ -418,7 +418,7 @@ class SyncEngine(
         val bmCursor = prefs[bmCursorKey] ?: (if (isDefaultProfile) prefs[SyncStoreKeys.bookmarksCursorKey(legacyAccScope)] else null) ?: fallbackCursor
         val scCursor = prefs[scCursorKey] ?: 0L
         val tabsCursor = prefs[tabsCursorKey] ?: (if (isDefaultProfile) prefs[SyncStoreKeys.tabsCursorKey(legacyAccScope)] else null) ?: fallbackCursor
-        // Never fall back to LEGACY_CURSOR for encrypted credentials so a newly unlocked vault pulls full history of creds.
+        // Never fall back to LEGACY_CURSOR for encrypted credentials so a newly unlocked vault pulls all stored creds.
         val credCursor = prefs[credCursorKey] ?: (if (isDefaultProfile) prefs[SyncStoreKeys.credentialsCursorKey(legacyAccScope)] else null) ?: 0L
         val afCursor = prefs[afCursorKey] ?: 0L
         val bmPushedAt = prefs[bmPushedAtKey] ?: 0L
