@@ -55,12 +55,26 @@ Most mobile browsers force a trade-off between **privacy**, **real extension sup
 ## 📲 Download
 
 <p align="center">
-  <a href="https://github.com/Bansify/browser/releases/latest">
-    <img src="docs/assets/badges/badge-direct-apk.svg" alt="Instant Install Direct APK" height="52">
+  <a href="https://play.google.com/store/apps/details?id=com.bansify.browser">
+    <img src="docs/assets/badges/badge-google-play.png" alt="Get it on Google Play" height="60">
   </a>
   &nbsp;
   <a href="https://github.com/Bansify/browser/releases/latest">
-    <img src="docs/assets/badges/badge-github-release.svg" alt="Get it on GitHub Releases" height="52">
+    <img src="docs/assets/badges/badge-github.png" alt="Get it on GitHub" height="60">
+  </a>
+  &nbsp;
+  <a href="docs/FOSS_STORES.md">
+    <img src="docs/assets/badges/badge-fdroid.png" alt="Get it on F-Droid" height="60">
+  </a>
+  &nbsp;
+  <a href="docs/FOSS_STORES.md">
+    <img src="docs/assets/badges/badge-izzyondroid.png" alt="Get it on IzzyOnDroid" height="60">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Bansify/browser/releases/latest">
+    <img src="docs/assets/badges/badge-direct-apk.svg" alt="Instant Install Direct APK" height="52">
   </a>
   &nbsp;
   <a href="https://rookieenough.github.io/Orion-Data/app/?id=com.bansify.browser">
@@ -88,48 +102,16 @@ Most mobile browsers force a trade-off between **privacy**, **real extension sup
 
 <table align="center">
   <tr>
-    <td align="center" width="25%">
-      <img src="https://img.shields.io/badge/01-Home%20Screen-4B46C8?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Fast, Secure and Private Indian Web Browser Home Screen" width="200"><br>
-      <sub><b>Quick shortcuts &amp; built-in services</b></sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="https://img.shields.io/badge/02-Fast%20Browsing-2E7D32?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Lightning-Fast Browsing and Instant Page Loading" width="200"><br>
-      <sub><b>Instant page loading &amp; clean speed</b></sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="https://img.shields.io/badge/03-Tab%20Groups-1E88E5?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Smart Tab Management and Tab Groups" width="200"><br>
-      <sub><b>Organize 20+ tabs &amp; private vault</b></sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="https://img.shields.io/badge/04-Extensions-00897B?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Desktop Extensions on Mobile" width="200"><br>
-      <sub><b>uBlock Origin, .xpi &amp; userscripts</b></sub>
-    </td>
+    <td align="center" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Screenshot 1" width="220"></td>
+    <td align="center" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Screenshot 2" width="220"></td>
+    <td align="center" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Screenshot 3" width="220"></td>
+    <td align="center" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Screenshot 4" width="220"></td>
   </tr>
   <tr>
-    <td align="center" width="25%">
-      <img src="https://img.shields.io/badge/05-Cloud%20Sync-00ACC1?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Secure End-to-End Encrypted Cloud Sync" width="200"><br>
-      <sub><b>End-to-end encrypted account sync</b></sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="https://img.shields.io/badge/06-Profiles%20%26%20Lock-5E35B1?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" alt="Multiple User Profiles and Built-in App Lock" width="200"><br>
-      <sub><b>Isolated profiles &amp; App Lock</b></sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="https://img.shields.io/badge/07-Customization-E65100?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" alt="Powerful Browser Customization Settings" width="200"><br>
-      <sub><b>Display, search, sync &amp; UI controls</b></sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="https://img.shields.io/badge/08-DevTools-6D4C41?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" alt="Built-in Mobile Developer Tools and Web Inspector" width="200"><br>
-      <sub><b>JS console, source, UA &amp; SSL log</b></sub>
-    </td>
+    <td align="center" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Screenshot 5" width="220"></td>
+    <td align="center" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" alt="Screenshot 6" width="220"></td>
+    <td align="center" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" alt="Screenshot 7" width="220"></td>
+    <td align="center" width="25%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" alt="Screenshot 8" width="220"></td>
   </tr>
 </table>
 
@@ -286,6 +268,10 @@ Contributions, bug reports, translations, and feature ideas are welcome!
   <a href="CONTRIBUTING.md">
     <img src="docs/assets/badges/badge-open-contribution.svg" alt="Contribute Code or Testing" height="44">
   </a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/badges/badge-buy-me-a-coffee.png" alt="Buy Me a Coffee" height="46">
 </p>
 
 - **Report bugs & vote on requests:** [GitHub Issues](https://github.com/Bansify/browser/issues) or [browser.bansify.com/reports](https://browser.bansify.com/reports) (no sign-in required)
