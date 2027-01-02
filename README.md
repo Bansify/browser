@@ -88,37 +88,47 @@ Most mobile browsers force a trade-off between **privacy**, **real extension sup
 
 <table align="center">
   <tr>
-    <td align="center" width="33%">
-      <img src="https://img.shields.io/badge/01-Expressive%20Home-4B46C8?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" alt="Expressive Home Screen" width="240"><br>
-      <sub><b>Custom header, quick cards &amp; search</b></sub>
+    <td align="center" width="25%">
+      <img src="https://img.shields.io/badge/01-Home%20Screen-4B46C8?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Fast, Secure and Private Indian Web Browser Home Screen" width="200"><br>
+      <sub><b>Quick shortcuts &amp; built-in services</b></sub>
     </td>
-    <td align="center" width="33%">
-      <img src="https://img.shields.io/badge/02-Toolbar%20%26%20Gestures-00897B?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" alt="Webpage Toolbar and Gestures" width="240"><br>
-      <sub><b>Swipe to switch tabs &amp; quick URL actions</b></sub>
+    <td align="center" width="25%">
+      <img src="https://img.shields.io/badge/02-Fast%20Browsing-2E7D32?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Lightning-Fast Browsing and Instant Page Loading" width="200"><br>
+      <sub><b>Instant page loading &amp; clean speed</b></sub>
     </td>
-    <td align="center" width="33%">
-      <img src="https://img.shields.io/badge/03-Tabs%20%26%20Groups-5E35B1?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" alt="Tab Switcher and Tab Groups" width="240"><br>
-      <sub><b>Live previews, groups &amp; Incognito vault</b></sub>
+    <td align="center" width="25%">
+      <img src="https://img.shields.io/badge/03-Tab%20Groups-1E88E5?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Smart Tab Management and Tab Groups" width="200"><br>
+      <sub><b>Organize 20+ tabs &amp; private vault</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://img.shields.io/badge/04-Extensions-00897B?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Desktop Extensions on Mobile" width="200"><br>
+      <sub><b>uBlock Origin, .xpi &amp; userscripts</b></sub>
     </td>
   </tr>
   <tr>
-    <td align="center" width="33%">
-      <img src="https://img.shields.io/badge/04-Single--Swipe%20Menu-E65100?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" alt="Unified Overflow Menu" width="240"><br>
-      <sub><b>Drag-to-select 3-dot menu with live zoom</b></sub>
+    <td align="center" width="25%">
+      <img src="https://img.shields.io/badge/05-Cloud%20Sync-00ACC1?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Secure End-to-End Encrypted Cloud Sync" width="200"><br>
+      <sub><b>End-to-end encrypted account sync</b></sub>
     </td>
-    <td align="center" width="33%">
-      <img src="https://img.shields.io/badge/05-Ecosystem%20%26%20Settings-1E88E5?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" alt="Settings and Bansify Services" width="240"><br>
-      <sub><b>Profiles, Bansify Hub, display &amp; TV mode</b></sub>
+    <td align="center" width="25%">
+      <img src="https://img.shields.io/badge/06-Profiles%20%26%20Lock-5E35B1?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" alt="Multiple User Profiles and Built-in App Lock" width="200"><br>
+      <sub><b>Isolated profiles &amp; App Lock</b></sub>
     </td>
-    <td align="center" width="33%">
-      <img src="https://img.shields.io/badge/06-Privacy%20%26%20Security-2E7D32?style=flat-square"><br><br>
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.jpg" alt="Privacy and Security Controls" width="240"><br>
-      <sub><b>Safe Browsing, HTTPS-Only &amp; biometric lock</b></sub>
+    <td align="center" width="25%">
+      <img src="https://img.shields.io/badge/07-Customization-E65100?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" alt="Powerful Browser Customization Settings" width="200"><br>
+      <sub><b>Display, search, sync &amp; UI controls</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="https://img.shields.io/badge/08-DevTools-6D4C41?style=flat-square"><br><br>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" alt="Built-in Mobile Developer Tools and Web Inspector" width="200"><br>
+      <sub><b>JS console, source, UA &amp; SSL log</b></sub>
     </td>
   </tr>
 </table>
